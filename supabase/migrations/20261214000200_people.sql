@@ -7,7 +7,14 @@ create table public.households (
   house_code text not null unique default private.generate_house_code()
     check (house_code ~ '^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$'),
   default_eaters int not null default 4 check (default_eaters between 1 and 20),
-  cutoff_time time not null default '21:00',
+  -- When the menu must be decided. same_day: lunch by lunch_cutoff, dinner by dinner_cutoff.
+  -- night_before: both meals by night_cutoff the evening before.
+  cutoff_mode text not null default 'same_day' check (cutoff_mode in ('same_day', 'night_before')),
+  lunch_cutoff time not null default '09:00',
+  dinner_cutoff time not null default '17:00',
+  night_cutoff time not null default '22:00',
+  nonveg_off_days text[] not null default '{}'
+    check (nonveg_off_days <@ array['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']),
   cuisines text[] not null default '{}',
   avoid text[] not null default '{}',
   avoid_items text[] not null default '{}',        -- item ids: allergies and dislikes

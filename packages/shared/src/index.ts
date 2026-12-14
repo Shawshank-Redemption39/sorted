@@ -15,7 +15,13 @@ export interface Household {
   name: string;
   house_code: string;
   default_eaters: number;
-  cutoff_time: string; // "21:00"
+  cutoff_mode: "same_day" | "night_before";
+  lunch_cutoff: string; // "09:00"
+  dinner_cutoff: string; // "17:00"
+  night_cutoff: string; // "22:00"
+  nonveg_off_days: ("mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun")[];
+  usual_dishes: string[];
+  setup_step: number;
   cuisines: Cuisine[];
   avoid: Avoid[];
   avoid_items: string[]; // item ids, for allergies and dislikes
