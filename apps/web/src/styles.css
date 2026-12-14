@@ -185,3 +185,13 @@ p { margin: 0; line-height: 1.5; }
 .tile.warm { background: #FCEFD9; border-color: #FCEFD9; }
 .tile .label { font-size: 12px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
 .tile.warm .label, .tile.warm .small { color: #5C3500; }
+
+/* Step 5: list, budget, alerts */
+.budget-bar { height: 8px; border-radius: 4px; background: #EFEDE6; display: flex; overflow: hidden; }
+.budget-bar span { display: block; height: 100%; }
+.bell { position: relative; }
+.bell .badge { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--warn); color: #fff; font-size: 11px; font-weight: 800; display: grid; place-items: center; padding: 0 4px; }
+.alert-row { display: flex; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); text-decoration: none; color: inherit; }
+.alert-row:first-of-type { border-top: 0; }
+.alert-row .dot { width: 8px; height: 8px; border-radius: 4px; background: var(--warn); margin-top: 7px; flex: none; }
+.alert-row .dot.seen { background: transparent; }

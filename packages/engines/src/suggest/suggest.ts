@@ -450,3 +450,23 @@ export function cookedChangesFor(f: PlanningFacts, recipeIds: string[], eaters: 
   }
   return cookedChanges(rows, eaters, names.join(", "));
 }
+
+/** Items at home that should be used in the next day or two, for the morning nudge. */
+export function useSoonItems(f: PlanningFacts, now: Date): { item_id: string; name: string }[] {
+  const ctx = context(f, now);
+  const out: { item_id: string; name: string }[] = [];
+  for (const [id, v] of ctx.views) {
+    if (v.freshness !== "use_soon" || v.level === "out") continue;
+    out.push({ item_id: id, name: ctx.items.get(id)?.name ?? id });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** "palak", "palak and paneer", "palak, paneer and 2 more" */
+export function nameList(names: string[]): string {
+  const n = names.map((x) => x.toLowerCase());
+  if (n.length <= 1) return n[0] ?? "";
+  if (n.length === 2) return `${n[0]} and ${n[1]}`;
+  if (n.length === 3) return `${n[0]}, ${n[1]} and ${n[2]}`;
+  return `${n[0]}, ${n[1]} and ${n.length - 2} more`;
+}

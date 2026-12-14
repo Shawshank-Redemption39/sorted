@@ -9,6 +9,7 @@
     "./catalog": "./src/catalog/index.ts",
     "./conversation": "./src/conversation/index.ts",
     "./voice": "./src/voice/index.ts",
-    "./suggest": "./src/suggest/index.ts"
+    "./suggest": "./src/suggest/index.ts",
+    "./shopping": "./src/shopping/index.ts"
   }
 }

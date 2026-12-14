@@ -81,7 +81,7 @@ try {
   await a.reload();
   await a.getByText(/2 people are waiting to join/).waitFor({ timeout: 20000 });
   await shot(a, "11-home-waiting");
-  await a.locator(".nav a[href=\"/settings\"]").click();
+  await a.goto(`${BASE}/settings`);
   await a.getByText("Rohan").first().waitFor();
   await shot(a, "12-settings");
   await a.getByRole("button", { name: "Let them in" }).click();
@@ -122,7 +122,7 @@ try {
   step("changes: " + psql("select reason||':'||item_id||':'||coalesce(by_name,'') from stock_changes order by created_at").replace(/\n/g, ", "));
 
   // Rohan signs out and comes back with the same name: straight in
-  await b.locator(".nav a[href=\"/settings\"]").click();
+  await b.goto(`${BASE}/settings`);
   await b.getByRole("button", { name: "Sign out of this phone" }).click();
   await b.getByText("Your kitchen, sorted.").waitFor();
   await b.goto(`${BASE}/join?code=${code.toLowerCase()}`);
@@ -133,7 +133,7 @@ try {
   await shot(b, "18-rohan-home");
 
   // Make Rohan admin
-  await a.locator(".nav a[href=\"/settings\"]").click();
+  await a.goto(`${BASE}/settings`);
   await a.locator(".list-row", { hasText: "Rohan" }).click();
   await a.getByRole("button", { name: "Make admin" }).click();
   await a.locator(".list-row", { hasText: "Rohan" }).getByText("Admin").waitFor();

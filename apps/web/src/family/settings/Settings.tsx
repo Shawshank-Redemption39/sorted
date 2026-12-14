@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Link } from "react-router-dom";
 import { BottomNav, Choice, ErrorNote, Stepper, Toggle, Top } from "../../components/ui";
 import { CookCard, CookInvite, FamilyInvite } from "../../components/invite";
@@ -36,7 +37,7 @@ export function Settings() {
 
   return (
     <div className="page">
-      <Top title="Settings" />
+      <Top title="Settings" back="/" />
       <ErrorNote error={error} />
 
       {waiting.length > 0 && isAdmin && (
@@ -111,6 +112,8 @@ export function Settings() {
           </div>
         </>
       )}
+
+      <AwayAndDelete />
 
       <div className="stack" style={{ marginTop: 8 }}>
         <Link className="btn ghost" to="/join">
@@ -217,4 +220,107 @@ function HomeDetails() {
       </Link>
     </div>
   );
+}
+
+/** Going away: the cook is told and no meals are planned. Deleting removes the whole home. Admins only. */
+function AwayAndDelete() {
+  const { home, isAdmin, refresh } = useSession();
+  const invalidate = useInvalidate();
+  const navigate = useNavigate();
+  const [until, setUntil] = useState("");
+  const [confirmName, setConfirmName] = useState("");
+  const [showDelete, setShowDelete] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!home) return null;
+  const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+  const paused = home.status === "paused";
+
+  async function run(f: () => Promise<unknown>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await f();
+      await invalidate("home", "planning", "meals");
+    } catch (e) {
+      setError(friendlyError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="section-title">Going away</div>
+      <div className="card">
+        {paused ? (
+          <>
+            <h3>Paused until {new Date(home.paused_until + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" })}</h3>
+            <p className="small muted">Your cook knows not to come. We'll start again by ourselves after that date.</p>
+            {isAdmin && (
+              <button className="btn secondary" disabled={busy} onClick={() => run(() => rpc("resume_home", { p_household: home.id }))}>
+                We're back, start again
+              </button>
+            )}
+          </>
+        ) : isAdmin ? (
+          <>
+            <p className="small muted">Travelling? Pause meals until you're back. Your cook gets a WhatsApp message.</p>
+            <div className="field">
+              <label htmlFor="away-until">Back on</label>
+              <input id="away-until" className="input" type="date" min={addDay(today, 1)} value={until} onChange={(e) => setUntil(e.target.value)} />
+            </div>
+            <button className="btn secondary" disabled={busy || !until} onClick={() => run(() => rpc("pause_home", { p_household: home.id, p_until: addDay(until, -1) }))}>
+              Pause until then
+            </button>
+          </>
+        ) : (
+          <p className="small muted">An admin can pause meals while you're away.</p>
+        )}
+        <ErrorNote error={error} />
+      </div>
+
+      {isAdmin && (
+        <>
+          <div className="section-title">Delete this home</div>
+          <div className="card">
+            {!showDelete ? (
+              <button className="btn ghost" style={{ color: "var(--warn)" }} onClick={() => setShowDelete(true)}>
+                Delete {home.name}…
+              </button>
+            ) : (
+              <>
+                <p className="small">This removes everyone, the kitchen, meals, the list and spending for good. Your cook is told and keeps their other homes.</p>
+                <div className="field">
+                  <label htmlFor="del-name">Type "{home.name}" to confirm</label>
+                  <input id="del-name" className="input" value={confirmName} onChange={(e) => setConfirmName(e.target.value)} />
+                </div>
+                <button
+                  className="btn danger"
+                  disabled={busy || confirmName.trim().toLowerCase() !== home.name.trim().toLowerCase()}
+                  onClick={() =>
+                    run(async () => {
+                      await rpc("delete_home", { p_household: home.id, p_confirm_name: confirmName });
+                      await invalidate("my-memberships");
+                      await refresh();
+                      navigate("/");
+                    })
+                  }
+                >
+                  Delete for good
+                </button>
+                <button className="btn ghost" onClick={() => setShowDelete(false)}>
+                  Keep it
+                </button>
+              </>
+            )}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+function addDay(d: string, n: number): string {
+  return new Date(Date.parse(d + "T00:00:00Z") + n * 86_400_000).toISOString().slice(0, 10);
 }

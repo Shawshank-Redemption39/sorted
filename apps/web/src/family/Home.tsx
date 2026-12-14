@@ -2,9 +2,10 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { BottomNav, ErrorNote } from "../components/ui";
+import { BottomNav, ErrorNote, Sheet } from "../components/ui";
 import { rpc, useInvalidate, useItems, usePeople, useCookLinks, useStock } from "../lib/data";
-import { cookedChangesFor, viewStock } from "../lib/engines";
+import { about, budgetView, cookedChangesFor, estimateRow, inr, viewStock } from "../lib/engines";
+import { useAlerts, useList, usePricesPaid, useSpentThisWeek } from "../lib/shopping";
 import { todayIST } from "../lib/kitchen";
 import { MEAL_LABEL, addDays, cutoffText, dishNames, longDay, mealAt, useMealsAndCook, usePlanningFacts, type Facts, type Meal, type PlanMeal } from "../lib/planning";
 import { useSession } from "../lib/session";
@@ -73,6 +74,11 @@ export function Home() {
   const facts = usePlanningFacts(home?.id);
   const note = useLatestCookNote(home?.id);
   const { meals, cookFor } = useMealsAndCook(home?.id);
+  const list = useList(home?.id);
+  const paid = usePricesPaid(home?.id);
+  const spent = useSpentThisWeek(home?.id);
+  const alerts = useAlerts(home?.id);
+  const [bellOpen, setBellOpen] = useState(false);
   const invalidate = useInvalidate();
   const [rated, setRated] = useState<{ id: string; rating: "up" | "down" } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -115,6 +121,16 @@ export function Home() {
     await invalidate("planning");
   }
 
+  const toBuy = (list.data ?? []).filter((r) => !r.bought);
+  const listTotal = toBuy.reduce((sum, r) => sum + (estimateRow(r, r.item_id ? byId.get(r.item_id) : undefined, paid.data ?? []).inr ?? 0), 0);
+  const budget = budgetView(home.week_budget_inr ?? null, spent.data ?? 0, listTotal);
+  const unseen = (alerts.data ?? []).filter((a) => !a.seen_by.includes(active.id)).length;
+
+  function openBell() {
+    setBellOpen(true);
+    if (unseen) void rpc("mark_alerts_seen", { p_household: home!.id }).then(() => invalidate("alerts"));
+  }
+
   const itemName = (id: string) => (byId.get(id)?.name ?? id).replace(/\s*\(.*\)$/, "");
 
   return (
@@ -127,10 +143,22 @@ export function Home() {
           <h2 style={{ margin: 0 }}>{home.name}</h2>
           <span className="small muted">Hi, {active.username}</span>
         </div>
-        <Link to="/settings" className="icon-btn" aria-label="Settings">
-          ⚙
-        </Link>
+        <span className="row" style={{ gap: 8 }}>
+          <button className="icon-btn bell" aria-label={unseen ? `Alerts, ${unseen} new` : "Alerts"} onClick={openBell}>
+            🔔{unseen > 0 && <span className="badge">{unseen}</span>}
+          </button>
+          <Link to="/settings" className="icon-btn" aria-label="Settings">
+            ⚙
+          </Link>
+        </span>
       </div>
+
+      {home.status === "paused" && (
+        <Link to="/settings" className="card warn" style={{ textDecoration: "none", color: "inherit" }}>
+          <h3>Paused while you're away</h3>
+          <p className="small">No meals until {home.paused_until}. Tap to start again early.</p>
+        </Link>
+      )}
 
       {isAdmin && waiting > 0 && (
         <Link to="/settings" className="card warn" style={{ textDecoration: "none", color: "inherit" }}>
@@ -275,6 +303,35 @@ export function Home() {
           <span className="small muted">{low.length ? low.slice(0, 3).map((v) => itemName(v.item.id)).join(", ") : (stock.data ?? []).length ? "All good" : "Add your kitchen"}</span>
         </Link>
       </div>
+
+      <Link to="/list" className="tile" style={{ gridColumn: "1 / -1" }}>
+        <span className="label">This week</span>
+        <strong style={{ fontSize: 18 }}>
+          {budget.state === "no_budget" ? `${inr(budget.spent)} spent` : budget.left! >= 0 ? `${inr(budget.left!)} left of ${inr(budget.budget!)}` : `${inr(-budget.left!)} over ${inr(budget.budget!)}`}
+        </strong>
+        <span className="small muted">
+          {toBuy.length ? `${toBuy.length} ${toBuy.length === 1 ? "thing" : "things"} to buy, about ${inr(about(listTotal))}` : "Nothing on the list"}
+        </span>
+      </Link>
+
+      {bellOpen && (
+        <Sheet onClose={() => setBellOpen(false)}>
+          <h3 style={{ margin: 0 }}>Alerts</h3>
+          {(alerts.data ?? []).length === 0 && <p className="small muted">Nothing new. We'll tell you when something should be used, the budget runs low or the cook is away.</p>}
+          <div>
+            {(alerts.data ?? []).map((a) => (
+              <Link key={a.id} to={a.link ?? "/"} className="alert-row" onClick={() => setBellOpen(false)}>
+                <span className={`dot${a.seen_by.includes(active.id) ? " seen" : ""}`} />
+                <span className="stack tight grow" style={{ gap: 2 }}>
+                  <strong style={{ fontSize: 15 }}>{a.title}</strong>
+                  {a.body && <span className="small muted">{a.body}</span>}
+                  <span className="small muted">{ago(a.created_at)}</span>
+                </span>
+              </Link>
+            ))}
+          </div>
+        </Sheet>
+      )}
       <BottomNav />
     </div>
   );

@@ -74,3 +74,13 @@ select cron.schedule('scheduler', '*/5 * * * *', $$select net.http_post('https:/
 WhatsApp only lets a business message someone within 24 hours of their last message, unless it uses an approved template.
 For the proof of concept the morning menu goes out as plain text; if the cook has not written for a day it may not arrive,
 and she can send "menu" at any time to get the day's plan (which also opens the window again).
+
+## Step 5: shopping, budget, alerts and settings
+
+Nothing new to set up. The scheduler job from step 4 now also:
+
+- adds a "use soon" alert at 10:30 every morning when something should be cooked before it spoils,
+- adds the weekly kitchen check alert on Sundays at 11:00,
+- brings a paused home back the day after the date it was paused until.
+
+Alerts show under the bell on Home. Each home gets at most 4 a day; budget warnings (at 80% and over) and the cook being away always come through.

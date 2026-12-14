@@ -12,3 +12,6 @@ node tests/e2e/planning.e2e.mjs                      # after family-app: Home, P
 ```
 
 Screenshots are saved in `build/e2e-shots/`.
+
+`shopping.e2e.mjs` (run after the two above): the list filling itself, ticking bought, adding a price,
+logging spend, the alert bell, the weekly check and pausing for travel.

@@ -94,11 +94,11 @@ export function BottomNav() {
       <NavLink to="/plan">
         <span className="ic">▦</span>Plan
       </NavLink>
+      <NavLink to="/list">
+        <span className="ic">🛒</span>List
+      </NavLink>
       <NavLink to="/kitchen">
         <span className="ic">▤</span>Kitchen
-      </NavLink>
-      <NavLink to="/settings">
-        <span className="ic">⚙</span>Settings
       </NavLink>
     </nav>
   );

@@ -2,10 +2,12 @@
 // Runtime-neutral like bot.ts: everything outside comes in through SchedulerDeps.
 //   morning_menu  one message per cook covering all her homes, in visit order
 //   menu_cutoff   a meal decided by the family goes to the cook; an undecided one gets the cook's 1/2/3
+//   use_soon_nudge  a morning alert in the app when something should be used today or tomorrow
+//   weekly_check  a Sunday alert asking the family to confirm what is still at home
 // It also closes meals whose time has passed: marked cooked, ingredients taken out of stock.
 
 import { morningMenuText, pickMealQuestion, QUESTION_LIFETIME_MS, type OpenQuestion } from "../../../packages/engines/src/conversation/index.ts";
-import { cookFallback, cookedChanges, ENGINE_VERSION, type CookedIngredientRow, type PlanningFacts } from "../../../packages/engines/src/suggest/index.ts";
+import { cookFallback, cookedChanges, ENGINE_VERSION, nameList, useSoonItems, type CookedIngredientRow, type PlanningFacts } from "../../../packages/engines/src/suggest/index.ts";
 
 export interface SchedulerDeps {
   rpc<T = unknown>(fn: string, args: Record<string, unknown>): Promise<T>;
@@ -78,8 +80,35 @@ async function runTask(deps: SchedulerDeps, t: DueTask): Promise<Date | null> {
     }
     case "menu_cutoff":
       return t.household_id ? cutoff(deps, t, now) : null;
+    case "use_soon_nudge": {
+      if (!t.household_id) return null;
+      const f = await deps.rpc<PlanningFacts>("planning_facts", { p_household: t.household_id, p_date: t.payload.date ?? null });
+      const soon = useSoonItems(f, now);
+      if (!soon.length) return null;
+      await deps.rpc("sched_add_alert", {
+        p_household: t.household_id,
+        p_kind: "use_soon",
+        p_title: `Use the ${nameList(soon.map((s) => s.name))} soon`,
+        p_body: "Pick a dish that uses it before it spoils.",
+        p_link: "/plan",
+        p_dedupe: `usesoon:${t.payload.date}`,
+      });
+      return null;
+    }
+    case "weekly_check": {
+      if (!t.household_id) return null;
+      await deps.rpc("sched_add_alert", {
+        p_household: t.household_id,
+        p_kind: "weekly_check",
+        p_title: "Quick kitchen check",
+        p_body: "Tap through the things we are least sure about. It takes a minute.",
+        p_link: "/check",
+        p_dedupe: `weekly:${t.payload.date}`,
+      });
+      return null;
+    }
     default:
-      return null; // later steps add the rest
+      return null;
   }
 }
 

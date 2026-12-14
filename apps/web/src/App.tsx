@@ -7,6 +7,8 @@ import { Kitchen } from "./family/kitchen/Kitchen";
 import { Settings } from "./family/settings/Settings";
 import { Pick } from "./family/plan/Pick";
 import { Week } from "./family/plan/Week";
+import { List } from "./family/list/List";
+import { WeeklyCheck } from "./family/kitchen/WeeklyCheck";
 import { useSession } from "./lib/session";
 import { CookApp, CookLogin } from "./cook/CookApp";
 import { isConfigured } from "./lib/supabase";
@@ -78,7 +80,9 @@ function Family() {
           <Route path="/" element={<Home />} />
           <Route path="/plan" element={<Week />} />
           <Route path="/pick/:date/:meal" element={<Pick />} />
+          <Route path="/list" element={<List />} />
           <Route path="/kitchen" element={<Kitchen />} />
+          <Route path="/check" element={<WeeklyCheck />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </>
