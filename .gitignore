@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.pg-local/
+coverage/
+*.log
+.DS_Store
+supabase/.temp/
+build/
