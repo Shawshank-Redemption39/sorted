@@ -1,0 +1,331 @@
+# Sorted starter catalog: dishes and Sorted's own recipe for each
+#
+# A dish is the idea ("dal tadka"). Its ingredients here are Sorted's starter
+# recipe for 4 people. "versions" are other recipes of the same dish, such as
+# a Jain version. Families and cooks add their own recipes in the app later.
+#
+# Fields:
+#   id, name, hi (Hindi name), cuisine, meals (breakfast, lunch, dinner)
+#   tags     light, regular, heavy, quick, one_pot, festive, kids, side, bread, rice
+#   video    YouTube search phrase (defaults to "<name> recipe")
+#   main     the ingredients that make the dish: item: lot | little | a count for 4 people
+#   garnish  nice to have, the dish works without it
+#   masala   tempering and spices: "a little" each unless a map is given
+#
+# Diet flags (veg, egg, non-veg, Jain-safe, onion-garlic) are worked out from
+# the ingredients automatically, so they can never be typed wrong.
+#
+# DRAFT for review: ingredient amounts are typical home amounts, not exact.
+
+# ---------- North Indian ----------
+- {id: dal_tadka, name: Dal tadka, hi: दाल तड़का, cuisine: north_indian, meals: [lunch, dinner], tags: [light],
+   main: {toor_dal: lot, tomato: 1, onion: 1}, garnish: {coriander_leaves: little},
+   masala: [jeera, turmeric, red_chilli_powder, garlic, hing, ghee, salt],
+   versions: [{id: jain, label: Jain version, main: {toor_dal: lot, tomato: 2}, garnish: {coriander_leaves: little}, masala: [jeera, turmeric, red_chilli_powder, hing, ghee, salt]}]}
+- {id: dal_fry, name: Dal fry, hi: दाल फ्राई, cuisine: north_indian, meals: [lunch, dinner], tags: [light],
+   main: {toor_dal: lot, moong_dal: little, onion: 1, tomato: 2}, garnish: {coriander_leaves: little},
+   masala: [jeera, turmeric, red_chilli_powder, ginger_garlic_paste, green_chilli, garam_masala, cooking_oil, salt]}
+- {id: dal_makhani, name: Dal makhani, hi: दाल मखनी, cuisine: north_indian, meals: [dinner], tags: [heavy, festive],
+   main: {whole_urad: lot, rajma: little, tomato: 3, butter: little, fresh_cream: little, onion: 1},
+   masala: [ginger_garlic_paste, red_chilli_powder, kashmiri_chilli, garam_masala, kasuri_methi, salt]}
+- {id: chana_dal_lauki, name: Chana dal lauki, hi: चना दाल लौकी, cuisine: north_indian, meals: [lunch, dinner], tags: [light],
+   main: {chana_dal: lot, bottle_gourd: 1, tomato: 1}, masala: [jeera, turmeric, red_chilli_powder, ginger, hing, ghee, salt]}
+- {id: moong_dal_palak, name: Palak moong dal, hi: पालक मूंग दाल, cuisine: north_indian, meals: [lunch, dinner], tags: [light],
+   main: {moong_dal: lot, spinach: lot, tomato: 1}, masala: [jeera, turmeric, garlic, red_chilli_powder, ghee, salt]}
+- {id: rajma, name: Rajma, hi: राजमा, cuisine: north_indian, meals: [lunch, dinner], tags: [regular],
+   main: {rajma: lot, onion: 2, tomato: 3}, garnish: {coriander_leaves: little},
+   masala: [ginger_garlic_paste, jeera, turmeric, red_chilli_powder, coriander_powder, garam_masala, bay_leaf, cooking_oil, salt]}
+- {id: chole, name: Chole, hi: छोले, cuisine: north_indian, meals: [lunch, dinner], tags: [regular],
+   main: {kabuli_chana: lot, onion: 2, tomato: 2}, garnish: {coriander_leaves: little, lemon: 1},
+   masala: [ginger_garlic_paste, chole_masala, tea, bay_leaf, red_chilli_powder, cooking_oil, salt]}
+- {id: kadhi_pakora, name: Kadhi pakora, hi: कढ़ी पकोड़ा, cuisine: north_indian, meals: [lunch, dinner], tags: [regular],
+   main: {curd: lot, besan: lot, onion: 1}, masala: [methi_seeds, jeera, turmeric, red_chilli_powder, hing, dry_red_chilli, cooking_oil, salt]}
+- {id: aloo_gobi, name: Aloo gobi, hi: आलू गोभी, cuisine: north_indian, meals: [lunch, dinner], tags: [regular],
+   main: {potato: 2, cauliflower: 1, tomato: 1}, garnish: {coriander_leaves: little},
+   masala: [jeera, turmeric, red_chilli_powder, coriander_powder, ginger, green_chilli, cooking_oil, salt]}
+- {id: aloo_matar, name: Aloo matar, hi: आलू मटर, cuisine: north_indian, meals: [lunch, dinner], tags: [regular],
+   main: {potato: 3, green_peas: lot, tomato: 2, onion: 1}, garnish: {coriander_leaves: little},
+   masala: [jeera, turmeric, red_chilli_powder, coriander_powder, garam_masala, ginger, cooking_oil, salt]}
+- {id: jeera_aloo, name: Jeera aloo, hi: जीरा आलू, cuisine: north_indian, meals: [lunch, dinner], tags: [quick, side],
+   main: {potato: 4}, garnish: {coriander_leaves: little}, masala: [jeera, turmeric, red_chilli_powder, amchur, green_chilli, cooking_oil, salt]}
+- {id: bhindi_masala, name: Bhindi masala, hi: भिंडी मसाला, cuisine: north_indian, meals: [lunch, dinner], tags: [regular],
+   main: {okra: lot, onion: 2, tomato: 1}, masala: [jeera, turmeric, red_chilli_powder, coriander_powder, amchur, cooking_oil, salt],
+   versions: [{id: jain, label: Jain version, main: {okra: lot, tomato: 2}, masala: [jeera, turmeric, red_chilli_powder, coriander_powder, amchur, hing, cooking_oil, salt]}]}
+- {id: baingan_bharta, name: Baingan bharta, hi: बैंगन भरता, cuisine: north_indian, meals: [lunch, dinner], tags: [regular],
+   main: {big_brinjal: 2, onion: 2, tomato: 2}, garnish: {coriander_leaves: little}, masala: [garlic, green_chilli, red_chilli_powder, mustard_oil, salt]}
+- {id: palak_paneer, name: Palak paneer, hi: पालक पनीर, cuisine: north_indian, meals: [lunch, dinner], tags: [regular],
+   main: {spinach: lot, paneer: lot, onion: 1, tomato: 1}, garnish: {fresh_cream: little},
+   masala: [ginger_garlic_paste, green_chilli, jeera, garam_masala, kasuri_methi, ghee, salt],
+   versions: [{id: jain, label: Jain version, main: {spinach: lot, paneer: lot, tomato: 2}, garnish: {fresh_cream: little}, masala: [green_chilli, jeera, hing, garam_masala, kasuri_methi, ghee, salt]}]}
+- {id: matar_paneer, name: Matar paneer, hi: मटर पनीर, cuisine: north_indian, meals: [lunch, dinner], tags: [regular],
+   main: {paneer: lot, green_peas: lot, onion: 2, tomato: 3}, garnish: {coriander_leaves: little},
+   masala: [ginger_garlic_paste, turmeric, red_chilli_powder, coriander_powder, garam_masala, cooking_oil, salt]}
+- {id: paneer_bhurji, name: Paneer bhurji, hi: पनीर भुर्जी, cuisine: north_indian, meals: [breakfast, dinner], tags: [quick],
+   main: {paneer: lot, onion: 1, tomato: 2, capsicum: 1}, garnish: {coriander_leaves: little},
+   masala: [jeera, turmeric, red_chilli_powder, green_chilli, garam_masala, butter, salt]}
+- {id: kadai_paneer, name: Kadai paneer, hi: कड़ाही पनीर, cuisine: north_indian, meals: [dinner], tags: [heavy],
+   main: {paneer: lot, capsicum: 2, onion: 2, tomato: 3}, masala: [ginger_garlic_paste, coriander_powder, dry_red_chilli, kasuri_methi, garam_masala, cooking_oil, salt]}
+- {id: shahi_paneer, name: Shahi paneer, hi: शाही पनीर, cuisine: north_indian, meals: [dinner], tags: [heavy, festive],
+   main: {paneer: lot, tomato: 3, onion: 2, cashew: little, fresh_cream: little},
+   masala: [ginger_garlic_paste, whole_spices, kashmiri_chilli, garam_masala, butter, sugar, salt]}
+- {id: mix_veg, name: Mix veg, hi: मिक्स वेज, cuisine: north_indian, meals: [lunch, dinner], tags: [regular],
+   main: {potato: 1, carrot: 2, french_beans: little, green_peas: little, cauliflower: 1, tomato: 2, onion: 1},
+   masala: [jeera, turmeric, red_chilli_powder, coriander_powder, kitchen_king, ginger_garlic_paste, cooking_oil, salt]}
+- {id: lauki_sabzi, name: Lauki sabzi, hi: लौकी की सब्जी, cuisine: north_indian, meals: [lunch, dinner], tags: [light],
+   main: {bottle_gourd: 1, tomato: 1}, masala: [jeera, turmeric, coriander_powder, green_chilli, ginger, hing, cooking_oil, salt]}
+- {id: tinda_or_turai, name: Turai sabzi, hi: तुरई की सब्जी, cuisine: north_indian, meals: [lunch, dinner], tags: [light],
+   main: {ridge_gourd: lot, tomato: 1, onion: 1}, masala: [jeera, turmeric, red_chilli_powder, coriander_powder, cooking_oil, salt]}
+- {id: karela_sabzi, name: Bharwa karela, hi: भरवां करेला, cuisine: north_indian, meals: [lunch, dinner], tags: [regular],
+   main: {bitter_gourd: 4, onion: 2}, masala: [saunf, amchur, red_chilli_powder, coriander_powder, turmeric, cooking_oil, salt]}
+- {id: gajar_matar, name: Gajar matar, hi: गाजर मटर, cuisine: north_indian, meals: [lunch, dinner], tags: [light],
+   main: {carrot: 4, green_peas: lot}, masala: [jeera, turmeric, red_chilli_powder, coriander_powder, ginger, cooking_oil, salt]}
+- {id: cabbage_sabzi, name: Patta gobi sabzi, hi: पत्ता गोभी की सब्जी, cuisine: north_indian, meals: [lunch, dinner], tags: [light, quick],
+   main: {cabbage: 1, green_peas: little}, masala: [jeera, turmeric, green_chilli, red_chilli_powder, cooking_oil, salt]}
+- {id: methi_aloo, name: Aloo methi, hi: आलू मेथी, cuisine: north_indian, meals: [lunch, dinner], tags: [regular],
+   main: {fenugreek_leaves: lot, potato: 3}, masala: [jeera, turmeric, red_chilli_powder, garlic, green_chilli, cooking_oil, salt]}
+- {id: sarson_saag, name: Sarson ka saag, hi: सरसों का साग, cuisine: north_indian, meals: [lunch, dinner], tags: [heavy],
+   main: {mustard_greens: lot, spinach: lot, onion: 1}, masala: [ginger, garlic, green_chilli, ghee, butter, salt]}
+- {id: soya_chunks_curry, name: Soya chunks curry, hi: सोया चंक्स करी, cuisine: north_indian, meals: [lunch, dinner], tags: [regular],
+   main: {soya_chunks: lot, onion: 2, tomato: 2}, masala: [ginger_garlic_paste, turmeric, red_chilli_powder, coriander_powder, garam_masala, cooking_oil, salt]}
+- {id: mushroom_matar, name: Mushroom matar, hi: मशरूम मटर, cuisine: north_indian, meals: [dinner], tags: [regular],
+   main: {mushroom: lot, green_peas: little, onion: 2, tomato: 2}, masala: [ginger_garlic_paste, turmeric, red_chilli_powder, garam_masala, cooking_oil, salt]}
+- {id: aloo_paratha, name: Aloo paratha, hi: आलू पराठा, cuisine: north_indian, meals: [breakfast, dinner], tags: [heavy, bread],
+   main: {atta: lot, potato: 4}, garnish: {curd: little, butter: little}, masala: [ajwain, green_chilli, coriander_leaves, red_chilli_powder, amchur, ghee, salt]}
+- {id: gobi_paratha, name: Gobi paratha, hi: गोभी पराठा, cuisine: north_indian, meals: [breakfast, dinner], tags: [heavy, bread],
+   main: {atta: lot, cauliflower: 1}, garnish: {curd: little}, masala: [ajwain, green_chilli, ginger, red_chilli_powder, ghee, salt]}
+- {id: methi_thepla_paratha, name: Methi paratha, hi: मेथी पराठा, cuisine: north_indian, meals: [breakfast, dinner], tags: [bread],
+   main: {atta: lot, fenugreek_leaves: lot}, garnish: {curd: little}, masala: [ajwain, turmeric, red_chilli_powder, ghee, salt]}
+- {id: paneer_paratha, name: Paneer paratha, hi: पनीर पराठा, cuisine: north_indian, meals: [breakfast, dinner], tags: [heavy, bread],
+   main: {atta: lot, paneer: lot}, garnish: {curd: little}, masala: [green_chilli, coriander_leaves, red_chilli_powder, ghee, salt]}
+- {id: chole_bhature, name: Chole bhature, hi: छोले भटूरे, cuisine: north_indian, meals: [lunch], tags: [heavy, festive],
+   main: {kabuli_chana: lot, maida: lot, curd: little, onion: 2, tomato: 2}, masala: [chole_masala, ginger_garlic_paste, cooking_oil, baking_soda, salt]}
+- {id: veg_pulao, name: Veg pulao, hi: वेज पुलाव, cuisine: north_indian, meals: [lunch, dinner], tags: [one_pot, rice],
+   main: {rice: lot, carrot: 1, french_beans: little, green_peas: little, onion: 1}, masala: [whole_spices, bay_leaf, jeera, ghee, salt]}
+- {id: matar_pulao, name: Matar pulao, hi: मटर पुलाव, cuisine: north_indian, meals: [lunch, dinner], tags: [one_pot, rice, quick],
+   main: {rice: lot, green_peas: lot}, masala: [jeera, whole_spices, bay_leaf, ghee, salt]}
+- {id: jeera_rice, name: Jeera rice, hi: जीरा राइस, cuisine: north_indian, meals: [lunch, dinner], tags: [rice, side, quick],
+   main: {rice: lot}, masala: [jeera, ghee, bay_leaf, salt]}
+- {id: veg_biryani, name: Veg biryani, hi: वेज बिरयानी, cuisine: north_indian, meals: [lunch, dinner], tags: [heavy, festive, one_pot, rice],
+   main: {rice: lot, potato: 2, carrot: 1, french_beans: little, onion: 3, curd: little}, garnish: {mint: little, coriander_leaves: little},
+   masala: [whole_spices, ginger_garlic_paste, garam_masala, red_chilli_powder, ghee, salt]}
+- {id: kadhi_chawal, name: Punjabi kadhi with rice, hi: कढ़ी चावल, cuisine: north_indian, meals: [lunch], tags: [one_pot, rice],
+   main: {curd: lot, besan: little, rice: lot}, masala: [methi_seeds, jeera, turmeric, red_chilli_powder, hing, ghee, salt]}
+- {id: raita, name: Boondi or cucumber raita, hi: रायता, cuisine: north_indian, meals: [lunch, dinner], tags: [side, quick],
+   main: {curd: lot, cucumber: 1}, garnish: {coriander_leaves: little}, masala: [jeera_powder, red_chilli_powder, salt]}
+- {id: chicken_curry, name: Chicken curry, hi: चिकन करी, cuisine: north_indian, meals: [lunch, dinner], tags: [regular],
+   main: {chicken: lot, onion: 3, tomato: 2, curd: little}, garnish: {coriander_leaves: little},
+   masala: [ginger_garlic_paste, turmeric, red_chilli_powder, coriander_powder, garam_masala, whole_spices, cooking_oil, salt]}
+- {id: butter_chicken, name: Butter chicken, hi: बटर चिकन, cuisine: north_indian, meals: [dinner], tags: [heavy, festive],
+   main: {chicken: lot, tomato: 4, butter: lot, fresh_cream: little, curd: little, cashew: little},
+   masala: [ginger_garlic_paste, kashmiri_chilli, garam_masala, kasuri_methi, sugar, salt]}
+- {id: mutton_curry, name: Mutton curry, hi: मटन करी, cuisine: north_indian, meals: [lunch, dinner], tags: [heavy],
+   main: {mutton: lot, onion: 3, tomato: 2, curd: little}, masala: [ginger_garlic_paste, whole_spices, turmeric, red_chilli_powder, coriander_powder, garam_masala, cooking_oil, salt]}
+- {id: egg_curry, name: Egg curry, hi: अंडा करी, cuisine: north_indian, meals: [lunch, dinner], tags: [regular],
+   main: {egg: 6, onion: 2, tomato: 2}, garnish: {coriander_leaves: little},
+   masala: [ginger_garlic_paste, turmeric, red_chilli_powder, coriander_powder, garam_masala, cooking_oil, salt]}
+- {id: chicken_biryani, name: Chicken biryani, hi: चिकन बिरयानी, cuisine: north_indian, meals: [lunch, dinner], tags: [heavy, festive, one_pot, rice],
+   main: {rice: lot, chicken: lot, onion: 3, curd: little}, garnish: {mint: little, coriander_leaves: little},
+   masala: [whole_spices, ginger_garlic_paste, garam_masala, red_chilli_powder, turmeric, ghee, salt]}
+
+# ---------- South Indian ----------
+- {id: sambar_rice, name: Sambar, hi: सांबर, cuisine: south_indian, meals: [lunch, dinner], tags: [regular],
+   main: {toor_dal: lot, drumstick: 2, tomato: 2, onion: 1, tamarind: little}, garnish: {coriander_leaves: little},
+   masala: [sambar_powder, mustard_seeds, curry_leaves, hing, dry_red_chilli, turmeric, cooking_oil, salt],
+   versions: [{id: jain, label: Jain version, main: {toor_dal: lot, drumstick: 2, tomato: 2, bottle_gourd: 1, tamarind: little}, masala: [sambar_powder, mustard_seeds, curry_leaves, hing, dry_red_chilli, turmeric, cooking_oil, salt]}]}
+- {id: rasam, name: Rasam, hi: रसम, cuisine: south_indian, meals: [lunch, dinner], tags: [light, quick],
+   main: {tomato: 3, tamarind: little, toor_dal: little}, garnish: {coriander_leaves: little},
+   masala: [rasam_powder, black_pepper, jeera, garlic, mustard_seeds, curry_leaves, hing, ghee, salt]}
+- {id: idli_sambar, name: Idli sambar, hi: इडली सांबर, cuisine: south_indian, meals: [breakfast, dinner], tags: [light],
+   main: {dosa_batter: lot, toor_dal: little, tomato: 1, onion: 1}, masala: [sambar_powder, mustard_seeds, curry_leaves, tamarind, cooking_oil, salt]}
+- {id: masala_dosa, name: Masala dosa, hi: मसाला डोसा, cuisine: south_indian, meals: [breakfast, dinner], tags: [regular],
+   main: {dosa_batter: lot, potato: 4, onion: 2}, masala: [mustard_seeds, urad_dal, curry_leaves, turmeric, green_chilli, cooking_oil, salt]}
+- {id: plain_dosa, name: Plain dosa with chutney, hi: सादा डोसा, cuisine: south_indian, meals: [breakfast, dinner], tags: [quick],
+   main: {dosa_batter: lot, coconut: 1}, masala: [mustard_seeds, curry_leaves, green_chilli, chana_dal, cooking_oil, salt]}
+- {id: uttapam, name: Onion tomato uttapam, hi: उत्तपम, cuisine: south_indian, meals: [breakfast, dinner], tags: [quick],
+   main: {dosa_batter: lot, onion: 2, tomato: 2}, garnish: {coriander_leaves: little}, masala: [green_chilli, cooking_oil, salt]}
+- {id: upma, name: Upma, hi: उपमा, cuisine: south_indian, meals: [breakfast], tags: [quick, light],
+   main: {suji: lot, onion: 1}, garnish: {coriander_leaves: little, lemon: 1},
+   masala: [mustard_seeds, urad_dal, chana_dal, curry_leaves, ginger, green_chilli, cooking_oil, salt],
+   versions: [{id: jain, label: Jain version, main: {suji: lot, tomato: 1, green_peas: little}, masala: [mustard_seeds, urad_dal, curry_leaves, green_chilli, hing, cooking_oil, salt]}]}
+- {id: lemon_rice, name: Lemon rice, hi: लेमन राइस, cuisine: south_indian, meals: [lunch], tags: [quick, rice],
+   main: {rice: lot, lemon: 2, peanuts: little}, masala: [mustard_seeds, chana_dal, urad_dal, curry_leaves, turmeric, green_chilli, hing, cooking_oil, salt]}
+- {id: curd_rice, name: Curd rice, hi: दही चावल, cuisine: south_indian, meals: [lunch, dinner], tags: [light, rice, quick],
+   main: {rice: lot, curd: lot}, garnish: {pomegranate: 1, coriander_leaves: little},
+   masala: [mustard_seeds, urad_dal, curry_leaves, ginger, green_chilli, hing, cooking_oil, salt]}
+- {id: tomato_rice, name: Tomato rice, hi: टमाटर राइस, cuisine: south_indian, meals: [lunch], tags: [one_pot, rice],
+   main: {rice: lot, tomato: 4, onion: 1}, masala: [mustard_seeds, curry_leaves, ginger_garlic_paste, red_chilli_powder, garam_masala, cooking_oil, salt]}
+- {id: bisi_bele_bath, name: Bisi bele bath, hi: बिसी बेले भात, cuisine: south_indian, meals: [lunch, dinner], tags: [one_pot, rice],
+   main: {rice: lot, toor_dal: lot, carrot: 1, french_beans: little, green_peas: little, tamarind: little},
+   masala: [sambar_powder, mustard_seeds, curry_leaves, cashew, ghee, salt]}
+- {id: avial, name: Avial, hi: अवियल, cuisine: south_indian, meals: [lunch], tags: [regular],
+   main: {drumstick: 2, carrot: 2, french_beans: little, raw_banana: 1, coconut: 1, curd: little}, masala: [curry_leaves, green_chilli, jeera, coconut_oil, salt]}
+- {id: beans_poriyal, name: Beans poriyal, hi: बीन्स पोरियल, cuisine: south_indian, meals: [lunch, dinner], tags: [light, side],
+   main: {french_beans: lot, coconut: 1}, masala: [mustard_seeds, urad_dal, curry_leaves, dry_red_chilli, cooking_oil, salt]}
+- {id: cabbage_poriyal, name: Cabbage poriyal, hi: पत्ता गोभी पोरियल, cuisine: south_indian, meals: [lunch, dinner], tags: [light, side, quick],
+   main: {cabbage: 1, coconut: 1}, masala: [mustard_seeds, urad_dal, curry_leaves, green_chilli, cooking_oil, salt]}
+- {id: potato_fry, name: Urulai roast (potato fry), hi: आलू फ्राई, cuisine: south_indian, meals: [lunch, dinner], tags: [side],
+   main: {potato: 4}, masala: [mustard_seeds, curry_leaves, sambar_powder, red_chilli_powder, turmeric, cooking_oil, salt]}
+- {id: vada_sambar, name: Medu vada with sambar, hi: मेदु वड़ा, cuisine: south_indian, meals: [breakfast], tags: [heavy, festive],
+   main: {urad_dal: lot, toor_dal: little, tomato: 1, onion: 1}, masala: [black_pepper, curry_leaves, green_chilli, ginger, sambar_powder, cooking_oil, salt]}
+- {id: pongal, name: Ven pongal, hi: पोंगल, cuisine: south_indian, meals: [breakfast, dinner], tags: [one_pot, light],
+   main: {rice: lot, moong_dal: lot}, masala: [black_pepper, jeera, ginger, curry_leaves, cashew, ghee, salt]}
+- {id: coconut_chutney, name: Coconut chutney, hi: नारियल चटनी, cuisine: south_indian, meals: [breakfast, dinner], tags: [side, quick],
+   main: {coconut: 1, chana_dal: little}, masala: [green_chilli, mustard_seeds, curry_leaves, cooking_oil, salt]}
+- {id: ragi_dosa, name: Ragi dosa, hi: रागी डोसा, cuisine: south_indian, meals: [breakfast], tags: [light],
+   main: {ragi_flour: lot, rice_flour: little, onion: 1}, masala: [jeera, green_chilli, curry_leaves, cooking_oil, salt]}
+- {id: kerala_fish_curry, name: Kerala fish curry, hi: फिश करी, cuisine: south_indian, meals: [lunch, dinner], tags: [regular],
+   main: {fish: lot, coconut: 1, tomato: 1, onion: 1, tamarind: little}, masala: [ginger_garlic_paste, kashmiri_chilli, turmeric, curry_leaves, coconut_oil, salt]}
+- {id: chettinad_chicken, name: Chicken chettinad, hi: चिकन चेटीनाड, cuisine: south_indian, meals: [dinner], tags: [heavy],
+   main: {chicken: lot, onion: 2, tomato: 2, coconut: 1}, masala: [black_pepper, saunf, whole_spices, dry_red_chilli, ginger_garlic_paste, curry_leaves, cooking_oil, salt]}
+- {id: egg_roast, name: Kerala egg roast, hi: अंडा रोस्ट, cuisine: south_indian, meals: [breakfast, dinner], tags: [regular],
+   main: {egg: 6, onion: 3, tomato: 1}, masala: [ginger_garlic_paste, kashmiri_chilli, garam_masala, curry_leaves, coconut_oil, salt]}
+
+# ---------- Gujarati ----------
+- {id: gujarati_dal, name: Gujarati dal, hi: गुजराती दाल, cuisine: gujarati, meals: [lunch], tags: [light],
+   main: {toor_dal: lot, tomato: 1, jaggery: little, lemon: 1, peanuts: little},
+   masala: [mustard_seeds, jeera, methi_seeds, curry_leaves, hing, turmeric, ginger, green_chilli, ghee, salt]}
+- {id: gujarati_kadhi, name: Gujarati kadhi, hi: गुजराती कढ़ी, cuisine: gujarati, meals: [lunch, dinner], tags: [light],
+   main: {curd: lot, besan: little, jaggery: little}, masala: [mustard_seeds, jeera, methi_seeds, curry_leaves, whole_spices, ginger, green_chilli, hing, ghee, salt]}
+- {id: sev_tameta, name: Sev tameta nu shaak, hi: सेव टमाटर, cuisine: gujarati, meals: [dinner], tags: [quick],
+   main: {tomato: 5, sev: lot}, garnish: {coriander_leaves: little}, masala: [mustard_seeds, jeera, hing, turmeric, red_chilli_powder, jaggery, cooking_oil, salt]}
+- {id: undhiyu, name: Undhiyu, hi: उंधियू, cuisine: gujarati, meals: [lunch], tags: [heavy, festive],
+   main: {fenugreek_leaves: lot, besan: little, potato: 2, sweet_potato: 1, brinjal: 3, french_beans: lot, raw_banana: 1, yam: little},
+   masala: [ginger, green_chilli, garlic, coconut, sesame, ajwain, cooking_oil, salt]}
+- {id: bateta_nu_shaak, name: Bataka nu shaak, hi: बटाटा नु शाक, cuisine: gujarati, meals: [lunch, dinner], tags: [quick],
+   main: {potato: 4, tomato: 1}, masala: [mustard_seeds, jeera, hing, turmeric, red_chilli_powder, coriander_powder, jaggery, cooking_oil, salt]}
+- {id: ringan_bataka, name: Ringan bataka nu shaak, hi: बैंगन आलू, cuisine: gujarati, meals: [lunch, dinner], tags: [regular],
+   main: {brinjal: 4, potato: 2, tomato: 1}, masala: [mustard_seeds, hing, turmeric, red_chilli_powder, coriander_powder, cooking_oil, salt]}
+- {id: bhinda_nu_shaak, name: Bhinda nu shaak, hi: भिंडा नु शाक, cuisine: gujarati, meals: [lunch, dinner], tags: [quick],
+   main: {okra: lot}, masala: [jeera, hing, turmeric, red_chilli_powder, coriander_powder, cooking_oil, salt]}
+- {id: tindora_shaak, name: Tindora nu shaak, hi: टिंडोरा शाक, cuisine: gujarati, meals: [lunch, dinner], tags: [light],
+   main: {tindora: lot}, masala: [mustard_seeds, hing, turmeric, red_chilli_powder, coriander_powder, cooking_oil, salt]}
+- {id: dhokla, name: Khaman dhokla, hi: ढोकला, cuisine: gujarati, meals: [breakfast], tags: [light],
+   main: {besan: lot, curd: little, lemon: 1}, masala: [mustard_seeds, green_chilli, curry_leaves, baking_soda, sugar, cooking_oil, salt]}
+- {id: thepla, name: Methi thepla, hi: थेपला, cuisine: gujarati, meals: [breakfast, dinner], tags: [bread],
+   main: {atta: lot, fenugreek_leaves: lot, curd: little}, garnish: {pickle: little}, masala: [turmeric, red_chilli_powder, sesame, ajwain, cooking_oil, salt]}
+- {id: handvo, name: Handvo, hi: हांडवो, cuisine: gujarati, meals: [dinner], tags: [regular],
+   main: {rice: lot, toor_dal: little, chana_dal: little, bottle_gourd: 1, curd: little}, masala: [mustard_seeds, sesame, ginger, green_chilli, baking_soda, cooking_oil, salt]}
+- {id: khichdi_kadhi, name: Khichdi kadhi, hi: खिचड़ी कढ़ी, cuisine: gujarati, meals: [dinner], tags: [light, one_pot],
+   main: {rice: lot, moong_dal: lot, curd: lot, besan: little}, masala: [jeera, hing, turmeric, ghee, curry_leaves, salt]}
+- {id: dal_dhokli, name: Dal dhokli, hi: दाल ढोकली, cuisine: gujarati, meals: [lunch, dinner], tags: [one_pot],
+   main: {toor_dal: lot, atta: lot, tomato: 1, peanuts: little, jaggery: little},
+   masala: [mustard_seeds, jeera, turmeric, red_chilli_powder, ajwain, whole_spices, hing, ghee, salt]}
+- {id: muthiya, name: Methi muthiya, hi: मुठिया, cuisine: gujarati, meals: [breakfast], tags: [regular],
+   main: {fenugreek_leaves: lot, atta: lot, besan: little}, masala: [sesame, mustard_seeds, turmeric, red_chilli_powder, sugar, cooking_oil, salt]}
+- {id: sev_usal, name: Sev usal, hi: सेव उसल, cuisine: gujarati, meals: [breakfast, dinner], tags: [regular],
+   main: {green_peas: lot, sev: lot, onion: 2, tomato: 2}, masala: [garam_masala, red_chilli_powder, ginger_garlic_paste, cooking_oil, salt]}
+- {id: chhole_gujarati, name: Vaal nu shaak style chana, hi: चना नु शाक, cuisine: gujarati, meals: [lunch], tags: [regular],
+   main: {kala_chana: lot, tomato: 1}, masala: [ajwain, hing, turmeric, red_chilli_powder, jaggery, cooking_oil, salt]}
+
+# ---------- Maharashtrian ----------
+- {id: varan_bhaat, name: Varan bhaat, hi: वरण भात, cuisine: maharashtrian, meals: [lunch, dinner], tags: [light, rice],
+   main: {toor_dal: lot, rice: lot}, garnish: {lemon: 1}, masala: [turmeric, hing, ghee, salt]}
+- {id: amti, name: Amti, hi: आमटी, cuisine: maharashtrian, meals: [lunch, dinner], tags: [light],
+   main: {toor_dal: lot, kokum: little, jaggery: little}, garnish: {coriander_leaves: little},
+   masala: [goda_masala, mustard_seeds, jeera, curry_leaves, hing, turmeric, cooking_oil, salt]}
+- {id: kanda_poha, name: Kanda poha, hi: कांदा पोहा, cuisine: maharashtrian, meals: [breakfast], tags: [quick, light],
+   main: {poha: lot, onion: 2, potato: 1}, garnish: {coriander_leaves: little, lemon: 1, sev: little},
+   masala: [mustard_seeds, curry_leaves, turmeric, green_chilli, peanuts, sugar, cooking_oil, salt],
+   versions: [{id: jain, label: Jain version (no onion, no potato), main: {poha: lot, green_peas: little}, garnish: {coriander_leaves: little, lemon: 1}, masala: [mustard_seeds, curry_leaves, turmeric, green_chilli, peanuts, hing, sugar, cooking_oil, salt]}]}
+- {id: misal_pav, name: Misal pav, hi: मिसळ पाव, cuisine: maharashtrian, meals: [breakfast, lunch], tags: [heavy],
+   main: {matki: lot, pav: 2, onion: 2, tomato: 1}, garnish: {sev: little, lemon: 1, coriander_leaves: little},
+   masala: [goda_masala, ginger_garlic_paste, red_chilli_powder, desiccated_coconut, cooking_oil, salt]}
+- {id: pav_bhaji, name: Pav bhaji, hi: पाव भाजी, cuisine: maharashtrian, meals: [dinner], tags: [heavy, kids],
+   main: {pav: 2, potato: 4, cauliflower: 1, green_peas: little, capsicum: 1, tomato: 4, onion: 2, butter: lot},
+   garnish: {lemon: 1, coriander_leaves: little}, masala: [pav_bhaji_masala, ginger_garlic_paste, red_chilli_powder, salt]}
+- {id: batata_bhaji, name: Batata bhaji, hi: बटाटा भाजी, cuisine: maharashtrian, meals: [lunch, dinner], tags: [quick],
+   main: {potato: 4}, garnish: {coriander_leaves: little}, masala: [mustard_seeds, curry_leaves, turmeric, green_chilli, hing, cooking_oil, salt]}
+- {id: bharli_vangi, name: Bharli vangi, hi: भरली वांगी, cuisine: maharashtrian, meals: [lunch, dinner], tags: [regular],
+   main: {brinjal: 6, peanuts: little, desiccated_coconut: little, onion: 1}, masala: [goda_masala, sesame, red_chilli_powder, jaggery, tamarind, cooking_oil, salt]}
+- {id: zunka, name: Zunka, hi: झुणका, cuisine: maharashtrian, meals: [lunch, dinner], tags: [quick],
+   main: {besan: lot, onion: 3}, masala: [mustard_seeds, jeera, garlic, green_chilli, turmeric, hing, cooking_oil, salt]}
+- {id: pithla_bhakri, name: Pithla bhakri, hi: पिठलं भाकरी, cuisine: maharashtrian, meals: [lunch, dinner], tags: [regular, bread],
+   main: {besan: lot, jowar_atta: lot, onion: 1}, masala: [mustard_seeds, garlic, green_chilli, curry_leaves, turmeric, cooking_oil, salt]}
+- {id: usal, name: Matki usal, hi: मटकी उसळ, cuisine: maharashtrian, meals: [lunch, dinner], tags: [regular],
+   main: {matki: lot, onion: 1, tomato: 1}, masala: [goda_masala, mustard_seeds, curry_leaves, desiccated_coconut, cooking_oil, salt]}
+- {id: sabudana_khichdi, name: Sabudana khichdi, hi: साबूदाना खिचड़ी, cuisine: maharashtrian, meals: [breakfast], tags: [light],
+   main: {sabudana: lot, peanuts: lot, potato: 1}, garnish: {lemon: 1, coriander_leaves: little}, masala: [jeera, green_chilli, ghee, sugar, salt]}
+- {id: methi_bhaji, name: Methichi bhaji, hi: मेथीची भाजी, cuisine: maharashtrian, meals: [lunch, dinner], tags: [light],
+   main: {fenugreek_leaves: lot, moong_dal: little}, masala: [garlic, green_chilli, mustard_seeds, turmeric, cooking_oil, salt]}
+- {id: kobi_bhaji, name: Kobichi bhaji, hi: कोबीची भाजी, cuisine: maharashtrian, meals: [lunch, dinner], tags: [light, quick],
+   main: {cabbage: 1, chana_dal: little}, masala: [mustard_seeds, hing, turmeric, green_chilli, desiccated_coconut, cooking_oil, salt]}
+- {id: masale_bhaat, name: Masale bhaat, hi: मसाले भात, cuisine: maharashtrian, meals: [lunch, dinner], tags: [one_pot, rice],
+   main: {rice: lot, brinjal: 3, green_peas: little}, masala: [goda_masala, mustard_seeds, curry_leaves, whole_spices, cashew, cooking_oil, salt]}
+- {id: thalipeeth, name: Thalipeeth, hi: थालीपीठ, cuisine: maharashtrian, meals: [breakfast], tags: [bread],
+   main: {jowar_atta: lot, bajra_atta: little, besan: little, onion: 1}, garnish: {curd: little, butter: little},
+   masala: [jeera, coriander_powder, red_chilli_powder, ajwain, coriander_leaves, cooking_oil, salt]}
+- {id: kolambi_curry, name: Kolambi masala, hi: झींगा मसाला, cuisine: maharashtrian, meals: [lunch, dinner], tags: [regular],
+   main: {prawns: lot, onion: 2, tomato: 1, coconut: 1, kokum: little}, masala: [ginger_garlic_paste, kashmiri_chilli, turmeric, goda_masala, cooking_oil, salt]}
+
+# ---------- Bengali ----------
+- {id: masoor_dal_bengali, name: Musur dal, hi: मसूर दाल, cuisine: bengali, meals: [lunch, dinner], tags: [light, quick],
+   main: {masoor_dal: lot, tomato: 1, onion: 1}, masala: [kalonji, dry_red_chilli, green_chilli, turmeric, mustard_oil, salt]}
+- {id: cholar_dal, name: Cholar dal, hi: छोलार दाल, cuisine: bengali, meals: [lunch], tags: [festive],
+   main: {chana_dal: lot, desiccated_coconut: little, raisins: little}, masala: [whole_spices, bay_leaf, jeera, ginger, sugar, ghee, turmeric, salt]}
+- {id: aloo_posto, name: Aloo posto, hi: आलू पोस्तो, cuisine: bengali, meals: [lunch], tags: [regular],
+   main: {potato: 4, poppy_seeds: lot}, masala: [kalonji, green_chilli, mustard_oil, turmeric, salt]}
+- {id: shukto, name: Shukto, hi: शुक्तो, cuisine: bengali, meals: [lunch], tags: [light],
+   main: {bitter_gourd: 1, raw_banana: 1, sweet_potato: 1, brinjal: 1, drumstick: 1, milk: 1},
+   masala: [panch_phoron, mustard_seeds, ginger, ghee, sugar, salt]}
+- {id: begun_bhaja, name: Begun bhaja, hi: बेगुन भाजा, cuisine: bengali, meals: [lunch, dinner], tags: [side, quick],
+   main: {big_brinjal: 1}, masala: [turmeric, red_chilli_powder, mustard_oil, sugar, salt]}
+- {id: labra, name: Labra (mixed veg), hi: लाबड़ा, cuisine: bengali, meals: [lunch], tags: [regular],
+   main: {pumpkin: lot, potato: 2, brinjal: 2, radish: 1, spinach: little}, masala: [panch_phoron, dry_red_chilli, ginger, mustard_oil, sugar, turmeric, salt]}
+- {id: macher_jhol, name: Macher jhol, hi: माछेर झोल, cuisine: bengali, meals: [lunch, dinner], tags: [regular],
+   main: {fish: lot, potato: 2, tomato: 1}, masala: [kalonji, turmeric, red_chilli_powder, jeera_powder, ginger, green_chilli, mustard_oil, salt]}
+- {id: chingri_malai, name: Chingri malaikari, hi: चिंगरी मलाई करी, cuisine: bengali, meals: [dinner], tags: [festive],
+   main: {prawns: lot, coconut: 1, onion: 2}, masala: [whole_spices, ginger, green_chilli, turmeric, ghee, sugar, salt]}
+- {id: kosha_mangsho, name: Kosha mangsho, hi: कोशा मांग्शो, cuisine: bengali, meals: [lunch, dinner], tags: [heavy, festive],
+   main: {mutton: lot, onion: 3, potato: 2, curd: little}, masala: [ginger_garlic_paste, whole_spices, red_chilli_powder, turmeric, mustard_oil, sugar, salt]}
+- {id: dimer_dalna, name: Dimer dalna, hi: डिमेर दालना, cuisine: bengali, meals: [lunch, dinner], tags: [regular],
+   main: {egg: 6, potato: 2, onion: 2, tomato: 1}, masala: [ginger_garlic_paste, turmeric, red_chilli_powder, garam_masala, bay_leaf, mustard_oil, salt]}
+- {id: luchi_alur_dom, name: Luchi alur dom, hi: लूची आलूर दम, cuisine: bengali, meals: [breakfast, dinner], tags: [heavy, festive],
+   main: {maida: lot, potato: 5, tomato: 1}, masala: [ginger, jeera, bay_leaf, garam_masala, red_chilli_powder, cooking_oil, sugar, salt]}
+
+# ---------- Basics: everyday staples and quick meals ----------
+- {id: roti, name: Roti, hi: रोटी, cuisine: basics, meals: [lunch, dinner], tags: [bread, side], main: {atta: lot}, masala: [ghee, salt]}
+- {id: plain_rice, name: Steamed rice, hi: चावल, cuisine: basics, meals: [lunch, dinner], tags: [rice, side], main: {rice: lot}}
+- {id: khichdi, name: Moong dal khichdi, hi: खिचड़ी, cuisine: basics, meals: [lunch, dinner], tags: [light, one_pot],
+   main: {rice: lot, moong_dal: lot}, garnish: {papad: little, curd: little}, masala: [jeera, turmeric, hing, ghee, salt]}
+- {id: masala_khichdi, name: Masala khichdi, hi: मसाला खिचड़ी, cuisine: basics, meals: [dinner], tags: [one_pot],
+   main: {rice: lot, moong_dal: lot, potato: 1, green_peas: little, tomato: 1, onion: 1}, masala: [jeera, turmeric, red_chilli_powder, garam_masala, ghee, salt]}
+- {id: dalia_khichdi, name: Dalia khichdi, hi: दलिया खिचड़ी, cuisine: basics, meals: [breakfast, dinner], tags: [light, one_pot],
+   main: {dalia: lot, moong_dal: little, carrot: 1, green_peas: little}, masala: [jeera, turmeric, ghee, salt]}
+- {id: green_salad, name: Green salad, hi: सलाद, cuisine: basics, meals: [lunch, dinner], tags: [side, light, quick],
+   main: {cucumber: 2, tomato: 2, onion: 1}, garnish: {lemon: 1}, masala: [chaat_masala, salt]}
+- {id: sprouts_salad, name: Sprouts chaat, hi: स्प्राउट्स चाट, cuisine: basics, meals: [breakfast], tags: [light, quick],
+   main: {whole_moong: lot, onion: 1, tomato: 1, cucumber: 1}, garnish: {lemon: 1, coriander_leaves: little}, masala: [chaat_masala, salt]}
+- {id: besan_chilla, name: Besan chilla, hi: बेसन चीला, cuisine: basics, meals: [breakfast, dinner], tags: [quick],
+   main: {besan: lot, onion: 1, tomato: 1}, garnish: {coriander_leaves: little}, masala: [ajwain, green_chilli, turmeric, red_chilli_powder, cooking_oil, salt]}
+- {id: moong_chilla, name: Moong dal chilla, hi: मूंग दाल चीला, cuisine: basics, meals: [breakfast], tags: [light],
+   main: {moong_dal: lot}, garnish: {paneer: little}, masala: [ginger, green_chilli, jeera, cooking_oil, salt]}
+- {id: suji_cheela, name: Rava cheela, hi: सूजी चीला, cuisine: basics, meals: [breakfast], tags: [quick],
+   main: {suji: lot, curd: little, onion: 1, tomato: 1}, masala: [green_chilli, coriander_leaves, cooking_oil, salt]}
+- {id: oats_upma, name: Masala oats, hi: मसाला ओट्स, cuisine: basics, meals: [breakfast], tags: [light, quick],
+   main: {oats: lot, onion: 1, tomato: 1, carrot: 1}, masala: [mustard_seeds, turmeric, green_chilli, cooking_oil, salt]}
+- {id: vermicelli_upma, name: Vermicelli upma, hi: सेवइयां उपमा, cuisine: basics, meals: [breakfast], tags: [quick],
+   main: {vermicelli: lot, onion: 1, carrot: 1, green_peas: little}, masala: [mustard_seeds, curry_leaves, green_chilli, cooking_oil, salt]}
+- {id: masala_omelette, name: Masala omelette, hi: मसाला ऑमलेट, cuisine: basics, meals: [breakfast, dinner], tags: [quick],
+   main: {egg: 4, onion: 1, tomato: 1}, garnish: {bread: 1}, masala: [green_chilli, turmeric, red_chilli_powder, butter, salt]}
+- {id: egg_bhurji, name: Egg bhurji, hi: अंडा भुर्जी, cuisine: basics, meals: [breakfast, dinner], tags: [quick],
+   main: {egg: 6, onion: 2, tomato: 1}, garnish: {pav: 1, coriander_leaves: little}, masala: [green_chilli, turmeric, red_chilli_powder, pav_bhaji_masala, butter, salt]}
+- {id: veg_sandwich, name: Veg sandwich, hi: वेज सैंडविच, cuisine: basics, meals: [breakfast, dinner], tags: [quick, kids],
+   main: {bread: 1, cucumber: 1, tomato: 2, potato: 2, butter: little}, garnish: {cheese: little}, masala: [chaat_masala, mint, salt]}
+- {id: bread_omelette_toast, name: Bread butter toast, hi: ब्रेड बटर टोस्ट, cuisine: basics, meals: [breakfast], tags: [quick, kids],
+   main: {bread: 1, butter: little}}
+- {id: veg_maggi, name: Masala noodles, hi: मसाला मैगी, cuisine: basics, meals: [breakfast, dinner], tags: [quick, kids],
+   main: {noodles: 4, onion: 1, capsicum: 1, carrot: 1, green_peas: little}, masala: [cooking_oil]}
+- {id: hakka_noodles, name: Veg hakka noodles, hi: हक्का नूडल्स, cuisine: basics, meals: [dinner], tags: [kids],
+   main: {noodles: 4, cabbage: 1, capsicum: 1, carrot: 1, spring_onion: little}, masala: [soy_sauce, garlic, black_pepper, cooking_oil, salt]}
+- {id: veg_fried_rice, name: Veg fried rice, hi: वेज फ्राइड राइस, cuisine: basics, meals: [dinner], tags: [kids, rice],
+   main: {rice: lot, carrot: 1, french_beans: little, capsicum: 1, cabbage: 1, spring_onion: little}, masala: [soy_sauce, garlic, black_pepper, cooking_oil, salt]}
+- {id: pasta_red_sauce, name: Red sauce pasta, hi: पास्ता, cuisine: basics, meals: [dinner], tags: [kids],
+   main: {pasta: lot, tomato: 5, capsicum: 1, onion: 1}, garnish: {cheese: little}, masala: [garlic, black_pepper, red_chilli_powder, tomato_ketchup, cooking_oil, salt]}
+- {id: sheera, name: Suji halwa, hi: सूजी हलवा, cuisine: basics, meals: [breakfast], tags: [festive],
+   main: {suji: lot, ghee: lot, sugar: lot, milk: 1}, garnish: {cashew: little, raisins: little}, masala: [whole_spices]}
+- {id: kheer, name: Rice kheer, hi: खीर, cuisine: basics, meals: [lunch, dinner], tags: [festive, side],
+   main: {milk: 4, rice: little, sugar: lot}, garnish: {almonds: little, cashew: little}, masala: [whole_spices]}
+- {id: masala_chai_snack, name: Poha chivda, hi: पोहा चिवड़ा, cuisine: basics, meals: [breakfast], tags: [quick],
+   main: {poha: lot, peanuts: lot}, masala: [mustard_seeds, curry_leaves, turmeric, green_chilli, sugar, cooking_oil, salt]}
+- {id: tofu_bhurji, name: Tofu bhurji, hi: टोफू भुर्जी, cuisine: basics, meals: [breakfast, dinner], tags: [quick, light],
+   main: {tofu: lot, onion: 1, tomato: 2, capsicum: 1}, masala: [jeera, turmeric, red_chilli_powder, green_chilli, cooking_oil, salt]}

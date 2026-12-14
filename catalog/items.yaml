@@ -1,0 +1,198 @@
+# Sorted starter catalog: items
+#
+# Every item a kitchen can hold, with all the names people use for it.
+# This file is reviewed by a person before every change goes live.
+#
+# Fields (short names keep one item per line):
+#   id      stable id, lower case, never changes once used
+#   name    English name the family sees
+#   names   every other name: Hindi (Roman and Devanagari), regional, common spellings
+#   shelf   where it shows in kitchen setup: vegetables, fruits, dairy, grains, dals,
+#           masalas, oils, packaged, meat_fish, bakery
+#   track   count (pieces, packets) or level (plenty / some / running out / out)
+#   unit    what one count means, or how it is usually bought
+#   fresh   fast (2-4 days), week (5-9 days), long (no date kept)
+#   life    shelf life in days, if different from its group
+#   daily   usual use per day, for items that run down daily (milk)
+#   price   typical city price in rupees, per "per". DRAFT: to be checked against
+#           grocery apps and the government's daily retail prices before launch
+#   diet    veg (default), egg or nonveg
+#   root    true if not eaten by Jain homes (root vegetables, onion, garlic, mushroom)
+#   og      true for onion, garlic and things made from them
+#   basic   true for everyday masalas assumed to be in stock unless marked out
+#   tags    gluten, dairy, nuts: used for "foods to avoid"
+
+# ---------- Vegetables ----------
+- {id: onion, name: Onion, names: [pyaz, pyaaz, kanda, kaanda, प्याज, कांदा, vengayam, eerulli], shelf: vegetables, track: count, unit: pcs, fresh: long, life: 30, price: 35, per: kg, root: true, og: true}
+- {id: tomato, name: Tomato, names: [tamatar, tamaatar, tameta, टमाटर, thakkali, tomatar], shelf: vegetables, track: count, unit: pcs, fresh: week, price: 40, per: kg}
+- {id: potato, name: Potato, names: [aloo, alu, batata, आलू, बटाटा, urulaikizhangu], shelf: vegetables, track: count, unit: pcs, fresh: long, life: 30, price: 35, per: kg, root: true}
+- {id: garlic, name: Garlic, names: [lehsun, lahsun, lasun, लहसुन, लसूण, poondu], shelf: vegetables, track: level, unit: pack, fresh: long, life: 30, price: 40, per: 100 g, root: true, og: true}
+- {id: ginger, name: Ginger, names: [adrak, adrakh, aadu, अदरक, आले, inji], shelf: vegetables, track: level, unit: piece, fresh: week, life: 14, price: 20, per: 100 g, root: true}
+- {id: green_chilli, name: Green chilli, names: [hari mirch, mirchi, hari mirchi, हरी मिर्च, मिरची, pachai milagai], shelf: vegetables, track: level, unit: pack, fresh: week, life: 10, price: 10, per: 100 g}
+- {id: coriander_leaves, name: Coriander leaves, names: [dhaniya, dhania, hara dhaniya, kothimbir, कोथिंबीर, धनिया, धनिया पत्ता, kothamalli, cilantro], shelf: vegetables, track: level, unit: bunch, fresh: fast, life: 4, price: 15, per: bunch}
+- {id: mint, name: Mint, names: [pudina, पुदीना, pudhina], shelf: vegetables, track: level, unit: bunch, fresh: fast, life: 4, price: 15, per: bunch}
+- {id: curry_leaves, name: Curry leaves, names: [kadi patta, kadipatta, kadhi patta, कढ़ी पत्ता, karuvepillai, kadhipatta], shelf: vegetables, track: level, unit: bunch, fresh: week, life: 7, price: 10, per: bunch}
+- {id: lemon, name: Lemon, names: [nimbu, neembu, limbu, नींबू, लिंबू, elumichai], shelf: vegetables, track: count, unit: pcs, fresh: week, life: 10, price: 5, per: piece}
+- {id: spinach, name: Spinach, names: [palak, पालक, keerai, palakura], shelf: vegetables, track: level, unit: bunch, fresh: fast, life: 3, price: 30, per: bunch}
+- {id: fenugreek_leaves, name: Fenugreek leaves, names: [methi, methi patta, मेथी, venthaya keerai, fresh methi], shelf: vegetables, track: level, unit: bunch, fresh: fast, life: 3, price: 25, per: bunch}
+- {id: cauliflower, name: Cauliflower, names: [gobi, gobhi, phool gobi, phool gobhi, फूलगोभी, गोभी, flower], shelf: vegetables, track: count, unit: pcs, fresh: week, life: 6, price: 40, per: piece}
+- {id: cabbage, name: Cabbage, names: [patta gobi, patta gobhi, bandh gobi, पत्ता गोभी, kobi, muttaikose], shelf: vegetables, track: count, unit: pcs, fresh: week, life: 10, price: 40, per: piece}
+- {id: okra, name: Okra, names: [bhindi, bhendi, भिंडी, vendakkai, ladies finger, lady finger], shelf: vegetables, track: level, unit: pack, fresh: fast, life: 4, price: 60, per: kg}
+- {id: brinjal, name: Brinjal, names: [baingan, baigan, vangi, vange, बैंगन, वांगी, kathirikai, eggplant], shelf: vegetables, track: count, unit: pcs, fresh: week, life: 6, price: 50, per: kg}
+- {id: big_brinjal, name: Big brinjal (for bharta), names: [bharta baingan, bada baingan, bharte ka baingan, भरता बैंगन], shelf: vegetables, track: count, unit: pcs, fresh: week, life: 6, price: 30, per: piece}
+- {id: capsicum, name: Capsicum, names: [shimla mirch, shimla mirchi, शिमला मिर्च, bell pepper, capsicum mirch], shelf: vegetables, track: count, unit: pcs, fresh: week, life: 7, price: 80, per: kg}
+- {id: carrot, name: Carrot, names: [gajar, गाजर, gajjar, carret], shelf: vegetables, track: count, unit: pcs, fresh: week, life: 10, price: 50, per: kg, root: true}
+- {id: green_peas, name: Green peas, names: [matar, mattar, vatana, मटर, वाटाणा, pattani, peas], shelf: vegetables, track: level, unit: pack, fresh: week, life: 5, price: 80, per: kg}
+- {id: frozen_peas, name: Frozen peas, names: [frozen matar, फ्रोजन मटर], shelf: packaged, track: level, unit: packet, fresh: long, price: 70, per: 500 g}
+- {id: french_beans, name: French beans, names: [beans, फरसबी, farasbi, fansi, bean], shelf: vegetables, track: level, unit: pack, fresh: week, life: 5, price: 80, per: kg}
+- {id: cluster_beans, name: Cluster beans, names: [gawar, guvar, gavar, ग्वार, kothavarangai], shelf: vegetables, track: level, unit: pack, fresh: week, life: 5, price: 80, per: kg}
+- {id: bottle_gourd, name: Bottle gourd, names: [lauki, ghiya, dudhi, doodhi, लौकी, दुधी, sorakkai], shelf: vegetables, track: count, unit: pcs, fresh: week, life: 7, price: 40, per: piece}
+- {id: ridge_gourd, name: Ridge gourd, names: [turai, tori, turiya, dodka, तुरई, दोडका, peerkangai], shelf: vegetables, track: level, unit: pack, fresh: week, life: 5, price: 60, per: kg}
+- {id: bitter_gourd, name: Bitter gourd, names: [karela, karele, कारले, करेला, pavakkai], shelf: vegetables, track: count, unit: pcs, fresh: week, life: 6, price: 60, per: kg}
+- {id: pumpkin, name: Pumpkin, names: [kaddu, kaddoo, lal bhopla, कद्दू, भोपळा, poosanikai, sitaphal], shelf: vegetables, track: level, unit: piece, fresh: week, life: 7, price: 40, per: kg}
+- {id: radish, name: Radish, names: [mooli, muli, मूली, mula, mullangi], shelf: vegetables, track: count, unit: pcs, fresh: week, life: 6, price: 40, per: kg, root: true}
+- {id: beetroot, name: Beetroot, names: [chukandar, चुकंदर, beet], shelf: vegetables, track: count, unit: pcs, fresh: week, life: 10, price: 50, per: kg, root: true}
+- {id: sweet_potato, name: Sweet potato, names: [shakarkandi, shakarkand, रताळे, शकरकंदी, ratale], shelf: vegetables, track: count, unit: pcs, fresh: long, life: 14, price: 60, per: kg, root: true}
+- {id: colocasia, name: Colocasia, names: [arbi, arvi, अरबी, alu kanda, seppankizhangu], shelf: vegetables, track: level, unit: pack, fresh: week, life: 7, price: 60, per: kg, root: true}
+- {id: drumstick, name: Drumstick, names: [sahjan, shevga, शेवगा, सहजन, murungakkai, drumsticks], shelf: vegetables, track: count, unit: pcs, fresh: week, life: 6, price: 10, per: piece}
+- {id: raw_banana, name: Raw banana, names: [kaccha kela, kacha kela, kachha kela, कच्चा केला, vazhakkai, plantain], shelf: vegetables, track: count, unit: pcs, fresh: week, life: 5, price: 10, per: piece}
+- {id: mushroom, name: Mushroom, names: [khumb, मशरूम, mushrooms], shelf: vegetables, track: level, unit: packet, fresh: fast, life: 3, price: 50, per: 200 g, root: true}
+- {id: corn, name: Sweet corn, names: [makka, makai, bhutta, मक्का, भुट्टा, corn], shelf: vegetables, track: level, unit: pack, fresh: week, life: 5, price: 40, per: 250 g}
+- {id: cucumber, name: Cucumber, names: [kheera, khira, kakdi, खीरा, काकडी, vellarikai], shelf: vegetables, track: count, unit: pcs, fresh: week, life: 6, price: 40, per: kg}
+- {id: spring_onion, name: Spring onion, names: [hara pyaz, hari pyaz, kanda paat, हरा प्याज], shelf: vegetables, track: level, unit: bunch, fresh: fast, life: 4, price: 20, per: bunch, root: true, og: true}
+- {id: dill_leaves, name: Dill leaves, names: [suva, shepu, sowa, सोआ, शेपू], shelf: vegetables, track: level, unit: bunch, fresh: fast, life: 3, price: 20, per: bunch}
+- {id: mustard_greens, name: Mustard greens, names: [sarson, sarson ka saag, सरसों, सरसों का साग], shelf: vegetables, track: level, unit: bunch, fresh: fast, life: 3, price: 40, per: bunch}
+- {id: raw_mango, name: Raw mango, names: [kairi, kacchi kairi, कैरी, mangai], shelf: vegetables, track: count, unit: pcs, fresh: week, life: 7, price: 30, per: piece}
+- {id: tindora, name: Ivy gourd, names: [tindora, tondli, kundru, कुंदरू, tendli, kovakkai], shelf: vegetables, track: level, unit: pack, fresh: week, life: 5, price: 60, per: kg}
+- {id: parwal, name: Pointed gourd, names: [parwal, potol, परवल], shelf: vegetables, track: level, unit: pack, fresh: week, life: 5, price: 80, per: kg}
+- {id: yam, name: Yam, names: [suran, jimikand, सूरन, जिमीकंद, senai], shelf: vegetables, track: level, unit: piece, fresh: long, life: 20, price: 60, per: kg, root: true}
+
+# ---------- Fruits ----------
+- {id: banana, name: Banana, names: [kela, kele, केला, केळी, vazhaipazham, keli], shelf: fruits, track: count, unit: pcs, fresh: week, life: 5, price: 60, per: dozen}
+- {id: apple, name: Apple, names: [seb, saib, सेब, safarchand], shelf: fruits, track: count, unit: pcs, fresh: week, life: 14, price: 180, per: kg}
+- {id: papaya, name: Papaya, names: [papita, पपीता, papai], shelf: fruits, track: count, unit: pcs, fresh: week, life: 5, price: 50, per: kg}
+- {id: orange, name: Orange, names: [santra, santre, narangi, संतरा, mosambi orange], shelf: fruits, track: count, unit: pcs, fresh: week, life: 10, price: 80, per: kg}
+- {id: sweet_lime, name: Sweet lime, names: [mosambi, mausambi, मोसंबी], shelf: fruits, track: count, unit: pcs, fresh: week, life: 10, price: 70, per: kg}
+- {id: pomegranate, name: Pomegranate, names: [anar, anaar, अनार, dalimb, डाळिंब], shelf: fruits, track: count, unit: pcs, fresh: week, life: 14, price: 180, per: kg}
+- {id: grapes, name: Grapes, names: [angoor, angur, अंगूर, draksh, द्राक्ष], shelf: fruits, track: level, unit: pack, fresh: week, life: 5, price: 100, per: 500 g}
+- {id: guava, name: Guava, names: [amrood, amrud, peru, अमरूद, पेरू, koyya], shelf: fruits, track: count, unit: pcs, fresh: week, life: 5, price: 80, per: kg}
+- {id: coconut, name: Coconut, names: [nariyal, nariyel, naral, नारियल, नारळ, thengai, fresh coconut], shelf: fruits, track: count, unit: pcs, fresh: week, life: 7, price: 40, per: piece}
+
+# ---------- Dairy and eggs ----------
+- {id: milk, name: Milk, names: [doodh, dudh, दूध, paal, milk packet], shelf: dairy, track: count, unit: packet, fresh: fast, life: 2, daily: 1, price: 34, per: 500 ml packet, tags: [dairy]}
+- {id: curd, name: Curd, names: [dahi, दही, thayir, yogurt, dahee], shelf: dairy, track: level, unit: tub, fresh: fast, life: 4, price: 40, per: 400 g, tags: [dairy]}
+- {id: paneer, name: Paneer, names: [पनीर, cottage cheese, panir], shelf: dairy, track: level, unit: packet, fresh: fast, life: 4, price: 90, per: 200 g, tags: [dairy]}
+- {id: butter, name: Butter, names: [makhan, makkhan, मक्खन, लोणी, loni, amul butter], shelf: dairy, track: level, unit: packet, fresh: long, price: 60, per: 100 g, tags: [dairy]}
+- {id: ghee, name: Ghee, names: [घी, desi ghee, tup, तूप, nei], shelf: oils, track: level, unit: jar, fresh: long, price: 300, per: 500 ml, tags: [dairy], basic: true}
+- {id: fresh_cream, name: Fresh cream, names: [malai, cream, मलाई, amul cream], shelf: dairy, track: level, unit: packet, fresh: week, life: 7, price: 70, per: 250 ml, tags: [dairy]}
+- {id: cheese, name: Cheese, names: [चीज़, cheese slice, cheese cubes], shelf: dairy, track: level, unit: packet, fresh: long, life: 30, price: 120, per: 200 g, tags: [dairy]}
+- {id: buttermilk, name: Buttermilk, names: [chaas, chhach, chaach, छाछ, ताक, taak, mor], shelf: dairy, track: count, unit: packet, fresh: fast, life: 2, price: 15, per: packet, tags: [dairy]}
+- {id: egg, name: Eggs, names: [anda, ande, अंडा, अंडे, muttai, egg, eggs], shelf: dairy, track: count, unit: pcs, fresh: week, life: 14, price: 84, per: dozen, diet: egg}
+
+# ---------- Grains, flours and rice ----------
+- {id: atta, name: Wheat flour (atta), names: [gehu ka atta, gehun atta, आटा, कणिक, kanik, wheat flour, chapati atta], shelf: grains, track: level, unit: bag, fresh: long, price: 55, per: kg, tags: [gluten]}
+- {id: rice, name: Rice, names: [chawal, chaval, tandul, चावल, तांदूळ, arisi, basmati, sona masoori], shelf: grains, track: level, unit: bag, fresh: long, price: 90, per: kg}
+- {id: idli_rice, name: Idli rice, names: [idli chawal, idli arisi, boiled rice, ukda chawal], shelf: grains, track: level, unit: bag, fresh: long, price: 60, per: kg}
+- {id: poha, name: Poha, names: [chivda, flattened rice, पोहा, aval, beaten rice], shelf: grains, track: level, unit: packet, fresh: long, price: 60, per: kg}
+- {id: suji, name: Semolina (suji), names: [sooji, rava, rawa, सूजी, रवा, semolina], shelf: grains, track: level, unit: packet, fresh: long, price: 50, per: 500 g, tags: [gluten]}
+- {id: besan, name: Gram flour (besan), names: [बेसन, chana atta, kadalai maavu, gram flour], shelf: grains, track: level, unit: packet, fresh: long, price: 60, per: 500 g}
+- {id: maida, name: Refined flour (maida), names: [मैदा, all purpose flour, plain flour], shelf: grains, track: level, unit: packet, fresh: long, price: 30, per: 500 g, tags: [gluten]}
+- {id: rice_flour, name: Rice flour, names: [chawal ka atta, tandalache pith, अरिसी मावु, arisi maavu], shelf: grains, track: level, unit: packet, fresh: long, price: 40, per: 500 g}
+- {id: jowar_atta, name: Jowar flour, names: [jowar, jwari, ज्वारी, ज्वार का आटा, sorghum flour], shelf: grains, track: level, unit: packet, fresh: long, price: 60, per: kg}
+- {id: bajra_atta, name: Bajra flour, names: [bajra, bajri, बाजरा, बाजरी, pearl millet flour], shelf: grains, track: level, unit: packet, fresh: long, price: 50, per: kg}
+- {id: ragi_flour, name: Ragi flour, names: [ragi, nachni, नाचणी, रागी, finger millet], shelf: grains, track: level, unit: packet, fresh: long, price: 70, per: kg}
+- {id: oats, name: Oats, names: [ओट्स, rolled oats], shelf: grains, track: level, unit: packet, fresh: long, price: 120, per: kg, tags: [gluten]}
+- {id: vermicelli, name: Vermicelli, names: [seviyan, sevaiyan, shevaya, सेवइयां, semiya], shelf: grains, track: level, unit: packet, fresh: long, price: 40, per: 400 g, tags: [gluten]}
+- {id: sabudana, name: Sabudana, names: [sago, tapioca pearls, साबूदाना, javvarisi], shelf: grains, track: level, unit: packet, fresh: long, price: 60, per: 500 g}
+- {id: dalia, name: Broken wheat (dalia), names: [daliya, lapsi, दलिया, godhuma rava], shelf: grains, track: level, unit: packet, fresh: long, price: 50, per: 500 g, tags: [gluten]}
+- {id: pasta, name: Pasta, names: [macaroni, penne, पास्ता], shelf: packaged, track: level, unit: packet, fresh: long, price: 90, per: 500 g, tags: [gluten]}
+- {id: noodles, name: Noodles, names: [maggi, hakka noodles, नूडल्स], shelf: packaged, track: count, unit: packet, fresh: long, price: 15, per: packet, tags: [gluten]}
+
+# ---------- Dals, beans and pulses ----------
+- {id: toor_dal, name: Toor dal, names: [arhar, arhar dal, tuvar, tuvar dal, तूर, अरहर, तुअर दाल, thuvaram paruppu, pigeon pea], shelf: dals, track: level, unit: packet, fresh: long, price: 160, per: kg}
+- {id: moong_dal, name: Moong dal (yellow), names: [moong, mung dal, peeli moong, मूंग दाल, pasi paruppu, yellow moong], shelf: dals, track: level, unit: packet, fresh: long, price: 130, per: kg}
+- {id: chilka_moong, name: Moong dal (green, split), names: [chilka moong, hari moong dal, छिलका मूंग], shelf: dals, track: level, unit: packet, fresh: long, price: 130, per: kg}
+- {id: whole_moong, name: Whole moong, names: [sabut moong, green gram, साबुत मूंग, hesaru kalu, mung beans], shelf: dals, track: level, unit: packet, fresh: long, price: 130, per: kg}
+- {id: masoor_dal, name: Masoor dal, names: [lal masoor, red lentils, मसूर दाल, masur], shelf: dals, track: level, unit: packet, fresh: long, price: 110, per: kg}
+- {id: whole_masoor, name: Whole masoor, names: [sabut masoor, kali masoor, साबुत मसूर], shelf: dals, track: level, unit: packet, fresh: long, price: 110, per: kg}
+- {id: chana_dal, name: Chana dal, names: [चना दाल, kadalai paruppu, harbhara dal, split bengal gram], shelf: dals, track: level, unit: packet, fresh: long, price: 100, per: kg}
+- {id: urad_dal, name: Urad dal (white), names: [dhuli urad, urad, उड़द दाल, ulundu, udid dal, उडीद डाळ], shelf: dals, track: level, unit: packet, fresh: long, price: 140, per: kg}
+- {id: whole_urad, name: Whole urad (black), names: [sabut urad, kali dal, maa ki dal, साबुत उड़द, black gram], shelf: dals, track: level, unit: packet, fresh: long, price: 140, per: kg}
+- {id: rajma, name: Rajma, names: [राजमा, kidney beans, red kidney beans], shelf: dals, track: level, unit: packet, fresh: long, price: 160, per: kg}
+- {id: kabuli_chana, name: Chickpeas (kabuli chana), names: [chole, chhole, safed chana, kabuli, छोले, काबुली चना, chickpeas], shelf: dals, track: level, unit: packet, fresh: long, price: 140, per: kg}
+- {id: kala_chana, name: Black chana, names: [kala chana, काला चना, harbhara, desi chana, kondakadalai], shelf: dals, track: level, unit: packet, fresh: long, price: 100, per: kg}
+- {id: lobia, name: Black-eyed beans, names: [lobia, chawli, chavli, लोबिया, चवळी, karamani], shelf: dals, track: level, unit: packet, fresh: long, price: 120, per: kg}
+- {id: matki, name: Moth beans, names: [matki, moth, मटकी, मोठ], shelf: dals, track: level, unit: packet, fresh: long, price: 140, per: kg}
+- {id: soya_chunks, name: Soya chunks, names: [soyabean badi, soya badi, nutrela, सोया चंक्स], shelf: packaged, track: level, unit: packet, fresh: long, price: 60, per: 200 g}
+- {id: peanuts, name: Peanuts, names: [moongphali, mungfali, shengdana, शेंगदाणे, मूंगफली, verkadalai, groundnut], shelf: dals, track: level, unit: packet, fresh: long, price: 70, per: 500 g, tags: [nuts]}
+
+# ---------- Masalas and dry goods ----------
+- {id: salt, name: Salt, names: [namak, mitha, नमक, मीठ, uppu], shelf: masalas, track: level, unit: packet, fresh: long, price: 28, per: kg, basic: true}
+- {id: sugar, name: Sugar, names: [cheeni, chini, shakkar, sakhar, चीनी, साखर, sarkarai], shelf: masalas, track: level, unit: packet, fresh: long, price: 48, per: kg, basic: true}
+- {id: jaggery, name: Jaggery, names: [gud, gur, gul, गुड़, गूळ, vellam], shelf: masalas, track: level, unit: packet, fresh: long, price: 70, per: kg}
+- {id: turmeric, name: Turmeric powder, names: [haldi, halad, हल्दी, हळद, manjal], shelf: masalas, track: level, unit: packet, fresh: long, price: 40, per: 100 g, basic: true}
+- {id: red_chilli_powder, name: Red chilli powder, names: [lal mirch, lal mirchi, mirchi powder, lal mirch powder, लाल मिर्च, तिखट, tikhat, milagai podi, chilli powder], shelf: masalas, track: level, unit: packet, fresh: long, price: 50, per: 100 g, basic: true}
+- {id: kashmiri_chilli, name: Kashmiri chilli powder, names: [kashmiri mirch, kashmiri lal mirch, कश्मीरी मिर्च], shelf: masalas, track: level, unit: packet, fresh: long, price: 70, per: 100 g}
+- {id: coriander_powder, name: Coriander powder, names: [dhaniya powder, dhania powder, dhane powder, धनिया पाउडर, malli podi], shelf: masalas, track: level, unit: packet, fresh: long, price: 35, per: 100 g, basic: true}
+- {id: jeera, name: Cumin seeds (jeera), names: [जीरा, jira, cumin, zeera, jeerakam, jire], shelf: masalas, track: level, unit: packet, fresh: long, price: 60, per: 100 g, basic: true}
+- {id: jeera_powder, name: Cumin powder, names: [bhuna jeera, jeera powder, जीरा पाउडर], shelf: masalas, track: level, unit: packet, fresh: long, price: 60, per: 100 g}
+- {id: mustard_seeds, name: Mustard seeds, names: [rai, sarson dana, mohri, राई, मोहरी, kadugu], shelf: masalas, track: level, unit: packet, fresh: long, price: 25, per: 100 g, basic: true}
+- {id: hing, name: Asafoetida (hing), names: [heeng, हींग, हिंग, perungayam, asafoetida], shelf: masalas, track: level, unit: box, fresh: long, price: 60, per: 50 g, basic: true}
+- {id: garam_masala, name: Garam masala, names: [गरम मसाला], shelf: masalas, track: level, unit: packet, fresh: long, price: 70, per: 100 g, basic: true}
+- {id: kitchen_king, name: Sabzi masala, names: [kitchen king, sabji masala, सब्जी मसाला], shelf: masalas, track: level, unit: packet, fresh: long, price: 70, per: 100 g}
+- {id: chole_masala, name: Chole masala, names: [chana masala, छोले मसाला], shelf: masalas, track: level, unit: packet, fresh: long, price: 70, per: 100 g}
+- {id: pav_bhaji_masala, name: Pav bhaji masala, names: [पाव भाजी मसाला], shelf: masalas, track: level, unit: packet, fresh: long, price: 70, per: 100 g}
+- {id: sambar_powder, name: Sambar powder, names: [sambar masala, सांबर मसाला, sambar podi], shelf: masalas, track: level, unit: packet, fresh: long, price: 70, per: 100 g}
+- {id: rasam_powder, name: Rasam powder, names: [rasam masala, rasam podi, रसम पाउडर], shelf: masalas, track: level, unit: packet, fresh: long, price: 70, per: 100 g}
+- {id: goda_masala, name: Goda masala, names: [kala masala, गोडा मसाला], shelf: masalas, track: level, unit: packet, fresh: long, price: 80, per: 100 g}
+- {id: chaat_masala, name: Chaat masala, names: [चाट मसाला], shelf: masalas, track: level, unit: packet, fresh: long, price: 50, per: 100 g}
+- {id: amchur, name: Dry mango powder (amchur), names: [amchoor, आमचूर], shelf: masalas, track: level, unit: packet, fresh: long, price: 50, per: 100 g}
+- {id: kasuri_methi, name: Kasuri methi, names: [dried methi, कसूरी मेथी], shelf: masalas, track: level, unit: packet, fresh: long, price: 30, per: 50 g}
+- {id: methi_seeds, name: Fenugreek seeds, names: [methi dana, methi seeds, मेथी दाना, vendhayam], shelf: masalas, track: level, unit: packet, fresh: long, price: 20, per: 100 g}
+- {id: saunf, name: Fennel seeds (saunf), names: [sonf, badishep, सौंफ, बडीशेप, fennel], shelf: masalas, track: level, unit: packet, fresh: long, price: 40, per: 100 g}
+- {id: ajwain, name: Carom seeds (ajwain), names: [ova, ओवा, अजवाइन, omam, carom], shelf: masalas, track: level, unit: packet, fresh: long, price: 40, per: 100 g}
+- {id: black_pepper, name: Black pepper, names: [kali mirch, kaali mirch, miri, काली मिर्च, मिरी, milagu], shelf: masalas, track: level, unit: packet, fresh: long, price: 80, per: 100 g}
+- {id: dry_red_chilli, name: Dry red chilli, names: [sukhi lal mirch, sukhi mirch, सूखी लाल मिर्च, vara milagai, lal mirchi sabut], shelf: masalas, track: level, unit: packet, fresh: long, price: 40, per: 100 g}
+- {id: bay_leaf, name: Bay leaf, names: [tej patta, tejpatta, तेज पत्ता, तमालपत्र, tamalpatra], shelf: masalas, track: level, unit: packet, fresh: long, price: 20, per: 50 g}
+- {id: whole_spices, name: Whole spices (elaichi, laung, dalchini), names: [khada masala, sabut masala, खड़ा मसाला, elaichi, laung, dalchini, cardamom, cloves, cinnamon], shelf: masalas, track: level, unit: box, fresh: long, price: 120, per: box}
+- {id: tamarind, name: Tamarind, names: [imli, chinch, इमली, चिंच, puli], shelf: masalas, track: level, unit: packet, fresh: long, price: 40, per: 200 g}
+- {id: kokum, name: Kokum, names: [amsul, आमसूल, कोकम], shelf: masalas, track: level, unit: packet, fresh: long, price: 50, per: 100 g}
+- {id: sesame, name: Sesame seeds, names: [til, तिल, तीळ, ellu], shelf: masalas, track: level, unit: packet, fresh: long, price: 40, per: 100 g}
+- {id: poppy_seeds, name: Poppy seeds, names: [khus khus, khaskhas, posto, खसखस, पोस्तो], shelf: masalas, track: level, unit: packet, fresh: long, price: 120, per: 50 g}
+- {id: panch_phoron, name: Panch phoron, names: [paanch phoron, पंच फोरन, bengali five spice], shelf: masalas, track: level, unit: packet, fresh: long, price: 40, per: 100 g}
+- {id: kalonji, name: Nigella seeds, names: [kalonji, kalo jeera, कलौंजी], shelf: masalas, track: level, unit: packet, fresh: long, price: 40, per: 100 g}
+- {id: baking_soda, name: Baking soda, names: [meetha soda, khane ka soda, eno, सोडा], shelf: masalas, track: level, unit: packet, fresh: long, price: 20, per: 100 g}
+- {id: ginger_garlic_paste, name: Ginger garlic paste, names: [adrak lehsun paste, adrak lahsun paste, अदरक लहसुन पेस्ट, gg paste], shelf: packaged, track: level, unit: jar, fresh: long, life: 30, price: 50, per: 200 g, root: true, og: true}
+- {id: dry_ginger, name: Dry ginger powder, names: [sonth, saunth, सोंठ, sunth, chukku], shelf: masalas, track: level, unit: packet, fresh: long, price: 50, per: 50 g}
+
+# ---------- Oils ----------
+- {id: cooking_oil, name: Cooking oil, names: [tel, refined oil, sunflower oil, तेल, oil, ennai, sunflower], shelf: oils, track: level, unit: bottle, fresh: long, price: 160, per: litre, basic: true}
+- {id: mustard_oil, name: Mustard oil, names: [sarson ka tel, sarson tel, सरसों का तेल, kachi ghani], shelf: oils, track: level, unit: bottle, fresh: long, price: 180, per: litre}
+- {id: groundnut_oil, name: Groundnut oil, names: [mungfali tel, shengdana tel, शेंगदाणा तेल, kadalai ennai, peanut oil], shelf: oils, track: level, unit: bottle, fresh: long, price: 200, per: litre, tags: [nuts]}
+- {id: coconut_oil, name: Coconut oil, names: [nariyal tel, nariyal ka tel, खोबरेल तेल, thengai ennai], shelf: oils, track: level, unit: bottle, fresh: long, price: 250, per: 500 ml}
+
+# ---------- Packaged and pantry ----------
+- {id: desiccated_coconut, name: Dry coconut, names: [sukha nariyal, khopra, kopra, खोबरे, सूखा नारियल, copra], shelf: packaged, track: level, unit: packet, fresh: long, price: 60, per: 200 g}
+- {id: cashew, name: Cashews, names: [kaju, काजू, mundiri], shelf: packaged, track: level, unit: packet, fresh: long, price: 250, per: 250 g, tags: [nuts]}
+- {id: almonds, name: Almonds, names: [badam, बादाम], shelf: packaged, track: level, unit: packet, fresh: long, price: 250, per: 250 g, tags: [nuts]}
+- {id: raisins, name: Raisins, names: [kishmish, manuka, किशमिश, bedana], shelf: packaged, track: level, unit: packet, fresh: long, price: 100, per: 250 g}
+- {id: sev, name: Sev, names: [सेव, bhujia sev, nylon sev], shelf: packaged, track: level, unit: packet, fresh: long, price: 45, per: 200 g}
+- {id: papad, name: Papad, names: [पापड़, appalam, papadum], shelf: packaged, track: level, unit: packet, fresh: long, price: 60, per: 200 g}
+- {id: pickle, name: Pickle, names: [achar, achaar, lonche, अचार, लोणचे, oorugai], shelf: packaged, track: level, unit: jar, fresh: long, price: 120, per: 400 g}
+- {id: tomato_ketchup, name: Tomato ketchup, names: [ketchup, sauce, टोमैटो सॉस, tomato sauce], shelf: packaged, track: level, unit: bottle, fresh: long, price: 120, per: 1 kg}
+- {id: soy_sauce, name: Soy sauce, names: [soya sauce, सोया सॉस], shelf: packaged, track: level, unit: bottle, fresh: long, price: 70, per: 200 ml}
+- {id: tea, name: Tea, names: [chai patti, chaha, चाय पत्ती, चहा, tea leaves], shelf: packaged, track: level, unit: packet, fresh: long, price: 140, per: 250 g}
+- {id: coffee, name: Coffee, names: [kaapi, कॉफ़ी, filter coffee powder, instant coffee], shelf: packaged, track: level, unit: jar, fresh: long, price: 200, per: 100 g}
+- {id: honey, name: Honey, names: [shahad, madh, शहद, मध, then], shelf: packaged, track: level, unit: bottle, fresh: long, price: 200, per: 500 g}
+- {id: dosa_batter, name: Idli / dosa batter, names: [dosa batter, idli batter, idli dosa batter, maavu, डोसा बैटर], shelf: dairy, track: level, unit: packet, fresh: fast, life: 3, price: 70, per: kg}
+- {id: tofu, name: Tofu, names: [टोफू, soya paneer], shelf: dairy, track: level, unit: packet, fresh: fast, life: 5, price: 90, per: 200 g}
+
+# ---------- Bread and bakery ----------
+- {id: bread, name: Bread, names: [double roti, ब्रेड, bread packet, brown bread], shelf: bakery, track: count, unit: packet, fresh: fast, life: 4, price: 50, per: packet, tags: [gluten]}
+- {id: pav, name: Pav, names: [ladi pav, पाव, buns, pao], shelf: bakery, track: count, unit: packet, fresh: fast, life: 3, price: 40, per: packet of 6, tags: [gluten]}
+
+# ---------- Meat and fish ----------
+- {id: chicken, name: Chicken, names: [murgi, murga, मुर्गा, चिकन, kozhi, chicken curry cut], shelf: meat_fish, track: level, unit: packet, fresh: fast, life: 2, price: 260, per: kg, diet: nonveg}
+- {id: mutton, name: Mutton, names: [gosht, मटन, गोश्त, goat meat, aattu kari], shelf: meat_fish, track: level, unit: packet, fresh: fast, life: 2, price: 800, per: kg, diet: nonveg}
+- {id: fish, name: Fish, names: [machli, machhi, masa, मछली, मासा, meen, rohu, surmai, pomfret], shelf: meat_fish, track: level, unit: packet, fresh: fast, life: 2, price: 500, per: kg, diet: nonveg}
+- {id: prawns, name: Prawns, names: [jhinga, kolambi, झींगा, कोळंबी, eral, shrimp], shelf: meat_fish, track: level, unit: packet, fresh: fast, life: 2, price: 600, per: kg, diet: nonveg}

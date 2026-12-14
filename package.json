@@ -1,0 +1,28 @@
+{
+  "name": "sorted",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Sorted: a household kitchen app for Indian homes with a cook (proof of concept)",
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "test": "vitest run",
+    "test:engines": "vitest run packages",
+    "test:catalog": "vitest run tests/catalog",
+    "test:db": "vitest run tests/db",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.tests.json --noEmit",
+    "catalog:check": "tsx scripts/build-seed.ts --check",
+    "catalog:seed": "tsx scripts/build-seed.ts",
+    "catalog:review": "tsx scripts/build-review-page.ts",
+    "db:local": "bash scripts/local-db.sh"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/pg": "^8.11.10",
+    "pg": "^8.13.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8",
+    "yaml": "^2.6.1"
+  }
+}

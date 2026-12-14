@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+import {
+  HOUSE_CODE_ALPHABET,
+  canMoveLink,
+  extractJoinCode,
+  formatHouseCode,
+  generateHouseCode,
+  normalizeHouseCode,
+  normalizeUsername,
+  usernameKey,
+  whichHome,
+  type CookHome,
+} from "./index.ts";
+
+describe("house codes", () => {
+  it("are 8 characters from the 31 safe ones", () => {
+    for (let i = 0; i < 500; i++) {
+      const code = generateHouseCode();
+      expect(code).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/);
+    }
+    expect(HOUSE_CODE_ALPHABET).not.toMatch(/[01OIL]/);
+  });
+
+  it("accept the way people type or read them", () => {
+    expect(normalizeHouseCode("kx7m-42rd")).toBe("KX7M42RD");
+    expect(normalizeHouseCode(" KX7M 42RD ")).toBe("KX7M42RD");
+    expect(formatHouseCode("KX7M42RD")).toBe("KX7M-42RD");
+  });
+
+  it("refuse look-alikes and wrong lengths instead of guessing", () => {
+    expect(normalizeHouseCode("KX7M42R0")).toBeNull(); // zero
+    expect(normalizeHouseCode("KX7M42RO")).toBeNull(); // letter O
+    expect(normalizeHouseCode("KX7M42R")).toBeNull();
+  });
+
+  it("are found in a WhatsApp join message", () => {
+    expect(extractJoinCode("JOIN KX7M42RD")).toBe("KX7M42RD");
+    expect(extractJoinCode("join kx7m-42rd")).toBe("KX7M42RD");
+    expect(extractJoinCode("tamatar khatam")).toBeNull();
+  });
+});
+
+describe("usernames", () => {
+  it("are tidied and compared without case", () => {
+    expect(normalizeUsername("  Rohan   K ")).toBe("Rohan K");
+    expect(usernameKey("ROHAN  k")).toBe("rohan k");
+    expect(normalizeUsername("अनीता")).toBe("अनीता");
+    expect(normalizeUsername("x")).toBeNull();
+    expect(normalizeUsername("<script>")).toBeNull();
+  });
+});
+
+describe("cook links", () => {
+  it("only move along fixed steps", () => {
+    expect(canMoveLink("waiting", "active")).toBe(true);
+    expect(canMoveLink("active", "paused")).toBe(true);
+    expect(canMoveLink("paused", "active")).toBe(true);
+    expect(canMoveLink("invited", "active")).toBe(false); // must be approved first
+    expect(canMoveLink("removed", "active")).toBe(false);
+  });
+});
+
+describe("which home is this message about", () => {
+  const mehta: CookHome = { link_id: "L1", household_id: "H1", name: "Mehta ghar", slot_start: "10:00", slot_end: "11:30" };
+  const sharma: CookHome = { link_id: "L2", household_id: "H2", name: "Sharma ghar", slot_start: "08:00", slot_end: "09:30" };
+  const iyer: CookHome = { link_id: "L3", household_id: "H3", name: "Iyer home", slot_start: null, slot_end: null };
+
+  it("uses a home named in the message first", () => {
+    expect(whichHome({ message: "Sharma ghar mein tamatar khatam", homes: [mehta, sharma], openConversationLinkId: "L1", now: "10:15" }))
+      .toEqual({ kind: "home", link_id: "L2", because: "named" });
+  });
+
+  it("then the conversation already open", () => {
+    expect(whichHome({ message: "haan", homes: [mehta, sharma], openConversationLinkId: "L1", now: "08:30" }))
+      .toEqual({ kind: "home", link_id: "L1", because: "open_conversation" });
+  });
+
+  it("then her time slot", () => {
+    expect(whichHome({ message: "paneer khatam", homes: [mehta, sharma], openConversationLinkId: null, now: "10:45" }))
+      .toEqual({ kind: "home", link_id: "L1", because: "time_slot" });
+  });
+
+  it("then her only home", () => {
+    expect(whichHome({ message: "dhaniya kam hai", homes: [iyer], openConversationLinkId: null, now: "15:00" }))
+      .toEqual({ kind: "home", link_id: "L3", because: "only_home" });
+  });
+
+  it("asks with a numbered list instead of guessing", () => {
+    const d = whichHome({ message: "dhaniya kam hai", homes: [mehta, sharma, iyer], openConversationLinkId: null, now: "15:00" });
+    expect(d.kind).toBe("ask");
+    if (d.kind === "ask") expect(d.options.map((o) => o.name)).toEqual(["Sharma ghar", "Mehta ghar", "Iyer home"]);
+  });
+
+  it("knows when she has no active homes", () => {
+    expect(whichHome({ message: "hi", homes: [], openConversationLinkId: null, now: "10:00" })).toEqual({ kind: "no_homes" });
+  });
+});
