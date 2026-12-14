@@ -111,3 +111,21 @@ describe("catalog", () => {
     expect(changed).toEqual([]);
   });
 });
+
+describe("kitchen setup in one go", () => {
+  it("records each item as its own change", async () => {
+    const n = await as(db, anita, "select public.record_stock_changes($1, 'setup', $2::jsonb) as n", [
+      home,
+      JSON.stringify([{ item: "milk", set_count: 2 }, { item: "rice", set_gauge: 85 }, { item: "haldi_not_real", set_gauge: 85 }].slice(0, 2)),
+    ]);
+    expect(n[0].n).toBe(2);
+    const rows = await as(db, anita, "select item_id, reason from public.stock_changes where item_id in ('milk','rice') and reason = 'setup'");
+    expect(rows.length).toBe(2);
+  });
+
+  it("is refused for another home", async () => {
+    const other = newPhone();
+    const [{ r }] = await as(db, other, "select public.create_household('Other', 'Om', 2) as r");
+    await refused(db, anita, "select public.record_stock_changes($1, 'setup', '[{\"item\":\"milk\",\"set_count\":9}]'::jsonb)", [r.household_id]);
+  });
+});

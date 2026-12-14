@@ -28,6 +28,7 @@ export interface Household {
   week_budget_inr: number | null;
   status: HouseholdStatus;
   paused_until: IsoDate | null;
+  updated_at: IsoDateTime;
 }
 
 export type MemberRole = "admin" | "member";

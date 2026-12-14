@@ -14,6 +14,7 @@
     "catalog:check": "tsx scripts/build-seed.ts --check",
     "catalog:seed": "tsx scripts/build-seed.ts",
     "catalog:review": "tsx scripts/build-review-sheet.ts",
+    "dev:stack": "tsx scripts/dev-stack.ts",
     "db:local": "bash scripts/local-db.sh"
   },
   "devDependencies": {

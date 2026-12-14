@@ -1,0 +1,28 @@
+import { createClient } from "@supabase/supabase-js";
+
+const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+
+export const isConfigured = Boolean(url && key);
+
+// The anon key is public by design: the database's privacy rules decide what anyone can see.
+export const supabase = createClient(url ?? "http://localhost:54321", key ?? "not-configured", {
+  auth: { persistSession: true, autoRefreshToken: true, storageKey: "sorted-session" },
+});
+
+/** Make sure this phone has a session. In the PoC every phone starts anonymous;
+ *  the username and house code then tie it to a person in a home. */
+export async function ensureSession(): Promise<string> {
+  const { data } = await supabase.auth.getSession();
+  if (data.session) return data.session.user.id;
+  const { data: created, error } = await supabase.auth.signInAnonymously();
+  if (error || !created.user) throw new Error(error?.message ?? "Could not start a session");
+  return created.user.id;
+}
+
+/** Turn a database error into words a family can act on. */
+export function friendlyError(e: unknown): string {
+  const msg = (e as { message?: string })?.message ?? String(e);
+  if (/Failed to fetch|NetworkError|network/i.test(msg)) return "No internet right now. We'll try again when you're back online.";
+  return msg;
+}

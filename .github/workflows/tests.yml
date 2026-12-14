@@ -30,4 +30,5 @@ jobs:
           pnpm catalog:seed
           git diff --exit-code supabase/seed.sql
       - run: pnpm typecheck
+      - run: pnpm --filter @sorted/web build
       - run: pnpm test
