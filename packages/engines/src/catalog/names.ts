@@ -75,7 +75,7 @@ export function findItemsInText(text: string, items: NamedItem[]): { item: strin
   const words = normalizeName(text).split(" ");
   const names: { key: string[]; item: string }[] = [];
   for (const item of items) {
-    for (const n of [item.name, ...item.names]) {
+    for (const n of [item.id.replace(/_/g, " "), item.name, ...item.names]) {
       const key = normalizeName(n).split(" ").filter(Boolean);
       if (key.length) names.push({ key, item: item.id });
     }

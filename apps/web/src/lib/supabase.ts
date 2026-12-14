@@ -12,12 +12,19 @@ export const supabase = createClient(url ?? "http://localhost:54321", key ?? "no
 
 /** Make sure this phone has a session. In the PoC every phone starts anonymous;
  *  the username and house code then tie it to a person in a home. */
-export async function ensureSession(): Promise<string> {
-  const { data } = await supabase.auth.getSession();
-  if (data.session) return data.session.user.id;
-  const { data: created, error } = await supabase.auth.signInAnonymously();
-  if (error || !created.user) throw new Error(error?.message ?? "Could not start a session");
-  return created.user.id;
+let starting: Promise<string> | null = null;
+export function ensureSession(): Promise<string> {
+  // One sign-in at a time: two screens asking at once must not make two people.
+  starting ??= (async () => {
+    const { data } = await supabase.auth.getSession();
+    if (data.session) return data.session.user.id;
+    const { data: created, error } = await supabase.auth.signInAnonymously();
+    if (error || !created.user) throw new Error(error?.message ?? "Could not start a session");
+    return created.user.id;
+  })().finally(() => {
+    starting = null;
+  });
+  return starting;
 }
 
 /** Turn a database error into words a family can act on. */

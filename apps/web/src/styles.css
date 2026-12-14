@@ -153,3 +153,10 @@ p { margin: 0; line-height: 1.5; }
 .switch.on::after { left: 23px; }
 
 .section-title { font-size: 13px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; margin: 6px 2px -4px; }
+
+/* The cook's page: bigger text and buttons, Hindi first. */
+.cook { font-size: 17px; }
+.cook h2 { font-size: 28px; }
+.cook .btn { height: 58px; font-size: 18px; }
+.cook-levels { grid-template-columns: repeat(2, 1fr); }
+.cook-levels button { height: 56px; font-size: 17px; }

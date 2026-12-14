@@ -6,6 +6,7 @@ import { Home } from "./family/Home";
 import { Kitchen } from "./family/kitchen/Kitchen";
 import { Settings } from "./family/settings/Settings";
 import { useSession } from "./lib/session";
+import { CookApp, CookLogin } from "./cook/CookApp";
 import { isConfigured } from "./lib/supabase";
 
 export function App() {
@@ -13,10 +14,16 @@ export function App() {
   return (
     <div className="app">
       <Routes>
+        <Route path="/cook" element={<CookEntry />} />
         <Route path="/*" element={<Family />} />
       </Routes>
     </div>
   );
+}
+
+function CookEntry() {
+  const loc = useLocation();
+  return new URLSearchParams(loc.search).has("t") ? <CookLogin /> : <CookApp />;
 }
 
 function Family() {

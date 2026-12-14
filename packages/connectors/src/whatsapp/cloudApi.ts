@@ -1,0 +1,122 @@
+// WhatsApp Cloud API (Meta), called directly. Runs on Deno and Node: only fetch and Web Crypto.
+// Keys live only on the server: WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_APP_SECRET.
+
+export interface WhatsAppConfig {
+  token: string;
+  phoneNumberId: string;
+  appSecret: string;
+  graphVersion?: string; // default v24.0
+  fetch?: typeof fetch;
+}
+
+const graph = (c: WhatsAppConfig) => `https://graph.facebook.com/${c.graphVersion ?? "v24.0"}`;
+
+/** Meta signs every webhook with the app secret; anything unsigned is ignored. */
+export async function verifySignature(appSecret: string, rawBody: string, header: string | null): Promise<boolean> {
+  if (!header?.startsWith("sha256=")) return false;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(appSecret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(rawBody)));
+  const hex = [...mac].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const given = header.slice("sha256=".length);
+  if (given.length !== hex.length) return false;
+  let diff = 0;
+  for (let i = 0; i < hex.length; i++) diff |= hex.charCodeAt(i) ^ given.charCodeAt(i);
+  return diff === 0;
+}
+
+export interface IncomingMessage {
+  wa_id: string; // WhatsApp's message id
+  phone: string; // E.164 with +
+  profile_name: string | null;
+  type: "text" | "voice" | "button" | "other";
+  text: string | null;
+  audio_media_id: string | null;
+  timestamp: number;
+}
+
+export interface StatusUpdate {
+  wa_id: string;
+  status: string; // sent | delivered | read | failed
+}
+
+/** Pull the messages and delivery updates out of a webhook body. */
+export function parseWebhook(body: unknown): { messages: IncomingMessage[]; statuses: StatusUpdate[] } {
+  const messages: IncomingMessage[] = [];
+  const statuses: StatusUpdate[] = [];
+  const entries = (body as { entry?: unknown[] })?.entry ?? [];
+  for (const entry of entries as { changes?: { value?: Record<string, unknown> }[] }[]) {
+    for (const change of entry.changes ?? []) {
+      const v = change.value ?? {};
+      const contacts = (v.contacts as { wa_id: string; profile?: { name?: string } }[] | undefined) ?? [];
+      for (const m of (v.messages as Record<string, any>[] | undefined) ?? []) {
+        const contact = contacts.find((c) => c.wa_id === m.from);
+        let type: IncomingMessage["type"] = "other";
+        let text: string | null = null;
+        let audio: string | null = null;
+        if (m.type === "text") {
+          type = "text";
+          text = m.text?.body ?? "";
+        } else if (m.type === "audio") {
+          type = "voice";
+          audio = m.audio?.id ?? null;
+        } else if (m.type === "button") {
+          type = "button";
+          text = m.button?.text ?? m.button?.payload ?? "";
+        } else if (m.type === "interactive") {
+          type = "button";
+          text = m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? "";
+        }
+        messages.push({
+          wa_id: m.id,
+          phone: `+${m.from}`,
+          profile_name: contact?.profile?.name ?? null,
+          type,
+          text,
+          audio_media_id: audio,
+          timestamp: Number(m.timestamp ?? 0),
+        });
+      }
+      for (const s of (v.statuses as { id: string; status: string }[] | undefined) ?? []) statuses.push({ wa_id: s.id, status: s.status });
+    }
+  }
+  return { messages, statuses };
+}
+
+export async function sendText(c: WhatsAppConfig, toPhone: string, body: string): Promise<{ ok: true; wa_id: string } | { ok: false; error: string; outside_window: boolean }> {
+  const f = c.fetch ?? fetch;
+  const res = await f(`${graph(c)}/${c.phoneNumberId}/messages`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${c.token}`, "content-type": "application/json" },
+    body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to: toPhone.replace(/^\+/, ""), type: "text", text: { body, preview_url: true } }),
+  });
+  const json = (await res.json().catch(() => ({}))) as { messages?: { id: string }[]; error?: { message?: string; code?: number } };
+  if (res.ok && json.messages?.[0]?.id) return { ok: true, wa_id: json.messages[0].id };
+  // 131047: more than 24 hours since she last wrote; only a template can reach her now.
+  return { ok: false, error: json.error?.message ?? `HTTP ${res.status}`, outside_window: json.error?.code === 131047 };
+}
+
+export async function sendTemplate(c: WhatsAppConfig, toPhone: string, name: string, language: string, params: string[]) {
+  const f = c.fetch ?? fetch;
+  const res = await f(`${graph(c)}/${c.phoneNumberId}/messages`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${c.token}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      messaging_product: "whatsapp",
+      to: toPhone.replace(/^\+/, ""),
+      type: "template",
+      template: { name, language: { code: language }, components: params.length ? [{ type: "body", parameters: params.map((text) => ({ type: "text", text })) }] : [] },
+    }),
+  });
+  return res.ok;
+}
+
+/** Voice notes arrive as a media id; fetch its URL, then the bytes (OGG/Opus). */
+export async function downloadMedia(c: WhatsAppConfig, mediaId: string): Promise<{ bytes: Uint8Array; mime: string }> {
+  const f = c.fetch ?? fetch;
+  const meta = await f(`${graph(c)}/${mediaId}`, { headers: { authorization: `Bearer ${c.token}` } });
+  if (!meta.ok) throw new Error(`media lookup failed: HTTP ${meta.status}`);
+  const { url, mime_type } = (await meta.json()) as { url: string; mime_type: string };
+  const file = await f(url, { headers: { authorization: `Bearer ${c.token}` } });
+  if (!file.ok) throw new Error(`media download failed: HTTP ${file.status}`);
+  return { bytes: new Uint8Array(await file.arrayBuffer()), mime: mime_type ?? "audio/ogg" };
+}

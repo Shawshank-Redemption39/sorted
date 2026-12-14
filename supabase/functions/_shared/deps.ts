@@ -1,0 +1,53 @@
+// Builds the bot's connections from the server's secrets (Supabase → Edge Functions → Secrets).
+// Deno only. Nothing here is ever sent to the app.
+import { createClient } from "@supabase/supabase-js";
+import Anthropic from "@anthropic-ai/sdk";
+import { downloadMedia, sendText, type WhatsAppConfig } from "../../../packages/connectors/src/whatsapp/cloudApi.ts";
+import { transcribe } from "../../../packages/connectors/src/speech/sarvam.ts";
+import { readNoteWithAi } from "../../../packages/connectors/src/ai/readNote.ts";
+import type { BotDeps, CatalogItem } from "./bot.ts";
+
+declare const Deno: { env: { get(k: string): string | undefined } };
+const env = (k: string) => Deno.env.get(k);
+
+export function whatsappConfig(): WhatsAppConfig {
+  return {
+    token: env("WHATSAPP_TOKEN") ?? "",
+    phoneNumberId: env("WHATSAPP_PHONE_NUMBER_ID") ?? "",
+    appSecret: env("WHATSAPP_APP_SECRET") ?? "",
+    graphVersion: env("WHATSAPP_GRAPH_VERSION") ?? "v24.0",
+  };
+}
+
+let itemsCache: CatalogItem[] | null = null;
+
+export function botDeps(): BotDeps {
+  const db = createClient(env("SUPABASE_URL")!, env("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  const wa = whatsappConfig();
+  const sarvamKey = env("SARVAM_API_KEY");
+  const anthropicKey = env("ANTHROPIC_API_KEY");
+  const ai = anthropicKey ? new Anthropic({ apiKey: anthropicKey }) : null;
+  return {
+    async rpc(fn, args) {
+      const { data, error } = await db.rpc(fn, args);
+      if (error) throw new Error(`${fn}: ${error.message}`);
+      return data;
+    },
+    async items() {
+      if (!itemsCache) {
+        const { data, error } = await db.from("items").select("id, name, names, tracked_as");
+        if (error) throw error;
+        itemsCache = data as CatalogItem[];
+      }
+      return itemsCache;
+    },
+    send: (phone, body) => sendText(wa, phone, body),
+    downloadAudio: (id) => downloadMedia(wa, id),
+    transcribe: sarvamKey ? async (bytes, mime, hints) => (await transcribe(sarvamKey, bytes, mime, hints)).text : undefined,
+    readWithAi: ai
+      ? async (note, items) => (await readNoteWithAi(ai, note, items, env("AI_MODEL") ?? "claude-opus-5-5")).map((c) => ({ item_id: c.item_id, action: c.action, amount: c.amount }))
+      : undefined,
+    appUrl: env("APP_URL") ?? "https://sorted.pages.dev",
+    log: (...a) => console.error(...a),
+  };
+}

@@ -6,6 +6,8 @@
   "exports": {
     "./mapping": "./src/mapping/index.ts",
     "./ledger": "./src/ledger/index.ts",
-    "./catalog": "./src/catalog/index.ts"
+    "./catalog": "./src/catalog/index.ts",
+    "./conversation": "./src/conversation/index.ts",
+    "./voice": "./src/voice/index.ts"
   }
 }

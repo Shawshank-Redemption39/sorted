@@ -2,7 +2,7 @@
 // the plumbing saves the change and the new current stock together.
 
 import type { Amount, Level, StockChange, StockReason, StockRow, TrackedAs } from "../../../shared/src/index.ts";
-import { LEVEL_TO_GAUGE, clampGauge, usageFor } from "./levels.ts";
+import { AMOUNT_POINTS, LEVEL_TO_GAUGE, clampGauge, usageFor } from "./levels.ts";
 
 /** A change to record. Exactly one of the delta/set pairs is filled in. */
 export interface PlannedChange {
@@ -95,4 +95,24 @@ export function undoOf(change: Pick<StockChange, "item_id" | "id">, before: { co
   c.set_count = before.count;
   c.set_gauge = before.gauge;
   return { ...c, undo_of: change.id };
+}
+
+/** What the cook said, as changes to record. Her word sets the value outright. */
+export type CookSaid = "out" | "running_out" | "some" | "plenty" | "bought" | "used_extra" | "spoiled";
+
+const COUNT_FOR: Record<"running_out" | "some" | "plenty", number> = { running_out: 1, some: 3, plenty: 6 };
+
+export function cookSaid(item_id: string, tracked_as: TrackedAs, said: CookSaid, amount: number | null, note: string | null): PlannedChange & { to_list: boolean } {
+  const c = { ...blank(item_id, said === "bought" ? "bought" : said === "spoiled" ? "spoiled" : "cook_said", note), to_list: false };
+  if (said === "bought") return { ...bought(item_id, tracked_as, amount, note), to_list: false };
+  if (said === "used_extra") {
+    if (tracked_as === "count") c.delta_count = -1;
+    else c.delta_gauge = -AMOUNT_POINTS.lot;
+    return c;
+  }
+  const level: Level = said === "spoiled" ? "out" : said;
+  if (tracked_as === "count") c.set_count = level === "out" ? 0 : COUNT_FOR[level];
+  else c.set_gauge = LEVEL_TO_GAUGE[level];
+  c.to_list = level === "out" || level === "running_out";
+  return c;
 }
