@@ -35,7 +35,14 @@ export interface StockView {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+const IST_MS = 330 * 60 * 1000;
+
 function daysBetween(fromIso: string, now: Date): number {
+  // A plain date ("2026-12-13", when something was bought) is a day in India: count calendar days there.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(fromIso)) {
+    const todayIST = new Date(now.getTime() + IST_MS).toISOString().slice(0, 10);
+    return Math.max(0, Math.round((Date.parse(todayIST) - Date.parse(fromIso)) / DAY_MS));
+  }
   return Math.max(0, Math.floor((now.getTime() - new Date(fromIso).getTime()) / DAY_MS));
 }
 

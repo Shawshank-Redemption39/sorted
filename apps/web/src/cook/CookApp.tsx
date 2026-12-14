@@ -24,13 +24,19 @@ interface CookHome {
   can_edit_stock: boolean;
 }
 
+interface RecipeRef {
+  id: string;
+  label: string | null;
+  dish: { name: string; name_hi: string | null; video_search: string } | null;
+}
+
 interface PlanRow {
   id: string;
   meal: string;
   eaters: number;
   guests: number;
   status: string;
-  recipe: { id: string; label: string | null; dish: { name: string; name_hi: string | null; video_search: string } | null } | null;
+  dishes: { position: number; recipe: RecipeRef | null }[];
 }
 
 /** Opening the link from WhatsApp: ties this phone to her profile, then shows her homes. */
@@ -117,44 +123,55 @@ function TodayMenu({ home }: { home: CookHome }) {
     queryFn: async (): Promise<PlanRow[]> => {
       const { data, error } = await supabase
         .from("meal_plans")
-        .select("id, meal, eaters, guests, status, recipe:recipes(id, label, dish:dishes(name, name_hi, video_search))")
+        .select("id, meal, eaters, guests, status, dishes:meal_plan_dishes(position, recipe:recipes(id, label, dish:dishes(name, name_hi, video_search)))")
         .eq("household_id", home.household_id)
-        .eq("date", todayIST());
+        .eq("date", todayIST())
+        .in("status", ["picked", "sent_to_cook", "cooked"]);
       if (error) throw error;
       return data as unknown as PlanRow[];
     },
   });
-  const [open, setOpen] = useState<PlanRow | null>(null);
+  const [open, setOpen] = useState<{ recipe: RecipeRef; people: number } | null>(null);
   const order = ["breakfast", "lunch", "dinner"];
-  const rows = (plans.data ?? []).filter((p) => p.recipe).sort((a, b) => order.indexOf(a.meal) - order.indexOf(b.meal));
+  const rows = (plans.data ?? []).filter((p) => p.dishes.length).sort((a, b) => order.indexOf(a.meal) - order.indexOf(b.meal));
   return (
     <div className="card">
       <h3>Aaj ka menu</h3>
       {rows.length === 0 && <p className="muted">Abhi tay nahi hua. Tay hote hi yahan aur WhatsApp par dikhega.</p>}
       {rows.map((p) => (
-        <button key={p.id} className="choice" onClick={() => setOpen(p)}>
-          <span>
-            <div className="sub">{MEAL_HI[p.meal]}</div>
-            <div className="title" style={{ fontSize: 20 }}>
-              {p.recipe!.dish?.name_hi ?? p.recipe!.dish?.name}
-            </div>
-            <div className="sub">
-              {p.recipe!.dish?.name} · {p.eaters + p.guests} log{p.recipe!.label ? ` · ${p.recipe!.label}` : ""}
-            </div>
-          </span>
-        </button>
+        <div key={p.id} className="stack tight">
+          <div className="sub muted" style={{ fontWeight: 800 }}>
+            {MEAL_HI[p.meal]} · {p.eaters + p.guests} log
+          </div>
+          {[...p.dishes]
+            .sort((a, b) => a.position - b.position)
+            .filter((d) => d.recipe)
+            .map((d) => (
+              <button key={d.recipe!.id} className="choice" onClick={() => setOpen({ recipe: d.recipe!, people: p.eaters + p.guests })}>
+                <span>
+                  <div className="title" style={{ fontSize: 20 }}>
+                    {d.recipe!.dish?.name_hi ?? d.recipe!.dish?.name}
+                  </div>
+                  <div className="sub">
+                    {d.recipe!.dish?.name}
+                    {d.recipe!.label ? ` · ${d.recipe!.label}` : ""}
+                  </div>
+                </span>
+              </button>
+            ))}
+        </div>
       ))}
-      {open && <RecipeSheet plan={open} onClose={() => setOpen(null)} />}
+      {open && <RecipeSheet recipe={open.recipe} people={open.people} onClose={() => setOpen(null)} />}
     </div>
   );
 }
 
-function RecipeSheet({ plan, onClose }: { plan: PlanRow; onClose: () => void }) {
+function RecipeSheet({ recipe, people, onClose }: { recipe: RecipeRef; people: number; onClose: () => void }) {
   const items = useItems();
   const ingredients = useQuery({
-    queryKey: ["recipe-ingredients", plan.recipe!.id],
+    queryKey: ["recipe-ingredients", recipe.id],
     queryFn: async () => {
-      const { data, error } = await supabase.from("recipe_ingredients").select("item_id, role, amount_kind, amount_count").eq("recipe_id", plan.recipe!.id);
+      const { data, error } = await supabase.from("recipe_ingredients").select("item_id, role, amount_kind, amount_count").eq("recipe_id", recipe.id);
       if (error) throw error;
       return data as { item_id: string; role: string; amount_kind: string; amount_count: number | null }[];
     },
@@ -163,13 +180,13 @@ function RecipeSheet({ plan, onClose }: { plan: PlanRow; onClose: () => void }) 
     const i = items.data?.find((x) => x.id === id);
     return i ? (i.names.find((n) => /[ऀ-ॿ]/.test(n)) ?? i.name) : id;
   };
-  const dish = plan.recipe!.dish;
+  const dish = recipe.dish;
   const video = `https://www.youtube.com/results?search_query=${encodeURIComponent(dish?.video_search ?? `${dish?.name} recipe in hindi`)}`;
   return (
     <Sheet onClose={onClose}>
       <h2>{dish?.name_hi ?? dish?.name}</h2>
       <p className="muted">
-        {dish?.name} · {plan.eaters + plan.guests} log
+        {dish?.name} · {people} log
       </p>
       <div className="card">
         <h3>Saamaan</h3>

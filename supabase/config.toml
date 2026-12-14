@@ -11,3 +11,7 @@ verify_jwt = false
 # Called by the database scheduler with its own secret header.
 [functions.bot-worker]
 verify_jwt = false
+
+# Every 5 minutes from the database scheduler: cut-offs, the morning menu, closing meals.
+[functions.scheduler]
+verify_jwt = false

@@ -12,7 +12,18 @@ export type OpenQuestion =
   | { type: "join"; household_id: string; household_name: string; code: string; expires_at: string }
   | { type: "stock"; link_id: string; household_id: string; household_name: string; changes: ReadChange[]; message_id: string | null; expires_at: string }
   | { type: "which_home"; options: { number: number; link_id: string; household_id: string; name: string }[]; changes: ReadChange[]; message_id: string | null; expires_at: string }
-  | { type: "leave"; household_ids: string[]; expires_at: string };
+  | { type: "leave"; household_ids: string[]; expires_at: string }
+  | {
+      type: "pick_meal";
+      household_id: string;
+      household_name: string;
+      date: string;
+      meal: "breakfast" | "lunch" | "dinner";
+      day_word: string; // "aaj", "kal"
+      options: { number: number; recipe_id: string; name: string }[];
+      shown_id: string | null;
+      expires_at: string;
+    };
 
 export interface BotHome extends CookHome {}
 
@@ -40,7 +51,8 @@ export type BotAction =
   | { type: "apply_stock"; link_id: string; household_id: string; changes: ReadChange[]; message_id: string | null }
   | { type: "mark_message"; message_id: string; confirmed: "yes" | "no" | "expired" }
   | { type: "send_link" }
-  | { type: "leave_today"; household_ids: string[] };
+  | { type: "leave_today"; household_ids: string[] }
+  | { type: "pick_meal"; household_id: string; household_name: string; day_word: string; date: string; meal: "breakfast" | "lunch" | "dinner"; recipe_id: string; name: string; shown_id: string | null };
 
 export interface BotDecision {
   replies: string[];
@@ -70,6 +82,24 @@ export function describeChanges(changes: ReadChange[], names: Record<string, str
       return `${name} ${ACTION_TEXT[c.action]}`;
     })
     .join(", ");
+}
+
+export const MEAL_WORD: Record<"breakfast" | "lunch" | "dinner", string> = { breakfast: "nashte", lunch: "dopahar", dinner: "raat" };
+
+/** "Mehta ghar: aaj raat ka khana abhi tay nahi hua. 1 Palak dal 2 Aloo gobi 3 Jeera aloo" */
+export function pickMealQuestion(q: Pick<Extract<OpenQuestion, { type: "pick_meal" }>, "household_name" | "day_word" | "meal" | "options">, eaters?: number): string {
+  const who = eaters ? ` (${eaters} log)` : "";
+  return `*${q.household_name}*: ${q.day_word} ${MEAL_WORD[q.meal]} ka khana abhi tay nahi hua${who}.\nGhar mein jo saamaan hai, usse yeh ban sakta hai:\n${q.options.map((o) => `${o.number} ${o.name}`).join("\n")}\nNumber bhejiye.`;
+}
+
+export function pickedReply(a: { household_name: string; day_word: string; meal: "breakfast" | "lunch" | "dinner"; name: string }): string {
+  return `Theek hai. *${a.household_name}*: ${a.day_word} ${MEAL_WORD[a.meal]} mein *${a.name}*. Ghar walon ko bata diya.`;
+}
+
+/** The morning message: every home she visits today, in visit order. */
+export function morningMenuText(cookName: string, homes: { name: string; slot_start: string | null; lines: string[] }[]): string {
+  const blocks = homes.map((h, i) => `*${i + 1}. ${h.name}*${h.slot_start ? ` (${h.slot_start.slice(0, 5)})` : ""}\n${h.lines.length ? h.lines.join("\n") : "Menu abhi tay nahi hua"}`);
+  return `Namaste ${cookName} ji. Aaj ka menu:\n\n${blocks.join("\n\n")}\n\nKuch khatam ho to yahin bata dijiye.`;
 }
 
 export const HELP_TEXT =
@@ -161,6 +191,18 @@ export function decide(f: BotFacts): BotDecision {
   const no = quick.kind === "no" || (quick.kind === "number" && quick.n === 2);
 
   if (open) {
+    if (open.type === "pick_meal") {
+      const pick = quick.kind === "number" ? open.options.find((o) => o.number === quick.n) : undefined;
+      if (pick)
+        return decision({
+          // The reply comes after saving: the family may have picked in the meantime.
+          question: null,
+          actions: [{ type: "pick_meal", household_id: open.household_id, household_name: open.household_name, day_word: open.day_word, date: open.date, meal: open.meal, recipe_id: pick.recipe_id, name: pick.name, shown_id: open.shown_id }],
+          household_id: open.household_id,
+        });
+      if (quick.kind === "number") return decision({ replies: [pickMealQuestion(open)] });
+      if (quick.kind === "no") return decision({ replies: ["Theek hai. Ghar mein jo hai, usse kuch bana lijiye."], question: null, household_id: open.household_id });
+    }
     if (open.type === "join") {
       if (yes)
         return decision({

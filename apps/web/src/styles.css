@@ -112,7 +112,7 @@ p { margin: 0; line-height: 1.5; }
 
 .bottom-bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--bg) 75%, transparent); max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; z-index: 5; }
 
-.nav { position: fixed; left: 0; right: 0; bottom: 0; max-width: 480px; margin: 0 auto; background: var(--card); border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(3, 1fr); padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
+.nav { position: fixed; left: 0; right: 0; bottom: 0; max-width: 480px; margin: 0 auto; background: var(--card); border-top: 1px solid var(--line); display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
 .nav a { height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-decoration: none; color: var(--muted); font-size: 12px; font-weight: 700; }
 .nav a .ic { font-size: 20px; line-height: 1; }
 .nav a.active { color: var(--green); }
@@ -160,3 +160,28 @@ p { margin: 0; line-height: 1.5; }
 .cook .btn { height: 58px; font-size: 18px; }
 .cook-levels { grid-template-columns: repeat(2, 1fr); }
 .cook-levels button { height: 56px; font-size: 17px; }
+
+/* ---------- Planning ---------- */
+.dish-card { border-radius: 18px; overflow: hidden; background: var(--card); border: 1px solid var(--line); margin: 1px; }
+.dish-card.on { background: var(--green-light); border: 2px solid var(--green); margin: 0; }
+.dish-main { width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px 16px 10px; border: 0; background: none; cursor: pointer; text-align: left; font: inherit; color: inherit; }
+.dish-video { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-top: 1px solid var(--line-strong); font-size: 13px; font-weight: 700; text-decoration: none; color: var(--green-dark); }
+.tag { font-size: 11px; font-weight: 700; color: var(--muted); border: 1px solid var(--line-strong); border-radius: 10px; padding: 2px 8px; }
+.round-tick { flex: none; width: 28px; height: 28px; border-radius: 14px; border: 2px solid #B9B6AB; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 14px; box-sizing: border-box; }
+.round-tick.on { background: var(--green); border-color: var(--green); }
+.meal-row { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.meal-row .when { flex: none; width: 60px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.meal-row .empty { flex: 1; height: 44px; border-radius: 12px; border: 1.5px dashed #B9B6AB; display: flex; align-items: center; padding: 0 12px; font-size: 14px; font-weight: 700; color: var(--green); text-decoration: none; }
+.meal-row .filled { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; text-decoration: none; color: inherit; }
+.day-card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.day-card.today { border-color: var(--green); }
+.bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.bar > div { height: 100%; background: var(--green); }
+.icon-btn { width: 44px; height: 44px; border-radius: 22px; border: 1px solid var(--line); background: var(--card); display: grid; place-items: center; cursor: pointer; text-decoration: none; color: var(--text); font-size: 18px; }
+.thumb { width: 48px; height: 48px; border-radius: 24px; border: 1px solid var(--line-strong); background: var(--bg); display: grid; place-items: center; cursor: pointer; font-size: 20px; }
+.thumb.up { background: var(--green); border-color: var(--green); }
+.home-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.tile { border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: var(--text); background: var(--card); border: 1px solid var(--line); }
+.tile.warm { background: #FCEFD9; border-color: #FCEFD9; }
+.tile .label { font-size: 12px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
+.tile.warm .label, .tile.warm .small { color: #5C3500; }

@@ -2,7 +2,7 @@
 // stock changed only after "haan", and the cook web view login.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type pg from "pg";
-import { as, freshDatabase, newPhone, refused, service } from "./helpers.ts";
+import { as, freshDatabase, newPhone, refused, rpcAdapter, service } from "./helpers.ts";
 import { flushOutgoing, processQueue, saveWebhook, type BotDeps, type CatalogItem } from "../../supabase/functions/_shared/bot.ts";
 
 let db: pg.Client;
@@ -11,19 +11,6 @@ let home: { household_id: string; house_code: string };
 const sent: { phone: string; body: string }[] = [];
 let waSeq = 0;
 let transcript = "";
-
-function rpcAdapter(client: pg.Client): BotDeps["rpc"] {
-  return async (fn, args) => {
-    const keys = Object.keys(args);
-    const params = keys.map((k) => {
-      const v = args[k];
-      return v !== null && typeof v === "object" && !Array.isArray(v) ? JSON.stringify(v) : Array.isArray(v) && v.length && typeof v[0] === "object" ? JSON.stringify(v) : v;
-    });
-    const rows = await as(client, service, `select * from public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(", ")})`, params);
-    if (rows.length === 1 && Object.keys(rows[0]).length === 1 && fn in rows[0]) return rows[0][fn];
-    return rows as never;
-  };
-}
 
 let deps: BotDeps;
 const SUNITA = "+919800000001";

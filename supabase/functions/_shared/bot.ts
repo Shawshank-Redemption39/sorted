@@ -2,7 +2,7 @@
 // Runtime-neutral (Deno in Supabase, Node in tests): everything outside comes in through BotDeps.
 // Every database write goes through a bot_* function, so this file never writes a table directly.
 
-import { decide, parseQuick, type BotAction, type BotFacts, type OpenQuestion } from "../../../packages/engines/src/conversation/index.ts";
+import { decide, parseQuick, pickedReply, type BotAction, type BotFacts, type OpenQuestion } from "../../../packages/engines/src/conversation/index.ts";
 import { readNote, type ReadChange, type Reading } from "../../../packages/engines/src/voice/index.ts";
 import { cookSaid } from "../../../packages/engines/src/ledger/changes.ts";
 import { parseWebhook } from "../../../packages/connectors/src/whatsapp/cloudApi.ts";
@@ -21,7 +21,6 @@ export interface BotDeps {
   downloadAudio?(mediaId: string): Promise<{ bytes: Uint8Array; mime: string }>;
   transcribe?(audio: Uint8Array, mime: string, hints: string[]): Promise<string>;
   readWithAi?(note: string, items: { id: string; names: string[] }[]): Promise<ReadChange[]>;
-  todayMenu?(cookId: string): Promise<BotFacts["today_menu"]>;
   appUrl: string; // where the cook web view lives, for her login link
   now?(): Date;
   log?(...args: unknown[]): void;
@@ -138,7 +137,7 @@ async function processOne(deps: BotDeps, m: Incoming, items: CatalogItem[]) {
     ai_reading: null,
     ai_available: Boolean(deps.readWithAi),
     item_names: itemNames,
-    today_menu: facts.cook && quick.kind === "menu" && deps.todayMenu ? await deps.todayMenu(facts.cook.id) : [],
+    today_menu: facts.cook && quick.kind === "menu" ? (await deps.rpc<{ homes: BotFacts["today_menu"] }>("bot_cook_menu", { p_cook: facts.cook.id, p_date: null })).homes : [],
   };
 
   let d = decide(base);
@@ -192,6 +191,18 @@ async function carryOut(deps: BotDeps, m: Incoming, facts: CookFacts, a: BotActi
     case "send_link": {
       const token = await deps.rpc<string>("bot_issue_login", { p_cook: m.cook_id });
       return [`Aapka Sorted page:\n${deps.appUrl.replace(/\/$/, "")}/cook?t=${encodeURIComponent(token)}\n\nIsme har ghar ka aaj ka menu, recipe aur saamaan dikhega.`];
+    }
+    case "pick_meal": {
+      const r = await deps.rpc<{ status: string; lines?: string[] }>("bot_pick_for_cook", {
+        p_cook: m.cook_id,
+        p_household: a.household_id,
+        p_date: a.date,
+        p_meal: a.meal,
+        p_recipe: a.recipe_id,
+        p_shown: a.shown_id,
+      });
+      if (r.status === "already_planned") return [`Ghar walon ne pehle hi tay kar diya hai:\n${(r.lines ?? []).join("\n")}`];
+      return [pickedReply(a)];
     }
     case "leave_today": {
       const name = facts.cook?.name ?? "Cook";

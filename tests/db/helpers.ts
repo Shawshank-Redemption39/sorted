@@ -66,3 +66,17 @@ export async function refused(db: pg.Client, who: Who, sql: string, params: unkn
   }
   throw new Error(`Expected this to be refused, but it worked: ${sql}`);
 }
+
+/** Calls database functions the way the server-side code does (as the service role). */
+export function rpcAdapter(client: pg.Client): <T = any>(fn: string, args: Record<string, unknown>) => Promise<T> {
+  return async (fn, args) => {
+    const keys = Object.keys(args);
+    const params = keys.map((k) => {
+      const v = args[k];
+      return v !== null && typeof v === "object" && !Array.isArray(v) ? JSON.stringify(v) : Array.isArray(v) && (v.length === 0 || typeof v[0] === "object") ? JSON.stringify(v) : v;
+    });
+    const rows = await as(client, service, `select * from public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(", ")})`, params);
+    if (rows.length === 1 && Object.keys(rows[0]).length === 1 && fn in rows[0]) return rows[0][fn];
+    return rows as never;
+  };
+}

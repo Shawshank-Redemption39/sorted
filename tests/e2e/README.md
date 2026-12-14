@@ -8,6 +8,7 @@ POSTGREST_BIN=/path/to/postgrest pnpm dev:stack       # prints the two VITE_ lin
 pnpm --filter @sorted/web dev
 node tests/e2e/family-app.e2e.mjs                    # family: setup, joining, approvals, kitchen, undo
 node tests/e2e/cook-view.e2e.mjs "$(bash tests/e2e/seed-cook.sh | tail -1)"   # cook web view
+node tests/e2e/planning.e2e.mjs                      # after family-app: Home, Pick meals, Week plan, thumbs up
 ```
 
 Screenshots are saved in `build/e2e-shots/`.

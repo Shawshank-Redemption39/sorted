@@ -51,3 +51,26 @@ Secrets (Supabase → Edge Functions → Secrets, never in the code or the app):
 
 In Meta's WhatsApp settings, the webhook URL is `https://<project-ref>.supabase.co/functions/v1/whatsapp-webhook`,
 the verify token is `WHATSAPP_VERIFY_TOKEN`, and the subscribed field is `messages`.
+
+## Planning meals (step 4)
+
+| Piece | What it does |
+|---|---|
+| `packages/engines/src/suggest` | The suggestion engine: plain rules, no AI. Tested on made-up kitchens in `suggest.test.ts`. |
+| `planning_facts(home, date)` | One read with everything the engine needs. The app and the scheduler both use it. |
+| `plan_meal`, `clear_meal` | The family picks a meal (several dishes, who is eating, guests) or marks "no cooking". Missing ingredients go on the shopping list. |
+| `send_menu_to_cook(home, date)` | Queues the decided meals to the cook on WhatsApp and marks them sent. |
+| `mark_meal_cooked`, `rate_meal` | A meal is closed (stock taken down once), then thumbs up or down. Both rebuild the taste profile. |
+| `meal_plan_dishes` | The dishes in each meal. |
+| `functions/scheduler` + `functions/_shared/scheduler.ts` | Every 5 minutes: adds the day's cut-offs and morning messages, runs what is due, closes meals whose time has passed. At a cut-off, a family pick goes to the cook; an empty meal gets the cook's 1/2/3 choice from what is at home. No cook messages between 10:30 PM and 6:30 AM. Tested in `tests/db/planning.test.ts`. |
+
+Schedule both workers in the database (SQL editor, once), with your project ref and `WORKER_SECRET`:
+
+```sql
+select cron.schedule('bot-worker', '* * * * *', $$select net.http_post('https://<ref>.supabase.co/functions/v1/bot-worker', '{}'::jsonb, headers => '{"x-worker-secret":"<WORKER_SECRET>"}'::jsonb)$$);
+select cron.schedule('scheduler', '*/5 * * * *', $$select net.http_post('https://<ref>.supabase.co/functions/v1/scheduler', '{}'::jsonb, headers => '{"x-worker-secret":"<WORKER_SECRET>"}'::jsonb)$$);
+```
+
+WhatsApp only lets a business message someone within 24 hours of their last message, unless it uses an approved template.
+For the proof of concept the morning menu goes out as plain text; if the cook has not written for a day it may not arrive,
+and she can send "menu" at any time to get the day's plan (which also opens the window again).

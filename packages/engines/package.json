@@ -8,6 +8,7 @@
     "./ledger": "./src/ledger/index.ts",
     "./catalog": "./src/catalog/index.ts",
     "./conversation": "./src/conversation/index.ts",
-    "./voice": "./src/voice/index.ts"
+    "./voice": "./src/voice/index.ts",
+    "./suggest": "./src/suggest/index.ts"
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, type BotFacts, type OpenQuestion } from "./bot.ts";
+import { decide, morningMenuText, pickedReply, pickMealQuestion, type BotFacts, type OpenQuestion } from "./bot.ts";
 import { parseQuick } from "./intents.ts";
 import { readNote } from "../voice/ruleReader.ts";
 
@@ -135,5 +135,54 @@ describe("other requests", () => {
     expect(d.actions).toEqual([]);
     const d2 = decide(facts("haan", { open: d.question as OpenQuestion }));
     expect(d2.actions).toEqual([{ type: "leave_today", household_ids: ["H1", "H2"] }]);
+  });
+});
+
+describe("the cook picks when nobody else did", () => {
+  const ask: OpenQuestion = {
+    type: "pick_meal",
+    household_id: "H1",
+    household_name: "Mehta ghar",
+    date: "2026-12-15",
+    meal: "dinner",
+    day_word: "aaj",
+    options: [
+      { number: 1, recipe_id: "R1", name: "Palak dal" },
+      { number: 2, recipe_id: "R2", name: "Aloo gobi" },
+      { number: 3, recipe_id: "R3", name: "Jeera aloo" },
+    ],
+    shown_id: "S1",
+    expires_at: later,
+  };
+
+  it("asks with numbers", () => {
+    expect(pickMealQuestion(ask as Extract<OpenQuestion, { type: "pick_meal" }>, 4)).toBe(
+      "*Mehta ghar*: aaj raat ka khana abhi tay nahi hua (4 log).\nGhar mein jo saamaan hai, usse yeh ban sakta hai:\n1 Palak dal\n2 Aloo gobi\n3 Jeera aloo\nNumber bhejiye.",
+    );
+  });
+
+  it("a number picks that dish, even 2, which otherwise means no", () => {
+    const d = decide(facts("2", { open: ask }));
+    expect(d.actions).toEqual([{ type: "pick_meal", household_id: "H1", household_name: "Mehta ghar", day_word: "aaj", date: "2026-12-15", meal: "dinner", recipe_id: "R2", name: "Aloo gobi", shown_id: "S1" }]);
+    expect(pickedReply(d.actions[0] as never)).toBe("Theek hai. *Mehta ghar*: aaj raat mein *Aloo gobi*. Ghar walon ko bata diya.");
+    expect(d.question).toBeNull();
+  });
+
+  it("a number that is not on the list asks again", () => {
+    const d = decide(facts("7", { open: ask }));
+    expect(d.actions).toEqual([]);
+    expect(d.replies[0]).toContain("1 Palak dal");
+  });
+
+  it("a stock note while the question is open is still understood", () => {
+    const d = decide(facts("tamatar khatam", { open: ask }));
+    expect(d.question).not.toBe("keep");
+    expect((d.question as OpenQuestion).type).toBe("stock");
+  });
+
+  it("the morning message lists her homes in visit order", () => {
+    expect(morningMenuText("Sunita", [{ name: "Sharma ghar", slot_start: "07:30:00", lines: ["Nashta (3 log): Poha"] }, { name: "Mehta ghar", slot_start: "10:00:00", lines: [] }])).toBe(
+      "Namaste Sunita ji. Aaj ka menu:\n\n*1. Sharma ghar* (07:30)\nNashta (3 log): Poha\n\n*2. Mehta ghar* (10:00)\nMenu abhi tay nahi hua\n\nKuch khatam ho to yahin bata dijiye.",
+    );
   });
 });
