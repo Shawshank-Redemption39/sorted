@@ -171,7 +171,14 @@ describe("the cut-off", () => {
   });
 
   it("the morning message covers every home in visit order", async () => {
-    await as(db, service, "update public.due_tasks set due_at = now() - interval '1 minute', state = 'waiting' where dedupe_key = $1", [`morning:${cookId}:${TODAY}`]);
+    // Late in the day the scheduler no longer creates this morning's task, so put it on the list here.
+    await as(
+      db,
+      service,
+      `insert into public.due_tasks (cook_id, task, payload, due_at, dedupe_key) values ($1, 'morning_menu', $2, now() - interval '1 minute', $3)
+       on conflict (dedupe_key) do update set due_at = excluded.due_at, state = 'waiting'`,
+      [cookId, JSON.stringify({ date: TODAY }), `morning:${cookId}:${TODAY}`],
+    );
     await tick(deps);
     const [msg] = await outgoing();
     expect(msg).toMatch(/^Namaste Sunita ji\. Aaj ka menu:\n\n\*1\. Mehta ghar\* \(10:00\)\nDopahar \(4 log\): Dal tadka, Roti\nRaat \(4 log\): .+\n\nKuch khatam ho to yahin bata dijiye\.$/);
