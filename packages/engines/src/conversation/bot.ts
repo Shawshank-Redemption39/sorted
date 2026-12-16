@@ -43,7 +43,6 @@ export interface BotFacts {
   ai_reading: Reading | null; // filled on a second pass when the AI was asked
   ai_available: boolean;
   item_names: Record<string, string>; // item id -> the word she would use ("tamatar")
-  today_menu: { household_id: string; name: string; lines: string[] }[];
 }
 
 export type BotAction =
@@ -52,6 +51,7 @@ export type BotAction =
   | { type: "mark_message"; message_id: string; confirmed: "yes" | "no" | "expired" }
   | { type: "send_link" }
   | { type: "leave_today"; household_ids: string[] }
+  | { type: "home_menu"; household_id: string; household_name: string }
   | { type: "pick_meal"; household_id: string; household_name: string; day_word: string; date: string; meal: "breakfast" | "lunch" | "dinner"; recipe_id: string; name: string; shown_id: string | null };
 
 export interface BotDecision {
@@ -96,14 +96,59 @@ export function pickedReply(a: { household_name: string; day_word: string; meal:
   return `Theek hai. *${a.household_name}*: ${a.day_word} ${MEAL_WORD[a.meal]} mein *${a.name}*. Ghar walon ko bata diya.`;
 }
 
-/** The morning message: every home she visits today, in visit order. */
-export function morningMenuText(cookName: string, homes: { name: string; slot_start: string | null; lines: string[] }[]): string {
-  const blocks = homes.map((h, i) => `*${i + 1}. ${h.name}*${h.slot_start ? ` (${h.slot_start.slice(0, 5)})` : ""}\n${h.lines.length ? h.lines.join("\n") : "Menu abhi tay nahi hua"}`);
-  return `Namaste ${cookName} ji. Aaj ka menu:\n\n${blocks.join("\n\n")}\n\nKuch khatam ho to yahin bata dijiye.`;
+export const HELP_TEXT =
+  "Ghar ka naam likhiye, jaise *Mehta ghar*, aur aaj ka menu mil jayega.\n\nKuch kharab ho gaya ho to bata dijiye, jaise \"paneer kharab ho gaya\".\n*link* likhein: apna Sorted page";
+
+const FILLER = new Set(["menu", "ka", "ki", "ke", "aaj", "aj", "today", "kya", "hai", "h", "batao", "bataiye", "bata", "do", "dijiye", "please", "pls", "namaste", "hi", "hello", "ji", "for", "the", "what", "is", "khana", "kal"]);
+const words = (t: string) =>
+  t
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+
+/** The home she named, when her message is just a home's name ("Mehta ghar", "mehta ka menu"). */
+export function namedHome(text: string, homes: Pick<BotHome, "household_id" | "name">[]): Pick<BotHome, "household_id" | "name"> | null {
+  const said = words(text);
+  if (!said.length) return null;
+  let best: { home: Pick<BotHome, "household_id" | "name">; score: number } | null = null;
+  for (const h of homes) {
+    const name = words(h.name);
+    const core = name.filter((w) => !["ghar", "home", "house", "family", "ka", "ki", "ke"].includes(w));
+    const key = core.length ? core : name;
+    if (!key.every((w) => said.includes(w))) continue;
+    const rest = said.filter((w) => !name.includes(w) && !FILLER.has(w));
+    if (rest.length) continue; // more than a name: probably a note about the kitchen
+    const score = name.filter((w) => said.includes(w)).length;
+    if (!best || score > best.score) best = { home: h, score };
+  }
+  return best?.home ?? null;
 }
 
-export const HELP_TEXT =
-  "Aap aise bata sakti hain:\n• tamatar khatam\n• atta kam hai\n• 2 kilo aloo aa gaya\nVoice note bhi bhej sakti hain.\n\n*menu* likhein: aaj ka menu\n*link* likhein: apna Sorted page";
+export interface HomeMenu {
+  name: string;
+  status: string;
+  paused_until: string | null;
+  eaters: number;
+  lines: string[];
+  undecided: ("breakfast" | "lunch" | "dinner")[];
+  missing: string[];
+}
+
+/** The reply to "Mehta ghar": today's menu, and whether everything is at home. */
+export function homeMenuText(cookName: string, m: HomeMenu): string {
+  const hi = `Namaste ${cookName}!`;
+  if (m.status === "paused") {
+    const until = m.paused_until ? new Date(m.paused_until + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" }) : "";
+    return `${hi} *${m.name}* wale bahar hain${until ? `, ${until} tak` : ""}. Tab tak khana nahi banana.`;
+  }
+  const decided = m.lines.filter((l) => !l.endsWith("abhi tay nahi"));
+  if (!decided.length) return `${hi} *${m.name}* ka aaj ka menu abhi tay nahi hua. Ghar walon ko bata diya hai.`;
+  const body = m.lines.length === 1 ? ` ${m.lines[0]}` : `\n${m.lines.join("\n")}`;
+  const stock = m.missing.length ? `Yeh abhi aana baaki hai: ${m.missing.map((x) => x.toLowerCase()).join(", ")}.` : "Saara samaan ghar par hai.";
+  return `${hi} *${m.name}* ka aaj ka menu:${body}\n${stock}`;
+}
 
 const expires = (now: Date) => new Date(now.getTime() + QUESTION_LIFETIME_MS).toISOString();
 const decision = (d: Partial<BotDecision>): BotDecision => ({ replies: [], question: "keep", actions: [], needs_ai: false, household_id: null, ...d });
@@ -157,12 +202,6 @@ function stockFromNote(f: BotFacts): BotDecision {
 function notLinked(f: BotFacts): string {
   if (f.waiting_homes.length) return `${f.waiting_homes.join(", ")} ne abhi aapko joda nahi hai. Unke haan karte hi aapko yahin message aayega.`;
   return "Namaste! Main Sorted hoon. Ghar se judne ke liye ghar walon se unka code maangiye aur yahan bhejiye, jaise:\nJOIN KX7M42RD";
-}
-
-function menuText(f: BotFacts): string {
-  const withMeals = f.today_menu.filter((m) => m.lines.length);
-  if (!withMeals.length) return "Aaj ka menu abhi tay nahi hua. Tay hote hi yahin bhej denge.";
-  return `*Aaj ka menu*\n${withMeals.map((m, i) => `*${i + 1}. ${m.name}*\n${m.lines.join("\n")}`).join("\n\n")}`;
 }
 
 export function decide(f: BotFacts): BotDecision {
@@ -241,9 +280,17 @@ export function decide(f: BotFacts): BotDecision {
 
   if (!f.cook || f.homes.length === 0) return withExpired(decision({ replies: [notLinked(f)] }));
 
+  const named = namedHome(f.text, f.homes);
+  if (named) return withExpired(decision({ actions: [{ type: "home_menu", household_id: named.household_id, household_name: named.name }], household_id: named.household_id }));
+
   switch (quick.kind) {
-    case "menu":
-      return withExpired(decision({ replies: [menuText(f)] }));
+    case "menu": {
+      if (f.homes.length === 1) {
+        const h = f.homes[0]!;
+        return withExpired(decision({ actions: [{ type: "home_menu", household_id: h.household_id, household_name: h.name }], household_id: h.household_id }));
+      }
+      return withExpired(decision({ replies: [`Kaunse ghar ka menu? Ghar ka naam likhiye:\n${f.homes.map((h) => `• ${h.name}`).join("\n")}`] }));
+    }
     case "link":
       return withExpired(decision({ actions: [{ type: "send_link" }] }));
     case "help":

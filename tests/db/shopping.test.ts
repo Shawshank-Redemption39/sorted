@@ -197,7 +197,7 @@ describe("the scheduler's nudges", () => {
 });
 
 describe("pausing for travel", () => {
-  it("only the admin can pause, and the cook is told", async () => {
+  it("only the admin can pause; the cook isn't messaged but hears it when she asks", async () => {
     expect(await refused(db, rohan, "select public.pause_home($1, $2)", [home.household_id, addDays(TODAY, 5)])).toMatch(/admin/i);
     await as(db, service, "insert into public.meal_plans (household_id, date, meal, status, eaters, recipe_id) select $1, $2, 'dinner', 'picked', 4, id from public.recipes limit 1", [home.household_id, addDays(TODAY, 1)]);
     await as(db, anita, "select public.pause_home($1, $2)", [home.household_id, addDays(TODAY, 5)]);
@@ -205,8 +205,9 @@ describe("pausing for travel", () => {
     expect(h.status).toBe("paused");
     const planned = await as(db, anita, "select status from public.meal_plans where household_id = $1 and date = $2 and meal = 'dinner'", [home.household_id, addDays(TODAY, 1)]);
     expect(planned).toHaveLength(0);
-    const msgs = await as(db, service, "select body from public.messages where cook_id = $1 and direction = 'out' order by created_at desc limit 1", [cookId]);
-    expect(msgs[0]!.body).toMatch(/bahar hain/);
+    expect(await as(db, service, "select 1 from public.messages where cook_id = $1 and direction = 'out'", [cookId])).toHaveLength(0);
+    const [{ m }] = await as(db, service, "select public.bot_home_menu($1, $2) as m", [cookId, home.household_id]);
+    expect(m).toMatchObject({ status: "paused", paused_until: addDays(TODAY, 5) });
   });
 
   it("the scheduler brings the home back after the date", async () => {
@@ -214,8 +215,7 @@ describe("pausing for travel", () => {
     await as(db, service, "select public.sched_plan_tasks()");
     const [h] = await as(db, anita, "select status from public.households where id = $1", [home.household_id]);
     expect(h.status).toBe("active");
-    const msgs = await as(db, service, "select body from public.messages where cook_id = $1 and direction = 'out' order by created_at desc limit 1", [cookId]);
-    expect(msgs[0]!.body).toMatch(/wapas aa gaye/);
+
   });
 });
 
@@ -229,7 +229,6 @@ describe("deleting a home", () => {
       const rows = await as(db, service, `select 1 from public.${t} where ${col} = $1`, [home.household_id]);
       expect(rows, t).toHaveLength(0);
     }
-    const msgs = await as(db, service, "select body from public.messages where cook_id = $1 and household_id is null", [cookId]);
-    expect(msgs[0]!.body).toMatch(/band kar diya/);
+    expect(await as(db, service, "select 1 from public.links where cook_id = $1", [cookId])).toHaveLength(0);
   });
 });

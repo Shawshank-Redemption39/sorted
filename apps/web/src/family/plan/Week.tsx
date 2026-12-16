@@ -142,10 +142,8 @@ export function Week() {
                     : plan.status === "sent_to_cook"
                       ? plan.picked_by_kind === "cook"
                         ? `${cook ?? "Your cook"} chose this`
-                        : `Sent to ${cook ?? "your cook"}`
-                      : cook
-                        ? `Planned · goes to ${cook} by ${cutoffText(home, m)}`
-                        : "Planned";
+                        : `Ready for ${cook ?? "your cook"}`
+                      : "Planned";
                 return (
                   <div key={m} className="meal-row">
                     <span className="when">{MEAL_LABEL[m]}</span>

@@ -125,63 +125,51 @@ describe("planning a meal", () => {
     expect(await as(db, stranger, "select * from public.meal_plan_dishes")).toHaveLength(0);
   });
 
-  it("sends the decided meals to the cook with the home's name", async () => {
+  it("'send to cook' marks the menu ready without messaging her", async () => {
     const [{ n }] = await as(db, anita, "select public.send_menu_to_cook($1, $2) as n", [home.household_id, TODAY]);
     expect(n).toBe(1);
-    expect(await outgoing()).toEqual(["*Mehta ghar* · aaj ka menu\nDopahar (4 log): Dal tadka, Roti"]);
+    expect(await outgoing()).toEqual([]);
     const [plan] = await as(db, anita, "select status from public.meal_plans where meal = 'lunch'");
     expect(plan.status).toBe("sent_to_cook");
   });
-
-  it("the cook can see the dishes, and asking for the menu shows them", async () => {
-    expect((await say("menu"))[0]).toBe("*Aaj ka menu*\n*1. Mehta ghar*\nDopahar (4 log): Dal tadka, Roti\nRaat: abhi tay nahi");
-  });
 });
 
-describe("the cut-off", () => {
-  it("puts the day's cut-offs and the morning message on the list once", async () => {
-    await tick(deps);
-    await tick(deps);
-    const tasks = await as(db, service, "select task, payload from public.due_tasks where dedupe_key like 'cutoff:%' or dedupe_key like 'morning:%'");
-    const tomorrow = tasks.filter((t) => t.payload.date === addDays(TODAY, 1));
-    expect(tomorrow.map((t) => t.task).sort()).toEqual(["menu_cutoff", "menu_cutoff", "morning_menu"]);
+describe("the cook asks for the menu", () => {
+  const dinnerStillToCome = () => new Date(Date.now() + 330 * 60_000).getUTCHours() < 23;
+
+  it("typing the home's name gets today's menu", async () => {
+    const replies = await say("Mehta ghar");
+    expect(replies[0]).toMatch(/^Namaste Sunita! \*Mehta ghar\* ka aaj ka menu:\nDopahar \(4 log\): Dal tadka, Roti\nRaat: abhi tay nahi\n(Saara samaan ghar par hai\.|Yeh abhi aana baaki hai: .+\.)$/);
+    if (dinnerStillToCome()) {
+      // Dinner isn't decided: the family is nudged and she may choose from what is at home.
+      expect(replies[1]).toMatch(/^\*Mehta ghar\*: aaj raat ka khana abhi tay nahi hua \(4 log\)\.\nGhar mein jo saamaan hai, usse yeh ban sakta hai:\n1 .+\n2 .+\n3 .+\nNumber bhejiye\.$/);
+      const [alert] = await as(db, anita, "select kind, title, link from public.alerts where household_id = $1 and kind = 'menu'", [home.household_id]);
+      expect(alert).toEqual({ kind: "menu", title: "Sunita is asking for today's menu", link: "/plan" });
+    }
   });
 
-  it("asks the cook to choose from what is at home when nobody picked dinner", async () => {
-    await as(db, service, "update public.due_tasks set due_at = now() - interval '1 minute', state = 'waiting' where dedupe_key = $1", [`cutoff:${home.household_id}:${TODAY}:dinner`]);
-    await tick(deps);
-    const [ask] = await outgoing();
-    expect(ask).toMatch(/^\*Mehta ghar\*: aaj raat ka khana abhi tay nahi hua \(4 log\)\.\nGhar mein jo saamaan hai, usse yeh ban sakta hai:\n1 /);
-    expect(ask).toMatch(/\n3 .+\nNumber bhejiye\.$/);
-
+  it("she can pick the undecided meal by number", async () => {
+    if (!dinnerStillToCome()) return;
     const reply = await say("2");
     expect(reply[0]).toMatch(/^Theek hai\. \*Mehta ghar\*: aaj raat mein \*.+\*\. Ghar walon ko bata diya\.$/);
     const [plan] = await as(db, anita, "select status, picked_by_kind from public.meal_plans where meal = 'dinner'");
     expect(plan).toEqual({ status: "sent_to_cook", picked_by_kind: "cook" });
-    const [note] = await as(db, anita, "select body from public.messages where type = 'system' order by created_at desc limit 1");
-    expect(note.body).toMatch(/^Sunita chose .+ for dinner today\.$/);
     const [shown] = await as(db, anita, "select shown_to, picked_recipe_id is not null as picked from public.suggestions_shown where shown_to = 'cook'");
     expect(shown).toEqual({ shown_to: "cook", picked: true });
   });
 
-  it("a family pick already sent is left alone at the cut-off", async () => {
-    await as(db, service, "update public.due_tasks set due_at = now() - interval '1 minute', state = 'waiting' where dedupe_key = $1", [`cutoff:${home.household_id}:${TODAY}:lunch`]);
-    await tick(deps);
-    expect(await outgoing()).toEqual([]);
+  it("a home she doesn't work in gets no menu, and with one home 'menu' is enough", async () => {
+    expect((await say("Other ghar"))[0]).not.toMatch(/^Namaste Sunita!/);
+    expect((await say("menu"))[0]).toMatch(/^Namaste Sunita! \*Mehta ghar\* ka aaj ka menu/); // one home: "menu" is enough
   });
+});
 
-  it("the morning message covers every home in visit order", async () => {
-    // Late in the day the scheduler no longer creates this morning's task, so put it on the list here.
-    await as(
-      db,
-      service,
-      `insert into public.due_tasks (cook_id, task, payload, due_at, dedupe_key) values ($1, 'morning_menu', $2, now() - interval '1 minute', $3)
-       on conflict (dedupe_key) do update set due_at = excluded.due_at, state = 'waiting'`,
-      [cookId, JSON.stringify({ date: TODAY }), `morning:${cookId}:${TODAY}`],
-    );
-    await tick(deps);
-    const [msg] = await outgoing();
-    expect(msg).toMatch(/^Namaste Sunita ji\. Aaj ka menu:\n\n\*1\. Mehta ghar\* \(10:00\)\nDopahar \(4 log\): Dal tadka, Roti\nRaat \(4 log\): .+\n\nKuch khatam ho to yahin bata dijiye\.$/);
+describe("the scheduler and the cook", () => {
+  it("never puts a message to the cook on the list", async () => {
+    await as(db, service, "select public.sched_plan_tasks()"); // not the whole tick: that would close today's lunch
+    const tasks = await as(db, service, "select task from public.due_tasks where task in ('morning_menu', 'menu_cutoff') and state = 'waiting'");
+    expect(tasks).toEqual([]);
+    expect(await outgoing()).toEqual([]);
   });
 
   it("keeps quiet late at night", () => {

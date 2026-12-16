@@ -181,7 +181,7 @@ export function Home() {
             const decided = plan && plan.status !== "not_picked";
             const status = !plan
               ? cook
-                ? `Pick by ${cutoffText(home, m)}, or ${cook} chooses`
+                ? `Not picked · ${cook} can choose when she asks`
                 : "Not picked yet"
               : plan.status === "skipped"
                 ? "No cooking"
@@ -190,9 +190,9 @@ export function Home() {
                   : plan.status === "sent_to_cook"
                     ? plan.picked_by_kind === "cook"
                       ? `${cook ?? "Your cook"} chose this`
-                      : `${cook ?? "Your cook"} has it`
+                      : `Ready for ${cook ?? "your cook"}`
                     : cook
-                      ? `Planned · goes to ${cook} by ${cutoffText(home, m)}`
+                      ? `Planned · ${cook} sees it when she asks`
                       : "Planned";
             return (
               <div key={m} className="stack" style={{ gap: 12 }}>
