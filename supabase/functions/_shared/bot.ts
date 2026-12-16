@@ -2,7 +2,8 @@
 // Runtime-neutral (Deno in Supabase, Node in tests): everything outside comes in through BotDeps.
 // Every database write goes through a bot_* function, so this file never writes a table directly.
 
-import { decide, parseQuick, pickedReply, type BotAction, type BotFacts, type OpenQuestion } from "../../../packages/engines/src/conversation/index.ts";
+import { decide, homeMenuText, parseQuick, pickedReply, pickMealQuestion, QUESTION_LIFETIME_MS, type BotAction, type BotFacts, type HomeMenu, type OpenQuestion } from "../../../packages/engines/src/conversation/index.ts";
+import { cookFallback, ENGINE_VERSION, type PlanningFacts } from "../../../packages/engines/src/suggest/index.ts";
 import { readNote, type ReadChange, type Reading } from "../../../packages/engines/src/voice/index.ts";
 import { cookSaid } from "../../../packages/engines/src/ledger/changes.ts";
 import { parseWebhook } from "../../../packages/connectors/src/whatsapp/cloudApi.ts";
@@ -137,7 +138,6 @@ async function processOne(deps: BotDeps, m: Incoming, items: CatalogItem[]) {
     ai_reading: null,
     ai_available: Boolean(deps.readWithAi),
     item_names: itemNames,
-    today_menu: facts.cook && quick.kind === "menu" ? (await deps.rpc<{ homes: BotFacts["today_menu"] }>("bot_cook_menu", { p_cook: facts.cook.id, p_date: null })).homes : [],
   };
 
   let d = decide(base);
@@ -149,7 +149,14 @@ async function processOne(deps: BotDeps, m: Incoming, items: CatalogItem[]) {
   }
 
   const replies = [...d.replies];
-  for (const a of d.actions) replies.push(...(await carryOut(deps, m, facts, a, items)));
+  for (const a of d.actions) {
+    const r = await carryOut(deps, m, facts, a, items, now);
+    if (Array.isArray(r)) replies.push(...r);
+    else {
+      replies.push(...r.replies);
+      d = { ...d, question: r.question };
+    }
+  }
   if (d.question !== "keep") await deps.rpc("bot_set_open_question", { p_cook: m.cook_id, p_question: d.question });
   for (const r of replies) await deps.rpc("bot_queue_out", { p_cook: m.cook_id, p_body: r, p_household: d.household_id, p_type: r.includes("Sahi hai?") ? "read_back" : "text" });
 
@@ -164,8 +171,10 @@ async function processOne(deps: BotDeps, m: Incoming, items: CatalogItem[]) {
   });
 }
 
-async function carryOut(deps: BotDeps, m: Incoming, facts: CookFacts, a: BotAction, items: CatalogItem[]): Promise<string[]> {
+async function carryOut(deps: BotDeps, m: Incoming, facts: CookFacts, a: BotAction, items: CatalogItem[], now: Date): Promise<string[] | { replies: string[]; question: OpenQuestion }> {
   switch (a.type) {
+    case "home_menu":
+      return homeMenu(deps, m, facts, a, now);
     case "request_join": {
       const r = await deps.rpc<{ status: string }>("bot_request_join", { p_phone: m.phone, p_code: a.code, p_name: a.name });
       if (r.status === "wrong_code") return ["Yeh code ab kaam nahi kar raha. Ghar walon se naya code maangiye."];
@@ -210,6 +219,48 @@ async function carryOut(deps: BotDeps, m: Incoming, facts: CookFacts, a: BotActi
       return [];
     }
   }
+}
+
+/** She typed a home's name: today's menu, and if a meal is still undecided, the family is nudged and she may choose. */
+async function homeMenu(deps: BotDeps, m: Incoming, facts: CookFacts, a: Extract<BotAction, { type: "home_menu" }>, now: Date): Promise<string[] | { replies: string[]; question: OpenQuestion }> {
+  const cookName = facts.cook?.name && facts.cook.name !== "Cook" ? facts.cook.name : "ji";
+  const menu = await deps.rpc<HomeMenu | null>("bot_home_menu", { p_cook: m.cook_id, p_household: a.household_id });
+  if (!menu) return [`Aap abhi *${a.household_name}* se judi nahi hain.`];
+  const text = homeMenuText(cookName, menu);
+  if (menu.status !== "active" || !menu.undecided.length) return [text];
+
+  await deps.rpc("bot_menu_asked", { p_cook: m.cook_id, p_household: a.household_id });
+  const meal = menu.undecided[0]!;
+  const date = indiaDate(now);
+  const planning = await deps.rpc<PlanningFacts>("planning_facts", { p_household: a.household_id, p_date: date });
+  const options = cookFallback(planning, { date, meal, now });
+  const decidedAny = menu.lines.some((l) => !l.endsWith("abhi tay nahi"));
+  if (!options.length) return decidedAny ? [text] : [`${text} Tab tak ghar mein jo hai, usse kuch bana lijiye.`];
+
+  const shownId = await deps.rpc<string>("sched_record_shown", {
+    p_household: a.household_id,
+    p_date: date,
+    p_meal: meal,
+    p_shown_to: "cook",
+    p_options: options.map((o) => ({ recipe_id: o.recipe_id, dish_id: o.dish_id, score: o.score, missing: o.missing, reason: o.reason, engine: ENGINE_VERSION })),
+  });
+  const question: Extract<OpenQuestion, { type: "pick_meal" }> = {
+    type: "pick_meal",
+    household_id: a.household_id,
+    household_name: menu.name,
+    date,
+    meal,
+    day_word: "aaj",
+    options: options.map((o, i) => ({ number: i + 1, recipe_id: o.recipe_id, name: o.name })),
+    shown_id: shownId,
+    expires_at: new Date(now.getTime() + QUESTION_LIFETIME_MS).toISOString(),
+  };
+  const ask = pickMealQuestion(question, menu.eaters);
+  return { replies: decidedAny ? [text, ask] : [`Namaste ${cookName}! ${ask}`], question };
+}
+
+function indiaDate(now: Date): string {
+  return new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 10);
 }
 
 // ---------- 3. Sending: everything queued goes out, failures are retried ----------

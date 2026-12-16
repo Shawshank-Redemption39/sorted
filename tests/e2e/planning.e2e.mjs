@@ -51,11 +51,10 @@ try {
   await a.getByRole("button", { name: "More", exact: true }).click(); // a guest
   await a.getByText(/3 dishes for 6/).waitFor();
   await shot(a, "42-pick-chosen");
-  await a.getByRole("button", { name: /^Send to Rekha$/ }).click();
-  await a.getByText(/^Sent to Rekha: /).waitFor();
+  await a.getByRole("button", { name: /^Save menu$/ }).click();
+  await a.getByText(/Rekha sees it when she messages Sorted/).waitFor();
   await shot(a, "43-pick-sent");
-  step(await a.getByText(/^Sent to Rekha: /).textContent());
-  step("cook message: " + psql(`select body from messages where type = 'menu' order by created_at desc limit 1`).replace(/\n/g, " / "));
+  step(await a.getByText(/Rekha sees it when she messages Sorted/).textContent());
 
   // Week plan
   await a.getByRole("link", { name: "Week plan" }).click();
@@ -65,7 +64,7 @@ try {
   await a.getByText(/Suggested · tap to change/).first().waitFor();
   await shot(a, "45-week-suggested");
   await a.getByRole("button", { name: "Keep all" }).click();
-  await a.getByText(/Planned · goes to Rekha/).first().waitFor();
+  await a.getByText(/^Planned$/).first().waitFor();
   step("week planned: " + psql(`select count(*) from meal_plans where household_id = '${hh}' and status = 'picked'`) + " meals");
   const dup = psql(`select count(*) from (select r.dish_id, mp.date from meal_plan_dishes md join meal_plans mp on mp.id = md.meal_plan_id join recipes r on r.id = md.recipe_id join dishes d on d.id = r.dish_id where md.household_id = '${hh}' and not ('side' = any(d.tags)) ) x join (select r.dish_id, mp.date from meal_plan_dishes md join meal_plans mp on mp.id = md.meal_plan_id join recipes r on r.id = md.recipe_id where md.household_id = '${hh}') y on x.dish_id = y.dish_id and x.date < y.date and y.date - x.date <= 3`);
   step(`repeats within 3 days: ${dup}`);

@@ -99,9 +99,9 @@ export function Pick() {
       const list = toBuy.length ? ` Added ${toBuy.map((t) => itemName(t.item_id)).join(", ")} to your list.` : "";
       setDone(
         sendsNow
-          ? `Sent to ${cookName}: ${names} for ${total}.${list}`
+          ? `Saved: ${names} for ${total}. ${cookName} sees it when she messages Sorted.${list}`
           : cook
-            ? `Planned: ${names} for ${total}. It goes to ${cookName} by ${cutoffText(home!, m)}.${list}`
+            ? `Planned: ${names} for ${total}. ${cookName} sees it when she messages Sorted.${list}`
             : `Planned: ${names} for ${total}.${list}`,
       );
     } catch (e) {
@@ -230,7 +230,7 @@ export function Pick() {
                 : `${picked.length} dish${picked.length > 1 ? "es" : ""} for ${total} · ${toBuy.length ? `${toBuy.length} to buy (${toBuy.map((t) => itemName(t.item_id)).join(", ")})` : "nothing to buy"}`}
             </span>
             <button className="btn" disabled={!picked.length || busy} onClick={save}>
-              {busy ? "Saving…" : sendsNow ? `Send to ${cookName}` : "Save plan"}
+              {busy ? "Saving…" : "Save menu"}
             </button>
           </>
         )}

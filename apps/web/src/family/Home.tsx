@@ -9,7 +9,7 @@ import { rpc, useInvalidate, useItems, usePeople, useCookLinks, useStock } from 
 import { about, budgetView, cookedChangesFor, estimateRow, inr, viewStock } from "../lib/engines";
 import { useAlerts, useList, usePricesPaid, useSpentThisWeek } from "../lib/shopping";
 import { todayIST } from "../lib/kitchen";
-import { MEAL_LABEL, addDays, cutoffText, dishList, dishNames, longDay, mealAt, useMealsAndCook, usePlanningFacts, type Facts, type Meal, type PlanMeal } from "../lib/planning";
+import { MEAL_LABEL, addDays, dishList, dishNames, longDay, mealAt, useMealsAndCook, usePlanningFacts, type Facts, type Meal, type PlanMeal } from "../lib/planning";
 import { useSession } from "../lib/session";
 import { friendlyError, supabase } from "../lib/supabase";
 import { ago } from "../lib/time";
@@ -147,7 +147,7 @@ export function Home() {
       ? over
         ? "Not planned"
         : cook
-          ? `Pick by ${cutoffText(home, m)}, or ${cook} chooses`
+          ? `Not picked · ${cook} can choose when she asks`
           : "Not picked yet"
       : plan.status === "skipped"
         ? "No cooking"
@@ -158,9 +158,9 @@ export function Home() {
           : plan.status === "sent_to_cook"
             ? plan.picked_by_kind === "cook"
               ? `${cook ?? "Your cook"} chose this`
-              : `${cook ?? "Your cook"} has it`
+              : `Ready for ${cook ?? "your cook"}`
             : cook
-              ? `Goes to ${cook} at ${cutoffText(home, m)}`
+              ? `Planned · ${cook} sees it when she asks`
               : "Planned";
     return { m, plan, cook, names, tone, state, over };
   });
@@ -181,7 +181,7 @@ export function Home() {
     const first = open[0]!;
     answer = (
       <>
-        <em className="needs">{MEAL_LABEL[first.m]}</em> needs a pick{first.cook ? ` by ${cutoffText(home, first.m)}` : ""}.
+        <em className="needs">{MEAL_LABEL[first.m]}</em> is not decided yet.
       </>
     );
     answerSub = first.cook ? `Or ${first.cook} picks from dishes you like. Either way, no phone call.` : "Pick from what's already in your kitchen.";

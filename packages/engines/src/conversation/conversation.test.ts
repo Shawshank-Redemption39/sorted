@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, morningMenuText, pickedReply, pickMealQuestion, type BotFacts, type OpenQuestion } from "./bot.ts";
+import { decide, homeMenuText, namedHome, pickedReply, pickMealQuestion, type BotFacts, type OpenQuestion } from "./bot.ts";
 import { parseQuick } from "./intents.ts";
 import { readNote } from "../voice/ruleReader.ts";
 
@@ -29,7 +29,6 @@ function facts(text: string, over: Partial<BotFacts> = {}): BotFacts {
     ai_reading: null,
     ai_available: false,
     item_names: { tomato: "tamatar", atta: "atta", potato: "aloo" },
-    today_menu: [],
     ...over,
   };
 }
@@ -123,12 +122,18 @@ describe("stock notes", () => {
 });
 
 describe("other requests", () => {
-  it("menu when none is set yet", () => {
-    expect(decide(facts("menu")).replies[0]).toContain("abhi tay nahi");
+  it("typing a home's name asks for that home's menu", () => {
+    expect(decide(facts("Mehta ghar")).actions).toEqual([{ type: "home_menu", household_id: "H1", household_name: "Mehta ghar" }]);
+    expect(decide(facts("sharma ka menu?")).actions).toEqual([{ type: "home_menu", household_id: "H2", household_name: "Sharma ghar" }]);
+    expect(decide(facts("Namaste, mehta")).actions[0]).toMatchObject({ household_id: "H1" });
   });
-  it("menu lists each home", () => {
-    const d = decide(facts("menu", { today_menu: [{ household_id: "H2", name: "Sharma ghar", lines: ["Breakfast: poha · 3 log"] }] }));
-    expect(d.replies[0]).toBe("*Aaj ka menu*\n*1. Sharma ghar*\nBreakfast: poha · 3 log");
+  it("a kitchen note that names a home is still a kitchen note", () => {
+    expect(namedHome("mehta ghar tamatar khatam", [mehta, sharma])).toBeNull();
+    expect(decide(facts("mehta ghar tamatar khatam")).actions).toEqual([]);
+  });
+  it("menu with two homes asks which one", () => {
+    expect(decide(facts("menu")).replies[0]).toBe("Kaunse ghar ka menu? Ghar ka naam likhiye:\n• Mehta ghar\n• Sharma ghar");
+    expect(decide(facts("menu", { homes: [mehta] })).actions[0]).toMatchObject({ type: "home_menu", household_id: "H1" });
   });
   it("chhutti asks before telling the families", () => {
     const d = decide(facts("chhutti"));
@@ -180,9 +185,13 @@ describe("the cook picks when nobody else did", () => {
     expect((d.question as OpenQuestion).type).toBe("stock");
   });
 
-  it("the morning message lists her homes in visit order", () => {
-    expect(morningMenuText("Sunita", [{ name: "Sharma ghar", slot_start: "07:30:00", lines: ["Nashta (3 log): Poha"] }, { name: "Mehta ghar", slot_start: "10:00:00", lines: [] }])).toBe(
-      "Namaste Sunita ji. Aaj ka menu:\n\n*1. Sharma ghar* (07:30)\nNashta (3 log): Poha\n\n*2. Mehta ghar* (10:00)\nMenu abhi tay nahi hua\n\nKuch khatam ho to yahin bata dijiye.",
+  it("the menu reply says what to cook and whether everything is at home", () => {
+    const m = { name: "Mehta ghar", status: "active", paused_until: null, eaters: 4, lines: ["Dopahar (4 log): Dal tadka, Roti"], undecided: [], missing: [] };
+    expect(homeMenuText("Sunita", m)).toBe("Namaste Sunita! *Mehta ghar* ka aaj ka menu: Dopahar (4 log): Dal tadka, Roti\nSaara samaan ghar par hai.");
+    expect(homeMenuText("Sunita", { ...m, lines: [...m.lines, "Raat (4 log): Palak paneer"], missing: ["Paneer"] })).toBe(
+      "Namaste Sunita! *Mehta ghar* ka aaj ka menu:\nDopahar (4 log): Dal tadka, Roti\nRaat (4 log): Palak paneer\nYeh abhi aana baaki hai: paneer.",
     );
-  });
+    expect(homeMenuText("Sunita", { ...m, lines: ["Raat: abhi tay nahi"] })).toBe("Namaste Sunita! *Mehta ghar* ka aaj ka menu abhi tay nahi hua. Ghar walon ko bata diya hai.");
+    expect(homeMenuText("Sunita", { ...m, status: "paused", paused_until: "2026-12-20" })).toBe("Namaste Sunita! *Mehta ghar* wale bahar hain, 20 Dec tak. Tab tak khana nahi banana.");
+});
 });

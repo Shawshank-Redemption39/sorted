@@ -84,3 +84,11 @@ Nothing new to set up. The scheduler job from step 4 now also:
 - brings a paused home back the day after the date it was paused until.
 
 Alerts show under the bell on Home. Each home gets at most 4 a day; budget warnings (at 80% and over) and the cook being away always come through.
+
+## The cook asks first
+
+Sorted never messages a cook first. She types a home's name ("Mehta ghar"), or "menu" if she works in one home,
+and the bot replies with that home's menu for today and whether everything is at home. Because she wrote first,
+WhatsApp allows the reply without a template. If a meal isn't decided yet, the family gets an alert in the app,
+and she can pick from 3 dishes that can be made with what's at home. The morning message and cut-off questions
+from step 4 are switched off (migration `20261219000100_cook_asks_for_menu.sql`).
