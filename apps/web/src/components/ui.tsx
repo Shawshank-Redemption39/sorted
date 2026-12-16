@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import type { Level } from "../lib/engines";
+import { Icon } from "./icons";
+import { Jar } from "./food";
 
 export function Top({ title, back, right }: { title?: ReactNode; back?: string | true; right?: ReactNode }) {
   const nav = useNavigate();
@@ -8,7 +10,7 @@ export function Top({ title, back, right }: { title?: ReactNode; back?: string |
     <div className="top">
       {back && (
         <button className="back" aria-label="Back" onClick={() => (back === true ? nav(-1) : nav(back))}>
-          ‹
+          <Icon name="back" size={20} />
         </button>
       )}
       {title && <h1>{title}</h1>}
@@ -74,6 +76,7 @@ export function LevelPicker({ value, onChange }: { value: Level | null; onChange
     <div className="levels">
       {LEVELS.map((l) => (
         <button type="button" key={l} className={`${l}${value === l ? " on" : ""}`} onClick={() => onChange(l)}>
+          <Jar level={l} size={34} />
           {LEVEL_LABEL[l]}
         </button>
       ))}
@@ -89,16 +92,16 @@ export function BottomNav() {
   return (
     <nav className="nav">
       <NavLink to="/" end>
-        <span className="ic">⌂</span>Home
+        <span className="ic"><Icon name="home" /></span>Home
       </NavLink>
       <NavLink to="/plan">
-        <span className="ic">▦</span>Plan
+        <span className="ic"><Icon name="plan" /></span>Plan
       </NavLink>
       <NavLink to="/list">
-        <span className="ic">🛒</span>List
+        <span className="ic"><Icon name="bag" /></span>List
       </NavLink>
       <NavLink to="/kitchen">
-        <span className="ic">▤</span>Kitchen
+        <span className="ic"><Icon name="jar" /></span>Kitchen
       </NavLink>
     </nav>
   );

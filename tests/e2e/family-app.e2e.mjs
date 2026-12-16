@@ -63,7 +63,7 @@ try {
   const code = psql("select house_code from households limit 1");
   step(`house code ${code}`);
   await a.getByRole("button", { name: "Finish setup" }).click();
-  await a.getByText("Hi, Priya").waitFor();
+  await a.getByText(/(morning|afternoon|evening), Priya ·/).waitFor();
   await shot(a, "08-home");
 
   // Family member joins
@@ -85,7 +85,7 @@ try {
   await a.getByText("Rohan").first().waitFor();
   await shot(a, "12-settings");
   await a.getByRole("button", { name: "Let them in" }).click();
-  await b.getByText("Hi, Rohan").waitFor({ timeout: 20000 });
+  await b.getByText(/(morning|afternoon|evening), Rohan ·/).waitFor({ timeout: 20000 });
   step("Rohan approved and in");
   // approve cook
   const cookCard = a.locator(".card", { has: a.getByText("Rekha") });
@@ -128,7 +128,7 @@ try {
   await b.goto(`${BASE}/join?code=${code.toLowerCase()}`);
   await b.getByLabel("Your name").fill("rohan");
   await b.getByRole("button", { name: "Ask to join" }).click();
-  await b.getByText("Hi, Rohan").waitFor({ timeout: 15000 });
+  await b.getByText(/(morning|afternoon|evening), Rohan ·/).waitFor({ timeout: 15000 });
   step("Rohan back in without approval");
   await shot(b, "18-rohan-home");
 

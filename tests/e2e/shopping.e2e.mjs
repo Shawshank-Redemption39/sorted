@@ -29,7 +29,7 @@ try {
   await a.goto(`${BASE}/join?code=${code}`);
   await a.getByLabel("Your name").fill("Priya");
   await a.getByRole("button", { name: "Ask to join" }).click();
-  await a.getByText("Hi, Priya").waitFor({ timeout: 15000 });
+  await a.getByText(/(morning|afternoon|evening), Priya ·/).waitFor({ timeout: 15000 });
   await a.getByText("This week").waitFor();
   await shot(a, "50-home-budget");
 

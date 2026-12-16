@@ -30,9 +30,9 @@ try {
   await a.goto(`${BASE}/join?code=${code}`);
   await a.getByLabel("Your name").fill("Priya");
   await a.getByRole("button", { name: "Ask to join" }).click();
-  await a.getByText("Hi, Priya").waitFor({ timeout: 15000 });
-  await a.getByText("Today's menu").waitFor();
-  await a.getByText(/not picked/).first().waitFor();
+  await a.getByText(/(morning|afternoon|evening), Priya ·/).waitFor({ timeout: 15000 });
+  await a.getByText("Today's menu").first().waitFor();
+  await a.getByText(/not picked/i).first().waitFor();
   await shot(a, "40-home-unplanned");
   step("home shows today's menu");
 
@@ -75,10 +75,10 @@ try {
   psql(`insert into meal_plans (household_id, date, meal, recipe_id, eaters, status, picked_by_kind) select '${hh}', (now() at time zone 'Asia/Kolkata')::date - 1, 'dinner', r.id, 4, 'sent_to_cook', 'cook' from recipes r where r.catalog_key = 'palak_paneer' on conflict do nothing`);
   psql(`insert into meal_plan_dishes (meal_plan_id, household_id, recipe_id) select id, household_id, recipe_id from meal_plans where household_id = '${hh}' and date = (now() at time zone 'Asia/Kolkata')::date - 1 on conflict do nothing`);
   await a.locator('.nav a[href="/"]').click();
-  await a.getByText(/^last night/i).waitFor();
+  await a.getByText(/last night/i).waitFor();
   await shot(a, "47-home-rate");
   await a.getByRole("button", { name: "Liked it" }).click();
-  await a.getByText("Liked. We'll suggest it more.").waitFor();
+  await a.getByText(/suggest it more often/).waitFor();
   step("rated: " + psql(`select status || ' ' || rating from meal_plans where household_id = '${hh}' and date = (now() at time zone 'Asia/Kolkata')::date - 1`));
   step("palak paneer took stock: " + psql(`select count(*) from stock_changes where household_id = '${hh}' and reason = 'cooked'`) + " changes");
   await shot(a, "48-home-rated");

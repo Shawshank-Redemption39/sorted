@@ -12,8 +12,8 @@ export default defineConfig({
         name: "Sorted",
         short_name: "Sorted",
         description: "Your kitchen, sorted. Plan meals with your cook without the morning phone call.",
-        theme_color: "#2E6A4E",
-        background_color: "#F5F4EF",
+        theme_color: "#F3EEE4",
+        background_color: "#F3EEE4",
         display: "standalone",
         start_url: "/",
         icons: [

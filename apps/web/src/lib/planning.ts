@@ -75,6 +75,15 @@ export function mealAt(facts: Facts | undefined, date: string, meal: Meal): Plan
   return facts?.meals.find((m) => m.date === date && m.meal === meal);
 }
 
+/** The dish names in a planned meal, as written in the catalog. */
+export function dishList(facts: Facts, m: Pick<PlannedMeal, "recipe_ids">): string[] {
+  return m.recipe_ids.flatMap((rid) => {
+    const r = facts.recipes.find((x) => x.id === rid);
+    const d = r && facts.dishes.find((x) => x.id === r.dish_id);
+    return d ? [d.name] : [];
+  });
+}
+
 export function dishNames(facts: Facts, m: Pick<PlannedMeal, "recipe_ids">): string {
   const names = m.recipe_ids.map((rid) => {
     const r = facts.recipes.find((x) => x.id === rid);
