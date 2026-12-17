@@ -68,14 +68,14 @@ jobs:
           for k in WHATSAPP_TOKEN WHATSAPP_PHONE_NUMBER_ID WHATSAPP_APP_SECRET WHATSAPP_VERIFY_TOKEN GROQ_API_KEY SARVAM_API_KEY ANTHROPIC_API_KEY WORKER_SECRET; do
             [ -n "${!k}" ] && printf '%s=%s\n' "$k" "${!k}" >> "$f"
           done
-          supabase secrets set --project-ref "$REF" --env-file "$f" > /dev/null
+          supabase secrets set --yes --project-ref "$REF" --env-file "$f" > /dev/null
           echo "Keys saved in Supabase: $(cut -d= -f1 "$f" | tr '\n' ' ')"
           rm -f "$f"
 
       - name: Deploy the bot
         run: |
-          supabase functions deploy whatsapp-webhook --project-ref "$REF" --no-verify-jwt --use-api
-          supabase functions deploy bot-worker --project-ref "$REF" --no-verify-jwt --use-api
+          supabase functions deploy whatsapp-webhook --yes --project-ref "$REF" --no-verify-jwt --use-api
+          supabase functions deploy bot-worker --yes --project-ref "$REF" --no-verify-jwt --use-api
 
       - name: Wake the bot every minute
         run: |
