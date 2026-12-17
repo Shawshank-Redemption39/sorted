@@ -4,7 +4,7 @@ name: Publish app to GitHub Pages
 # https://<owner>.github.io/<repo>/ each time main changes.
 # Turn on once: Settings > Pages > Source: "GitHub Actions".
 # Then add these under Settings > Secrets and variables > Actions > Variables:
-#   VITE_SUPABASE_URL       your Supabase project URL
+#   VITE_SUPABASE_URL       your Supabase project URL (defaults to the pilot's project)
 #   VITE_SUPABASE_ANON_KEY  the public "anon" key (safe in a web page; never the service key)
 #   VITE_SORTED_WHATSAPP    the bot's WhatsApp number, digits only (optional)
 
@@ -36,7 +36,7 @@ jobs:
       - name: Build the app for /<repo>/
         env:
           BASE_PATH: /${{ github.event.repository.name }}/
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || 'https://jjwezughwhodjazeproo.supabase.co' }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
           VITE_SORTED_WHATSAPP: ${{ vars.VITE_SORTED_WHATSAPP }}
         run: pnpm --filter @sorted/web build

@@ -38,16 +38,16 @@ The bot uses the `bot_*` functions, which only the server can call.
    `WHATSAPP_VERIFY_TOKEN` (any long random text you choose), `WORKER_SECRET` (another one), and one key for voice notes and notes the rules can't read:
    `GROQ_API_KEY` (free, console.groq.com) or `SARVAM_API_KEY` (paid, best at Hinglish; used first if both are set).
    Optionally `ANTHROPIC_API_KEY`: if set, Claude reads the hard notes instead.
-3. **Deploy** the two functions: `supabase functions deploy whatsapp-webhook --no-verify-jwt` and
-   `supabase functions deploy bot-worker --no-verify-jwt`.
-4. **Meta**: in the app's WhatsApp → Configuration, set the callback URL to
+3. **Deploy the bot from GitHub**: add the repo secret `SUPABASE_ACCESS_TOKEN` (make one at
+   supabase.com/dashboard/account/tokens), then Actions > "Deploy WhatsApp bot to Supabase" > Run workflow.
+   It deploys `whatsapp-webhook` and `bot-worker`, turns on `pg_cron` and `pg_net`, sets a fresh
+   `WORKER_SECRET` and schedules the bot to wake every minute. It runs again by itself when the bot's code changes.
+   (By hand instead: `supabase functions deploy whatsapp-webhook --no-verify-jwt`, the same for `bot-worker`,
+   and the `cron.schedule` call in the workflow.)
+4. **Meta**: in the app's WhatsApp > Configuration, set the callback URL to
    `https://<project-ref>.supabase.co/functions/v1/whatsapp-webhook`, the verify token to `WHATSAPP_VERIFY_TOKEN`,
    and subscribe to `messages`. Add the cook's number as a test recipient.
-5. **Every minute**, in the SQL editor (needs the `pg_cron` and `pg_net` extensions on):
-   ```sql
-   select cron.schedule('bot-worker', '* * * * *', $$select net.http_post('https://<ref>.supabase.co/functions/v1/bot-worker', '{}'::jsonb, headers => '{"x-worker-secret":"<WORKER_SECRET>"}'::jsonb)$$);
-   ```
-6. **Web app on GitHub Pages** (`.github/workflows/pages.yml`): in the repo, Settings > Pages >
+5. **Web app on GitHub Pages** (`.github/workflows/pages.yml`): in the repo, Settings > Pages >
    Source: "GitHub Actions". Then Settings > Secrets and variables > Actions > Variables, add
    `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (the public anon key, never the service key) and
    `VITE_SORTED_WHATSAPP` (Sorted's WhatsApp number, digits only, for the cook's QR code).
