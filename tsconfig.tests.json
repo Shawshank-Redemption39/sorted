@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "types": ["node"], "noUncheckedIndexedAccess": false },
+  "include": ["packages/*/src/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts"]
+}

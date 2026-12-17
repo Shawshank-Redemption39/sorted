@@ -1,0 +1,98 @@
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Spinner } from "./components/ui";
+import { CreateHome, JoinHome, Waiting, Welcome } from "./family/Welcome";
+import { Setup } from "./family/Setup";
+import { StartCook, Tour } from "./family/Tour";
+import { Home } from "./family/Home";
+import { Pick, PickStart } from "./family/Pick";
+import { CheckDay } from "./family/CheckDay";
+import { List } from "./family/List";
+import { EditCook, Settings } from "./family/Settings";
+import { useFacts } from "./lib/data";
+import { useSession } from "./lib/session";
+import { isConfigured } from "./lib/supabase";
+
+export function App() {
+  if (!isConfigured) return <NotConnected />;
+  return (
+    <div className="app">
+      <Family />
+    </div>
+  );
+}
+
+function Family() {
+  const { loading, error, active, householdId } = useSession();
+  const facts = useFacts(householdId);
+  const loc = useLocation();
+
+  if (error)
+    return (
+      <div className="page no-nav">
+        <div className="error">{error}</div>
+        <button className="btn" onClick={() => location.reload()}>
+          Try again
+        </button>
+      </div>
+    );
+  if (loading) return <Spinner />;
+
+  if (!active) {
+    return (
+      <Routes>
+        <Route path="/create" element={<CreateHome />} />
+        <Route path="/join" element={<JoinHome />} />
+        <Route path="*" element={loc.pathname === "/" ? <Welcome /> : <Navigate to={`/${loc.search}`} replace />} />
+      </Routes>
+    );
+  }
+  if (active.status === "waiting") {
+    return (
+      <Routes>
+        <Route path="/join" element={<JoinHome />} />
+        <Route path="/create" element={<CreateHome />} />
+        <Route path="*" element={<Waiting />} />
+      </Routes>
+    );
+  }
+  if (!facts.data) return facts.error ? <div className="page"><div className="error">{String((facts.error as Error).message)}</div></div> : <Spinner />;
+
+  const step = facts.data.household.setup_step;
+  return (
+    <Routes>
+      <Route path="/setup/:step" element={<Setup />} />
+      <Route path="/create" element={<CreateHome />} />
+      <Route path="/join" element={<JoinHome />} />
+      {step < 3 ? (
+        <Route path="*" element={<Navigate to={`/setup/${step}`} replace />} />
+      ) : (
+        <>
+          <Route path="/" element={active.tour_seen_at ? <Home /> : <Navigate to="/tour" replace />} />
+          <Route path="/tour" element={<Tour />} />
+          <Route path="/start-cook" element={<StartCook />} />
+          <Route path="/pick" element={<PickStart />} />
+          <Route path="/pick/:date/:meal" element={<Pick />} />
+          <Route path="/check/:date" element={<CheckDay />} />
+          <Route path="/list" element={<List />} />
+          <Route path="/settings" element={<Settings />} />
+          <Route path="/settings/cook" element={<EditCook />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </>
+      )}
+    </Routes>
+  );
+}
+
+function NotConnected() {
+  return (
+    <div className="app">
+      <div className="page no-nav">
+        <div className="hero">
+          <div className="logo">S</div>
+          <h2>Sorted isn't connected yet</h2>
+          <p className="muted">This copy of the app doesn't know where its database is. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY and open it again.</p>
+        </div>
+      </div>
+    </div>
+  );
+}

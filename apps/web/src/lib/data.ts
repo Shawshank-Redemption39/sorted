@@ -1,0 +1,125 @@
+// Reads and writes. Every write is a database function that checks who is asking.
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "./supabase";
+import type { HomeFacts, Ingredient, Meal } from "./engines";
+
+export async function rpc<T = unknown>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
+  const { data, error } = await supabase.rpc(fn, args);
+  if (error) throw error;
+  return data as T;
+}
+
+/** Everything about the home in one read, refreshed every 15 seconds so the cook's answers show up the same minute. */
+export function useFacts(householdId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["facts", householdId],
+    enabled: Boolean(householdId),
+    refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
+    queryFn: () => rpc<HomeFacts>("home_facts", { p_household: householdId }),
+  });
+}
+
+export function useRefreshFacts() {
+  const qc = useQueryClient();
+  return () => qc.invalidateQueries({ queryKey: ["facts"] });
+}
+
+export interface DishOption {
+  key: string; // "d:rajma" or "h:<uuid>"
+  dish_id: string | null;
+  home_dish_id: string | null;
+  name: string;
+  hi: string | null;
+  meals: Meal[];
+  cuisine: string;
+  ingredients: Ingredient[];
+  own: boolean;
+}
+
+export interface CatalogItem {
+  id: string;
+  name: string;
+  names: string[];
+  shelf: string;
+}
+
+/** Sorted's dishes with their main ingredients, and every item (for typing your own dish or list). Loaded once. */
+export function useCatalog() {
+  return useQuery({
+    queryKey: ["catalog"],
+    staleTime: Infinity,
+    queryFn: async () => {
+      const [dishes, recipes, items] = await Promise.all([
+        supabase.from("dishes").select("id, name, name_hi, cuisine, meals").order("name"),
+        supabase.from("recipes").select("catalog_key, dish_id, recipe_ingredients(role, items(id, name, names, assumed_present, shelf))").eq("author_kind", "sorted"),
+        supabase.from("items").select("id, name, names, shelf").order("name"),
+      ]);
+      for (const r of [dishes, recipes, items]) if (r.error) throw r.error;
+      const ings = new Map<string, Ingredient[]>();
+      for (const r of (recipes.data ?? []) as any[]) {
+        if (r.catalog_key !== r.dish_id) continue; // Sorted's main version only
+        ings.set(
+          r.dish_id,
+          (r.recipe_ingredients ?? [])
+            .filter((x: any) => x.role === "main" && x.items && !x.items.assumed_present)
+            .map((x: any) => ({ item_id: x.items.id, name: x.items.name, names: x.items.names })),
+        );
+      }
+      const options: DishOption[] = ((dishes.data ?? []) as any[]).map((d) => ({
+        key: `d:${d.id}`,
+        dish_id: d.id,
+        home_dish_id: null,
+        name: d.name,
+        hi: d.name_hi,
+        meals: d.meals,
+        cuisine: d.cuisine,
+        ingredients: ings.get(d.id) ?? [],
+        own: false,
+      }));
+      return { dishes: options, items: (items.data ?? []) as CatalogItem[] };
+    },
+  });
+}
+
+export function useHomeDishes(householdId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["home-dishes", householdId],
+    enabled: Boolean(householdId),
+    queryFn: async (): Promise<DishOption[]> => {
+      const { data, error } = await supabase.from("home_dishes").select("id, name, meals, ingredients").eq("household_id", householdId!).order("name");
+      if (error) throw error;
+      return (data ?? []).map((d: any) => ({
+        key: `h:${d.id}`,
+        dish_id: null,
+        home_dish_id: d.id,
+        name: d.name,
+        hi: null,
+        meals: d.meals,
+        cuisine: "home",
+        ingredients: (d.ingredients ?? []).map((i: any) => ({ item_id: i.item_id ?? null, name: i.name, names: [] })),
+        own: true,
+      }));
+    },
+  });
+}
+
+export interface PersonRow {
+  id: string;
+  username: string;
+  role: "admin" | "member";
+  status: "waiting" | "active" | "removed";
+}
+
+export function usePeople(householdId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["people", householdId],
+    enabled: Boolean(householdId),
+    refetchInterval: 20_000,
+    queryFn: async (): Promise<PersonRow[]> => {
+      const { data, error } = await supabase.from("members").select("id, username, role, status").eq("household_id", householdId!).neq("status", "removed").order("created_at");
+      if (error) throw error;
+      return data as PersonRow[];
+    },
+  });
+}

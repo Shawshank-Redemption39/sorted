@@ -1,0 +1,7 @@
+// The same rules the bot uses, imported straight from the engines package.
+export * from "../../../../packages/engines/src/days/index.ts";
+export * from "../../../../packages/engines/src/meals/index.ts";
+export { formatHouseCode, normalizeHouseCode } from "../../../../packages/engines/src/mapping/houseCode.ts";
+export { normalizeUsername } from "../../../../packages/engines/src/mapping/usernames.ts";
+export { normalizeName } from "../../../../packages/engines/src/catalog/names.ts";
+export type * from "../../../../packages/shared/src/index.ts";

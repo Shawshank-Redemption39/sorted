@@ -1,0 +1,77 @@
+// "Which home is this message about?"
+// Checked in this order: a home named in the message, the conversation already
+// open, her time slot, or she has only one home. If none settles it, we ask
+// with a numbered list. We never guess between two homes.
+
+export interface CookHome {
+  link_id: string;
+  household_id: string;
+  name: string; // "Mehta ghar"
+  slot_start: string | null; // "10:00"
+  slot_end: string | null; // "11:30"
+}
+
+export interface WhichHomeFacts {
+  message: string;
+  homes: CookHome[]; // her active links only
+  openConversationLinkId: string | null; // a read-back or question still waiting for her answer
+  now: string; // local time "HH:MM" in India
+}
+
+export type WhichHomeDecision =
+  | { kind: "home"; link_id: string; because: "named" | "open_conversation" | "time_slot" | "only_home" }
+  | { kind: "ask"; options: { number: number; link_id: string; name: string }[] }
+  | { kind: "no_homes" };
+
+/** Words that usually trail a home's name and can be left out when she says it. */
+const HOME_WORDS = ["ghar", "home", "house", "family", "ke", "ka", "ki", "wale", "waale", "घर", "के", "का", "की", "वाले"];
+
+function nameTokens(name: string): string[] {
+  return name
+    .toLowerCase()
+    .split(/[\s,.:;!?'"()-]+/)
+    .filter((t) => t.length >= 3 && !HOME_WORDS.includes(t));
+}
+
+function toMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(":").map(Number);
+  return (h ?? 0) * 60 + (m ?? 0);
+}
+
+function inSlot(home: CookHome, now: string): boolean {
+  if (!home.slot_start || !home.slot_end) return false;
+  const t = toMinutes(now);
+  // A little slack either side: she often messages just before or after.
+  return t >= toMinutes(home.slot_start) - 30 && t <= toMinutes(home.slot_end) + 30;
+}
+
+export function whichHome(f: WhichHomeFacts): WhichHomeDecision {
+  if (f.homes.length === 0) return { kind: "no_homes" };
+
+  // 1. A home named in the message ("Mehta ghar mein tamatar khatam").
+  const words = new Set(f.message.toLowerCase().split(/[\s,.:;!?'"()-]+/));
+  const named = f.homes.filter((h) => {
+    const tokens = nameTokens(h.name);
+    return tokens.length > 0 && tokens.every((t) => words.has(t));
+  });
+  if (named.length === 1) return { kind: "home", link_id: named[0]!.link_id, because: "named" };
+
+  // 2. The conversation already open.
+  if (f.openConversationLinkId && f.homes.some((h) => h.link_id === f.openConversationLinkId)) {
+    return { kind: "home", link_id: f.openConversationLinkId, because: "open_conversation" };
+  }
+
+  // 3. Her time slot, only if exactly one home fits.
+  const slotted = f.homes.filter((h) => inSlot(h, f.now));
+  if (slotted.length === 1) return { kind: "home", link_id: slotted[0]!.link_id, because: "time_slot" };
+
+  // 4. She has only one home.
+  if (f.homes.length === 1) return { kind: "home", link_id: f.homes[0]!.link_id, because: "only_home" };
+
+  // Otherwise ask, in visit order.
+  const ordered = [...f.homes].sort((a, b) => (a.slot_start ?? "99").localeCompare(b.slot_start ?? "99"));
+  return {
+    kind: "ask",
+    options: ordered.map((h, i) => ({ number: i + 1, link_id: h.link_id, name: h.name })),
+  };
+}

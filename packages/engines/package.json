@@ -1,0 +1,14 @@
+{
+  "name": "@sorted/engines",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./mapping": "./src/mapping/index.ts",
+    "./catalog": "./src/catalog/index.ts",
+    "./conversation": "./src/conversation/index.ts",
+    "./voice": "./src/voice/index.ts",
+    "./days": "./src/days/index.ts",
+    "./meals": "./src/meals/index.ts"
+  }
+}

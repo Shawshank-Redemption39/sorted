@@ -1,0 +1,14 @@
+# Supabase project settings used by `supabase deploy` from GitHub Actions.
+project_id = "sorted"
+
+[auth]
+enable_anonymous_sign_ins = true
+
+# Meta calls the webhook without a Supabase login; it is checked with Meta's signature instead.
+[functions.whatsapp-webhook]
+verify_jwt = false
+
+# Called by the database scheduler with its own secret header.
+[functions.bot-worker]
+verify_jwt = false
+

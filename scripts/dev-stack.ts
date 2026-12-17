@@ -1,0 +1,128 @@
+// A small local backend for trying the web app without a Supabase account.
+// It gives the app the same two things Supabase does:
+//   /rest/v1  -> PostgREST on a fresh local database with every migration and the starter catalog
+//   /auth/v1  -> anonymous sign-in only (the PoC needs nothing else)
+// Usage: POSTGREST_BIN=/path/to/postgrest pnpm dev:stack   (needs `pnpm db:local` first)
+// Then run the web app with VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=<printed key>.
+import { createServer, request } from "node:http";
+import { createHmac, randomUUID } from "node:crypto";
+import { spawn } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { freshDatabase } from "../tests/db/helpers.ts";
+
+const SECRET = "sorted-local-dev-secret-at-least-32-characters";
+const PORT = 54321;
+const REST_PORT = 54322;
+const DB = "sorted_dev";
+const PG_PORT = Number(process.env.SORTED_PG_PORT ?? 54329);
+
+const b64 = (o: object | Buffer) => Buffer.from(o instanceof Buffer ? o : JSON.stringify(o)).toString("base64url");
+function jwt(claims: object): string {
+  const head = b64({ alg: "HS256", typ: "JWT" });
+  const body = b64(claims);
+  return `${head}.${body}.${createHmac("sha256", SECRET).update(`${head}.${body}`).digest("base64url")}`;
+}
+function verify(token: string): Record<string, unknown> | null {
+  const [h, b, s] = token.split(".");
+  if (!h || !b || !s || createHmac("sha256", SECRET).update(`${h}.${b}`).digest("base64url") !== s) return null;
+  return JSON.parse(Buffer.from(b, "base64url").toString());
+}
+
+const ANON_KEY = jwt({ role: "anon", iss: "sorted-dev", iat: 1765700000, exp: 2081000000 });
+const refreshTokens = new Map<string, string>(); // refresh token -> user id
+
+function session(uid: string) {
+  const now = Math.floor(Date.now() / 1000);
+  const refresh = randomUUID();
+  refreshTokens.set(refresh, uid);
+  const user = { id: uid, aud: "authenticated", role: "authenticated", is_anonymous: true, app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
+  return {
+    access_token: jwt({ sub: uid, role: "authenticated", aud: "authenticated", is_anonymous: true, iat: now, exp: now + 3600 }),
+    token_type: "bearer",
+    expires_in: 3600,
+    expires_at: now + 3600,
+    refresh_token: refresh,
+    user,
+  };
+}
+
+async function main() {
+  const db = await freshDatabase(DB);
+  await db.query(`do $$ begin
+    if not exists (select 1 from pg_roles where rolname = 'authenticator') then
+      create role authenticator login noinherit;
+    end if; end $$;
+    grant anon, authenticated, service_role to authenticator;`);
+  await db.end();
+  console.log("Fresh database ready:", DB);
+
+  const conf = join(tmpdir(), "sorted-postgrest.conf");
+  writeFileSync(
+    conf,
+    [
+      `db-uri = "postgres://authenticator@localhost:${PG_PORT}/${DB}"`,
+      `db-schemas = "public"`,
+      `db-anon-role = "anon"`,
+      `jwt-secret = "${SECRET}"`,
+      `server-port = ${REST_PORT}`,
+      `db-channel-enabled = false`,
+    ].join("\n"),
+  );
+  const rest = spawn(process.env.POSTGREST_BIN ?? "postgrest", [conf], { stdio: ["ignore", "inherit", "inherit"] });
+  process.on("exit", () => rest.kill());
+  process.on("SIGINT", () => process.exit(0));
+  process.on("SIGTERM", () => process.exit(0));
+
+  createServer(async (req, res) => {
+    const cors = {
+      "access-control-allow-origin": req.headers.origin ?? "*",
+      "access-control-allow-headers": req.headers["access-control-request-headers"] ?? "*",
+      "access-control-allow-methods": "GET,POST,PATCH,PUT,DELETE,OPTIONS",
+      "access-control-expose-headers": "content-range, x-total-count",
+    };
+    if (req.method === "OPTIONS") return res.writeHead(204, cors).end();
+    const url = new URL(req.url ?? "/", "http://x");
+    const send = (status: number, body: unknown) => res.writeHead(status, { ...cors, "content-type": "application/json" }).end(JSON.stringify(body));
+
+    if (url.pathname.startsWith("/auth/v1")) {
+      const path = url.pathname.slice("/auth/v1".length);
+      let raw = "";
+      for await (const c of req) raw += c;
+      const body = raw ? JSON.parse(raw) : {};
+      if (path === "/signup" && req.method === "POST") return send(200, session(randomUUID()));
+      if (path === "/token" && url.searchParams.get("grant_type") === "refresh_token") {
+        const uid = refreshTokens.get(body.refresh_token);
+        return uid ? send(200, session(uid)) : send(400, { error: "invalid_grant", error_description: "Invalid Refresh Token" });
+      }
+      if (path === "/user") {
+        const claims = verify(String(req.headers.authorization ?? "").replace(/^Bearer /i, ""));
+        return claims?.sub ? send(200, { id: claims.sub, aud: "authenticated", role: "authenticated", is_anonymous: true, app_metadata: {}, user_metadata: {} }) : send(401, { msg: "Invalid token" });
+      }
+      if (path === "/logout") return res.writeHead(204, cors).end();
+      return send(404, { msg: `Not in the local stand-in: ${path}` });
+    }
+
+    if (url.pathname.startsWith("/rest/v1")) {
+      const headers: Record<string, string | string[] | undefined> = { ...req.headers, host: `localhost:${REST_PORT}` };
+      delete headers.apikey;
+      const p = request({ host: "localhost", port: REST_PORT, method: req.method, path: url.pathname.slice("/rest/v1".length) + url.search, headers }, (r) => {
+        res.writeHead(r.statusCode ?? 502, { ...r.headers, ...cors });
+        r.pipe(res);
+      });
+      p.on("error", (e) => send(502, { message: String(e) }));
+      return req.pipe(p);
+    }
+    send(404, { msg: "Not found" });
+  }).listen(PORT, () => {
+    console.log(`Local backend on http://localhost:${PORT}`);
+    console.log(`VITE_SUPABASE_URL=http://localhost:${PORT}`);
+    console.log(`VITE_SUPABASE_ANON_KEY=${ANON_KEY}`);
+  });
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

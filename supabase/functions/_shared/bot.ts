@@ -1,0 +1,230 @@
+// The WhatsApp bot's plumbing: gather facts, ask the engines, carry out what they decide.
+// Runtime-neutral (Deno in Supabase, Node in tests): everything outside comes in through BotDeps.
+// Every database write goes through a bot_* function, so this file never writes a table directly.
+
+import { CONSENT_VERSION, decideCook, spokenName, sweepHome, type CookAction, type CookDecision, type OpenQuestion, type Out } from "../../../packages/engines/src/conversation/index.ts";
+import { readNote, type ReadChange, type Reading } from "../../../packages/engines/src/voice/index.ts";
+import { parseWebhook } from "../../../packages/connectors/src/whatsapp/cloudApi.ts";
+import type { HomeFacts } from "../../../packages/shared/src/index.ts";
+
+export interface CatalogItem {
+  id: string;
+  name: string;
+  names: string[];
+}
+
+export interface BotDeps {
+  rpc<T = unknown>(fn: string, args: Record<string, unknown>): Promise<T>;
+  items(): Promise<CatalogItem[]>;
+  send(phone: string, body: string, buttons: string[] | null): Promise<{ ok: boolean; wa_id?: string; error?: string }>;
+  downloadAudio?(mediaId: string): Promise<{ bytes: Uint8Array; mime: string }>;
+  transcribe?(audio: Uint8Array, mime: string, hints: string[]): Promise<string>;
+  readWithAi?(note: string, items: { id: string; names: string[] }[]): Promise<ReadChange[]>;
+  now?(): Date;
+  log?(...args: unknown[]): void;
+}
+
+interface CookRow {
+  cook: { id: string; name: string; consent_at: string | null } | null;
+  open_question: OpenQuestion | null;
+  last_home: { household_id: string; at: string } | null;
+  household_ids: string[];
+}
+
+// ---------- 1. The webhook: save at once ----------
+
+export async function saveWebhook(deps: BotDeps, body: unknown): Promise<{ saved: number; duplicates: number }> {
+  const { messages, statuses } = parseWebhook(body);
+  let saved = 0;
+  let duplicates = 0;
+  for (const s of statuses) await deps.rpc("bot_message_status", { p_wa_id: s.wa_id, p_status: s.status });
+  for (const m of messages) {
+    const r = await deps.rpc<{ duplicate: boolean }>("bot_save_incoming", {
+      p_phone: m.phone,
+      p_wa_id: m.wa_id,
+      p_type: m.type === "voice" ? "voice" : m.type === "button" ? "button" : "text",
+      p_body: m.type === "other" ? "" : m.text,
+      p_audio_path: m.audio_media_id ? `wa-media:${m.audio_media_id}` : null,
+    });
+    if (r.duplicate) duplicates++;
+    else saved++;
+  }
+  return { saved, duplicates };
+}
+
+// ---------- 2. The worker: understand and reply ----------
+
+interface Incoming {
+  id: string;
+  phone: string;
+  type: string;
+  body: string | null;
+  audio_path: string | null;
+  attempts: number;
+}
+
+async function loadHomes(deps: BotDeps, ids: string[]): Promise<HomeFacts[]> {
+  const homes: HomeFacts[] = [];
+  for (const id of ids) homes.push(await deps.rpc<HomeFacts>("home_facts", { p_household: id }));
+  return homes;
+}
+
+export async function processQueue(deps: BotDeps): Promise<number> {
+  const rows = await deps.rpc<Incoming[]>("bot_take_incoming", { p_limit: 10 });
+  const items = rows.length ? await deps.items() : [];
+  for (const m of rows) {
+    try {
+      await processOne(deps, m, items);
+    } catch (e) {
+      deps.log?.("message failed", m.id, e);
+      await deps.rpc("bot_finish_incoming", { p_message: m.id, p_status: "failed", p_error: String((e as Error)?.message ?? e).slice(0, 500) });
+      if (m.attempts === 1 && m.type === "voice") {
+        await deps.rpc("bot_queue_out", { p_phone: m.phone, p_body: "Aapka voice note mil gaya. Thodi der mein samajh kar batate hain." });
+      }
+    }
+  }
+  await flushOutgoing(deps);
+  return rows.length;
+}
+
+async function processOne(deps: BotDeps, m: Incoming, items: CatalogItem[]) {
+  const now = deps.now?.() ?? new Date();
+  const who = await deps.rpc<CookRow>("bot_cook", { p_phone: m.phone });
+  const homes = who.cook ? await loadHomes(deps, who.household_ids) : [];
+
+  let text = m.body ?? "";
+  const isVoice = m.type === "voice";
+  if (isVoice && m.audio_path?.startsWith("wa-media:")) {
+    if (!deps.downloadAudio || !deps.transcribe) throw new Error("voice notes are not set up yet (SARVAM_API_KEY)");
+    const audio = await deps.downloadAudio(m.audio_path.slice("wa-media:".length));
+    // Her homes' names and the ingredients she was asked about help it hear "Sharma" and "tamatar".
+    const hints = [...homes.map((h) => h.household.name), ...homes.flatMap((h) => h.meals.flatMap((x) => x.dishes.flatMap((d) => d.ingredients.map(spokenName))))];
+    text = await deps.transcribe(audio.bytes, audio.mime, hints);
+  }
+
+  const homeWords = homes.flatMap((h) => h.household.name.toLowerCase().split(/\s+/));
+  const reading: Reading = readNote(text, items, homeWords);
+  const input = {
+    cook: who.cook,
+    homes,
+    open: who.open_question,
+    last_home: who.last_home,
+    text,
+    now,
+    reading,
+    ai_reading: null as Reading | null,
+    ai_available: Boolean(deps.readWithAi),
+  };
+  let d: CookDecision = decideCook(input);
+  let readBy: "rules" | "ai" = "rules";
+  if (d.needs_ai && deps.readWithAi) {
+    const changes = await deps.readWithAi(text, items.map((i) => ({ id: i.id, names: [i.name, ...i.names] })));
+    d = decideCook({ ...input, ai_reading: { changes, unclear_items: [], leftover_words: false } });
+    readBy = "ai";
+  }
+
+  await carryOut(deps, who.cook?.id ?? null, d.actions);
+  if (who.cook && d.question !== "keep") await deps.rpc("bot_set_open_question", { p_cook: who.cook.id, p_question: d.question });
+  await queueReplies(deps, m.phone, d.replies);
+
+  const understood = d.question !== "keep" && d.question?.type === "confirm_missing" ? d.question.missing : null;
+  await deps.rpc("bot_finish_incoming", {
+    p_message: m.id,
+    p_status: "done",
+    p_household: d.household_id,
+    p_body: isVoice ? text : null,
+    p_understood: understood,
+    p_read_by: understood ? readBy : null,
+  });
+}
+
+async function queueReplies(deps: BotDeps, phone: string, replies: Out[]) {
+  for (const r of replies) {
+    await deps.rpc("bot_queue_out", { p_phone: phone, p_body: r.body, p_household: r.household_id, p_buttons: r.buttons ?? null });
+  }
+}
+
+async function carryOut(deps: BotDeps, cookId: string | null, actions: CookAction[]) {
+  for (const a of actions) {
+    switch (a.type) {
+      case "consent":
+        if (cookId) await deps.rpc("bot_set_consent", { p_cook: cookId, p_version: CONSENT_VERSION });
+        break;
+      case "last_home":
+        if (cookId) await deps.rpc("bot_set_last_home", { p_cook: cookId, p_household: a.household_id });
+        break;
+      case "menu_given":
+        await deps.rpc("bot_menu_given", { p_household: a.household_id, p_meal_ids: a.meal_ids.filter(Boolean) });
+        break;
+      case "check_sent":
+        await deps.rpc("bot_check_sent", { p_household: a.household_id, p_meal_ids: a.meal_ids.filter(Boolean) });
+        break;
+      case "check_answer":
+        await deps.rpc("bot_check_answer", { p_household: a.household_id, p_date: a.date, p_meal_ids: a.meal_ids.filter(Boolean), p_missing: a.missing, p_needed_by: a.needed_by });
+        break;
+      case "report_missing":
+        await deps.rpc("bot_report_missing", { p_household: a.household_id, p_date: a.date, p_missing: a.missing });
+        break;
+      case "started":
+        await deps.rpc("bot_started", { p_household: a.household_id, p_meal_ids: a.meal_ids.filter(Boolean) });
+        break;
+      case "cooked":
+        await deps.rpc("bot_cooked", { p_household: a.household_id, p_meal_ids: a.meal_ids.filter(Boolean) });
+        break;
+      case "leave":
+        if (cookId) await deps.rpc("bot_leave", { p_cook: cookId, p_households: a.household_ids, p_date: a.date });
+        break;
+      case "event":
+        await deps.rpc("bot_add_event", { p_household: a.household_id, p_kind: a.kind, p_title: a.title, p_body: a.body, p_dedupe: a.dedupe });
+        break;
+    }
+  }
+}
+
+// ---------- 3. Every minute: picks made while she is here, and menu changes ----------
+
+export async function sweep(deps: BotDeps): Promise<number> {
+  const now = deps.now?.() ?? new Date();
+  const rows = await deps.rpc<{ household_id: string; phone: string }[]>("bot_homes_to_sweep", {});
+  let sent = 0;
+  for (const r of rows) {
+    try {
+      const who = await deps.rpc<CookRow>("bot_cook", { p_phone: r.phone });
+      if (!who.cook) continue;
+      const [f] = await loadHomes(deps, [r.household_id]);
+      if (!f) continue;
+      const s = sweepHome(f, who.open_question, now);
+      if (!s.replies.length) continue;
+      await carryOut(deps, who.cook.id, s.actions);
+      if (s.question !== "keep") await deps.rpc("bot_set_open_question", { p_cook: who.cook.id, p_question: s.question });
+      await queueReplies(deps, r.phone, s.replies);
+      sent += s.replies.length;
+    } catch (e) {
+      deps.log?.("sweep failed", r.household_id, e);
+    }
+  }
+  if (sent) await flushOutgoing(deps);
+  return sent;
+}
+
+// ---------- 4. Sending: everything queued goes out, failures are retried ----------
+
+export async function flushOutgoing(deps: BotDeps): Promise<number> {
+  const rows = await deps.rpc<{ id: string; phone: string; body: string; buttons: string[] | null }[]>("bot_take_outgoing", { p_limit: 30 });
+  for (const r of rows) {
+    let ok = false;
+    let wa: string | undefined;
+    let error: string | undefined;
+    try {
+      const res = await deps.send(r.phone, r.body, r.buttons);
+      ok = res.ok;
+      wa = res.wa_id;
+      error = res.error;
+    } catch (e) {
+      error = String((e as Error)?.message ?? e);
+      deps.log?.("send failed", r.id, e);
+    }
+    await deps.rpc("bot_finish_outgoing", { p_message: r.id, p_ok: ok, p_wa_id: wa ?? null, p_error: error?.slice(0, 500) ?? null });
+  }
+  return rows.length;
+}

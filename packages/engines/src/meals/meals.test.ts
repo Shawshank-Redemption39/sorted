@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import { homeSummary, isLocked, mealCard, mealState, missingForDay } from "./meals.ts";
+import { at, D, meal, row, sharma } from "./fixtures.ts";
+
+const ctx = (now: Date, f = sharma()) => ({ now, schedule: f.schedule, list: f.list, cookPresent: false });
+
+describe("meal states", () => {
+  it("picked before her visit waits for her check", () => {
+    const m = meal(D(17), "lunch", ["matar_paneer", "roti"]);
+    expect(mealState(m, ctx(at(15, "21:00")))).toBe("waiting_check");
+    expect(mealCard(sharma([m]), m, at(15, "21:00")).line).toBe("Rekha checks this on Wed 10:30 AM");
+  });
+
+  it("picked after she left is the family's to check", () => {
+    const m = meal(D(17), "lunch", ["matar_paneer"], { picked_at: at(16, "20:00").toISOString() });
+    expect(mealState(m, ctx(at(16, "20:05")))).toBe("check_yourself");
+    expect(mealCard(sharma([m]), m, at(16, "20:05")).line).toBe("Rekha has left for today. Check these yourself");
+  });
+
+  it("picked just after the deadline while she is still here goes to her", () => {
+    const m = meal(D(17), "lunch", ["matar_paneer"], { picked_at: at(16, "10:50").toISOString() });
+    expect(mealState(m, { ...ctx(at(16, "10:51")), cookPresent: true })).toBe("waiting_check");
+  });
+
+  it("checked with something missing needs buying, then is ready once bought", () => {
+    const m = meal(D(17), "lunch", ["matar_paneer"], { checked_at: at(16, "10:40").toISOString(), checked_by: "cook" });
+    const paneer = row("Paneer", "paneer", D(17), ["lunch"]);
+    const f = sharma([m], [paneer]);
+    const card = mealCard(f, m, at(16, "11:00"));
+    expect(card.state).toBe("needs_buying");
+    expect(card.line).toBe("Paneer is needed. Buy by Thu 10:30 AM");
+    paneer.bought_at = at(16, "13:00").toISOString();
+    expect(mealCard(f, m, at(16, "13:01")).state).toBe("ready");
+  });
+
+  it("a menu changed after the check is not checked any more", () => {
+    const m = meal(D(17), "lunch", ["rajma"], { checked_at: at(16, "10:40").toISOString(), picked_at: at(16, "19:00").toISOString() });
+    expect(mealState(m, ctx(at(16, "19:01")))).toBe("check_yourself");
+  });
+
+  it("locks when she taps Shuru, or 30 minutes after she fetched the menu", () => {
+    const m = meal(D(16), "lunch", ["aloo_gobi"], { with_cook_at: at(16, "10:31").toISOString() });
+    expect(mealState(m, ctx(at(16, "10:40")))).toBe("with_cook");
+    expect(isLocked(m, at(16, "11:02"))).toBe(true);
+    expect(mealState({ ...m, started_at: at(16, "10:45").toISOString() }, ctx(at(16, "10:46")))).toBe("cooking");
+  });
+});
+
+describe("what the family sees first", () => {
+  it("asks for the next cooking day by its deadline", () => {
+    const s = homeSummary(sharma(), at(15, "20:00"));
+    // Tuesday 8 PM: Wednesday was checked this morning, so pick Thursday; Wednesday is yours to check
+    expect(s.next.date).toBe(D(17));
+    expect(s.soon.map((d) => d.label)).toEqual(["Wednesday"]);
+    expect(s.headline).toBe("Pick Wednesday's food and check it yourself");
+    const m = [meal(D(16), "lunch", ["rajma"], { checked_at: at(15, "10:40").toISOString() }), meal(D(16), "dinner", ["aloo_gobi"], { checked_at: at(15, "10:40").toISOString() })];
+    expect(homeSummary(sharma(m), at(15, "20:00")).headline).toBe("Pick Thursday's food by Wed 10:30 AM");
+  });
+
+  it("on Saturday evening the next day is Monday", () => {
+    const s = homeSummary(sharma(), at(18, "20:00"));
+    expect(s.next.label).toBe("Monday");
+  });
+
+  it("puts what to buy first", () => {
+    const m = meal(D(17), "lunch", ["matar_paneer"], { checked_at: at(16, "10:40").toISOString() });
+    const s = homeSummary(sharma([m], [row("Paneer", "paneer", D(17), ["lunch"])]), at(16, "12:00"));
+    expect(s.headline).toBe("Buy Paneer");
+  });
+});
+
+describe("missing items belong to the meals that use them", () => {
+  it("ties paneer to lunch and rajma to dinner", () => {
+    const meals = [meal(D(17), "lunch", ["matar_paneer"]), meal(D(17), "dinner", ["rajma", "jeera_rice"])];
+    const r = missingForDay(meals, [
+      { item_id: "paneer", name: "Paneer", status: "out" },
+      { item_id: "rajma", name: "Rajma", status: "low" },
+      { item_id: "tomato", name: "Tomato", status: "out" },
+      { item_id: "salt", name: "Salt", status: "out" },
+    ]);
+    expect(r.map((x) => x.for_meals)).toEqual([["lunch"], ["dinner"], ["lunch", "dinner"], ["lunch", "dinner"]]);
+  });
+});
