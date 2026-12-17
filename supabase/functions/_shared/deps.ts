@@ -4,7 +4,8 @@ import { createClient } from "@supabase/supabase-js";
 import Anthropic from "@anthropic-ai/sdk";
 import { downloadMedia, sendButtons, sendText, type WhatsAppConfig } from "../../../packages/connectors/src/whatsapp/cloudApi.ts";
 import { transcribe } from "../../../packages/connectors/src/speech/sarvam.ts";
-import { readNoteWithAi } from "../../../packages/connectors/src/ai/readNote.ts";
+import { transcribeWithGroq } from "../../../packages/connectors/src/speech/groq.ts";
+import { readNoteWithAi, readNoteWithGroq, readNoteWithSarvam } from "../../../packages/connectors/src/ai/readNote.ts";
 import type { BotDeps, CatalogItem } from "./bot.ts";
 
 declare const Deno: { env: { get(k: string): string | undefined } };
@@ -25,6 +26,7 @@ export function botDeps(): BotDeps {
   const db = createClient(env("SUPABASE_URL")!, env("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
   const wa = whatsappConfig();
   const sarvamKey = env("SARVAM_API_KEY");
+  const groqKey = env("GROQ_API_KEY");
   const anthropicKey = env("ANTHROPIC_API_KEY");
   const ai = anthropicKey ? new Anthropic({ apiKey: anthropicKey }) : null;
   return {
@@ -43,10 +45,20 @@ export function botDeps(): BotDeps {
     },
     send: (phone, body, buttons) => (buttons?.length ? sendButtons(wa, phone, body, buttons) : sendText(wa, phone, body)),
     downloadAudio: (id) => downloadMedia(wa, id),
-    transcribe: sarvamKey ? async (bytes, mime, hints) => (await transcribe(sarvamKey, bytes, mime, hints)).text : undefined,
+    // Voice notes: Sarvam if SARVAM_API_KEY is set (best at Hinglish), otherwise Groq's free Whisper.
+    transcribe: sarvamKey
+      ? async (bytes, mime, hints) => (await transcribe(sarvamKey, bytes, mime, hints)).text
+      : groqKey
+        ? async (bytes, mime, hints) => (await transcribeWithGroq(groqKey, bytes, mime, hints, { model: env("GROQ_SPEECH_MODEL") ?? "whisper-large-v3" })).text
+        : undefined,
+    // Hard notes: Claude if ANTHROPIC_API_KEY is set, else Sarvam's chat model, else Groq's free chat model.
     readWithAi: ai
       ? async (note, items) => (await readNoteWithAi(ai, note, items, env("AI_MODEL") ?? "claude-opus-5-5")).map((c) => ({ item_id: c.item_id, action: c.action, amount: c.amount }))
-      : undefined,
+      : sarvamKey
+        ? async (note, items) => (await readNoteWithSarvam(sarvamKey, note, items, { model: env("SARVAM_CHAT_MODEL") ?? "sarvam-105b" })).map((c) => ({ item_id: c.item_id, action: c.action, amount: c.amount }))
+        : groqKey
+          ? async (note, items) => (await readNoteWithGroq(groqKey, note, items, { model: env("GROQ_CHAT_MODEL") ?? "openai/gpt-oss-120b" })).map((c) => ({ item_id: c.item_id, action: c.action, amount: c.amount }))
+          : undefined,
     log: (...a) => console.error(...a),
   };
 }

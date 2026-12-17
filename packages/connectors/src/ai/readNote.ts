@@ -65,7 +65,91 @@ export async function readNoteWithAi(
   if (response.stop_reason === "refusal") return [];
   const text = response.content.find((b) => b.type === "text");
   if (!text || text.type !== "text") return [];
-  const parsed = JSON.parse(text.text) as { changes: AiChange[] };
+  return keepSure(JSON.parse(text.text), items);
+}
+
+const ACTIONS = new Set<string>(["out", "running_out", "some", "plenty", "bought", "used_extra", "spoiled"]);
+
+/** Keeps only well-formed changes for known items that the model was sure about. */
+function keepSure(parsed: unknown, items: { id: string }[]): AiChange[] {
+  const changes = (parsed as { changes?: unknown })?.changes;
+  if (!Array.isArray(changes)) return [];
   const known = new Set(items.map((i) => i.id));
-  return parsed.changes.filter((c) => known.has(c.item_id) && c.confidence !== "low");
+  return changes
+    .filter((c): c is AiChange =>
+      !!c && typeof c === "object" &&
+      known.has((c as AiChange).item_id) &&
+      ACTIONS.has((c as AiChange).action) &&
+      ((c as AiChange).confidence === "high" || (c as AiChange).confidence === "medium"))
+    .map((c) => ({ item_id: c.item_id, action: c.action, amount: typeof c.amount === "number" ? c.amount : null, confidence: c.confidence }));
+}
+
+/** Pulls the JSON object out of a chat reply that may wrap it in thinking or a code fence. */
+export function extractJson(reply: string): unknown {
+  const cleaned = reply.replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/```(?:json)?/gi, "");
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  try {
+    return JSON.parse(cleaned.slice(start, end + 1));
+  } catch {
+    return null;
+  }
+}
+
+/** Reads a note with any OpenAI-style chat API (Sarvam, Groq). A reply it can't read gives no
+ *  changes; a failed call throws, just like the Claude reader, so the message is retried. */
+async function readNoteWithChatApi(
+  api: { url: string; headers: Record<string, string>; model: string; jsonMode: boolean; name: string; fetch?: typeof fetch },
+  note: string,
+  items: { id: string; names: string[] }[],
+): Promise<AiChange[]> {
+  const list = items.map((i) => `${i.id}: ${i.names.slice(0, 6).join(", ")}`).join("\n");
+  const format =
+    'Reply with only a JSON object, no other words: {"changes":[{"item_id":"...","action":"out|running_out|some|plenty|bought|used_extra|spoiled","amount":null,"confidence":"high|medium|low"}]}';
+  const res = await (api.fetch ?? fetch)(api.url, {
+    method: "POST",
+    headers: { ...api.headers, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: api.model,
+      temperature: 0,
+      max_tokens: 2000,
+      ...(api.jsonMode ? { response_format: { type: "json_object" } } : {}),
+      messages: [
+        { role: "system", content: `${SYSTEM}\n\n${format}\n\nItem list (id: names):\n${list}` },
+        { role: "user", content: note },
+      ],
+    }),
+  });
+  const json = (await res.json().catch(() => ({}))) as { choices?: { message?: { content?: string | null } }[]; error?: { message?: string } };
+  if (!res.ok) throw new Error(`${api.name} note reading failed: ${json.error?.message ?? `HTTP ${res.status}`}`);
+  return keepSure(extractJson(json.choices?.[0]?.message?.content ?? ""), items);
+}
+
+/** Sarvam's chat model, on the same SARVAM_API_KEY as voice notes. */
+export function readNoteWithSarvam(
+  apiKey: string,
+  note: string,
+  items: { id: string; names: string[] }[],
+  opts: { model?: string; fetch?: typeof fetch } = {},
+): Promise<AiChange[]> {
+  return readNoteWithChatApi(
+    { name: "Sarvam", url: "https://api.sarvam.ai/v1/chat/completions", headers: { "api-subscription-key": apiKey }, model: opts.model ?? "sarvam-105b", jsonMode: false, fetch: opts.fetch },
+    note,
+    items,
+  );
+}
+
+/** Groq's free chat model, on the same GROQ_API_KEY as voice notes. */
+export function readNoteWithGroq(
+  apiKey: string,
+  note: string,
+  items: { id: string; names: string[] }[],
+  opts: { model?: string; fetch?: typeof fetch } = {},
+): Promise<AiChange[]> {
+  return readNoteWithChatApi(
+    { name: "Groq", url: "https://api.groq.com/openai/v1/chat/completions", headers: { Authorization: `Bearer ${apiKey}` }, model: opts.model ?? "openai/gpt-oss-120b", jsonMode: true, fetch: opts.fetch },
+    note,
+    items,
+  );
 }

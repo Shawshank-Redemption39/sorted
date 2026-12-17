@@ -35,8 +35,9 @@ The bot uses the `bot_*` functions, which only the server can call.
 1. **Database.** In the Supabase SQL editor, run the files in `migrations/` in name order, then `seed.sql`.
    (Authentication → Sign In / Providers: turn on **Anonymous sign-ins**.)
 2. **Secrets** (Edge Functions → Secrets): `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`,
-   `WHATSAPP_VERIFY_TOKEN` (any long random text you choose), `WORKER_SECRET` (another one), `SARVAM_API_KEY`
-   (for voice notes), and optionally `ANTHROPIC_API_KEY` (reads notes the rules can't).
+   `WHATSAPP_VERIFY_TOKEN` (any long random text you choose), `WORKER_SECRET` (another one), and one key for voice notes and notes the rules can't read:
+   `GROQ_API_KEY` (free, console.groq.com) or `SARVAM_API_KEY` (paid, best at Hinglish; used first if both are set).
+   Optionally `ANTHROPIC_API_KEY`: if set, Claude reads the hard notes instead.
 3. **Deploy** the two functions: `supabase functions deploy whatsapp-webhook --no-verify-jwt` and
    `supabase functions deploy bot-worker --no-verify-jwt`.
 4. **Meta**: in the app's WhatsApp → Configuration, set the callback URL to
