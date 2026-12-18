@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Chip, ErrorNote, Stepper, Top } from "../components/ui";
+import { Chip, ErrorNote, Sheet, Stepper, Top } from "../components/ui";
 import { rpc, useFacts, useRefreshFacts } from "../lib/data";
 import { clock, type HomeFacts, type Meal, type Weekday } from "../lib/engines";
 import { useSession } from "../lib/session";
@@ -85,14 +85,21 @@ const MEALS: Meal[] = ["breakfast", "lunch", "dinner"];
 export function CookForm({ facts, submitLabel, onDone }: { facts: HomeFacts; submitLabel: string; onDone: () => void }) {
   const refresh = useRefreshFacts();
   const [name, setName] = useState(facts.cook?.name ?? "");
-  const [phone, setPhone] = useState(facts.cook?.phone.replace(/^\+91/, "") ?? "");
+  const [phone, setPhone] = useState(facts.cook?.phone?.replace(/^\+91/, "") ?? "");
   const [arrives, setArrives] = useState(facts.schedule?.arrives_at ?? "10:30");
   const [off, setOff] = useState<Weekday[]>(facts.schedule?.days_off ?? ["sun"]);
   const [meals, setMeals] = useState<Meal[]>(facts.schedule?.meals ?? ["lunch", "dinner"]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const saved = facts.cook?.phone?.replace(/^\+91/, "") ?? "";
+  const digits = phone.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
+  const shown = digits.length === 10 ? `+91 ${digits.slice(0, 5)} ${digits.slice(5)}` : phone.trim();
+  // A new or changed number is shown back once, big, before it's saved.
+  const submit = () => (digits && digits !== saved.replace(/\D/g, "") ? setConfirming(true) : save());
   const toggle = <T,>(xs: T[], x: T) => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x]);
   async function save() {
+    setConfirming(false);
     setBusy(true);
     setError(null);
     try {
@@ -112,9 +119,9 @@ export function CookForm({ facts, submitLabel, onDone }: { facts: HomeFacts; sub
         <input id="cname" className="input" placeholder="Rekha" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
       </div>
       <div className="field">
-        <label htmlFor="cphone">Her WhatsApp number</label>
+        <label htmlFor="cphone">Her WhatsApp number (you can add it later)</label>
         <input id="cphone" className="input" inputMode="tel" placeholder="98123 45678" value={phone} onChange={(e) => setPhone(e.target.value)} />
-        <span className="small muted">Sorted only replies when she writes to it. It never messages her first.</span>
+        <span className="small muted">Talk to her first. Leave this empty for now and add it later in Settings. Sorted only replies when she writes to it. It never messages her first.</span>
       </div>
       <div className="field">
         <label htmlFor="carr">She usually arrives at</label>
@@ -143,10 +150,23 @@ export function CookForm({ facts, submitLabel, onDone }: { facts: HomeFacts; sub
       </div>
       <ErrorNote error={error} />
       <div className="bottom-bar">
-        <button className="btn" disabled={busy || !name.trim() || phone.replace(/\D/g, "").length < 10 || !meals.length} onClick={save}>
+        <button className="btn" disabled={busy || !name.trim() || (phone.trim() !== "" && phone.replace(/\D/g, "").length < 10) || !meals.length} onClick={submit}>
           {busy ? "Saving…" : submitLabel}
         </button>
       </div>
+      {confirming && (
+        <Sheet onClose={() => setConfirming(false)}>
+          <h2>Is this {name.trim() || "her"}'s WhatsApp number?</h2>
+          <p className="big-number">{shown}</p>
+          <p className="muted">Please check it with her. Sorted only answers messages from this number, so a wrong digit means she can't use it.</p>
+          <button className="btn" onClick={save}>
+            Yes, that's right
+          </button>
+          <button className="btn ghost" onClick={() => setConfirming(false)}>
+            Change it
+          </button>
+        </Sheet>
+      )}
     </>
   );
 }

@@ -176,3 +176,13 @@ p { margin: 0; line-height: 1.5; }
 .splash { min-height: 70vh; display: grid; place-items: center; }
 .spinner { width: 34px; height: 34px; border-radius: 50%; border: 3.5px solid var(--kesar-light); border-top-color: var(--kesar); animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* The cook's number, shown back big before it's saved. */
+.big-number {
+  font-size: 1.9rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-align: center;
+  margin: 0.5rem 0;
+  font-variant-numeric: tabular-nums;
+}

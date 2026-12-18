@@ -41,7 +41,7 @@ export function Tour() {
   async function finish() {
     await rpc("mark_tour_seen", { p_household: householdId });
     await refresh();
-    nav("/start-cook", { replace: true });
+    nav(facts?.cook?.phone ? "/start-cook" : "/", { replace: true });
   }
   const c = cards[i]!;
   return (
@@ -59,7 +59,7 @@ export function Tour() {
       </div>
       <div className="bottom-bar">
         <button className="btn" onClick={() => (last ? finish() : setI(i + 1))}>
-          {last ? "Next: show " + cook : "Next"}
+          {last ? (facts?.cook?.phone ? "Next: show " + cook : "Start using Sorted") : "Next"}
         </button>
       </div>
     </div>
@@ -93,6 +93,8 @@ export function StartCookBody({ facts }: { facts: HomeFacts }) {
   useEffect(() => {
     if (link) QRCode.toDataURL(link, { margin: 1, width: 220, color: { dark: "#241a12", light: "#ffffff" } }).then(setQr);
   }, [link]);
+  if (!facts.cook?.phone)
+    return <div className="note">Add {cook}'s WhatsApp number first, in Settings, once she has agreed. Then come back here to show her how to start.</div>;
   return (
     <>
       <p className="muted">Hand her your phone, or let her scan this with hers. It opens Sorted on WhatsApp with "{word}" already typed. She presses send.</p>

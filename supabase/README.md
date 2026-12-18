@@ -40,7 +40,7 @@ The bot uses the `bot_*` functions, which only the server can call.
    Optionally `ANTHROPIC_API_KEY`: if set, Claude reads the hard notes instead.
 3. **Deploy the bot from GitHub**: add the repo secret `SUPABASE_ACCESS_TOKEN` (make one at
    supabase.com/dashboard/account/tokens), then Actions > "Deploy WhatsApp bot to Supabase" > Run workflow.
-   It deploys `whatsapp-webhook` and `bot-worker`, turns on `pg_cron` and `pg_net`, sets a fresh
+   It applies any new files in `migrations/` (it remembers which have run), deploys `whatsapp-webhook` and `bot-worker`, turns on `pg_cron` and `pg_net`, sets a fresh
    `WORKER_SECRET` and schedules the bot to wake every minute. It runs again by itself when the bot's code changes.
    (By hand instead: `supabase functions deploy whatsapp-webhook --no-verify-jwt`, the same for `bot-worker`,
    and the `cron.schedule` call in the workflow.)

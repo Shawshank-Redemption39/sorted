@@ -86,6 +86,12 @@ export function Home() {
         </>
       )}
 
+      {f.cook && !f.cook.phone && (
+        <div className="note">
+          {cook} isn't on Sorted's WhatsApp yet, so check the ingredients yourself for now. Once she agrees, <Link to="/settings/cook">add her number</Link>.
+        </div>
+      )}
+
       <ShareMenu facts={f} />
       <NotifyOptIn />
       {toast.node}

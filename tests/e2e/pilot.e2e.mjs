@@ -38,6 +38,8 @@ await page.fill("#cphone", "98000 00001");
 await page.fill("#carr", "10:30");
 await shot("setup-cook");
 await click("Finish setup");
+await shot("setup-confirm-number");
+await click("Yes, that's right");
 await page.waitForURL(/tour/);
 await shot("tour-1");
 for (let i = 0; i < 3; i++) await click("Next");

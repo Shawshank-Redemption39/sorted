@@ -44,7 +44,7 @@ export function Settings() {
               <div className="stack tight">
                 <h3>{f.cook.name}</h3>
                 <span className="small muted">
-                  {f.cook.phone} · comes at {clock(f.schedule.arrives_at)} · off {f.schedule.days_off.map((d) => DAY_NAMES[d]).join(", ") || "never"}
+                  {f.cook.phone ?? "No WhatsApp number yet"} · comes at {clock(f.schedule.arrives_at)} · off {f.schedule.days_off.map((d) => DAY_NAMES[d]).join(", ") || "never"}
                 </span>
                 <span className="small muted">{f.cook.consent_at ? "Has started using Sorted on WhatsApp" : "Hasn't messaged Sorted yet"}</span>
               </div>
@@ -54,9 +54,17 @@ export function Settings() {
                 </Link>
               )}
             </div>
-            <Link className="btn sm secondary" to="/start-cook">
-              Show {cook} how to start
-            </Link>
+            {f.cook.phone ? (
+              <Link className="btn sm secondary" to="/start-cook">
+                Show {cook} how to start
+              </Link>
+            ) : (
+              isAdmin && (
+                <Link className="btn sm secondary" to="/settings/cook">
+                  Add {cook}'s WhatsApp number
+                </Link>
+              )
+            )}
             <div className="field">
               <label>Days {cook} won't come</label>
               <div className="chips">

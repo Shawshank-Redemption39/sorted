@@ -1,6 +1,7 @@
 name: Deploy WhatsApp bot to Supabase
 
-# Deploys the two bot functions, makes the database wake the bot every minute,
+# Brings the database up to date with any new files in supabase/migrations,
+# deploys the two bot functions, makes the database wake the bot every minute,
 # and copies any bot keys you keep in GitHub into Supabase (keys already saved in
 # Supabase are left as they are). Run it from Actions > this workflow >
 # Run workflow, and again whenever a key changes. It also runs by itself when
@@ -20,6 +21,7 @@ on:
   push:
     branches: [main]
     paths:
+      - "supabase/migrations/**"
       - "supabase/functions/**"
       - "packages/connectors/**"
       - "packages/engines/**"
@@ -71,6 +73,39 @@ jobs:
           supabase secrets set --remote="$REF" --yes --env-file "$f" > /dev/null
           echo "Keys saved in Supabase: $(cut -d= -f1 "$f" | tr '\n' ' ')"
           rm -f "$f"
+
+      - name: Update the database
+        run: |
+          q() {
+            jq -n --arg q "$1" '{query: $q}' | curl -s -o /tmp/out.json -w '%{http_code}' \
+              -X POST "https://api.supabase.com/v1/projects/${REF}/database/query" \
+              -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" -H "Content-Type: application/json" --data @- > /tmp/code
+            if [ "$(cat /tmp/code)" -ge 300 ]; then echo "::error::Database update failed (HTTP $(cat /tmp/code))"; cat /tmp/out.json; exit 1; fi
+          }
+          # Remembers which migration files have run. The first seven were loaded by hand
+          # in the SQL editor, so they count as done when the tables are already there.
+          q "create schema if not exists private;
+             create table if not exists private.applied_migrations (name text primary key, applied_at timestamptz not null default now());
+             insert into private.applied_migrations (name)
+             select n from unnest(array['20261220000100_foundations','20261220000200_people','20261220000300_catalog',
+               '20261220000400_meals','20261220000500_privacy_rules','20261220000600_family_actions','20261220000700_bot']) n
+             where to_regclass('public.households') is not null
+               and not exists (select 1 from private.applied_migrations)
+             on conflict do nothing;"
+          q "select coalesce(json_agg(name), '[]'::json) as names from private.applied_migrations"
+          done_list=$(jq -c '.[0].names' /tmp/out.json)
+          ran=0
+          for f in $(ls supabase/migrations/*.sql | sort); do
+            name=$(basename "$f" .sql)
+            if echo "$done_list" | jq -e --arg n "$name" 'index($n) != null' > /dev/null; then continue; fi
+            echo "Applying $name"
+            q "begin;
+          $(cat "$f")
+          insert into private.applied_migrations (name) values ('$name');
+          commit;"
+            ran=$((ran + 1))
+          done
+          echo "Database up to date ($ran new change(s))."
 
       - name: Deploy the bot
         run: |

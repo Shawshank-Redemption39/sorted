@@ -35,7 +35,7 @@ export interface Member {
 export interface CookInfo {
   id: Uuid;
   name: string;
-  phone: string; // E.164, "+919812345678"
+  phone: string | null; // E.164, "+919812345678"; null until the family adds it
   consent_at: IsoDateTime | null;
 }
 

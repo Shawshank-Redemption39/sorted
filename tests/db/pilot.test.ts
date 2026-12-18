@@ -61,10 +61,17 @@ afterAll(async () => {
 });
 
 describe("setup", () => {
-  it("who eats, then the cook by phone number", async () => {
+  it("who eats, then the cook, whose number can come later", async () => {
     await as(db, priya, "select public.set_home_details($1, null, 4)", [home]);
+    // Before they've talked to her: no number yet.
+    const first = (await as(db, priya, "select public.set_cook($1, 'Rekha', '', '10:30', '{}', '{lunch,dinner}') as r", [home]))[0].r;
+    expect(first.phone).toBeNull();
+    expect((await facts()).cook?.phone).toBeNull();
+    expect(await refused(db, priya, "select public.set_cook($1, 'Rekha', '12345', '10:30', '{}', '{lunch,dinner}')", [home])).toMatch(/doesn't look right/);
+    // She agrees: the number is added to the same cook.
     const r = (await as(db, priya, "select public.set_cook($1, 'Rekha', '98000 00001', '10:30', '{}', '{lunch,dinner}') as r", [home]))[0].r;
     expect(r.phone).toBe(COOK);
+    expect(r.cook_id).toBe(first.cook_id);
     const f = await facts();
     expect(f.household.setup_step).toBe(3);
     expect(f.cook?.name).toBe("Rekha");
