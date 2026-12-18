@@ -1,0 +1,92 @@
+/* The Zepto screens (Connect, cart, choose a brand, pay, paid), drawn to the approved mockups
+   09, 26, 27, 28 and 29. Colours are the mockups' (teal on cream). Class names start with "zp-" and nothing outside these screens uses them. */
+/* The mockups' own colours, set here so these screens match them exactly. */
+.zp, .zp-two, .zp-scope {
+  --zp-purple: #5a1e9a; --zp-purple-light: #f1e7fb;
+  --kesar: #1f5f5b; --kesar-dark: #174a47; --kesar-light: #dcebe7;
+  --card: #fffdf8; --line: #e8e1d3; --muted: #6e675b; --ink: #1c1a16;
+  --haldi: #e3a21a; --haldi-light: #fff3df; --go: #3f7d3a; --go-light: #eaf3e6;
+  --shadow: 0 1px 2px rgba(28, 26, 22, 0.05), 0 8px 24px -12px rgba(28, 26, 22, 0.14);
+  color: var(--ink);
+}
+.zp { display: flex; flex-direction: column; gap: 14px; }
+.zp-top { display: flex; align-items: center; gap: 14px; padding-top: 8px; }
+.zp-top h1 { font-size: 22px; letter-spacing: -0.5px; font-weight: 800; margin: 0; }
+.zp-back { width: 44px; height: 44px; border-radius: 22px; border: 0; background: var(--card); box-shadow: var(--shadow); display: grid; place-items: center; cursor: pointer; flex: none; color: var(--ink); }
+.zp-lbl { font-size: 11.5px; font-weight: 800; letter-spacing: 1.1px; text-transform: uppercase; color: var(--muted); }
+.zp-sub { font-size: 13px; color: var(--muted); line-height: 1.4; }
+.zp-cap { text-align: center; font-size: 13px; color: var(--muted); line-height: 1.45; margin: 0; }
+.zp-price { font-size: 16px; font-weight: 800; white-space: nowrap; }
+
+.zp-card { background: var(--card); border-radius: 22px; box-shadow: var(--shadow); overflow: hidden; }
+.zp-card.pad { padding: 18px; display: flex; flex-direction: column; gap: 8px; }
+.zp-card-head { padding: 14px 18px 8px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.zp-row { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-top: 1px solid var(--line); width: 100%; background: none; border-left: 0; border-right: 0; border-bottom: 0; text-align: left; }
+button.zp-row { cursor: pointer; }
+.zp-row .grow { flex: 1; min-width: 0; }
+.zp-row strong { font-size: 15px; font-weight: 800; }
+.zp-right { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.zp-swap { font-size: 12.5px; font-weight: 750; color: var(--kesar); }
+
+.zp-thumb { width: 44px; height: 44px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); flex: none; display: grid; place-items: center; overflow: hidden; background: #f3ebd7; }
+.zp-thumb.t1 { background: #e6eedc; } .zp-thumb.t2 { background: #f6d8cc; } .zp-thumb.t3 { background: #e8eef6; } .zp-thumb.t4 { background: #f4e1cf; }
+.zp-thumb i { width: 22px; height: 27px; border-radius: 6px; background: var(--card); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); display: block; }
+.zp-thumb img { width: 36px; height: 36px; object-fit: contain; border-radius: 8px; background: var(--card); }
+.zp-thumb.lg { width: 48px; height: 48px; }
+
+.zp-tag { font-size: 11.5px; font-weight: 800; color: var(--zp-purple); background: var(--zp-purple-light); border-radius: 10px; padding: 3px 9px; white-space: nowrap; }
+.zp-badge { font-size: 11.5px; font-weight: 750; color: var(--go); background: var(--go-light); box-shadow: inset 0 0 0 1px var(--line); border-radius: 10px; padding: 2px 8px; white-space: nowrap; }
+
+.zp-banner { background: var(--haldi-light); border-radius: 22px; padding: 14px 16px; box-shadow: inset 0 0 0 1.5px var(--haldi); font-size: 14.5px; line-height: 1.45; }
+.zp-banner.done { background: var(--go-light); box-shadow: none; display: flex; gap: 14px; align-items: center; padding: 16px 18px; }
+.zp-tick { width: 44px; height: 44px; border-radius: 22px; background: var(--go); color: #fff; display: grid; place-items: center; flex: none; }
+
+.zp-search { display: flex; align-items: center; gap: 10px; padding: 6px 14px; border-radius: 16px; box-shadow: inset 0 0 0 1.5px var(--line); color: var(--muted); }
+.zp-search input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font-size: 15px; min-height: 36px; color: var(--ink); }
+.zp-search:focus-within { box-shadow: inset 0 0 0 1.5px var(--kesar); }
+.zp-opt { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line); background: var(--card); border: 0; width: 100%; text-align: left; cursor: pointer; }
+.zp-opt:disabled { opacity: 0.5; cursor: default; }
+.zp-opt strong { font-size: 14.5px; font-weight: 800; }
+
+.zp-btn { height: 54px; border-radius: 27px; border: 0; background: var(--kesar); color: #fff; font-weight: 750; font-size: 16px; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; cursor: pointer; text-decoration: none; box-shadow: 0 6px 16px -8px rgba(28, 26, 22, 0.55); }
+.zp-btn:disabled { opacity: 0.45; cursor: default; }
+.zp-btn.ghost { background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line); }
+.zp-btn.half { width: auto; flex: 1; }
+.zp-hold { height: 58px; border-radius: 29px; font-size: 17px; position: relative; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: none; }
+.zp-hold .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(255, 253, 248, 0.22); }
+.zp-hold.holding .fill { width: 100%; transition: width 1.2s linear; }
+.zp-hold span.t { position: relative; }
+
+.zp-total { display: flex; justify-content: space-between; align-items: baseline; }
+.zp-total .l { font-size: 17px; font-weight: 800; }
+.zp-total .n { font-size: 30px; letter-spacing: -1px; font-weight: 800; }
+.zp-line { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; }
+.zp-rule { height: 1px; background: var(--line); }
+.zp-radio { width: 22px; height: 22px; border-radius: 11px; box-shadow: inset 0 0 0 2px var(--line); flex: none; display: grid; place-items: center; color: #fff; }
+.zp-radio.on { box-shadow: inset 0 0 0 7px var(--kesar); }
+.zp-radio.zp-rt.on { box-shadow: none; background: var(--kesar); }
+
+.zp-pick { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 22px; background: var(--card); box-shadow: var(--shadow); border: 0; width: 100%; text-align: left; cursor: pointer; }
+.zp-pick.on { box-shadow: inset 0 0 0 2px var(--ink), var(--shadow); }
+.zp-pick:disabled { opacity: 0.5; cursor: default; }
+.zp-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.zp-chip { min-height: 36px; padding: 6px 14px; border-radius: 18px; border: 0; box-shadow: inset 0 0 0 1px var(--line); background: var(--card); font-weight: 750; font-size: 13.5px; cursor: pointer; color: var(--ink); }
+.zp-chip.on { background: var(--kesar); color: #fff; box-shadow: none; }
+select.zp-chip { appearance: none; -webkit-appearance: none; padding-right: 14px; }
+.zp-sort { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-radius: 16px; background: var(--card); box-shadow: var(--shadow); font-size: 13px; color: var(--muted); }
+.zp-sort select { appearance: none; -webkit-appearance: none; border: 0; background: none; font-weight: 800; font-size: 14px; color: var(--ink); text-align: right; }
+.zp-switch { width: 46px; height: 28px; border-radius: 14px; border: 0; background: var(--line); position: relative; flex: none; cursor: pointer; }
+.zp-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 11px; background: #fff; transition: left 0.15s; }
+.zp-switch.on { background: var(--kesar); }
+.zp-switch.on::after { left: 21px; }
+.zp-between { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+
+.zp-logo { width: 52px; height: 52px; border-radius: 16px; background: var(--zp-purple); color: #fff; display: grid; place-items: center; font-size: 22px; font-weight: 800; flex: none; }
+.zp-bullet { display: flex; gap: 12px; align-items: flex-start; font-size: 14.5px; line-height: 1.45; }
+.zp-bullet .dot { width: 24px; height: 24px; border-radius: 12px; background: var(--kesar-light); color: var(--kesar); display: grid; place-items: center; flex: none; }
+.zp-h2 { font-size: 26px; line-height: 1.15; letter-spacing: -0.6px; font-weight: 800; margin: 0; }
+.zp-tickrow { display: flex; align-items: center; gap: 12px; padding: 13px 18px; border-top: 1px solid var(--line); font-size: 15px; }
+.zp-tickrow svg { color: var(--go); flex: none; }
+.zp-tickrow b { flex: 1; font-weight: 800; }
+.zp-link { background: none; border: 0; padding: 0; color: var(--kesar); font-weight: 750; font-size: 13.5px; cursor: pointer; }
+.zp-two { display: flex; gap: 10px; }

@@ -18,6 +18,7 @@ import {
   reminderNotice,
   zeptoQuery,
   type Quote,
+  type Ranked,
   type Wanted,
   type ZeptoProduct,
 } from "../../../packages/engines/src/zepto/index.ts";
@@ -176,6 +177,10 @@ async function withZepto<T>(d: ZeptoDeps, household: string, run: (z: Zepto, row
 const change = (l: Line, quantity: number): CartChange => ({ variantId: l.variant_id, storeProductId: l.store_product_id, pricePaise: l.price_paise, name: l.product_name, image: l.image, pack: l.pack, quantity });
 const changeTo = (p: ZeptoProduct, quantity: number): CartChange => ({ variantId: p.variantId, storeProductId: p.storeProductId, pricePaise: p.pricePaise, name: p.name, mrpPaise: p.mrpPaise, image: p.image, pack: p.pack, quantity });
 
+/** What a home's "always buy this brand" choices are filed under: the catalog item, or the thing's name. */
+const usualKey = (w: { item_id?: string | null; name: string }) => w.item_id ?? w.name.replace(/ \(.*\)$/, "").trim().toLowerCase();
+const usuals = (d: ZeptoDeps, household: string) => d.rpc<Record<string, string>>("zepto_srv_usuals", { p_household: household });
+
 const lineRow = (p: ZeptoProduct, extra: Record<string, unknown>) => ({
   variant_id: p.variantId,
   store_product_id: p.storeProductId,
@@ -205,13 +210,16 @@ export async function fillCart(d: ZeptoDeps, household: string, by: string, all:
   if (!due.length) return { added: 0, total_paise: 0, not_found: [] };
   return withZepto(d, household, async (z) => {
     const before = await z.boughtBefore();
+    const always = await usuals(d, household);
     const have = new Set((await d.rpc<Line[]>("zepto_srv_lines", { p_household: household })).map((l) => l.variant_id));
     const out: FillResult = { added: 0, total_paise: 0, not_found: [] };
     const wanted = due.slice(0, 30);
     const found = await z.searchMany(wanted.map(zeptoQuery));
-    const picks: { w: Wanted & { id: string }; p: ZeptoProduct }[] = [];
+    const picks: { w: Wanted & { id: string }; p: Ranked }[] = [];
     wanted.forEach((w, i) => {
-      const p = pickProduct(w, found[i] ?? [], before);
+      // "Always buy this brand" wins when Zepto has it in stock; otherwise what the home bought before, then pack and price.
+      const usual = always[usualKey(w)];
+      const p = pickProduct(w, found[i] ?? [], usual && (found[i] ?? []).some((x) => x.variantId === usual && x.inStock) ? new Set([usual]) : before);
       if (!p) out.not_found.push(w.name);
       else if (!have.has(p.variantId)) {
         have.add(p.variantId);
@@ -221,7 +229,7 @@ export async function fillCart(d: ZeptoDeps, household: string, by: string, all:
     // One change to the cart for all of them; the lines are written down only once Zepto has taken it.
     await z.setCart(picks.map(({ p }) => changeTo(p, 1)));
     for (const { w, p } of picks) {
-      await d.rpc("zepto_srv_line_put", { p_household: household, p_line: null, p_row: lineRow(p, { list_row: w.id, item_id: w.item_id, wanted: w.name, quantity: 1 }), p_added_by: by });
+      await d.rpc("zepto_srv_line_put", { p_household: household, p_line: null, p_row: lineRow(p, { list_row: w.id, item_id: w.item_id, wanted: w.name, quantity: 1, usual: p.why === "Bought before" }), p_added_by: by });
       out.added++;
       out.total_paise += p.pricePaise;
     }
@@ -278,8 +286,13 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
       const q = str(body.q).trim().slice(0, 60);
       const wanted: Wanted = line ? { item_id: line.item_id, name: line.wanted } : { item_id: null, name: q };
       if (!line && q.length < 2) throw new Sorry("Type what you're looking for.");
-      const products = await withZepto(d, household, async (z) => rankProducts(wanted, await z.search(q || zeptoQuery(wanted)), await z.boughtBefore()));
-      return { products };
+      const always = (await usuals(d, household))[usualKey(wanted)] ?? null;
+      const products = await withZepto(d, household, async (z) => {
+        const before = await z.boughtBefore();
+        if (always) before.add(always);
+        return rankProducts(wanted, await z.search(q || zeptoQuery(wanted)), before);
+      });
+      return { products, always };
     }
 
     // Add something, swap a line for another pack, or change how many.
@@ -291,7 +304,13 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
       await withZepto(d, household, async (z) => {
         await z.setCart([...(old && old.variant_id !== p.variantId ? [change(old, 0)] : []), changeTo(p, quantity)]);
       });
-      await d.rpc("zepto_srv_line_put", { p_household: household, p_line: old?.id ?? null, p_row: lineRow(p, { wanted: str(body.wanted) || undefined, quantity }), p_added_by: old?.added_by === "Sorted" && old.variant_id === p.variantId ? "Sorted" : member.name });
+      // "Always buy this brand": remembered for this thing, or forgotten, when the person says so.
+      const wantedName = str(body.wanted) || old?.wanted || p.name;
+      if (typeof body.always === "boolean") {
+        await d.rpc("zepto_srv_usual_put", { p_household: household, p_key: usualKey({ item_id: old?.item_id ?? null, name: wantedName }), p_variant: body.always ? p.variantId : null, p_name: p.name, p_by: member.name });
+      }
+      const usual = body.always === true || (body.always !== false && (p as { why?: string }).why === "Bought before");
+      await d.rpc("zepto_srv_line_put", { p_household: household, p_line: old?.id ?? null, p_row: lineRow(p, { wanted: str(body.wanted) || undefined, quantity, usual }), p_added_by: old?.added_by === "Sorted" && old.variant_id === p.variantId ? "Sorted" : member.name });
       return {};
     }
 

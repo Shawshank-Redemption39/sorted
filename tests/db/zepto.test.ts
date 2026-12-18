@@ -157,6 +157,29 @@ describe("the cart", () => {
     expect(zepto.cart.get("v-paneer-amul")).toBe(2);
   });
 
+  it("remembers 'always buy this brand' for this home only, and the next fill uses it", async () => {
+    const paneer = (await facts()).lines.find((l: any) => l.wanted === "Paneer");
+    const s = await tap({ action: "search", line: paneer.id });
+    expect(s.always).toBeNull();
+    const amul = s.products.find((p: any) => p.variantId === "v-paneer-amul");
+    expect(await tap({ action: "put", line: paneer.id, product: amul, quantity: 2, always: true })).toEqual({ ok: true });
+    expect((await tap({ action: "search", line: paneer.id })).always).toBe("v-paneer-amul");
+    expect((await facts()).lines.find((l: any) => l.wanted === "Paneer").usual).toBe(true);
+    expect(Object.values((await facts()).usuals)).toEqual(["v-paneer-amul"]);
+    // Another home cannot read it, and no member can write it directly.
+    expect((await as(db, priya, "select variant_id from public.zepto_usuals")).map((r: any) => r.variant_id)).toEqual(["v-paneer-amul"]);
+    expect(await as(db, anil, "select * from public.zepto_usuals")).toEqual([]);
+    expect(await refused(db, anon, "select * from public.zepto_usuals")).toMatch(/permission denied/);
+    expect(await refused(db, priya, "update public.zepto_usuals set variant_id = 'x'")).toMatch(/permission denied/);
+    expect(await refused(db, priya, "select public.zepto_srv_usual_put($1, 'paneer', 'x', 'x', 'x')", [sharma])).toMatch(/permission denied/);
+    // Take paneer out and fill again: Sorted now picks Amul, not Milky Mist.
+    await tap({ action: "remove", line: paneer.id });
+    await fillCart(deps, sharma, "Sorted", false);
+    const again = (await facts()).lines.find((l: any) => l.wanted === "Paneer");
+    expect(again).toMatchObject({ variant_id: "v-paneer-amul", usual: true });
+    expect(await tap({ action: "put", line: again.id, product: amul, quantity: 2 })).toEqual({ ok: true }); // two packs, as before
+  });
+
   it("adds something that isn't on the list, and removes a line", async () => {
     const s = await tap({ action: "search", q: "ketchup" });
     expect(await tap({ action: "put", product: s.products[0], quantity: 1, wanted: "Ketchup" })).toEqual({ ok: true });

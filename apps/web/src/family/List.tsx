@@ -1,17 +1,12 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Chip, Icon, Top, useToast } from "../components/ui";
+import { Chip, Top, useToast } from "../components/ui";
+import "./zepto.css";
 import { rpc, useCatalog, useFacts, useRefreshFacts } from "../lib/data";
 import { dayLabel, ist, normalizeName, whenLabel, type ListRow } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { FamilyNav } from "./common";
 import { friendlyError } from "../lib/supabase";
-
-// Zepto is ordered inside Sorted (the button below). These two open the shop's own site.
-const SHOPS = [
-  { name: "Blinkit", url: "https://blinkit.com/" },
-  { name: "Instamart", url: "https://www.swiggy.com/instamart" },
-];
 
 export function List() {
   const { householdId } = useSession();
@@ -85,26 +80,29 @@ export function List() {
         </div>
       ))}
       {open.length > 0 && (
-        <div className="stack">
-          <div className="row wrap">
-            <button className="btn sm secondary" onClick={() => navigator.clipboard?.writeText(text).then(() => toast.show({ text: "List copied" }))}>
-              <Icon name="copy" /> Copy list
-            </button>
-            <a className="btn sm secondary" href={`https://wa.me/?text=${encodeURIComponent(`To buy:\n${text}`)}`} target="_blank" rel="noreferrer">
-              <Icon name="whatsapp" /> Share
+        <div className="zp" style={{ gap: 10 }}>
+          <div className="zp-two">
+            <Link className="zp-btn half" to="/zepto">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M3 4h2.5l2.2 10.5h9.8L20 7H7" />
+                <circle cx="9.5" cy="19" r="1.4" />
+                <circle cx="16.5" cy="19" r="1.4" />
+              </svg>
+              Zepto cart
+            </Link>
+            <a className="zp-btn ghost half" href={`https://wa.me/?text=${encodeURIComponent(`To buy:\n${text}`)}`} target="_blank" rel="noreferrer">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 15V4M8 7.5L12 4l4 3.5M5 13v6h14v-6" />
+              </svg>
+              Send
             </a>
           </div>
-          <Link className="btn" to="/zepto">
-            Order these on Zepto
-          </Link>
-          <span className="small muted">Sorted fills your Zepto cart from this list. You check it, see Zepto's bill and pay by UPI, all here.</span>
-          <div className="shops">
-            {SHOPS.map((s) => (
-              <a key={s.name} className="chip" href={s.url} target="_blank" rel="noreferrer">
-                Open {s.name}
-              </a>
-            ))}
-          </div>
+          <span className="zp-sub" style={{ padding: "0 4px" }}>
+            Zepto cart builds the order from this list, in the packs you usually buy. Send shares it on WhatsApp with whoever is going to the market.{" "}
+            <button className="zp-link" onClick={() => navigator.clipboard?.writeText(text).then(() => toast.show({ text: "List copied" }))}>
+              Copy list
+            </button>
+          </span>
         </div>
       )}
 

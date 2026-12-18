@@ -396,6 +396,7 @@ export interface ZeptoLine {
   image: string | null;
   quantity: number;
   added_by: string; // "Sorted" (the 7 pm fill) or a member's name
+  usual: boolean; // a product this home buys: chosen as "always", or bought from Zepto before
 }
 
 export interface ZeptoQuoteFacts {
@@ -415,7 +416,7 @@ export interface ZeptoOrderFacts {
   placed_by: string | null;
   created_at: IsoDateTime;
   paid_at: IsoDateTime | null;
-  items: { name: string; pack: string | null; quantity: number; price_paise: number }[];
+  items: { name: string; pack: string | null; quantity: number; price_paise: number; wanted: string; list_row: Uuid | null }[];
 }
 
 /** What zepto_facts() returns: everything the family's screens show about Zepto. Never the sign-in. */
@@ -426,6 +427,7 @@ export interface ZeptoFacts {
   has_address: boolean;
   connected_by: string | null;
   lines: ZeptoLine[];
+  usuals: Record<string, string>; // "always buy this brand": the thing (catalog id, or its name) to Zepto's product
   quote: ZeptoQuoteFacts | null;
   order: ZeptoOrderFacts | null; // the one being paid for, or the latest from the last day
   orders: ZeptoOrderFacts[]; // paid, last two months

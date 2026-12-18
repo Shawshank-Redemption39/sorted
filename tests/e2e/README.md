@@ -26,7 +26,7 @@ Screenshots are saved in `build/e2e-shots/cook/`.
 ## Ordering from Zepto
 
 `zepto.e2e.mjs` connects a home to the stand-in Zepto that `dev:stack` runs (no real orders), picks the
-address, builds the cart from the list, changes a brand, sees the bill, pays, and checks Money.
+address, builds the cart from the list, swaps a brand and marks it "always", sees the bill, holds to pay, and checks Money.
 
 ```
 node tests/e2e/zepto.e2e.mjs
