@@ -38,30 +38,37 @@ export function Stepper({ value, onChange, min = 1, max = 20 }: { value: number;
   );
 }
 
+/** The family's five tabs. The shopping list lives in Kitchen; Settings is behind the gear on Today. */
 export function BottomNav({ listCount }: { listCount?: number }) {
   return (
-    <nav className="nav">
+    <nav className="nav five" aria-label="Main">
       <NavLink to="/" end>
         <Icon name="home" />
-        Home
+        Today
       </NavLink>
-      <NavLink to="/pick">
-        <Icon name="pick" />
-        Pick
+      <NavLink to="/week">
+        <Icon name="calendar" />
+        Week
       </NavLink>
-      <NavLink to="/list">
-        <Icon name="list" />
-        List{listCount ? <span className="badge">{listCount}</span> : null}
+      <NavLink to="/table">
+        <Icon name="table" />
+        Table
       </NavLink>
-      <NavLink to="/settings">
-        <Icon name="settings" />
-        Settings
+      <NavLink to="/kitchen">
+        <Icon name="kitchen" />
+        Kitchen{listCount ? <span className="badge">{listCount}</span> : null}
+      </NavLink>
+      <NavLink to="/money">
+        <Icon name="rupee" />
+        Money
       </NavLink>
     </nav>
   );
 }
 
-export function Icon({ name }: { name: "home" | "pick" | "list" | "settings" | "check" | "bell" | "whatsapp" | "copy" | "calendar" | "rupee" }) {
+export type IconName = "home" | "pick" | "list" | "settings" | "check" | "bell" | "whatsapp" | "copy" | "calendar" | "rupee" | "table" | "kitchen" | "heart";
+
+export function Icon({ name }: { name: IconName }) {
   const p = { width: 22, height: 22, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
   switch (name) {
     case "home":
@@ -82,6 +89,12 @@ export function Icon({ name }: { name: "home" | "pick" | "list" | "settings" | "
       return <svg {...p}><rect x="4" y="5.5" width="16" height="14.5" rx="2.5" /><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" /></svg>;
     case "rupee":
       return <svg {...p}><path d="M7 5h10M7 9.5h10M7 5h3a4.5 4.5 0 0 1 0 9H7l7 6" /></svg>;
+    case "table":
+      return <svg {...p}><ellipse cx="12" cy="9" rx="9" ry="3.5" /><path d="M5 11.5V19M19 11.5V19M12 12.5V20" /></svg>;
+    case "kitchen":
+      return <svg {...p}><rect x="5" y="3.5" width="14" height="17" rx="2.5" /><path d="M5 10h14M9 6.5v1.5M9 13v3" /></svg>;
+    case "heart":
+      return <svg {...p}><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z" /></svg>;
     case "copy":
       return <svg {...p}><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8" /></svg>;
   }

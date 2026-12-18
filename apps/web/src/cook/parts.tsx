@@ -34,7 +34,7 @@ export function MealCard({ home, meal, to, showState = true }: { home: CookHomeF
       </div>
       <div className="job-when">
         {home.schedule.arrives_at} · {w.meal(meal.meal)}
-        {decided ? ` · ${w.t("people", { n: home.household.eaters })}` : ""}
+        {decided ? ` · ${w.t("people", { n: meal.people ?? home.household.eaters })}` : ""}
       </div>
       {meal.no_cooking ? (
         <div className="job-dishes muted">{w.t("no_cooking")}</div>

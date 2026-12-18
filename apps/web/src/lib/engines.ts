@@ -4,6 +4,7 @@ export * from "../../../../packages/engines/src/meals/index.ts";
 export { formatHouseCode, normalizeHouseCode } from "../../../../packages/engines/src/mapping/houseCode.ts";
 export { normalizeUsername } from "../../../../packages/engines/src/mapping/usernames.ts";
 export { normalizeName } from "../../../../packages/engines/src/catalog/names.ts";
-export { spokenName } from "../../../../packages/engines/src/conversation/cook.ts";
+export { menuLine, spokenName } from "../../../../packages/engines/src/conversation/cook.ts";
+export * from "../../../../packages/engines/src/family/index.ts";
 export * from "../../../../packages/engines/src/words/index.ts";
 export type * from "../../../../packages/shared/src/index.ts";

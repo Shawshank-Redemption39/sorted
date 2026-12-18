@@ -138,6 +138,16 @@ const homeTag = (f: HomeFacts) => `*${f.household.name}*`;
 const shortName = (f: HomeFacts) => f.household.name.replace(/\s+(ghar|home|house|family)$/i, "");
 const cookName = (f: HomeFacts) => f.cook?.name ?? "Your cook";
 
+/** "Lunch, 3 log: aloo gobi (pyaaz nahi), roti. 1 ka khana rakhna." How many eat follows who is out and guests. */
+export function menuLine(f: HomeFacts, m: MealRow): string {
+  const dishes = m.dishes.map((d) => {
+    const out = (d.left_out ?? []).map(spokenName);
+    return `${d.name.toLowerCase()}${out.length ? ` (${listHindi(out)} nahi)` : ""}`;
+  });
+  const late = m.keep_food ? ` ${m.keep_food} ka khana rakhna.` : "";
+  return `${mealWord(m.meal)}, ${m.people ?? f.household.eaters} log: ${dishes.join(", ")}.${late}`;
+}
+
 // ---------- Message 1: today's menu ----------
 
 export interface Piece {
@@ -153,7 +163,7 @@ export function todayMenu(f: HomeFacts, now: Date): Piece {
   for (const m of meals) {
     if (m.no_cooking) lines.push(`${mealWord(m.meal)}: aaj nahi banana.`);
     else if (m.dishes.length) {
-      lines.push(`${mealWord(m.meal)}, ${f.household.eaters} log: ${m.dishes.map((d) => d.name.toLowerCase()).join(", ")}.`);
+      lines.push(menuLine(f, m));
       decided.push(m);
     }
   }
@@ -207,7 +217,7 @@ export function menuChanged(f: HomeFacts, now: Date): Out | null {
   const meals = mealsOfDay(f, today).filter((m) => m.with_cook_at && !isLocked(m, now) && !m.cooked_at);
   const changed = meals.filter((m) => m.picked_at && m.menu_sent_at && Date.parse(m.picked_at) > Date.parse(m.menu_sent_at) && now.getTime() - Date.parse(m.picked_at) >= 2 * 60_000);
   if (!changed.length) return null;
-  const lines = changed.map((m) => (m.no_cooking || !m.dishes.length ? `${mealWord(m.meal)}: aaj nahi banana.` : `${mealWord(m.meal)}, ${f.household.eaters} log: ${m.dishes.map((d) => d.name.toLowerCase()).join(", ")}.`));
+  const lines = changed.map((m) => (m.no_cooking || !m.dishes.length ? `${mealWord(m.meal)}: aaj nahi banana.` : menuLine(f, m)));
   return { household_id: f.household.id, body: `${homeTag(f)}: aaj ka menu badla hai.\n${lines.join("\n")}`, buttons: ["Shuru", "Ho gaya"] };
 }
 

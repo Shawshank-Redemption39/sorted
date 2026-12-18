@@ -8,6 +8,11 @@ import { Pick, PickStart } from "./family/Pick";
 import { CheckDay } from "./family/CheckDay";
 import { List } from "./family/List";
 import { EditCook, Settings } from "./family/Settings";
+import { Week } from "./family/Week";
+import { Table } from "./family/Table";
+import { Kitchen } from "./family/Kitchen";
+import { Money } from "./family/Money";
+import { Dish } from "./family/Dish";
 import { useFacts } from "./lib/data";
 import { useSession } from "./lib/session";
 import { isConfigured } from "./lib/supabase";
@@ -78,6 +83,11 @@ function Family() {
           <Route path="/pick/:date/:meal" element={<Pick />} />
           <Route path="/check/:date" element={<CheckDay />} />
           <Route path="/list" element={<List />} />
+          <Route path="/week" element={<Week />} />
+          <Route path="/table" element={<Table />} />
+          <Route path="/kitchen" element={<Kitchen />} />
+          <Route path="/money" element={<Money />} />
+          <Route path="/dish/:mealId/:position" element={<Dish />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/settings/cook" element={<EditCook />} />
           <Route path="*" element={<Navigate to="/" replace />} />

@@ -225,3 +225,32 @@ a.card.job:active { background: var(--kesar-light); }
 .toggle3 button.on { background: var(--kesar); color: #fff; }
 .pay-month { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 .amount { font-size: 20px; font-weight: 800; }
+
+/* ---------- The family's side, part 2 ---------- */
+.nav.five { grid-template-columns: repeat(5, 1fr); }
+.nav.five a { font-size: 12px; }
+.top .gear { margin-left: auto; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; color: var(--muted); }
+.dish-link { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.rate { display: flex; gap: 6px; flex-wrap: wrap; }
+.kline { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.kline:first-of-type { border-top: 0; }
+.kline .name { font-weight: 700; }
+.tag { padding: 3px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 800; white-space: nowrap; }
+.tag.out, .tag.low { background: var(--act-light); color: var(--act); }
+.tag.have { background: var(--go-light); color: var(--go); }
+.tag.needed { background: var(--haldi-light); color: #7a5600; }
+.comment { font-size: 14.5px; }
+.comment b { margin-right: 6px; }
+.pay-due { border: 2px solid var(--haldi); }
+.pay-qr { align-self: center; background: #fff; border-radius: 16px; padding: 10px; box-shadow: var(--shadow); }
+.pay-qr img { display: block; width: 220px; height: 220px; }
+.upi-id { font-weight: 800; font-size: 17px; text-align: center; letter-spacing: 0.3px; }
+.ingr { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.ingr:first-of-type { border-top: 0; }
+.ingr.out .name { text-decoration: line-through; color: var(--faint); }
+.week-day { display: flex; flex-direction: column; gap: 4px; }
+.week-day h3 { font-size: 16px; }
+.note.kind { background: var(--go-light); }
+.stat { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.stat:first-of-type { border-top: 0; }
+.stat b { font-weight: 800; }

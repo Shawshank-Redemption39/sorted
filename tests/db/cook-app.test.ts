@@ -149,10 +149,10 @@ describe("what the cook can read", () => {
     expect(text).not.toContain("Dish soap");
     expect(text).not.toContain("Priya");
     const h = f.homes[0] as unknown as Record<string, unknown>;
-    expect(Object.keys(h).sort()).toEqual(["cook", "household", "meals", "pay", "schedule"]);
+    expect(Object.keys(h).sort()).toEqual(["cook", "household", "kind_words", "meals", "pay", "schedule"]);
     expect(Object.keys(h.household as object).sort()).toEqual(["eaters", "id", "name"]);
     // Nothing through the tables or the family's own read either.
-    for (const t of ["households", "members", "links", "meals", "meal_dishes", "shopping_items", "home_events", "messages", "home_dishes", "cook_payments"]) {
+    for (const t of ["households", "members", "links", "meals", "meal_dishes", "shopping_items", "home_events", "messages", "home_dishes", "cook_payments", "dish_changes", "dish_feedback", "suggestions", "suggestion_comments", "week_approvals", "meal_notes", "cook_thanks"]) {
       expect(await as(db, rekhaPhone, `select * from public.${t}`), t).toHaveLength(0);
     }
     expect(await refused(db, rekhaPhone, "select public.home_facts($1)", [sharma])).toMatch(/Only people in this home/);

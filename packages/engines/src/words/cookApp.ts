@@ -121,6 +121,9 @@ const WORDS = {
   today: ["Aaj", "आज", "ಇಂದು", "ఈరోజు", "आज", "आज", "Today"],
   tomorrow: ["Kal", "कल", "ನಾಳೆ", "రేపు", "भोलि", "काल्ह", "Tomorrow"],
 
+  leave_out: ["{items} nahi daalna", "{items} नहीं डालना", "{items} ಹಾಕಬೇಡಿ", "{items} వేయకండి", "{items} नहाल्नुहोस्", "{items} मत डालीं", "Leave out {items}"],
+  keep_food: ["{n} log der se aayenge, khana rakhna", "{n} लोग देर से आएँगे, खाना रखना", "{n} ಜನ ತಡವಾಗಿ ಬರುತ್ತಾರೆ, ಊಟ ಇಡಿ", "{n} మంది ఆలస్యంగా వస్తారు, భోజనం ఉంచండి", "{n} जना ढिलो आउँछन्, खाना राख्नुहोस्", "{n} लोग देर से अइहें, खाना रखीं", "{n} coming late: keep their food"],
+
   // ---------- One meal ----------
   start: ["Shuru karo", "शुरू करो", "ಶುರು ಮಾಡಿ", "మొదలుపెట్టండి", "सुरु गर्नुहोस्", "शुरू करीं", "Start cooking"],
   done: ["Ban gaya", "बन गया", "ಆಯಿತು", "అయిపోయింది", "बन्यो", "बन गइल", "Done cooking"],
@@ -214,6 +217,24 @@ const WORDS = {
   upi_bad: ["UPI ID aisa hota hai: naam@bank", "UPI ID ऐसा होता है: naam@bank", "UPI ID ಹೀಗಿರುತ್ತದೆ: naam@bank", "UPI ID ఇలా ఉంటుంది: naam@bank", "UPI ID यस्तो हुन्छ: naam@bank", "UPI ID अइसन होला: naam@bank", "A UPI ID looks like name@bank"],
   save: ["Save karo", "सेव करो", "ಸೇವ್ ಮಾಡಿ", "సేవ్ చేయండి", "सेभ गर्नुहोस्", "सेव करीं", "Save"],
   saved: ["Save ho gaya", "सेव हो गया", "ಸೇವ್ ಆಯಿತು", "సేవ్ అయింది", "सेभ भयो", "सेव हो गइल", "Saved"],
+  thanks_n: [
+    "{home} se is mahine {n} thank-you aaye",
+    "{home} से इस महीने {n} थैंक-यू आए",
+    "ಈ ತಿಂಗಳು {home} ಇಂದ {n} ಧನ್ಯವಾದ ಬಂದಿವೆ",
+    "ఈ నెల {home} నుంచి {n} ధన్యవాదాలు వచ్చాయి",
+    "यो महिना {home} बाट {n} धन्यवाद आयो",
+    "{home} से एह महीना {n} थैंक-यू आइल",
+    "{n} thank-yous from {home} this month",
+  ],
+  loved_n: [
+    "{dish} ko {n} thumbs up",
+    "{dish} को {n} थम्स अप",
+    "{dish} ಗೆ {n} ಮೆಚ್ಚುಗೆ",
+    "{dish} కి {n} మెచ్చుకోళ్లు",
+    "{dish} लाई {n} थम्स अप",
+    "{dish} के {n} थम्स अप",
+    "{dish}: {n} thumbs up",
+  ],
   money_direct: [
     "Paise seedha ghar se aapko aate hain. Sorted paisa nahi rakhta.",
     "पैसे सीधा घर से आपको आते हैं। Sorted पैसा नहीं रखता।",

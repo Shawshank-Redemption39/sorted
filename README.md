@@ -28,6 +28,16 @@ for, and only their menus and recipes: never the shopping list, the budget, the 
 what anyone dislikes. She can read the app in Hinglish, Hindi, Kannada, Telugu, Nepali, Bhojpuri
 or English, and have it read aloud. WhatsApp stays Hinglish.
 
+**The family's tabs.** *Today* answers "is food sorted?", asks how each dish was after a meal
+(Loved it, Fine, Not again) and reminds you on the 1st to pay the cook. *Week* shows every meal
+and "Looks good". *Table* is for suggestions with comments and "Add to plan", notes like "I'm out"
+or guests (which change how many she cooks for), and a thank-you. *Kitchen* has the list and what
+Sorted knows is at home, each line saying where it heard it. *Money* holds the cook's pay: her UPI
+QR with the amount and a note, "Copy UPI ID and open my UPI app", then "Mark as paid" by UPI or
+cash; she ticks "Mil gaya" in her Hisaab. Each home sees only its own line. Tap a dish to leave an
+ingredient out or add one, for one meal or always; she is told "pyaaz nahi". The cook only ever
+sees kind feedback, as counts: thank-yous and how many loved a dish.
+
 Left out of the pilot on purpose (see the build spec): amounts, cost, nutrition, catalogue review,
 push notifications, screenshots, ratings, kitchen stock.
 
@@ -35,7 +45,7 @@ push notifications, screenshots, ratings, kitchen stock.
 
 | Folder | What it is |
 | --- | --- |
-| `apps/web/` | The web app (installable). `src/family/` is the family's side: setup, Home, Pick, Check, List, Settings. `src/cook/` is the cook's side: Aaj, Kal, Mere ghar, Hisaab |
+| `apps/web/` | The web app (installable). `src/family/` is the family's side: setup, then five tabs (Today, Week, Table, Kitchen, Money), plus Pick, the dish screen, Check, the list and Settings. `src/cook/` is the cook's side: Aaj, Kal, Mere ghar, Hisaab |
 | `packages/engines/` | The rules, as plain functions: `days` (cooking days, deadlines), `meals` (meal states), `conversation` (everything the bot says, and the steps her app taps share with it), `words` (the cook app's words in seven languages), `voice` (reading her notes), `mapping` (house codes, which home) |
 | `packages/connectors/` | WhatsApp Cloud API, Sarvam speech-to-text, the optional AI note reader |
 | `supabase/migrations/` | The database tables, privacy rules and functions |
