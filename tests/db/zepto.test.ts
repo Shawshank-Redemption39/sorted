@@ -111,7 +111,7 @@ describe("the cart", () => {
     expect(zepto.cart.get("v-onion-1kg")).toBe(1);
     expect(zepto.cart.get("v-own-chips")).toBe(2); // the person's own things are untouched
     expect(zepto.orders).toEqual([]);
-    expect(zepto.calls).not.toContain("create_order");
+    expect(zepto.calls).not.toContain("create_online_payment_order:confirm");
     // Running it again adds nothing twice.
     expect((await fillCart(deps, sharma, "Sorted", false)).added).toBe(0);
   });
@@ -209,7 +209,7 @@ describe("paying", () => {
   it("a tap on Pay places the order with a UPI link; paying it takes the things off the list", async () => {
     const q = await tap({ action: "quote" });
     const paid = await tap({ action: "pay" });
-    expect(paid).toMatchObject({ ok: true, status: "awaiting_payment", pay_link: "https://pay.example/z/ZO" + zepto.orders[0].orderCode.slice(2) });
+    expect(paid).toMatchObject({ ok: true, status: "awaiting_payment", pay_link: expect.stringMatching(new RegExp("^upi://pay\\?.*tr=" + zepto.orders[0].id + "$")) });
     expect(zepto.orders).toHaveLength(1);
     let f = await facts();
     expect(f.lines).toEqual([]);
@@ -220,7 +220,7 @@ describe("paying", () => {
     expect(zepto.orders).toHaveLength(1);
     expect(await tap({ action: "check", order: paid.order_id })).toMatchObject({ status: "awaiting_payment" });
     // The person pays in their UPI app; Zepto confirms.
-    zepto.orders[0].status = "CONFIRMED";
+    zepto.orders[0].status = "SUCCESS";
     expect(await tap({ action: "check", order: paid.order_id })).toMatchObject({ status: "paid" });
     f = await facts();
     expect(f.order.status).toBe("paid");

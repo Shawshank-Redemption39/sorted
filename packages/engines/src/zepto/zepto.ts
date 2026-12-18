@@ -21,6 +21,7 @@ export interface ZeptoProduct {
   mrpPaise: number | null;
   inStock: boolean;
   image: string | null;
+  isAd?: boolean; // a paid placement in Zepto's list: never picked by Sorted
 }
 
 /** What the kitchen is short of, from the shopping list. */
@@ -60,62 +61,67 @@ export function parsePack(text: string | null | undefined): Pack | null {
 
 interface Tuning {
   q?: string; // what to type into Zepto's search
-  any?: string[]; // the product's name must have one of these words
+  must?: (string | string[])[]; // every entry has to be in the product's name (a list means any one of them)
   avoid?: string[]; // and none of these
   grams?: number; // the usual pack for a home
   ml?: number;
   count?: number;
 }
 
-// Things that share an ingredient's name but are not the ingredient.
+// For things with no entry below: words that share an ingredient's name but are not the ingredient.
 const NOT_THE_THING = [
   "powder", "paste", "puree", "ketchup", "sauce", "chips", "pickle", "achar", "juice", "seeds", "flakes", "dried", "dry",
   "frozen", "masala", "soup", "namkeen", "bhujia", "biscuit", "cookies", "noodles", "essence", "oil", "soap", "shampoo",
   "face", "hair", "candy", "chutney", "mix", "ready", "instant", "fried", "sticks", "peeled", "flavour", "flavor", "wafers",
 ];
 
-// The tuned list: the everyday things a cook runs out of. Everything else uses the general rule.
+// The tuned list: how each everyday ingredient is found in Zepto's catalogue. The search words and
+// the must / avoid lists come from sort-my-kitchen, where they were tuned against Zepto's real
+// results (used with its owner's permission). The usual pack sizes are Sorted's.
 const TUNED: Record<string, Tuning> = {
-  onion: { q: "onion", grams: 1000 },
-  tomato: { q: "tomato", any: ["tomato"], grams: 500 },
-  potato: { q: "potato", grams: 1000 },
-  garlic: { q: "garlic", grams: 100 },
-  ginger: { q: "ginger", grams: 100, avoid: ["garlic"] },
-  green_chilli: { q: "green chilli", any: ["chilli", "chili", "mirch"], grams: 100 },
-  coriander_leaves: { q: "coriander leaves", any: ["coriander", "dhaniya", "dhania"], grams: 100 },
-  mint: { q: "mint leaves", any: ["mint", "pudina"], grams: 100 },
-  curry_leaves: { q: "curry leaves", any: ["curry"], grams: 50 },
-  lemon: { q: "lemon", count: 4, grams: 200 },
-  spinach: { q: "spinach palak", any: ["spinach", "palak"], grams: 250 },
-  cauliflower: { q: "cauliflower", count: 1 },
-  cabbage: { q: "cabbage", count: 1 },
-  okra: { q: "bhindi lady finger", any: ["bhindi", "okra", "lady"], grams: 250 },
-  capsicum: { q: "capsicum green", any: ["capsicum"], grams: 250 },
-  carrot: { q: "carrot", grams: 500 },
-  green_peas: { q: "green peas", any: ["peas", "matar"], grams: 500, avoid: [] },
-  brinjal: { q: "brinjal", any: ["brinjal", "baingan"], grams: 500 },
-  cucumber: { q: "cucumber", grams: 500 },
-  milk: { q: "milk toned", any: ["milk"], ml: 1000, avoid: ["milkshake", "condensed", "powder", "chocolate", "soy", "almond", "oat", "badam", "biscuit", "bread", "cake"] },
-  curd: { q: "curd dahi", any: ["curd", "dahi"], grams: 400, avoid: ["rice", "masala"] },
-  paneer: { q: "paneer", grams: 200, avoid: ["tikka", "masala", "frozen", "tofu"] },
-  butter: { q: "butter", grams: 100, avoid: ["peanut", "cookies", "biscuit", "milk", "naan", "popcorn"] },
-  ghee: { q: "ghee", ml: 500, grams: 500, avoid: [] },
-  egg: { q: "eggs", any: ["egg"], count: 6, avoid: ["noodles", "mayonnaise", "eggless"] },
-  bread: { q: "bread", grams: 400, avoid: ["crumbs", "spread", "sticks"] },
-  atta: { q: "wheat atta", any: ["atta"], grams: 5000, avoid: ["noodles", "biscuit", "maida", "bread"] },
-  rice: { q: "rice", grams: 1000, avoid: ["flour", "poha", "puffed", "bran", "idli", "noodles", "papad"] },
-  toor_dal: { q: "toor dal", any: ["toor", "arhar", "tur"], grams: 1000 },
-  moong_dal: { q: "moong dal", any: ["moong"], grams: 500, avoid: ["namkeen", "fried", "halwa"] },
-  chana_dal: { q: "chana dal", any: ["chana"], grams: 500, avoid: ["namkeen", "fried", "roasted"] },
-  masoor_dal: { q: "masoor dal", any: ["masoor"], grams: 500 },
-  rajma: { q: "rajma", any: ["rajma"], grams: 500, avoid: ["ready", "masala"] },
-  kabuli_chana: { q: "kabuli chana", any: ["chana", "chickpea", "chole"], grams: 500, avoid: ["ready", "masala", "roasted", "dal"] },
-  sugar: { q: "sugar", grams: 1000, avoid: ["free", "brown", "cubes", "candy", "sachet"] },
-  salt: { q: "salt", grams: 1000, avoid: ["black", "rock", "pink", "sendha", "biscuit", "chips"] },
-  cooking_oil: { q: "sunflower oil", any: ["oil"], ml: 1000, avoid: ["hair", "massage", "olive", "body"] },
-  mustard_oil: { q: "mustard oil", any: ["mustard"], ml: 1000, avoid: ["hair"] },
-  tea: { q: "tea", grams: 250, avoid: ["green", "bags", "iced", "lemon", "kadak masala"] },
-  chicken: { q: "chicken curry cut", any: ["chicken"], grams: 500, avoid: ["nuggets", "sausage", "masala", "frozen", "salami", "popcorn"] },
+  onion: { q: "onion", must: ["onion"], avoid: ["sambar", "white", "peeled", "spring", "powder", "flakes", "fried"], grams: 1000 },
+  tomato: { q: "tomato", must: ["tomato"], avoid: ["cherry", "green", "puree", "ketchup", "sauce", "soup", "seeds"], grams: 500 },
+  potato: { q: "potato", must: ["potato"], avoid: ["baby", "sweet", "chips", "wedges", "fries", "ooty"], grams: 1000 },
+  ginger: { q: "ginger", must: ["ginger"], avoid: ["paste", "powder", "garlic", "tea", "candy", "ale"], grams: 100 },
+  garlic: { q: "garlic", must: ["garlic"], avoid: ["chives", "paste", "powder", "ginger", "bread"], grams: 100 },
+  green_chilli: { q: "green chilli", must: ["chilli", "green"], avoid: ["bajji", "picador", "sauce", "powder", "pickle"], grams: 100 },
+  coriander_leaves: { q: "coriander leaves", must: ["coriander", "leaves"], avoid: ["powder", "seeds"], grams: 100 },
+  spinach: { q: "spinach palak", must: ["spinach"], avoid: ["seeds", "baby"], grams: 250 },
+  lemon: { q: "lemon", must: ["lemon"], avoid: ["grass", "imported", "gondhoraj", "juice", "soda", "pickle", "tea"], count: 4, grams: 200 },
+  capsicum: { q: "green capsicum", must: ["capsicum", "green"], avoid: ["seeds", "red", "yellow"], grams: 250 },
+  carrot: { q: "carrot", must: ["carrot"], avoid: ["baby", "juice", "seeds", "halwa"], grams: 500 },
+  green_peas: { q: "green peas", must: ["green peas"], avoid: ["dried", "unpolished", "pigeon", "seeds", "roasted"], grams: 500 },
+  egg: { q: "eggs", must: ["eggs"], avoid: ["quail", "duck", "boiled", "powder", "noodle"], count: 6 },
+  chicken: { q: "chicken curry cut", must: ["chicken", "curry cut"], avoid: ["frozen", "masala", "marinated", "with skin"], grams: 500 },
+  paneer: { q: "paneer", must: ["paneer"], avoid: ["masala", "tikka", "bhurji", "frozen", "tofu"], grams: 200 },
+  milk: { q: "toned milk", must: ["milk", "toned"], avoid: ["uht", "tetra", "double", "powder", "shake", "flavoured"], ml: 1000 },
+  curd: { q: "curd", must: ["curd"], avoid: ["rice", "greek", "flavoured", "mishti", "lassi"], grams: 400 },
+  butter: { q: "butter", must: ["butter"], avoid: ["peanut", "spread", "chiplets", "cookies", "biscuit", "milk", "garlic", "chicken", "paneer", "naan", "popcorn"], grams: 100 },
+  ghee: { q: "ghee", must: ["ghee"], avoid: ["roast", "biscuit", "rice", "sweet", "laddu", "mysore"], ml: 500, grams: 500 },
+  rice: { q: "sona masoori rice", must: ["sona", "rice"], avoid: ["brown", "poha", "flour", "idli"], grams: 1000 },
+  atta: { q: "whole wheat atta", must: ["atta"], avoid: ["multigrain", "multi grain", "bread", "noodles", "ragi", "jowar", "bajra", "biscuit", "cookies"], grams: 5000 },
+  toor_dal: { q: "toor dal", must: [["toor", "arhar"], "dal"], avoid: ["oily"], grams: 1000 },
+  rajma: { q: "rajma red kidney beans", must: ["rajma"], avoid: ["boiled", "ready", "masala", "curry", "white"], grams: 500 },
+  kabuli_chana: { q: "kabuli chana", must: ["kabuli"], avoid: ["boiled", "roasted", "masala", "canned", "hummus"], grams: 500 },
+  poha: { q: "poha thick", must: [["poha", "avalakki"]], avoid: ["instant", "ready", "mix", "cup", "chivda", "red", "thin", "nylon"], grams: 500 },
+  suji: { q: "bombay rava sooji", must: [["sooji", "rava", "rawa", "suji"]], avoid: ["idli", "dosa", "mix", "bansi", "upma", "instant", "chiroti"], grams: 500 },
+  oats: { q: "rolled oats", must: ["oats"], avoid: ["masala", "flavour", "chocolate", "cookies", "biscuit", "bar", "muesli", "granola", "drink"], grams: 500 },
+  bread: { q: "whole wheat bread", must: ["bread"], avoid: ["crumbs", "garlic", "bun", "pav", "toast", "rusk", "spread", "fruit", "pizza"], grams: 400 },
+  cooking_oil: { q: "sunflower oil", must: ["sunflower", "oil"], avoid: ["hair"], ml: 1000 },
+  sugar: { q: "sugar", must: ["sugar"], avoid: ["brown", "powdered", "free", "cubes", "sachets", "jaggery", "icing", "candy", "stevia", "coconut"], grams: 1000 },
+  salt: { q: "iodised salt", must: ["salt"], avoid: ["lite", "low sodium", "rock", "pink", "black", "crystal", "salted", "sendha"], grams: 1000 },
+  turmeric: { q: "turmeric powder", must: ["turmeric", "powder"], avoid: ["milk", "latte", "face", "soap", "cream"], grams: 100 },
+  red_chilli_powder: { q: "red chilli powder", must: [["chilli", "tikhalal"], "powder"], avoid: ["sauce", "flakes", "garlic"], grams: 100 },
+  jeera: { q: "cumin seeds jeera", must: [["cumin", "jeera"]], avoid: ["kala", "black", "powder", "biscuit", "drink", "soda", "rice"], grams: 100 },
+  garam_masala: { q: "garam masala", must: ["garam"], avoid: [], grams: 100 },
+  mustard_seeds: { q: "mustard seeds rai", must: ["mustard", ["seeds", "rai"]], avoid: ["baby", "pillow", "oil", "sauce", "yellow", "kasundi"], grams: 100 },
+  // Sorted's own, not yet tried against Zepto's real results.
+  mint: { q: "mint leaves", must: [["mint", "pudina"]], avoid: ["chutney", "candy", "mouth", "tea"], grams: 100 },
+  curry_leaves: { q: "curry leaves", must: ["curry", "leaves"], avoid: ["powder"], grams: 50 },
+  moong_dal: { q: "moong dal", must: ["moong"], avoid: ["namkeen", "fried", "halwa"], grams: 500 },
+  chana_dal: { q: "chana dal", must: ["chana", "dal"], avoid: ["namkeen", "fried", "roasted"], grams: 500 },
+  masoor_dal: { q: "masoor dal", must: ["masoor"], avoid: [], grams: 500 },
+  mustard_oil: { q: "mustard oil", must: ["mustard", "oil"], avoid: ["hair"], ml: 1000 },
 };
 
 const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9\u0900-\u097f]+/g, " ").trim().split(/\s+/).filter(Boolean);
@@ -153,12 +159,16 @@ export interface Ranked extends ZeptoProduct {
 export function rankProducts(w: Wanted, products: ZeptoProduct[], boughtBefore: ReadonlySet<string> = new Set()): Ranked[] {
   const t = tuning(w);
   const own = new Set(words(clean(w.name)));
-  const must = t.any ?? [...own];
-  const avoid = (t.avoid ?? NOT_THE_THING).filter((a) => !own.has(a) && !(t.any ?? []).includes(a));
+  const tuned = Boolean(w.item_id && TUNED[w.item_id]);
+  // Tuned things: the words as given, anywhere in the name. Everything else: the thing's own name, and the general avoid list.
+  const must: (string | string[])[] = t.must ?? [...own].map((o) => [o]);
+  const avoid = tuned ? t.avoid ?? [] : NOT_THE_THING.filter((a) => !own.has(a));
+  const has = (text: string, term: string | string[]) => (Array.isArray(term) ? term.some((x) => text.includes(x)) : text.includes(term));
   const scored = products.map((p) => {
-    const text = ` ${words(`${p.name} ${p.brand ?? ""}`).join(" ")} `;
-    const named = must.length === 0 || must.some((m) => text.includes(` ${m}`));
-    const bad = avoid.find((a) => text.includes(` ${a} `) || text.includes(` ${a}s `));
+    const name = p.name.toLowerCase();
+    const spaced = ` ${words(p.name).join(" ")} `;
+    const named = tuned ? must.every((m) => has(name, m)) : must.length === 0 || must.some((m) => has(spaced, ` ${(m as string[])[0]}`));
+    const bad = p.isAd ? "an advert" : tuned ? avoid.find((a) => name.includes(a)) : avoid.find((a) => spaced.includes(` ${a} `) || spaced.includes(` ${a}s `));
     const pack = parsePack(p.pack) ?? parsePack(p.name);
     const size = pack?.grams ?? pack?.ml ?? pack?.count ?? null;
     const want = pack?.grams != null ? t.grams : pack?.ml != null ? t.ml : pack?.count != null ? t.count : undefined;
@@ -280,6 +290,6 @@ export type OrderStatus = "awaiting_payment" | "paid" | "failed";
 export function readOrderStatus(text: string | null | undefined): OrderStatus {
   const s = (text ?? "").toLowerCase();
   if (/fail|cancel|expire|declin|reject|refund|abandon/.test(s)) return "failed";
-  if (/paid|success|confirm|placed|pack|pick|dispatch|way|arriv|deliver|complete|accept|process/.test(s) && !/pending|await|initiat|unpaid/.test(s)) return "paid";
+  if (/paid|success|captur|confirm|placed|pack|pick|dispatch|way|arriv|deliver|complete|accept|process/.test(s) && !/pending|await|initiat|unpaid/.test(s)) return "paid";
   return "awaiting_payment";
 }

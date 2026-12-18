@@ -1,14 +1,13 @@
 // What Sorted asks of Zepto, in Sorted's words: saved addresses, search, the cart, the bill,
 // placing the order with a UPI payment link, and past orders.
 //
-// Zepto publishes what its connection can do (github.com/zeptonow/mcp) but not the exact shape
-// of each answer, and it may change them. So this file asks Zepto for its list of tools and what
-// each one takes, fills those in by meaning (the thing called "...variant..." gets the variant),
-// and reads answers by looking for the fields by name wherever they sit. `describe()` shows what
-// Zepto really sent, without anyone's details, for checking after a change on Zepto's side.
+// The tool names and what each takes are the ones Zepto's connection really uses (learned from
+// sort-my-kitchen, which orders through it, with its owner's permission). Zepto may still change
+// what it sends, so answers are read by looking for the fields by name wherever they sit, and
+// `describe()` / `searchShape()` show what Zepto really sent, without anyone's details.
 
 import type { ZeptoProduct } from "../../../engines/src/zepto/zepto.ts";
-import { McpError, type McpSession, type McpTool } from "./mcp.ts";
+import { McpError, type McpSession } from "./mcp.ts";
 
 export interface ZeptoAddress {
   id: string;
@@ -23,7 +22,7 @@ export interface ZeptoCartItem extends ZeptoProduct {
 export interface ZeptoBill {
   totalPaise: number;
   lines: { label: string; paise: number }[]; // item total, delivery fee, handling fee...
-  methods: string[]; // the ways Zepto offers to pay, in its own words
+  methods: string[]; // kept for old saved bills; Zepto's connection takes UPI payment only
 }
 
 export interface ZeptoOrder {
@@ -31,8 +30,18 @@ export interface ZeptoOrder {
   status: string; // Zepto's own word
   totalPaise: number | null;
   payLink: string | null;
-  at: string | null;
-  variantIds: string[];
+}
+
+/** What Zepto needs to change one cart line: it wants the product's details back, not just its id. */
+export interface CartChange {
+  variantId: string;
+  storeProductId: string;
+  pricePaise: number;
+  name?: string | null;
+  mrpPaise?: number | null;
+  image?: string | null;
+  pack?: string | null;
+  quantity: number; // 0 takes it out
 }
 
 type Obj = Record<string, unknown>;
@@ -107,6 +116,7 @@ function readProduct(o: Obj): ZeptoCartItem | null {
     mrpPaise: money(f, /^mrp/i, /mrp/i),
     inStock: stock ? !stock[1] : avail ? Boolean(avail[1]) : left ? Number(left[1]) > 0 : true,
     image: image ? String(image[1]) : null,
+    isAd: Boolean(pick(f, [/^is.?ad$/i, /sponsored|^is.?promoted$/i], (v) => v === true)),
     quantity: qty ? Number(qty[1]) : 1,
   };
 }
@@ -129,7 +139,7 @@ export function readAddresses(answer: unknown): ZeptoAddress[] {
       const f = fields(o);
       const id = text(f, /^address.?id$/i, /^id$/i);
       if (!id) return [];
-      const line = [text(f, /^(flat|house|building)/i), text(f, /^(full.?|formatted.?)?address(.?line.?1)?$/i, /address/i), text(f, /landmark|locality|area/i), text(f, /^city$/i)].filter(Boolean).join(", ");
+      const line = [text(f, /^(flat|house|building)/i), text(f, /^address.?line/i, /^(full.?|formatted.?)?address(.?line.?1)?$/i, /address/i), text(f, /landmark|locality|area/i), text(f, /^city$/i), text(f, /^(postal.?code|pin.?code|zip)$/i)].filter(Boolean).join(", ");
       const label = text(f, /^label$/i, /^(address.?)?(type|tag|name)$/i, /label|tag/i) ?? "Address";
       return line || label !== "Address" ? [{ id, label, line }] : [];
     });
@@ -183,174 +193,165 @@ function deepStrings(v: unknown, out: [string, string][] = [], key = ""): [strin
   return out;
 }
 
-function readOrder(o: Obj): ZeptoOrder | null {
-  const f = fields(o, 3);
-  const id = text(f, /^order.?(code|id|number)$/i, /order.?(code|id)/i, /^(code|id)$/i);
+const rupees = (s: string): number | null => {
+  const m = /(-)?\s*(?:₹|rs\.?|inr)\s*(-)?\s*([\d,]+(?:\.\d+)?)/i.exec(s);
+  return m ? Math.round(Number(m[3]!.replace(/,/g, "")) * 100) * (m[1] || m[2] ? -1 : 1) : null;
+};
+
+/**
+ * Zepto writes its bill out in words before an order is confirmed, one thing to a line:
+ *   Delivery Fee: FREE (was ₹35)
+ *   Packaging Fee: ₹13
+ *   **Amount To Pay: ₹758**
+ */
+export function readBillText(text: string): ZeptoBill | null {
+  const total = /Amount\s+To\s+Pay\**\s*:\s*\**\s*(?:₹|rs\.?|inr)?\s*([\d,]+(?:\.\d+)?)/i.exec(text);
+  if (!total) return null;
+  const lines: { label: string; paise: number }[] = [];
+  for (const m of text.matchAll(/^[\s>*•-]*\**\s*([A-Za-z][A-Za-z &/]*?)\s*\**\s*:\s*\**\s*(.+?)\s*\**\s*$/gm)) {
+    const name = m[1]!.trim();
+    if (/amount to pay/i.test(name) || !FEE.test(name) || lines.some((l) => l.label.toLowerCase() === name.toLowerCase())) continue;
+    const paise = /^free\b/i.test(m[2]!) ? 0 : rupees(m[2]!);
+    if (paise == null) continue;
+    lines.push({ label: name[0]!.toUpperCase() + name.slice(1).toLowerCase(), paise: /discount|saving/i.test(name) ? -Math.abs(paise) : paise });
+  }
+  return { totalPaise: Math.round(Number(total[1]!.replace(/,/g, "")) * 100), lines, methods: [] };
+}
+
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+const LINK = /(?:upi:\/\/|https?:\/\/)[^\s"'<>)\]]+/gi;
+
+/** The order Zepto made after a confirm: its id, and the link that takes the money. */
+export function readPlacedOrder(data: unknown, said: string): ZeptoOrder | null {
+  const strings = deepStrings(data);
+  const byKey = strings.find(([k, v]) => /^order.?(id|code|number)$/i.test(k) && v.trim()) ?? strings.find(([k, v]) => /^id$/i.test(k) && v.trim());
+  const id = byKey?.[1].trim() ?? (JSON.stringify(data ?? "") + said).match(UUID)?.[0] ?? /order\s*(?:id|code|number)\s*[:#]?\s*\**\s*([A-Za-z0-9_-]{5,})/i.exec(said)?.[1];
   if (!id) return null;
-  const links = deepStrings(o).filter(([, s]) => /^(https?:\/\/|upi:\/\/)/i.test(s) && !/\.(png|jpe?g|webp|svg)(\?|$)/i.test(s));
-  const link = links.find(([k]) => /pay|upi|link|intent|checkout/i.test(k)) ?? links.find(([, s]) => /^upi:|pay|razorpay|juspay|checkout/i.test(s));
+  const links = [...strings.map(([, v]) => v), ...(said.match(LINK) ?? [])]
+    .flatMap((v) => v.match(LINK) ?? [])
+    .map((l) => l.replace(/[.,;*]+$/, ""))
+    .filter((l) => !/\.(png|jpe?g|webp|svg)(\?|$)/i.test(l));
+  const f = isObj(data) ? fields(data, 3) : new Map<string, unknown>();
   return {
     id,
-    status: text(f, /^(order.?)?status$/i, /^(order.?)?state$/i, /status/i) ?? "",
+    status: text(f, /^(payment.?)?status$/i, /^(payment.?)?state$/i) ?? "PAYMENT_PENDING",
     totalPaise: money(f, ...TOTAL),
-    payLink: link ? link[1] : null,
-    at: text(f, /^(created|placed|order).?(at|time|date|on)$/i, /created|placed/i),
-    variantIds: lists(o).flat().map((x) => text(fields(x), ...VARIANT)).filter((x): x is string => Boolean(x)),
+    payLink: links.find((l) => /^upi:/i.test(l)) ?? links[0] ?? null,
   };
 }
 
-export function readOrders(answer: unknown): ZeptoOrder[] {
-  let best: ZeptoOrder[] = [];
-  for (const l of lists(answer)) {
-    const got = l.map(readOrder).filter((x): x is ZeptoOrder => x !== null && x.status !== "");
-    if (got.length > best.length) best = got;
+/** Zepto's word for how a payment stands. From a sentence, only a plain statement is believed. */
+export function readPaymentStatus(data: unknown, said: string): string {
+  if (isObj(data)) {
+    const s = text(fields(data, 3), /^payment.?status$/i, /^(order.?)?status$/i, /^(payment.?|order.?)?state$/i);
+    if (s) return s;
   }
-  if (!best.length && isObj(answer)) {
-    const one = readOrder(answer);
-    if (one) best = [one];
-  }
-  return best;
+  const line = /(?:payment\s*)?(?:status|state)\s*[:=-]\s*\**\s*([A-Za-z_ ]{3,30})/i.exec(said)?.[1]?.trim();
+  if (line) return line;
+  if (/pending|await|not\s+(yet\s+)?(been\s+)?(paid|complete|received|successful)|initiat|in\s+progress|processing/i.test(said)) return "PENDING";
+  return said.match(/\b(success(ful)?|paid|captured|confirmed|completed|failed|cancell?ed|expired|declined|rejected)\b/i)?.[0] ?? "PENDING";
 }
 
 // ---------- Asking ----------
-
-type Kind = "addresses" | "select_address" | "search" | "cart" | "bill" | "order" | "history" | "past_items" | "order_status";
-const TOOL: Record<Kind, RegExp[]> = {
-  addresses: [/^list_saved_addresses$/, /list.*address|get.*address/],
-  select_address: [/^select_saved_address$/, /(select|set).*address/],
-  search: [/^search_products$/, /search/],
-  cart: [/^update_cart$/, /(update|add|modify).*cart/],
-  bill: [/^get_payment_methods$/, /payment.?method|bill|checkout.?(summary|preview)/],
-  order: [/^create_order$/, /(create|place).*order/],
-  history: [/^list_order_history$/, /order.?(history|list)|list.*orders|past.?orders/],
-  past_items: [/^get_past_order_items$/, /past.*items|frequent/],
-  order_status: [/^get_order_status$/, /(order|payment).?(status|details)|track/],
-};
-
-const ARG: [RegExp, string][] = [
-  [/store.?product/i, "storeProduct"],
-  [/variant/i, "variant"],
-  [/quantity|qty|count/i, "quantity"],
-  [/price|amount/i, "price"],
-  [/device/i, "device"],
-  [/address/i, "address"],
-  [/query|search|keyword|term|^q$/i, "query"],
-  [/method|mode/i, "method"],
-  [/confirm/i, "confirm"],
-  [/order/i, "order"],
-];
-
-/** Fill a tool's inputs by what each one is called. */
-export function argsFor(tool: McpTool | null, fallback: Record<string, string>, values: Record<string, unknown>): Record<string, unknown> {
-  const props = Object.keys(tool?.inputSchema?.properties ?? {});
-  const out: Record<string, unknown> = {};
-  if (!props.length) {
-    for (const [name, kind] of Object.entries(fallback)) if (values[kind] !== undefined) out[name] = values[kind];
-    return out;
-  }
-  for (const name of props) {
-    const kind = ARG.find(([re]) => re.test(name))?.[1];
-    if (kind && values[kind] !== undefined) {
-      const type = tool!.inputSchema!.properties![name]!.type;
-      out[name] = type === "string" && typeof values[kind] === "number" ? String(values[kind]) : values[kind];
-    }
-  }
-  return out;
-}
-
-/** Of the ways Zepto offers to pay, the plain UPI link: the person pays in their own UPI app. */
-export function upiMethod(offered: unknown[]): string | null {
-  const names = offered.filter((m): m is string => typeof m === "string");
-  const upi = names.filter((m) => /upi|link/i.test(m) && !/reserve|collect|autopay|mandate|card|cod|cash|wallet/i.test(m));
-  return upi.find((m) => /link|intent|web/i.test(m)) ?? upi[0] ?? null;
-}
 
 export class Zepto {
   private selected = false;
   constructor(private readonly mcp: McpSession, private readonly deviceId: string, private readonly addressId: string | null) {}
 
-  private async tool(kind: Kind, need = true): Promise<McpTool | null> {
-    const all = await this.mcp.tools();
-    for (const re of TOOL[kind]) {
-      const t = all.find((x) => re.test(x.name));
-      if (t) return t;
+  /** Ask Zepto one thing. If Zepto has forgotten the conversation (it does after a while), start a new one and ask once more. */
+  private async ask(tool: string, args: Record<string, unknown>, atStore = true): Promise<{ data: unknown; text: string }> {
+    for (let again = false; ; again = true) {
+      try {
+        if (atStore) await this.atAddress();
+        return await this.mcp.call(tool, args);
+      } catch (e) {
+        if (again || !(e instanceof McpError) || (e.status !== 400 && e.status !== 404)) throw e;
+        this.mcp.forget();
+        this.selected = false;
+      }
     }
-    if (need) throw new McpError(`Zepto no longer offers "${kind}"`);
-    return null;
   }
 
-  private async ask(kind: Kind, fallback: Record<string, string>, values: Record<string, unknown>): Promise<unknown> {
-    const t = (await this.tool(kind))!;
-    return this.mcp.call(t.name, argsFor(t, fallback, { device: this.deviceId, address: this.addressId ?? undefined, ...values }));
-  }
-
-  /** Zepto shows prices for one store: the one that serves the chosen address. Each new session says which. */
+  /** Zepto shows prices for one store: the one that serves the chosen address. Each new conversation says which. */
   private async atAddress(): Promise<void> {
     if (this.selected) return;
     if (!this.addressId) throw new McpError("Choose a delivery address first");
-    await this.ask("select_address", { addressId: "address" }, {});
+    await this.mcp.call("select_saved_address", { addressId: this.addressId });
     this.selected = true;
   }
 
   async addresses(): Promise<ZeptoAddress[]> {
-    return readAddresses(await this.ask("addresses", {}, {}));
+    return readAddresses((await this.ask("list_saved_addresses", {}, false)).data);
+  }
+
+  /** Zepto's list for each thing asked for, in the same order. Five at a time, as Zepto takes them. */
+  async searchMany(queries: string[]): Promise<ZeptoProduct[][]> {
+    const out: ZeptoProduct[][] = [];
+    for (let i = 0; i < queries.length; i += 5) {
+      const batch = queries.slice(i, i + 5);
+      const { data } = await this.ask("search_multiple_products", { queries: batch });
+      const sections = isObj(data) && Array.isArray(data.sections) ? data.sections.filter(isObj) : null;
+      batch.forEach((q, n) => {
+        const section = sections ? sections.find((s) => typeof s.query === "string" && s.query.trim().toLowerCase() === q.trim().toLowerCase()) ?? (sections.length === batch.length ? sections[n] : undefined) : n === 0 ? data : undefined;
+        out.push(readProducts(section ?? null).map(({ quantity: _q, ...p }) => p));
+      });
+    }
+    return out;
   }
 
   async search(query: string): Promise<ZeptoProduct[]> {
-    await this.atAddress();
-    return readProducts(await this.ask("search", { query: "query" }, { query })).map(({ quantity: _q, ...p }) => p);
+    return (await this.searchMany([query]))[0] ?? [];
   }
 
-  /** Set how many of one product are in the cart (0 takes it out). Only this product is touched. Returns the cart Zepto sends back. */
-  async setQuantity(p: { variantId: string; storeProductId: string; pricePaise: number }, quantity: number): Promise<ZeptoCartItem[]> {
-    await this.atAddress();
-    const answer = await this.ask(
-      "cart",
-      { variantId: "variant", storeProductId: "storeProduct", quantity: "quantity", priceInPaise: "price", deviceId: "device" },
-      { variant: p.variantId, storeProduct: p.storeProductId, quantity, price: p.pricePaise },
-    );
-    return readProducts(answer).filter((i) => i.quantity > 0);
+  /**
+   * Set how many of these products are in the cart (0 takes one out). Only these are touched:
+   * `replaceCart` is always false, so whatever else the person has in their Zepto cart stays.
+   */
+  async setCart(changes: CartChange[]): Promise<void> {
+    if (!changes.length) return;
+    await this.ask("update_cart", {
+      deviceId: this.deviceId,
+      cartItems: changes.map((c) => ({
+        productVariantId: c.variantId,
+        storeProductId: c.storeProductId,
+        quantity: c.quantity,
+        name: c.name ?? "",
+        price: c.pricePaise,
+        mrp: c.mrpPaise ?? c.pricePaise,
+        imageUrl: c.image ?? "",
+        packSize: c.pack ?? "",
+      })),
+      replaceCart: false,
+    });
   }
 
-  /** Zepto's own bill for what is in the cart now: item total, fees, the amount to pay. */
+  /** Zepto's own bill for what is in the cart now: the fees and the amount to pay. Nothing is ordered. */
   async bill(): Promise<ZeptoBill> {
-    await this.atAddress();
-    const bill = readBill(await this.ask("bill", {}, {}));
+    const { data, text } = await this.ask("create_online_payment_order", { confirmOrder: false, userAddressId: this.addressId, riderTip: 0, useZeptoCash: false });
+    const bill = readBillText(text) ?? readBillText(deepStrings(data).map(([, v]) => v).join("\n")) ?? readBill(data);
     if (!bill) throw new McpError("Zepto did not send a bill");
     return bill;
   }
 
-  /** Place the order, to be paid by UPI link. Called only after a person taps Pay. */
-  async placeOrder(methods: string[]): Promise<ZeptoOrder> {
-    await this.atAddress();
-    const t = (await this.tool("order"))!;
-    const methodProp = Object.entries(t.inputSchema?.properties ?? {}).find(([k]) => /method|mode/i.test(k))?.[1];
-    const method = upiMethod(methodProp?.enum ?? []) ?? upiMethod(methods) ?? "UPI";
-    const order = readOrders(await this.ask("order", { paymentMethod: "method", addressId: "address", confirm: "confirm" }, { method, confirm: true }))[0];
+  /** Place the order, to be paid by UPI. Called only after a person taps Pay. */
+  async placeOrder(): Promise<ZeptoOrder> {
+    const { data, text } = await this.ask("create_online_payment_order", { confirmOrder: true, userAddressId: this.addressId, riderTip: 0, useZeptoCash: false });
+    const order = readPlacedOrder(data, text);
     if (!order) throw new McpError("Zepto did not confirm the order");
     return order;
   }
 
-  async orders(): Promise<ZeptoOrder[]> {
-    return readOrders(await this.ask("history", {}, {}));
-  }
-
-  /** How one order stands now. */
-  async order(id: string): Promise<ZeptoOrder | null> {
-    const t = await this.tool("order_status", false);
-    if (t) {
-      const one = readOrders(await this.mcp.call(t.name, argsFor(t, { orderId: "order" }, { order: id })))[0];
-      if (one) return one;
-    }
-    return (await this.orders()).find((o) => o.id === id) ?? null;
+  /** How one order's payment stands now, in Zepto's word. */
+  async order(id: string): Promise<{ status: string }> {
+    const { data, text } = await this.ask("check_payment_status", { orderId: id, poll: false }, false);
+    return { status: readPaymentStatus(data, text) };
   }
 
   /** What this home bought from Zepto before, so the same brands come first. */
   async boughtBefore(): Promise<Set<string>> {
     try {
-      const t = await this.tool("past_items", false);
-      if (t) return new Set(readProducts(await this.mcp.call(t.name, {})).map((p) => p.variantId));
-      return new Set((await this.orders()).flatMap((o) => o.variantIds));
+      const { data, text } = await this.ask("get_past_order_items", {}, false);
+      return new Set([...readProducts(data).map((p) => p.variantId), ...((JSON.stringify(data ?? "") + text).match(UUID) ?? [])]);
     } catch {
       return new Set();
     }
@@ -359,6 +360,11 @@ export class Zepto {
   /** What Zepto offers and takes right now. No one's details: names and input names only. */
   async describe(): Promise<{ name: string; takes: string[] }[]> {
     return (await this.mcp.tools()).map((t) => ({ name: t.name, takes: Object.keys(t.inputSchema?.properties ?? {}) }));
+  }
+
+  /** The shape of Zepto's answer to a search, every value blanked. */
+  async searchShape(query: string): Promise<unknown> {
+    return shapeOf((await this.ask("search_multiple_products", { queries: [query] })).data);
   }
 }
 

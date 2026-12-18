@@ -1,8 +1,13 @@
 // A stand-in for Zepto's sign-in and connection, for tests. It speaks the same protocol
 // (OAuth with PKCE, then MCP over HTTP) and keeps a cart, so the whole flow runs without Zepto.
-// The answers are shaped the way a shop's API usually is (nested, prices in paise), on purpose:
-// Sorted reads fields by name wherever they sit.
-import { createHash } from "node:crypto";
+// The tools, what they take and what they answer are the ones Zepto's connection really uses:
+// permissions asked for at sign-in, five searches at a time, a cart changed line by line, and a
+// bill that comes back written out in words.
+import { createHash, randomUUID } from "node:crypto";
+
+const NEEDS = ["tools:read", "tools:write", "dev.ucp.shopping.catalog.search:read", "dev.ucp.common.location.lookup:read", "dev.ucp.shopping.cart:manage", "dev.ucp.shopping.checkout:manage", "dev.ucp.shopping.order:manage"];
+const allowedTo = (scope: unknown) => typeof scope === "string" && NEEDS.every((n) => scope.split(" ").includes(n));
+const rs = (paise: number) => `₹${paise % 100 ? (paise / 100).toFixed(2) : paise / 100}`;
 
 export interface FakeProduct {
   id: string; // variant id
@@ -12,9 +17,11 @@ export interface FakeProduct {
   pack: string;
   price: number; // paise
   oos?: boolean;
+  ad?: boolean; // a paid placement
 }
 
 export const SHELF: FakeProduct[] = [
+  { id: "v-onion-ad", sp: "sp-0", name: "Onion Farm Select", pack: "1 kg", price: 3500, ad: true },
   { id: "v-onion-1kg", sp: "sp-1", name: "Onion", pack: "1 kg", price: 3900 },
   { id: "v-onion-500", sp: "sp-2", name: "Onion", pack: "500 g", price: 2200 },
   { id: "v-onion-powder", sp: "sp-3", name: "Onion Powder", brand: "Keya", pack: "50 g", price: 9900 },
@@ -29,7 +36,7 @@ export const SHELF: FakeProduct[] = [
 
 export class FakeZepto {
   cart = new Map<string, number>([["v-own-chips", 2]]); // something the person put in the Zepto app themselves
-  orders: { orderCode: string; status: string; totalAmountInPaise: number; items: { variantId: string }[] }[] = [];
+  orders: { id: string; status: string; total: number }[] = [];
   selected: string | null = null;
   tokens = new Set<string>();
   refreshTokens = new Set<string>();
@@ -46,6 +53,8 @@ export class FakeZepto {
     const u = new URL(authorizeUrl);
     const client = u.searchParams.get("client_id")!;
     const redirect = u.searchParams.get("redirect_uri")!;
+    if (!allowedTo(u.searchParams.get("scope"))) throw new Error("invalid_scope");
+    if (u.searchParams.get("resource") !== "https://mcp.zepto.test") throw new Error("invalid_target");
     if (!this.clients.get(client)?.includes(redirect)) throw new Error("invalid_client");
     const code = `code-${++this.n}`;
     this.codes.set(code, { challenge: u.searchParams.get("code_challenge")!, redirect, client });
@@ -58,50 +67,57 @@ export class FakeZepto {
     return { items, total: items + this.deliveryFee };
   }
 
-  private product(p: FakeProduct, quantity?: number) {
-    return {
-      storeProductId: p.sp,
-      discountedSellingPrice: p.price,
-      outOfStock: Boolean(p.oos),
-      product: { name: p.name, brand: p.brand ?? null },
-      productVariant: { id: p.id, formattedPacksize: p.pack, mrp: p.price + 500, images: [{ path: `https://cdn.example/${p.id}.png` }] },
-      ...(quantity != null ? { quantity } : {}),
-    };
+  private product(p: FakeProduct) {
+    return { name: p.name, price: p.price, mrp: p.price + 500, packSize: p.pack, productVariantId: p.id, storeProductId: p.sp, availableQuantity: p.oos ? 0 : 9, isAd: Boolean(p.ad), imageUrl: `https://cdn.example/${p.id}.png` };
   }
 
   private tool(name: string, a: Record<string, any>): unknown {
-    this.calls.push(name);
+    this.calls.push(name === "create_online_payment_order" ? `${name}:${a.confirmOrder === true ? "confirm" : "preview"}` : name);
     switch (name) {
       case "list_saved_addresses":
-        return { addresses: [{ addressId: "addr-home", label: "Home", address: "12 Lake Road", city: "Pune" }, { addressId: "addr-office", label: "Office", address: "4 MG Road", city: "Pune" }] };
+        return { addresses: [{ id: "addr-home", label: "Home", addressLine: "12 Lake Road", addressLocality: "Pune", postalCode: "411001" }, { id: "addr-office", label: "Office", addressLine: "4 MG Road", addressLocality: "Pune", postalCode: "411001" }] };
       case "select_saved_address":
         if (!["addr-home", "addr-office"].includes(a.addressId)) throw new Error("Unknown address");
         this.selected = a.addressId;
-        return { success: true, store: { id: "store-9" } };
-      case "search_products": {
+        return { success: true, address: { id: a.addressId } };
+      case "search_multiple_products": {
         if (!this.selected) throw new Error("Store not selected");
-        const q = String(a.query).toLowerCase().split(/\s+/);
-        return { results: SHELF.filter((p) => q.some((w) => p.name.toLowerCase().includes(w))).map((p) => this.product(p)) };
+        if (!Array.isArray(a.queries) || a.queries.length < 1 || a.queries.length > 5) throw new Error("Between 1 and 5 queries");
+        return {
+          sections: a.queries.map((query: string) => {
+            const q = String(query).toLowerCase().split(/\s+/);
+            return { query, products: SHELF.filter((p) => q.some((w) => p.name.toLowerCase().includes(w))).map((p) => this.product(p)) };
+          }),
+        };
       }
+      case "view_cart":
+        return { items: [...this.cart].map(([productVariantId, quantity]) => ({ productVariantId, name: SHELF.find((p) => p.id === productVariantId)?.name ?? "Chips", quantity })) };
       case "update_cart": {
         if (!this.selected) throw new Error("Store not selected");
-        if (typeof a.quantity !== "number" || !a.deviceId || !a.storeProductId || typeof a.priceInPaise !== "number") throw new Error("Bad input");
-        if (a.quantity <= 0) this.cart.delete(a.variantId);
-        else this.cart.set(a.variantId, a.quantity);
-        return { cart: { items: [...this.cart].flatMap(([id, q]) => (SHELF.find((p) => p.id === id) ? [this.product(SHELF.find((p) => p.id === id)!, q)] : [])), itemTotalInPaise: this.total().items } };
+        if (!a.deviceId || a.replaceCart !== false || !Array.isArray(a.cartItems)) throw new Error("Bad input");
+        for (const i of a.cartItems) {
+          if (!i.productVariantId || !i.storeProductId || typeof i.quantity !== "number" || typeof i.price !== "number" || typeof i.mrp !== "number" || typeof i.name !== "string") throw new Error("Bad cart item");
+          if (i.quantity <= 0) this.cart.delete(i.productVariantId);
+          else this.cart.set(i.productVariantId, i.quantity);
+        }
+        return { success: true };
       }
-      case "get_payment_methods":
-        return { bill: { itemTotalInPaise: this.total().items, deliveryFeeInPaise: this.deliveryFee, totalAmountInPaise: this.total().total }, paymentMethods: [{ method: "COD" }, { method: "UPI_LINK" }, { method: "UPI_RESERVE_PAY" }] };
-      case "create_order": {
-        if (a.confirm !== true) return { preview: true, totalAmountInPaise: this.total().total };
-        if (a.paymentMethod !== "UPI_LINK") throw new Error(`Sorted must pay by UPI link, got ${a.paymentMethod}`);
-        const o = { orderCode: `ZO${++this.n}`, status: "PAYMENT_PENDING", totalAmountInPaise: this.total().total, items: [...this.cart.keys()].map((variantId) => ({ variantId })) };
+      // The bill, and the order, come back written out in words.
+      case "create_online_payment_order": {
+        if (a.userAddressId !== this.selected || a.riderTip !== 0 || a.useZeptoCash !== false) throw new Error("Bad input");
+        const t = this.total();
+        if (a.confirmOrder !== true)
+          return [`Order preview (not placed yet)`, `Item Total: ${rs(t.items)}`, this.deliveryFee ? `Delivery Fee: ${rs(this.deliveryFee)}` : `Delivery Fee: FREE (was ₹35)`, `**Amount To Pay: ${rs(t.total)}**`].join("\n");
+        const o = { id: randomUUID(), status: "PENDING", total: t.total };
         this.orders.unshift(o);
         this.cart.clear();
-        return { order: { ...o, payment: { paymentLink: `https://pay.example/z/${o.orderCode}` } } };
+        return `Order created. Order ID: ${o.id}\nPay ${rs(o.total)} in any UPI app: upi://pay?pa=zepto@fakebank&pn=Zepto&am=${o.total / 100}&tr=${o.id}\nOr open https://pay.example/z/${o.id}.`;
       }
-      case "list_order_history":
-        return { orders: this.orders };
+      case "check_payment_status": {
+        const o = this.orders.find((x) => x.id === a.orderId);
+        if (!o) throw new Error("Unknown order");
+        return { orderId: o.id, paymentStatus: o.status };
+      }
       case "get_past_order_items":
         return { items: [this.product(SHELF.find((p) => p.id === "v-paneer-mm")!)] };
       default:
@@ -110,9 +126,8 @@ export class FakeZepto {
   }
 
   private static TOOLS = [
-    ["list_order_history", []], ["get_past_order_items", []], ["list_saved_addresses", []], ["select_saved_address", ["addressId"]],
-    ["search_products", ["query"]], ["update_cart", ["variantId", "storeProductId", "quantity", "priceInPaise", "deviceId"]],
-    ["get_payment_methods", []], ["create_order", ["paymentMethod", "addressId", "confirm"]],
+    ["get_past_order_items", []], ["list_saved_addresses", []], ["select_saved_address", ["addressId"]], ["search_multiple_products", ["queries"]], ["view_cart", []],
+    ["update_cart", ["deviceId", "cartItems", "replaceCart"]], ["create_online_payment_order", ["confirmOrder", "userAddressId", "riderTip", "useZeptoCash"]], ["check_payment_status", ["orderId", "poll"]],
   ] as const;
 
   fetch: typeof fetch = async (input, init) => {
@@ -122,6 +137,7 @@ export class FakeZepto {
     if (url.pathname === "/.well-known/oauth-authorization-server") return j({ authorization_endpoint: "https://auth.zepto.test/authorize", token_endpoint: "https://auth.zepto.test/token", registration_endpoint: "https://auth.zepto.test/register" });
     if (url.pathname === "/register") {
       const b = JSON.parse(String(init!.body));
+      if (!allowedTo(b.scope)) return j({ error: "invalid_scope" }, 400);
       if (!b.redirect_uris.every((r: string) => this.allowed.some((a) => a.test(r)))) return j({ error: "invalid_redirect_uri", message: "One or more redirect URIs are not from allowed domains" }, 400);
       const id = `client-${++this.n}`;
       this.clients.set(id, b.redirect_uris);
@@ -151,16 +167,17 @@ export class FakeZepto {
       }
       if (m.method === "notifications/initialized") return new Response(null, { status: 202 });
       if (m.method === "tools/list")
-        return j({ jsonrpc: "2.0", id: m.id, result: { tools: FakeZepto.TOOLS.map(([name, props]) => ({ name, inputSchema: { type: "object", properties: Object.fromEntries(props.map((p) => [p, p === "paymentMethod" ? { type: "string", enum: ["COD", "UPI_LINK", "UPI_RESERVE_PAY", "CARD"] } : {}])) } })) } });
+        return j({ jsonrpc: "2.0", id: m.id, result: { tools: FakeZepto.TOOLS.map(([name, props]) => ({ name, inputSchema: { type: "object", properties: Object.fromEntries(props.map((p) => [p, {}])) } })) } });
       if (m.method === "tools/call") {
         let result: unknown;
         try {
-          result = { content: [{ type: "text", text: JSON.stringify(this.tool(m.params.name, m.params.arguments ?? {})) }] };
+          const answer = this.tool(m.params.name, m.params.arguments ?? {});
+          result = { content: [{ type: "text", text: typeof answer === "string" ? answer : JSON.stringify(answer) }] };
         } catch (e) {
           result = { isError: true, content: [{ type: "text", text: (e as Error).message }] };
         }
         // Some answers come as a short event stream, the way the real protocol allows.
-        if (m.params.name === "search_products")
+        if (m.params.name === "search_multiple_products")
           return new Response(`event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: m.id, result })}\n\n`, { headers: { "content-type": "text/event-stream" } });
         return j({ jsonrpc: "2.0", id: m.id, result });
       }

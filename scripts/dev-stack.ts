@@ -151,7 +151,7 @@ async function main() {
     if (url.pathname === "/fake-zepto/authorize") return res.writeHead(302, { ...cors, location: fake.signIn(`https://auth.zepto.test/authorize${url.search}`) }).end();
     // The stand-in for paying in a UPI app.
     if (url.pathname === "/fake-zepto/paid") {
-      for (const o of fake.orders) o.status = "CONFIRMED";
+      for (const o of fake.orders) o.status = "SUCCESS";
       return send(200, { paid: fake.orders.length });
     }
     if (url.pathname === "/functions/v1/zepto" && req.method === "POST") {

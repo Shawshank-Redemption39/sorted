@@ -21,9 +21,9 @@ import {
   type Wanted,
   type ZeptoProduct,
 } from "../../../packages/engines/src/zepto/index.ts";
-import { authorizeUrl, challengeFor, discover, exchangeCode, randomText, refresh, register, SignInExpired, ZEPTO_MCP_URL, type AuthServer, type Tokens } from "../../../packages/connectors/src/zepto/oauth.ts";
+import { authorizeUrl, challengeFor, discover, exchangeCode, randomText, refresh, register, resourceOf, SignInExpired, ZEPTO_MCP_URL, type AuthServer, type Tokens } from "../../../packages/connectors/src/zepto/oauth.ts";
 import { McpError, McpSession } from "../../../packages/connectors/src/zepto/mcp.ts";
-import { shapeOf, Zepto } from "../../../packages/connectors/src/zepto/client.ts";
+import { Zepto, type CartChange } from "../../../packages/connectors/src/zepto/client.ts";
 import { seal, unseal } from "../../../packages/connectors/src/zepto/seal.ts";
 
 export interface ZeptoDeps {
@@ -99,7 +99,7 @@ export async function startSignIn(d: ZeptoDeps, household: string, member: Membe
   const state = randomText(24);
   const blob: SignIn = { client_id, verifier, server, redirect_uri: d.redirectUri };
   await d.rpc("zepto_srv_signin_save", { p_state: state, p_household: household, p_member: member.id, p_sealed: await seal(d.tokenKey, state, blob) });
-  const url = authorizeUrl(server, { clientId: client_id, redirectUri: d.redirectUri, state, challenge: await challengeFor(verifier), resource: mcpUrl(d) });
+  const url = authorizeUrl(server, { clientId: client_id, redirectUri: d.redirectUri, state, challenge: await challengeFor(verifier), resource: resourceOf(mcpUrl(d)) });
   return { url, paste: isPaste(d.redirectUri) };
 }
 
@@ -111,7 +111,7 @@ export async function finishSignIn(d: ZeptoDeps, state: string, code: string, on
   const s = await unseal<SignIn>(d.tokenKey, state, row.sealed);
   let tokens: Tokens;
   try {
-    tokens = await exchangeCode(d.fetch, s.server, { clientId: s.client_id, redirectUri: s.redirect_uri, code, verifier: s.verifier, resource: mcpUrl(d) }, now(d).getTime());
+    tokens = await exchangeCode(d.fetch, s.server, { clientId: s.client_id, redirectUri: s.redirect_uri, code, verifier: s.verifier, resource: resourceOf(mcpUrl(d)) }, now(d).getTime());
   } catch {
     throw new Sorry("Zepto did not accept that sign-in. Tap Connect Zepto and try again.");
   }
@@ -145,7 +145,7 @@ async function open(d: ZeptoDeps, household: string): Promise<{ zepto: Zepto; ro
   if (conn.expires_at != null && conn.expires_at < now(d).getTime() + 60_000) {
     if (!conn.refresh_token) return lost(d, household);
     try {
-      conn = { ...conn, ...(await refresh(d.fetch, conn.server, { clientId: conn.client_id, refreshToken: conn.refresh_token, resource: mcpUrl(d) }, now(d).getTime())) };
+      conn = { ...conn, ...(await refresh(d.fetch, conn.server, { clientId: conn.client_id, refreshToken: conn.refresh_token, resource: resourceOf(mcpUrl(d)) }, now(d).getTime())) };
       await d.rpc("zepto_srv_update", { p_household: household, p_sealed: await seal(d.tokenKey, household, conn) });
     } catch (e) {
       if (e instanceof SignInExpired) return lost(d, household);
@@ -171,6 +171,10 @@ async function withZepto<T>(d: ZeptoDeps, household: string, run: (z: Zepto, row
     throw e;
   }
 }
+
+/** A cart line, as Zepto wants it back when the line changes. */
+const change = (l: Line, quantity: number): CartChange => ({ variantId: l.variant_id, storeProductId: l.store_product_id, pricePaise: l.price_paise, name: l.product_name, image: l.image, pack: l.pack, quantity });
+const changeTo = (p: ZeptoProduct, quantity: number): CartChange => ({ variantId: p.variantId, storeProductId: p.storeProductId, pricePaise: p.pricePaise, name: p.name, mrpPaise: p.mrpPaise, image: p.image, pack: p.pack, quantity });
 
 const lineRow = (p: ZeptoProduct, extra: Record<string, unknown>) => ({
   variant_id: p.variantId,
@@ -203,23 +207,23 @@ export async function fillCart(d: ZeptoDeps, household: string, by: string, all:
     const before = await z.boughtBefore();
     const have = new Set((await d.rpc<Line[]>("zepto_srv_lines", { p_household: household })).map((l) => l.variant_id));
     const out: FillResult = { added: 0, total_paise: 0, not_found: [] };
-    for (const w of due.slice(0, 30)) {
-      let pick: ZeptoProduct | null = null;
-      try {
-        pick = pickProduct(w, await z.search(zeptoQuery(w)), before);
-      } catch (e) {
-        if (e instanceof McpError && (e.status === 401 || e.status === 403)) throw e;
-        d.log?.("zepto search failed", w.name, e);
+    const wanted = due.slice(0, 30);
+    const found = await z.searchMany(wanted.map(zeptoQuery));
+    const picks: { w: Wanted & { id: string }; p: ZeptoProduct }[] = [];
+    wanted.forEach((w, i) => {
+      const p = pickProduct(w, found[i] ?? [], before);
+      if (!p) out.not_found.push(w.name);
+      else if (!have.has(p.variantId)) {
+        have.add(p.variantId);
+        picks.push({ w, p });
       }
-      if (!pick || have.has(pick.variantId)) {
-        if (!pick) out.not_found.push(w.name);
-        continue;
-      }
-      await z.setQuantity(pick, 1);
-      await d.rpc("zepto_srv_line_put", { p_household: household, p_line: null, p_row: lineRow(pick, { list_row: w.id, item_id: w.item_id, wanted: w.name, quantity: 1 }), p_added_by: by });
-      have.add(pick.variantId);
+    });
+    // One change to the cart for all of them; the lines are written down only once Zepto has taken it.
+    await z.setCart(picks.map(({ p }) => changeTo(p, 1)));
+    for (const { w, p } of picks) {
+      await d.rpc("zepto_srv_line_put", { p_household: household, p_line: null, p_row: lineRow(p, { list_row: w.id, item_id: w.item_id, wanted: w.name, quantity: 1 }), p_added_by: by });
       out.added++;
-      out.total_paise += pick.pricePaise;
+      out.total_paise += p.pricePaise;
     }
     return out;
   });
@@ -285,8 +289,7 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
       if (!p?.variantId || !p.storeProductId || !p.name || !Number.isFinite(p.pricePaise) || !(quantity >= 1 && quantity <= 20)) throw new Sorry("Pick something from Zepto's list.");
       const old = (await lines()).find((l) => l.id === str(body.line));
       await withZepto(d, household, async (z) => {
-        if (old && old.variant_id !== p.variantId) await z.setQuantity({ variantId: old.variant_id, storeProductId: old.store_product_id, pricePaise: old.price_paise }, 0);
-        await z.setQuantity(p, quantity);
+        await z.setCart([...(old && old.variant_id !== p.variantId ? [change(old, 0)] : []), changeTo(p, quantity)]);
       });
       await d.rpc("zepto_srv_line_put", { p_household: household, p_line: old?.id ?? null, p_row: lineRow(p, { wanted: str(body.wanted) || undefined, quantity }), p_added_by: old?.added_by === "Sorted" && old.variant_id === p.variantId ? "Sorted" : member.name });
       return {};
@@ -295,7 +298,7 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
     case "remove": {
       const old = (await lines()).find((l) => l.id === str(body.line));
       if (!old) return {};
-      await withZepto(d, household, (z) => z.setQuantity({ variantId: old.variant_id, storeProductId: old.store_product_id, pricePaise: old.price_paise }, 0));
+      await withZepto(d, household, (z) => z.setCart([change(old, 0)]));
       await d.rpc("zepto_srv_line_remove", { p_household: household, p_line: old.id });
       return {};
     }
@@ -324,7 +327,7 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
           await d.rpc("zepto_srv_update", { p_household: household, p_quote: quote });
           throw new Sorry("Zepto's price changed just now. Look at the new bill, then pay.", "quote_old");
         }
-        const order = await z.placeOrder(bill.methods);
+        const order = await z.placeOrder();
         const status = readOrderStatus(order.status);
         const id = await d.rpc<string>("zepto_srv_order_placed", {
           p_household: household, p_member: member.id, p_zepto_order: order.id, p_status: status, p_zepto_status: order.status,
@@ -344,10 +347,7 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
     // For checking what Zepto offers after a change on its side. Admins only; no one's details.
     case "inspect": {
       if (member.role !== "admin") throw new Sorry("Only an admin can do that.");
-      return withZepto(d, household, async (z) => ({
-        tools: await z.describe(),
-        search: shapeOf(await (z as unknown as { ask(k: string, f: object, v: object): Promise<unknown> }).ask("search", { query: "query" }, { query: "onion" }).catch((e) => String(e))),
-      }));
+      return withZepto(d, household, async (z) => ({ tools: await z.describe(), search: await z.searchShape("onion") }));
     }
 
     default:
@@ -357,8 +357,8 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
 
 async function checkOrder(d: ZeptoDeps, o: { id: string; household_id: string; zepto_order_id: string }): Promise<string> {
   const z = await withZepto(d, o.household_id, (zepto) => zepto.order(o.zepto_order_id));
-  const status = z ? readOrderStatus(z.status) : "awaiting_payment";
-  if (z && status !== "awaiting_payment") await d.rpc("zepto_srv_order_status", { p_order: o.id, p_status: status, p_zepto_status: z.status });
+  const status = readOrderStatus(z.status);
+  if (status !== "awaiting_payment") await d.rpc("zepto_srv_order_status", { p_order: o.id, p_status: status, p_zepto_status: z.status });
   return status;
 }
 

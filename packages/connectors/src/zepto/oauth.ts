@@ -5,6 +5,22 @@
 
 export const ZEPTO_MCP_URL = "https://mcp.zepto.co.in/mcp";
 
+/** What Sorted asks Zepto to allow: reading its tools, search, addresses, the cart, checkout and orders. */
+export const ZEPTO_SCOPES = [
+  "tools:read",
+  "tools:write",
+  "dev.ucp.shopping.catalog.search:read",
+  "dev.ucp.shopping.catalog.lookup:read",
+  "dev.ucp.common.location.search:read",
+  "dev.ucp.common.location.lookup:read",
+  "dev.ucp.shopping.cart:manage",
+  "dev.ucp.shopping.checkout:manage",
+  "dev.ucp.shopping.order:manage",
+].join(" ");
+
+/** Zepto names the thing being signed in to by its site, not the full address of the connection. */
+export const resourceOf = (mcpUrl: string) => new URL(mcpUrl).origin;
+
 type Fetch = typeof fetch;
 
 export interface AuthServer {
@@ -61,6 +77,7 @@ export async function register(f: Fetch, server: AuthServer, redirectUri: string
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
       token_endpoint_auth_method: "none",
+      scope: ZEPTO_SCOPES,
     }),
   });
   const j = (await r.json().catch(() => ({}))) as { client_id?: string; error?: string; message?: string };
@@ -76,10 +93,11 @@ export function authorizeUrl(server: AuthServer, p: { clientId: string; redirect
   u.searchParams.set("response_type", "code");
   u.searchParams.set("client_id", p.clientId);
   u.searchParams.set("redirect_uri", p.redirectUri);
+  u.searchParams.set("scope", ZEPTO_SCOPES);
   u.searchParams.set("state", p.state);
   u.searchParams.set("code_challenge", p.challenge);
   u.searchParams.set("code_challenge_method", "S256");
-  u.searchParams.set("resource", p.resource ?? ZEPTO_MCP_URL);
+  u.searchParams.set("resource", p.resource ?? resourceOf(ZEPTO_MCP_URL));
   return u.toString();
 }
 
@@ -103,10 +121,10 @@ export class SignInExpired extends Error {
 }
 
 export function exchangeCode(f: Fetch, server: AuthServer, p: { clientId: string; redirectUri: string; code: string; verifier: string; resource?: string }, now = Date.now()): Promise<Tokens> {
-  return token(f, server, { grant_type: "authorization_code", client_id: p.clientId, redirect_uri: p.redirectUri, code: p.code, code_verifier: p.verifier, resource: p.resource ?? ZEPTO_MCP_URL }, now);
+  return token(f, server, { grant_type: "authorization_code", client_id: p.clientId, redirect_uri: p.redirectUri, code: p.code, code_verifier: p.verifier, resource: p.resource ?? resourceOf(ZEPTO_MCP_URL) }, now);
 }
 
 export async function refresh(f: Fetch, server: AuthServer, p: { clientId: string; refreshToken: string; resource?: string }, now = Date.now()): Promise<Tokens> {
-  const t = await token(f, server, { grant_type: "refresh_token", client_id: p.clientId, refresh_token: p.refreshToken, resource: p.resource ?? ZEPTO_MCP_URL }, now);
+  const t = await token(f, server, { grant_type: "refresh_token", client_id: p.clientId, refresh_token: p.refreshToken, resource: p.resource ?? resourceOf(ZEPTO_MCP_URL) }, now);
   return { ...t, refresh_token: t.refresh_token ?? p.refreshToken };
 }

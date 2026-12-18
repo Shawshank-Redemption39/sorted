@@ -54,7 +54,7 @@ describe("choosing what to put in the cart", () => {
   });
 
   it("searches with the tuned words, or the plain name", () => {
-    expect(zeptoQuery({ item_id: "okra", name: "Okra" })).toBe("bhindi lady finger");
+    expect(zeptoQuery({ item_id: "poha", name: "Poha" })).toBe("poha thick");
     expect(zeptoQuery({ item_id: null, name: "Kasuri Methi (for paneer)" })).toBe("kasuri methi");
   });
 });

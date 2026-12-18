@@ -71,6 +71,12 @@ export class McpSession {
     this.started = true;
   }
 
+  /** Zepto has dropped this conversation: the next question opens a new one. */
+  forget(): void {
+    this.session = null;
+    this.started = false;
+  }
+
   async tools(): Promise<McpTool[]> {
     if (this.toolList) return this.toolList;
     await this.start();
@@ -79,20 +85,20 @@ export class McpSession {
     return this.toolList;
   }
 
-  /** Call one tool. Returns its data: the structured answer if there is one, else its text read as JSON, else the text. */
-  async call(name: string, args: Record<string, unknown>): Promise<unknown> {
+  /** Call one tool. `data`: its structured answer, or its text read as JSON, if either is there. `text`: what it said in words. */
+  async call(name: string, args: Record<string, unknown>): Promise<{ data: unknown; text: string }> {
     await this.start();
     const res = await this.post({ jsonrpc: "2.0", id: ++this.id, method: "tools/call", params: { name, arguments: args } }, true);
-    const texts: string[] = (res?.content ?? []).filter((c: any) => c?.type === "text" && typeof c.text === "string").map((c: any) => c.text);
-    if (res?.isError) throw new McpError(texts.join(" ").slice(0, 300) || "Zepto refused that");
-    if (res?.structuredContent != null) return res.structuredContent;
-    const parsed = texts.map((t) => {
+    const text: string = (res?.content ?? []).filter((c: any) => c?.type === "text" && typeof c.text === "string").map((c: any) => c.text).join("\n");
+    if (res?.isError) throw new McpError(text.slice(0, 300) || "Zepto refused that");
+    let data: unknown = res?.structuredContent;
+    if (data === undefined) {
       try {
-        return JSON.parse(t);
+        data = JSON.parse(text);
       } catch {
-        return t;
+        data = undefined;
       }
-    });
-    return parsed.length === 1 ? parsed[0] : parsed;
+    }
+    return { data, text };
   }
 }
