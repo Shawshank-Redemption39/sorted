@@ -41,7 +41,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 a { color: var(--kesar); }
 :focus-visible { outline: 2.5px solid var(--haldi); outline-offset: 2px; border-radius: 10px; }
 
-.app { max-width: 480px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; position: relative; }
+.app { max-width: 480px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; position: relative; }
 .page { flex: 1; padding: 18px 18px 120px; display: flex; flex-direction: column; gap: 14px; }
 .page.no-nav { padding-bottom: 150px; }
 
@@ -262,7 +262,7 @@ a.card.job:active { background: var(--kesar-light); }
 .stat b { font-weight: 800; }
 
 /* ---------- The mockup look: components ---------- */
-body { background: url("/contours.svg") top center / 480px auto no-repeat, var(--bg); }
+body { background: var(--bg); }
 h1 { font-size: 24px; letter-spacing: -0.5px; }
 .top h1 { font-size: 26px; letter-spacing: -0.6px; }
 .back { width: 46px; height: 46px; border-radius: 23px; border: 0; background: var(--card); box-shadow: var(--shadow); color: var(--ink); }
@@ -389,3 +389,18 @@ a.card.job:active { background: var(--teal-light); }
 .row.two .btn { width: 100%; }
 .choice { min-height: 54px; border-radius: 20px; border: 0; box-shadow: inset 0 0 0 1.5px var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: 14.5px; font-weight: 750; text-align: left; padding: 8px 16px; cursor: pointer; }
 .choice.on { background: var(--teal); color: var(--card); box-shadow: none; }
+
+/* Content scrolling under the floating bar fades into the background instead of showing through
+   (no teal button behind the teal bar). Pages also end well above the bar. */
+body:has(.nav)::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: calc(118px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--bg) 62%, rgba(250, 244, 236, 0)); pointer-events: none; z-index: 9; }
+.page { padding-bottom: calc(140px + env(safe-area-inset-bottom)); }
+.bottom-bar { z-index: 11; }
+
+/* Every screen size: no bouncing past the top or bottom, room for the notch and the home bar,
+   a covered strip under the phone's clock so text never scrolls behind it, and pages with
+   both bottom buttons and the tab bar ending above both. */
+html, body { overscroll-behavior: none; }
+.page { padding-top: calc(18px + env(safe-area-inset-top)); padding-left: max(18px, env(safe-area-inset-left)); padding-right: max(18px, env(safe-area-inset-right)); }
+body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: var(--bg); z-index: 20; pointer-events: none; }
+.page:has(.bottom-bar) { padding-bottom: calc(190px + env(safe-area-inset-bottom)); }
+body:has(.nav) .page:has(.bottom-bar) { padding-bottom: calc(270px + env(safe-area-inset-bottom)); }
