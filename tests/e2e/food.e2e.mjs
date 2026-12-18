@@ -107,8 +107,17 @@ await page.getByText("Food this week").waitFor();
 await shot("money-food-week");
 
 await page.goto(`${APP}/`);
-await page.getByText("What we ate").waitFor();
+await page.getByText("This week at a glance").waitFor();
+await page.getByText(/kcal a day, goal/).waitFor();
+ok(await page.getByText(/of ₹3,000 budget/).isVisible(), "Today shows food spend against the budget");
+ok(await page.getByText(/^About \d+ kcal · \d+ g protein/).first().isVisible(), "each planned meal shows calories a plate");
 await shot("today");
+await page.getByText("This week at a glance").scrollIntoViewIfNeeded();
+await page.evaluate(() => window.scrollBy(0, -20));
+await shot("today-glance", false);
+await page.goto(`${APP}/eat`);
+await page.getByText("How Sorted works this out").scrollIntoViewIfNeeded();
+await shot("what-we-ate-how");
 
 await browser.close();
 await db.end();

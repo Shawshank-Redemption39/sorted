@@ -2,13 +2,12 @@
 // "Your week, sorted". What was cooked is costed from Sorted's recipes and prices (an
 // estimate, and labelled so); Zepto orders paid this week are the real amounts.
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { ErrorNote } from "../components/ui";
 import { useFacts } from "../lib/data";
-import { addDays, ist, weekFoodCost, weekStart, type EatenMeal } from "../lib/engines";
-import { pastPlates, rupees, useFood, useMealsBetween } from "../lib/food";
+import { addDays, ist, weekStart } from "../lib/engines";
+import { rupees, useFood, useFoodBudget, useMealsBetween, weekSpend } from "../lib/food";
 import { useSession } from "../lib/session";
-import { supabase } from "../lib/supabase";
 import { useZepto } from "../lib/zepto";
 import { useRun } from "./common";
 
@@ -21,15 +20,7 @@ export function FoodWeek() {
   const food = useFood(householdId).data;
   const meals = useMealsBetween(householdId, start, end).data;
   const z = useZepto(householdId).data;
-  const budget = useQuery({
-    queryKey: ["food-budget", householdId],
-    enabled: Boolean(householdId),
-    queryFn: async () => {
-      const { data, error } = await supabase.from("households").select("food_budget_week_inr").eq("id", householdId!).single();
-      if (error) throw error;
-      return (data as { food_budget_week_inr: number | null }).food_budget_week_inr;
-    },
-  });
+  const budget = useFoodBudget(householdId);
   const qc = useQueryClient();
   const { run, error, busy } = useRun();
   const [editing, setEditing] = useState(false);
@@ -37,10 +28,7 @@ export function FoodWeek() {
   if (!f || !food || !meals) return null;
 
   const people = f.household.eaters;
-  const toEat = (ms: typeof meals): EatenMeal[] => ms.filter((m) => m.dishes.length).map((m) => ({ date: m.date, meal: m.meal, people, plates: pastPlates(food, m, people) }));
-  const doneMeals = meals.filter((m) => m.dishes.length && (m.date < today || m.cooked));
-  const done = weekFoodCost(toEat(doneMeals));
-  const planned = weekFoodCost(toEat(meals.filter((m) => !doneMeals.includes(m))));
+  const { done, planned, cooked, stillPlanned } = weekSpend(food, meals, people, today);
   const inIst = (iso: string) => ist(new Date(iso)).date;
   const zepto = (z?.orders ?? []).filter((o) => o.status === "paid" && inIst(o.paid_at ?? o.created_at) >= start && inIst(o.paid_at ?? o.created_at) <= end);
   const zeptoRupees = zepto.reduce((s, o) => s + o.total_paise, 0) / 100;
@@ -109,11 +97,11 @@ export function FoodWeek() {
         <span className="label">This week</span>
         <div className="kv">
           <span>Meals cooked</span>
-          <b>{doneMeals.length}</b>
+          <b>{cooked}</b>
         </div>
         <div className="kv">
           <span>Still planned</span>
-          <b>{meals.filter((m) => m.dishes.length && !doneMeals.includes(m)).length}</b>
+          <b>{stillPlanned}</b>
         </div>
         {favourite && (
           <div className="kv">

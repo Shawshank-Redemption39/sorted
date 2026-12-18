@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { Icon, StateDot, useToast } from "../components/ui";
 import { rpc, useFacts } from "../lib/data";
@@ -6,6 +6,8 @@ import { homeSummary, ist, mealsToRate, notesFor, notesLine, payDue, peopleFor, 
 import { DishLinks, FamilyNav, RateDish, SettingsGear, capital, useRun } from "./common";
 import { checkMessage, todayMenu } from "../../../../packages/engines/src/conversation/cook.ts";
 import { useSession } from "../lib/session";
+import { Glance } from "./Glance";
+import { plateFor, rupees, useFood } from "../lib/food";
 
 export const TONE: Record<MealState, "go" | "wait" | "act" | "off"> = {
   not_picked: "act",
@@ -70,23 +72,16 @@ export function Home() {
       <PayReminder facts={f} />
 
       {days.map((d, i) => (
-        <DayCard key={`${d.date}-${i}`} title={d.label} day={d} cook={cook} action={action && i === days.findIndex((x) => x.date === action!.date) ? action : null} />
+        <Fragment key={`${d.date}-${i}`}>
+          <DayCard title={d.label} day={d} cook={cook} action={action && i === days.findIndex((x) => x.date === action!.date) ? action : null} />
+          {i === 0 && <Glance f={f} />}
+        </Fragment>
       ))}
       {action && !days.some((d) => d.date === action!.date) && (
         <Link className="btn" to={action.to}>
           {action.label}
         </Link>
       )}
-
-      <Link className="card link-card" to="/eat">
-        <div className="row between">
-          <div className="stack tight">
-            <span className="label">What we ate</span>
-            <b>Calories and protein per person, last 7 days</b>
-          </div>
-          <span className="go-link">›</span>
-        </div>
-      </Link>
 
       <RateMeals facts={f} />
 
@@ -166,6 +161,7 @@ export function MealLine({ c, f }: { c: MealCard; f: HomeFacts }) {
         <DishLinks m={c.meal} />
         <span className={`line${tone === "act" ? " act" : tone === "go" ? " go" : ""}`}>{c.line}</span>
         {notes && c.state !== "no_cooking" && <span className="line">{capital(notes)}</span>}
+        <PlateLine c={c} f={f} />
       </div>
       {canChange && (
         <Link className="btn sm ghost" to={`/pick/${c.meal.date}/${c.meal.meal}`}>
@@ -278,4 +274,21 @@ function marked(text: string) {
 function peopleLine(f: HomeFacts, day: DayCards) {
   const n = Math.max(0, ...day.cards.map((c) => peopleFor(f, c.meal)));
   return n ? ` · for ${n}` : "";
+}
+
+/** "About 640 kcal · ₹45 a plate": the meal's dishes added up, one plate each. */
+function PlateLine({ c, f }: { c: MealCard; f: HomeFacts }) {
+  const food = useFood(f.household.id).data;
+  if (!food || !c.meal.dishes.length || c.state === "no_cooking") return null;
+  const people = peopleFor(f, c.meal);
+  const plates = c.meal.dishes.map((d) => plateFor(food, d, people));
+  const kcal = plates.reduce((s, p) => s + p.kcal, 0);
+  const protein = plates.reduce((s, p) => s + p.protein, 0);
+  const cost = plates.every((p) => p.cost != null) ? plates.reduce((s, p) => s + p.cost!, 0) : null;
+  if (!kcal) return null;
+  return (
+    <span className="plate-line">
+      About {kcal} kcal · {Math.round(protein)} g protein{cost != null ? ` · ${rupees(cost)}` : ""} a plate
+    </span>
+  );
 }
