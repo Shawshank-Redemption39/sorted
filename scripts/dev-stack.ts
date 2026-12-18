@@ -2,6 +2,7 @@
 // It gives the app the same two things Supabase does:
 //   /rest/v1  -> PostgREST on a fresh local database with every migration and the starter catalog
 //   /auth/v1  -> anonymous sign-in only (the PoC needs nothing else)
+//   /functions/v1/cook-app -> the cook's taps, run by the same code as the real server function
 // Usage: POSTGREST_BIN=/path/to/postgrest pnpm dev:stack   (needs `pnpm db:local` first)
 // Then run the web app with VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=<printed key>.
 import { createServer, request } from "node:http";
@@ -10,7 +11,9 @@ import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { freshDatabase } from "../tests/db/helpers.ts";
+import pg from "pg";
+import { freshDatabase, rpcAdapter } from "../tests/db/helpers.ts";
+import { handleCookTap } from "../supabase/functions/_shared/cookApp.ts";
 
 const SECRET = "sorted-local-dev-secret-at-least-32-characters";
 const PORT = 54321;
@@ -75,6 +78,13 @@ async function main() {
   process.on("SIGINT", () => process.exit(0));
   process.on("SIGTERM", () => process.exit(0));
 
+  // The cook-app function's own database connection (the server role). One tap at a time.
+  const server = new pg.Client({ host: "localhost", port: PG_PORT, user: "postgres", database: DB });
+  await server.connect();
+  const items = (await server.query("select id, name, names from public.items")).rows;
+  const serverDeps = { rpc: rpcAdapter(server), items: async () => items };
+  let line: Promise<unknown> = Promise.resolve();
+
   createServer(async (req, res) => {
     const cors = {
       "access-control-allow-origin": req.headers.origin ?? "*",
@@ -102,6 +112,21 @@ async function main() {
       }
       if (path === "/logout") return res.writeHead(204, cors).end();
       return send(404, { msg: `Not in the local stand-in: ${path}` });
+    }
+
+    if (url.pathname === "/functions/v1/cook-app" && req.method === "POST") {
+      const claims = verify(String(req.headers.authorization ?? "").replace(/^Bearer /i, ""));
+      if (!claims?.sub) return send(401, { ok: false, error: "not_cook" });
+      let raw = "";
+      for await (const c of req) raw += c;
+      const work = line.then(() => handleCookTap(serverDeps, String(claims.sub), JSON.parse(raw || "null")));
+      line = work.catch(() => {});
+      try {
+        return send(200, await work);
+      } catch (e) {
+        console.error("cook-app", e);
+        return send(500, { ok: false, error: "server" });
+      }
     }
 
     if (url.pathname.startsWith("/rest/v1")) {

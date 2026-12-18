@@ -11,3 +11,14 @@ node tests/e2e/pilot.e2e.mjs
 ```
 
 Screenshots are saved in `build/e2e-shots/`. Start from a fresh `dev:stack` each run.
+
+## The cook's side
+
+`cook.e2e.mjs` signs in as a cook with a one-time link and taps through Aaj, a meal and its recipe,
+Kuch khatam, Ban gaya, Kal and the check, chhutti, Mere ghar, Hisaab, a second language and settings.
+
+```
+node tests/e2e/cook.e2e.mjs         # sets up two homes sharing one cook itself (cook-seed.ts)
+```
+
+Screenshots are saved in `build/e2e-shots/cook/`.

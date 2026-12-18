@@ -1,7 +1,7 @@
 name: Deploy WhatsApp bot to Supabase
 
 # Brings the database up to date with any new files in supabase/migrations,
-# deploys the two bot functions, makes the database wake the bot every minute,
+# deploys the bot's functions and the one behind the cook's app taps, makes the database wake the bot every minute,
 # and copies any bot keys you keep in GitHub into Supabase (keys already saved in
 # Supabase are left as they are). Run it from Actions > this workflow >
 # Run workflow, and again whenever a key changes. It also runs by itself when
@@ -14,6 +14,8 @@ name: Deploy WhatsApp bot to Supabase
 #              WHATSAPP_VERIFY_TOKEN  any long random text; type the same into Meta's webhook form
 #              SARVAM_API_KEY         for voice notes (optional)
 #              ANTHROPIC_API_KEY      reads notes the rules can't (optional)
+#   Variables: APP_URL                where the app is published, for the cook's login link
+#                                     (defaults to https://<owner>.github.io/<repo>/)
 # Keys stay in GitHub and Supabase. They are never printed or saved in the code.
 
 on:
@@ -65,6 +67,8 @@ jobs:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Where the app is published: the cook's "WhatsApp se login" link opens it.
+          APP_URL: ${{ vars.APP_URL || format('https://{0}.github.io/{1}/', github.repository_owner, github.event.repository.name) }}
         run: |
           # The secret for the every-minute wake-up; the same one goes into the schedule below.
           # It is worked out from the Supabase token, so it stays the same on every deploy and the
@@ -75,7 +79,7 @@ jobs:
           echo "WORKER_SECRET=$WORKER_SECRET" >> "$GITHUB_ENV"
           umask 077
           f=$(mktemp)
-          for k in WHATSAPP_TOKEN WHATSAPP_PHONE_NUMBER_ID WHATSAPP_APP_SECRET WHATSAPP_VERIFY_TOKEN GROQ_API_KEY SARVAM_API_KEY ANTHROPIC_API_KEY WORKER_SECRET; do
+          for k in WHATSAPP_TOKEN WHATSAPP_PHONE_NUMBER_ID WHATSAPP_APP_SECRET WHATSAPP_VERIFY_TOKEN GROQ_API_KEY SARVAM_API_KEY ANTHROPIC_API_KEY WORKER_SECRET APP_URL; do
             [ -n "${!k}" ] && printf '%s=%s\n' "$k" "${!k}" >> "$f"
           done
           supabase secrets set --remote="$REF" --yes --env-file "$f" > /dev/null
@@ -122,6 +126,8 @@ jobs:
         run: |
           supabase functions deploy whatsapp-webhook --remote="$REF" --yes --no-verify-jwt --use-api --import-map supabase/functions/deno.json
           supabase functions deploy bot-worker --remote="$REF" --yes --no-verify-jwt --use-api --import-map supabase/functions/deno.json
+          # The cook's taps in the app. It checks her session itself, so the gateway check is off like the others.
+          supabase functions deploy cook-app --remote="$REF" --yes --no-verify-jwt --use-api --import-map supabase/functions/deno.json
 
       - name: Wake the bot every minute
         run: |

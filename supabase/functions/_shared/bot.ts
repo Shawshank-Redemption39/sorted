@@ -2,7 +2,7 @@
 // Runtime-neutral (Deno in Supabase, Node in tests): everything outside comes in through BotDeps.
 // Every database write goes through a bot_* function, so this file never writes a table directly.
 
-import { CONSENT_VERSION, decideCook, spokenName, sweepHome, type CookAction, type CookDecision, type OpenQuestion, type Out } from "../../../packages/engines/src/conversation/index.ts";
+import { CONSENT_VERSION, LOGIN_LINK_SLOT, decideCook, spokenName, sweepHome, type CookAction, type CookDecision, type OpenQuestion, type Out } from "../../../packages/engines/src/conversation/index.ts";
 import { readNote, type ReadChange, type Reading } from "../../../packages/engines/src/voice/index.ts";
 import { parseWebhook } from "../../../packages/connectors/src/whatsapp/cloudApi.ts";
 import type { HomeFacts } from "../../../packages/shared/src/index.ts";
@@ -20,11 +20,21 @@ export interface BotDeps {
   downloadAudio?(mediaId: string): Promise<{ bytes: Uint8Array; mime: string }>;
   transcribe?(audio: Uint8Array, mime: string, hints: string[]): Promise<string>;
   readWithAi?(note: string, items: { id: string; names: string[] }[]): Promise<ReadChange[]>;
+  /** Where the app lives, for her one-time login link. */
+  appUrl?: string;
   now?(): Date;
   log?(...args: unknown[]): void;
 }
 
-interface CookRow {
+export const DEFAULT_APP_URL = "https://bigcapllco24-spec.github.io/sorted/";
+
+/** The link she taps to open the app signed in. The secret sits after the #, so it is never sent to a server or a link preview. */
+export function loginUrl(appUrl: string | undefined, token: string): string {
+  const base = (appUrl || DEFAULT_APP_URL).replace(/#.*$/, "");
+  return `${base.endsWith("/") ? base : base + "/"}#cook-login=${token}`;
+}
+
+export interface CookRow {
   cook: { id: string } | null;
   open_question: OpenQuestion | null;
   last_home: { household_id: string; at: string } | null;
@@ -63,7 +73,7 @@ interface Incoming {
   attempts: number;
 }
 
-async function loadHomes(deps: BotDeps, ids: string[]): Promise<HomeFacts[]> {
+export async function loadHomes(deps: Pick<BotDeps, "rpc">, ids: string[]): Promise<HomeFacts[]> {
   const homes: HomeFacts[] = [];
   for (const id of ids) homes.push(await deps.rpc<HomeFacts>("home_facts", { p_household: id }));
   return homes;
@@ -134,9 +144,13 @@ async function processOne(deps: BotDeps, m: Incoming, items: CatalogItem[]) {
     readBy = "ai";
   }
 
-  await carryOut(deps, who.cook?.id ?? null, d.actions);
+  const done = await carryOut(deps, who.cook?.id ?? null, d.actions);
   if (who.cook && d.question !== "keep") await deps.rpc("bot_set_open_question", { p_cook: who.cook.id, p_question: d.question });
-  await queueReplies(deps, m.phone, d.replies);
+  // The login link goes only to her own number, in a message no home can read (household_id is null).
+  const replies = d.replies
+    .filter((r) => !r.body.includes(LOGIN_LINK_SLOT) || done.login_url)
+    .map((r) => (done.login_url ? { ...r, body: r.body.replace(LOGIN_LINK_SLOT, done.login_url) } : r));
+  await queueReplies(deps, m.phone, replies);
 
   const understood = d.question !== "keep" && d.question?.type === "confirm_missing" ? d.question.missing : null;
   await deps.rpc("bot_finish_incoming", {
@@ -155,7 +169,9 @@ async function queueReplies(deps: BotDeps, phone: string, replies: Out[]) {
   }
 }
 
-async function carryOut(deps: BotDeps, cookId: string | null, actions: CookAction[]) {
+/** Carries out what the rules decided. Used for her WhatsApp messages and for her taps in the app. */
+export async function carryOut(deps: Pick<BotDeps, "rpc" | "appUrl">, cookId: string | null, actions: CookAction[]): Promise<{ login_url: string | null }> {
+  let login_url: string | null = null;
   for (const a of actions) {
     switch (a.type) {
       case "consent":
@@ -181,6 +197,10 @@ async function carryOut(deps: BotDeps, cookId: string | null, actions: CookActio
         break;
       case "cooked":
         await deps.rpc("bot_cooked", { p_household: a.household_id, p_meal_ids: a.meal_ids.filter(Boolean) });
+        if (a.made?.length) await deps.rpc("bot_made", { p_household: a.household_id, p_made: a.made });
+        break;
+      case "login_link":
+        if (cookId) login_url = loginUrl(deps.appUrl, await deps.rpc<string>("bot_login_link", { p_cook: cookId }));
         break;
       case "leave":
         if (cookId) await deps.rpc("bot_leave", { p_cook: cookId, p_households: a.household_ids, p_date: a.date });
@@ -190,6 +210,7 @@ async function carryOut(deps: BotDeps, cookId: string | null, actions: CookActio
         break;
     }
   }
+  return { login_url };
 }
 
 // ---------- 3. Every minute: picks made while she is here, and menu changes ----------

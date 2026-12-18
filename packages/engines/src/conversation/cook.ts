@@ -9,7 +9,7 @@
 //
 // Cook words are Roman-script Hinglish, short, and every message names the home.
 
-import type { HomeFacts, Ingredient, IsoDate, MealRow, Missing } from "../../../shared/src/index.ts";
+import type { HomeFacts, Ingredient, IsoDate, Made, Meal, MealRow, Missing } from "../../../shared/src/index.ts";
 import { addDays, dayName, hindiDay, hindiDayName, ist, mealWord, neededBy, whenLabel } from "../days/days.ts";
 import { cookPresent, ingredientsOf, isLocked, listWords, mealsOfDay, missingForDay, nextDay, rowsForMeal } from "../meals/meals.ts";
 import { whichHome, type CookHome } from "../mapping/whichHome.ts";
@@ -17,6 +17,10 @@ import type { Reading } from "../voice/ruleReader.ts";
 
 export const QUESTION_LIFETIME_MS = 3 * 3600_000;
 export const CONSENT_VERSION = "poc-1";
+/** Where the one-time app link goes in a reply. The bot's plumbing fills it in after making the link. */
+export const LOGIN_LINK_SLOT = "{{login_link}}";
+/** Where she did it, for what the family is told. */
+export type Via = "whatsapp" | "app";
 
 export type OpenQuestion =
   | { type: "consent"; household_ids?: string[]; expires_at: string } // no list: every home she hasn't said Haan for
@@ -51,8 +55,9 @@ export type CookAction =
   | { type: "check_answer"; household_id: string; date: IsoDate; meal_ids: string[]; missing: (Missing & { for_meals: string[] })[]; needed_by: string | null }
   | { type: "report_missing"; household_id: string; date: IsoDate; missing: (Missing & { for_meals: string[] })[] }
   | { type: "started"; household_id: string; meal_ids: string[] }
-  | { type: "cooked"; household_id: string; meal_ids: string[] }
+  | { type: "cooked"; household_id: string; meal_ids: string[]; made?: { meal_id: string; position: number; made: Made }[] }
   | { type: "leave"; household_ids: string[]; date: IsoDate }
+  | { type: "login_link" } // make her a one-time link; it replaces LOGIN_LINK_SLOT in the reply
   | { type: "event"; household_id: string; kind: string; title: string; body: string | null; dedupe: string | null }
   | { type: "last_home"; household_id: string };
 
@@ -77,6 +82,7 @@ export type CookIntent =
   | { kind: "ran_out" }
   | { kind: "leave"; when: "today" | "tomorrow" }
   | { kind: "menu" }
+  | { kind: "login" }
   | { kind: "number"; n: number }
   | { kind: "free" };
 
@@ -97,9 +103,12 @@ const COOKED = new Set(["ho gaya", "ho gya", "hogaya", "ban gaya", "khana ban ga
 const RAN_OUT = new Set(["kuch khatam", "kuch khatam hai", "kuch khatam ho gaya", "कुछ ख़त्म", "कुछ खत्म"]);
 const MENU = new Set(["menu", "aaj ka menu", "aaj kya banana hai", "kya banana hai", "hi", "hello", "hii", "hey", "namaste", "namaskar", "help", "madad", "मेनू", "नमस्ते", "?"]);
 
+const LOGIN = new Set(["login", "log in", "app login", "sorted login", "login karo", "login link", "app", "app kholo", "app link", "app ka link", "link", "link bhejo", "लॉगिन", "लॉग इन", "ऐप"]);
+
 export function parseCook(text: string): CookIntent {
   const t = clean(text);
   if (/^[1-9]$/.test(t)) return { kind: "number", n: Number(t) };
+  if (LOGIN.has(t)) return { kind: "login" };
   if (ALL_THERE.has(t)) return { kind: "all_there" };
   if (SOMETHING_MISSING.has(t)) return { kind: "something_missing" };
   if (STARTED.has(t)) return { kind: "started" };
@@ -387,33 +396,16 @@ function decideForHomes(input: CookInput): CookDecision {
 
   // Buttons and short commands work at any time.
   const home = resolved;
+  if (intent.kind === "login") {
+    return out(
+      [{ household_id: null, body: `${listHindi(homes.map((h) => h.household.name))} ke liye Sorted app ka link:\n${LOGIN_LINK_SLOT}\n15 minute tak chalega, sirf ek baar. Yeh link kisi aur ko mat bhejiye.` }],
+      [{ type: "login_link" }],
+    );
+  }
   if (intent.kind === "started" || intent.kind === "cooked") {
     if (!home) return askOrNone(which, homes, expiry);
-    const today = ist(now).date;
-    const meals = mealsOfDay(home, today).filter((m) => m.dishes.length && !m.no_cooking && !m.cooked_at);
-    if (intent.kind === "started") {
-      const toStart = meals.filter((m) => !m.started_at);
-      if (!toStart.length) return out([{ household_id: home.household.id, body: meals.length ? `${homeTag(home)}: theek hai.` : `${homeTag(home)}: aaj ka menu abhi tay nahi hua.` }], [], "keep", home.household.id);
-      return out(
-        [{ household_id: home.household.id, body: `${homeTag(home)}: theek hai.` }],
-        [
-          { type: "started", household_id: home.household.id, meal_ids: toStart.map((m) => m.id) },
-          { type: "event", household_id: home.household.id, kind: "started", title: `${cookName(home)} started cooking`, body: "Today's menu can't be changed now.", dedupe: `started:${today}:${toStart.map((m) => m.meal).join(",")}` },
-          { type: "last_home", household_id: home.household.id },
-        ],
-        "keep",
-        home.household.id,
-      );
-    }
-    return out(
-      [{ household_id: home.household.id, body: `${homeTag(home)}: shukriya!` }],
-      [
-        { type: "cooked", household_id: home.household.id, meal_ids: meals.map((m) => m.id) },
-        ...(meals.length ? [{ type: "event" as const, household_id: home.household.id, kind: "cooked", title: `${cookName(home)} is done cooking`, body: listWords(meals.map((m) => mealWord(m.meal))) + " cooked.", dedupe: `cooked:${today}:${meals.map((m) => m.meal).join(",")}` }] : []),
-      ],
-      "keep",
-      home.household.id,
-    );
+    const p = intent.kind === "started" ? startCooking(home, now) : doneCooking(home, now);
+    return out(p.replies, p.actions, "keep", home.household.id);
   }
   if (intent.kind === "ran_out") {
     if (!home) return askOrNone(which, homes, expiry);
@@ -449,22 +441,8 @@ function decideForHomes(input: CookInput): CookDecision {
       case "confirm_leave": {
         if (intent.kind === "yes") {
           const fs = open.household_ids.map((id) => byId.get(id)).filter(Boolean) as HomeFacts[];
-          const today = ist(now).date;
-          return out(
-            [{ household_id: null, body: `Theek hai. ${listHindi(fs.map((f) => f.household.name))} ko bata diya.` }],
-            [
-              { type: "leave", household_ids: open.household_ids, date: open.date },
-              ...fs.map((f) => ({
-                type: "event" as const,
-                household_id: f.household.id,
-                kind: "cook_leave",
-                title: open.date === today ? `${cookName(f)} isn't coming today` : `${cookName(f)} won't come on ${dayName(open.date)}`,
-                body: open.date === today ? "She said so on WhatsApp. Today's food is up to you." : `She said so on WhatsApp. ${dayName(open.date)}'s food is up to you, and her next check moves to today's visit.`,
-                dedupe: `leave:${open.date}`,
-              })),
-            ],
-            null,
-          );
+          const p = takeLeave(fs, open.date, now);
+          return out(p.replies, p.actions, null);
         }
         if (intent.kind === "no") return out([{ household_id: null, body: "Theek hai." }], [], null);
         break;
@@ -513,6 +491,84 @@ function decideForHomes(input: CookInput): CookDecision {
     }
   }
   return out([{ household_id: home?.household.id ?? null, body: NOT_UNDERSTOOD(home ?? homes[0] ?? null) }], [], "keep", home?.household.id ?? null);
+}
+
+// ---------- Her steps, the same on WhatsApp and in the app ----------
+
+/** Shuru: today's picked meals are locked. `only` narrows it to one meal (the app's button on a meal). */
+export function startCooking(home: HomeFacts, now: Date, only?: Meal): Piece {
+  const today = ist(now).date;
+  const meals = mealsOfDay(home, today).filter((m) => m.dishes.length && !m.no_cooking && !m.cooked_at && (!only || m.meal === only));
+  const toStart = meals.filter((m) => !m.started_at);
+  if (!toStart.length) return { replies: [{ household_id: home.household.id, body: meals.length ? `${homeTag(home)}: theek hai.` : `${homeTag(home)}: aaj ka menu abhi tay nahi hua.` }], actions: [] };
+  return {
+    replies: [{ household_id: home.household.id, body: `${homeTag(home)}: theek hai.` }],
+    actions: [
+      { type: "started", household_id: home.household.id, meal_ids: toStart.map((m) => m.id) },
+      { type: "event", household_id: home.household.id, kind: "started", title: `${cookName(home)} started cooking`, body: "Today's menu can't be changed now.", dedupe: `started:${today}:${toStart.map((m) => m.meal).join(",")}` },
+      { type: "last_home", household_id: home.household.id },
+    ],
+  };
+}
+
+const MADE_WORDS: Record<Made, string> = { less: "Less than usual", same: "", more: "More than usual" };
+
+/** Ho gaya / Ban gaya: today's meals are cooked. In the app she can add how much she made of each dish. */
+export function doneCooking(home: HomeFacts, now: Date, only?: Meal, made: { meal: Meal; position: number; made: Made }[] = []): Piece {
+  const today = ist(now).date;
+  const meals = mealsOfDay(home, today).filter((m) => m.dishes.length && !m.no_cooking && !m.cooked_at && (!only || m.meal === only));
+  const madeRows: { meal_id: string; position: number; made: Made }[] = [];
+  const notes: string[] = [];
+  for (const how of ["less", "more"] as const) {
+    const names: string[] = [];
+    for (const m of meals)
+      for (const d of m.dishes)
+        if (made.some((x) => x.meal === m.meal && x.position === d.position && x.made === how)) names.push(d.name.toLowerCase());
+    if (names.length) notes.push(`${MADE_WORDS[how]}: ${listWords(names)}.`);
+  }
+  for (const m of meals)
+    for (const d of m.dishes) {
+      const x = made.find((y) => y.meal === m.meal && y.position === d.position);
+      if (x && m.id) madeRows.push({ meal_id: m.id, position: d.position, made: x.made });
+    }
+  return {
+    replies: [{ household_id: home.household.id, body: `${homeTag(home)}: shukriya!` }],
+    actions: [
+      { type: "cooked", household_id: home.household.id, meal_ids: meals.map((m) => m.id), ...(madeRows.length ? { made: madeRows } : {}) },
+      ...(meals.length
+        ? [{ type: "event" as const, household_id: home.household.id, kind: "cooked", title: `${cookName(home)} is done cooking`, body: [listWords(meals.map((m) => mealWord(m.meal))) + " cooked.", ...notes].join(" "), dedupe: `cooked:${today}:${meals.map((m) => m.meal).join(",")}` }]
+        : []),
+    ],
+  };
+}
+
+/** Chhutti: she won't come on this day. Each home is told. */
+export function takeLeave(homes: HomeFacts[], date: IsoDate, now: Date, via: Via = "whatsapp"): Piece {
+  const today = ist(now).date;
+  const where = via === "app" ? "in the app" : "on WhatsApp";
+  return {
+    replies: [{ household_id: null, body: `Theek hai. ${listHindi(homes.map((f) => f.household.name))} ko bata diya.` }],
+    actions: [
+      { type: "leave", household_ids: homes.map((f) => f.household.id), date },
+      ...homes.map((f) => ({
+        type: "event" as const,
+        household_id: f.household.id,
+        kind: "cook_leave",
+        title: date === today ? `${cookName(f)} isn't coming today` : `${cookName(f)} won't come on ${dayName(date)}`,
+        body: date === today ? `She said so ${where}. Today's food is up to you.` : `She said so ${where}. ${dayName(date)}'s food is up to you, and her next check moves to today's visit.`,
+        dedupe: `leave:${date}`,
+      })),
+    ],
+  };
+}
+
+/**
+ * What she found missing, saved and told to the family. With a date it is her check for that
+ * cooking day (an empty list means everything is there); without one, something ran out today.
+ */
+export function reportMissing(home: HomeFacts, q: { date: IsoDate | null; meal_ids: string[]; missing: Missing[] }, now: Date): Piece {
+  const d = applyMissing(home, q, now);
+  return { replies: d.replies, actions: d.actions };
 }
 
 function askWhichHome(homes: HomeFacts[], expiry: string): Piece & { question: OpenQuestion } {

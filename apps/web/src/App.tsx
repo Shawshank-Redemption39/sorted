@@ -11,19 +11,21 @@ import { EditCook, Settings } from "./family/Settings";
 import { useFacts } from "./lib/data";
 import { useSession } from "./lib/session";
 import { isConfigured } from "./lib/supabase";
+import { CookSide, isCookLoginLink } from "./cook/CookSide";
+import { useCookFacts } from "./cook/data";
 
 export function App() {
+  const loc = useLocation();
   if (!isConfigured) return <NotConnected />;
-  return (
-    <div className="app">
-      <Family />
-    </div>
-  );
+  // One app, two sides. The cook's side lives under /cook, and her WhatsApp login link lands there.
+  const cook = isCookLoginLink(loc.hash) || loc.pathname === "/cook" || loc.pathname.startsWith("/cook/");
+  return <div className="app">{cook ? <CookSide /> : <Family />}</div>;
 }
 
 function Family() {
   const { loading, error, active, householdId } = useSession();
   const facts = useFacts(householdId);
+  const cook = useCookFacts();
   const loc = useLocation();
 
   if (error)
@@ -35,9 +37,11 @@ function Family() {
         </button>
       </div>
     );
-  if (loading) return <Spinner />;
+  if (loading || (!active && cook.isLoading)) return <Spinner />;
 
   if (!active) {
+    // A phone signed in as a cook, and in no family, opens on the cook's side.
+    if (cook.data && loc.pathname === "/") return <Navigate to="/cook" replace />;
     return (
       <Routes>
         <Route path="/create" element={<CreateHome />} />

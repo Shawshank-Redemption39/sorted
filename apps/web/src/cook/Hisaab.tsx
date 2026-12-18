@@ -1,0 +1,122 @@
+// Hisaab: what each home pays her, the days she worked, and a "Mil gaya" tick when it arrives.
+// Families pay her directly. Sorted only keeps the record, the same on both sides.
+import { useState } from "react";
+import { ErrorNote, useToast } from "../components/ui";
+import { rpc } from "../lib/data";
+import { ist, type CookHomeFacts, type PayMonth } from "../lib/engines";
+import { useCookFacts, useRefreshCook } from "./data";
+import { CookNav } from "./CookSide";
+import { rupees, useWords } from "./words";
+
+export function Hisaab() {
+  const w = useWords();
+  const f = useCookFacts().data;
+  const refresh = useRefreshCook();
+  const toast = useToast();
+  const [error, setError] = useState<string | null>(null);
+  const [upi, setUpi] = useState<string | null>(null);
+  if (!f) return <div className="page" />;
+  const month = `${ist(new Date()).date.slice(0, 7)}-01`;
+  const total = f.homes.reduce((sum, h) => sum + (h.pay.monthly_inr ?? 0), 0);
+  const upiValue = upi ?? f.cook.upi_id ?? "";
+
+  const run = async (fn: string, args: Record<string, unknown>, done?: string) => {
+    setError(null);
+    try {
+      await rpc(fn, args);
+      await refresh();
+      if (done) toast.show({ text: done });
+      return true;
+    } catch (e) {
+      const msg = String((e as Error)?.message ?? "");
+      setError(/naam@bank/.test(msg) ? w.t("upi_bad") : /fetch|network/i.test(msg) ? w.t("offline") : w.t("error_generic"));
+      return false;
+    }
+  };
+
+  return (
+    <div className="page">
+      <div className="top">
+        <div className="stack tight">
+          <span className="small muted">
+            {w.t("tab_pay")} · {w.monthName(month)}
+          </span>
+          <h1>
+            {rupees(total)} <span className="h1-sub">{w.t("this_month")}</span>
+          </h1>
+        </div>
+      </div>
+      <ErrorNote error={error} />
+      {f.homes.map((h) => (
+        <HomePayCard key={h.household.id} home={h} thisMonth={month} onTick={(m, on) => run("cook_pay_received", { p_household: h.household.id, p_month: m, p_on: on })} />
+      ))}
+      <div className="card">
+        <label htmlFor="upi">
+          <b>{w.t("upi_title")}</b>
+        </label>
+        <span className="small muted">{w.t("upi_why")}</span>
+        <div className="row">
+          <input id="upi" className="input" placeholder="naam@bank" autoCapitalize="none" autoCorrect="off" value={upiValue} onChange={(e) => setUpi(e.target.value)} />
+          <button className="btn sm" disabled={upi === null || upi.trim() === (f.cook.upi_id ?? "")} onClick={async () => (await run("cook_save_settings", { p_upi_id: upiValue }, w.t("saved"))) && setUpi(null)}>
+            {w.t("save")}
+          </button>
+        </div>
+      </div>
+      <p className="small muted center">{w.t("money_direct")}</p>
+      <CookNav />
+      {toast.node}
+    </div>
+  );
+}
+
+function HomePayCard({ home, thisMonth, onTick }: { home: CookHomeFacts; thisMonth: string; onTick: (month: string, on: boolean) => void }) {
+  const w = useWords();
+  const pay = home.pay;
+  return (
+    <div className="card">
+      <div className="row between">
+        <div className="job-home">{home.household.name}</div>
+        {pay.monthly_inr !== null && <div className="amount">{rupees(pay.monthly_inr)}</div>}
+      </div>
+      {pay.monthly_inr === null && <div className="line">{w.t("pay_not_set")}</div>}
+      {pay.months.map((m) => (
+        <MonthRow key={m.month} m={m} current={m.month === thisMonth} onTick={onTick} />
+      ))}
+    </div>
+  );
+}
+
+function MonthRow({ m, current, onTick }: { m: PayMonth; current: boolean; onTick: (month: string, on: boolean) => void }) {
+  const w = useWords();
+  const work = [w.t("days_worked", { n: m.days_worked }), m.leave_days ? w.t("leave_days", { n: m.leave_days }) : null].filter(Boolean).join(" · ");
+  // Nothing to show for an earlier month with no work and no payment.
+  if (!current && !m.days_worked && !m.paid_at && !m.received_at) return null;
+  const canTick = m.amount_inr !== null && (m.paid_at || !current);
+  return (
+    <div className="pay-month">
+      <div className="stack tight">
+        <b>
+          {w.monthName(m.month)}
+          {m.amount_inr !== null && (m.paid_at || m.received_at) ? ` · ${rupees(m.amount_inr)}` : ""}
+        </b>
+        <span className="small muted">{work}</span>
+        {m.received_at ? (
+          <span className="line go">✓ {w.t("got_it")}</span>
+        ) : m.paid_at ? (
+          <span className="line act">{w.t(m.method === "cash" ? "paid_by_cash" : "paid_by_upi")}</span>
+        ) : !current ? (
+          <span className="line">{w.t("not_paid_yet")}</span>
+        ) : null}
+      </div>
+      {m.received_at ? (
+        <button className="btn sm ghost" onClick={() => onTick(m.month, false)}>
+          {w.t("undo")}
+        </button>
+      ) : canTick ? (
+        <button className="btn sm" onClick={() => onTick(m.month, true)} aria-label={w.t("got_it_q")}>
+          ✓ {w.t("got_it")}
+        </button>
+      ) : null}
+    </div>
+  );
+}

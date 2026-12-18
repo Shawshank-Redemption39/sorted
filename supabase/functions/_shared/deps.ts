@@ -22,8 +22,13 @@ export function whatsappConfig(): WhatsAppConfig {
 
 let itemsCache: CatalogItem[] | null = null;
 
+/** The server's own connection to the database. Never handed to the app. */
+export function serverClient() {
+  return createClient(env("SUPABASE_URL")!, env("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+}
+
 export function botDeps(): BotDeps {
-  const db = createClient(env("SUPABASE_URL")!, env("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  const db = serverClient();
   const wa = whatsappConfig();
   const sarvamKey = env("SARVAM_API_KEY");
   const groqKey = env("GROQ_API_KEY");
@@ -59,6 +64,8 @@ export function botDeps(): BotDeps {
         : groqKey
           ? async (note, items) => (await readNoteWithGroq(groqKey, note, items, { model: env("GROQ_CHAT_MODEL") ?? "openai/gpt-oss-120b" })).map((c) => ({ item_id: c.item_id, action: c.action, amount: c.amount }))
           : undefined,
+    // Where the app is published, for the cook's one-time login link.
+    appUrl: env("APP_URL"),
     log: (...a) => console.error(...a),
   };
 }
