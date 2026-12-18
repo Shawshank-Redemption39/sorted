@@ -33,6 +33,14 @@ describe("choosing what to put in the cart", () => {
     expect(ranked[3]).toMatchObject({ fits: false, why: "Looks like powder" });
   });
 
+  it("reads a name with an apostrophe, and for a typed thing takes the cheapest pack", () => {
+    const list = [p("big", "Hershey's Chocolate Syrup", "1.3 kg", 39900), p("small", "Hershey's Chocolate Syrup", "200 g", 11500), p("mid", "Hershey's Chocolate Syrup", "623 g", 24000)];
+    for (const name of ["hersheys", "Hershey's", "hershey"]) {
+      const ranked = rankProducts({ item_id: null, name }, list);
+      expect(ranked.map((r) => [r.variantId, r.fits])).toEqual([["small", true], ["mid", true], ["big", true]]);
+    }
+  });
+
   it("puts what this home bought before first", () => {
     const paneer = { item_id: "paneer", name: "Paneer" };
     const list = [p("amul", "Amul Fresh Paneer", "200 g", 9500), p("mm", "Milky Mist Paneer", "200 g", 9900), p("tikka", "Paneer Tikka Masala", "300 g", 14000)];

@@ -112,17 +112,80 @@ function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: ZeptoFacts
   const { tap, busy, error } = useTap(f.household.id);
   const [paste, setPaste] = useState<string | null>(null); // Zepto's sign-in page, when the address has to be pasted back
   const [pasted, setPasted] = useState("");
+  const [opened, setOpened] = useState(false); // they have tapped through to Zepto's page
+  const [pasteHelp, setPasteHelp] = useState(false);
   const start = async () => {
     const r = await tap<{ url: string; paste: boolean }>("start");
     if (!r) return;
-    if (r.paste) {
-      setPaste(r.url);
-      window.open(r.url, "_blank", "noopener");
-    } else location.href = r.url;
+    // The steps come first, on their own screen; Zepto opens when the person taps step 1, not by itself.
+    if (r.paste) setPaste(r.url);
+    else location.href = r.url;
   };
   const finish = async () => {
     if (await tap("finish", { url: pasted })) onDone();
   };
+  const pasteNow = async () => {
+    setPasteHelp(false);
+    let text = "";
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      /* the phone said no: the box below takes it */
+    }
+    if (/[?&]code=/.test(text) && /[?&]state=/.test(text)) {
+      setPasted(text);
+      if (await tap("finish", { url: text })) onDone();
+    } else setPasteHelp(true);
+  };
+  if (paste)
+    return (
+      <>
+        <ZTop title="Connect Zepto" onBack={() => setPaste(null)} />
+        <div className="zp-banner">
+          <b>Three steps, about a minute.</b> Zepto will end on a page that says it can't load. That page is the key: you copy its address and bring it back here.
+        </div>
+        <div className={`zp-step${opened ? " done" : " now"}`}>
+          <span className="num">{opened ? <IconCheck size={16} /> : 1}</span>
+          <div className="body">
+            <strong>Sign in on Zepto</strong>
+            <span className="zp-sub">Zepto's own page opens. Enter your phone number and the OTP.</span>
+            <a className={`zp-btn${opened ? " ghost" : ""}`} href={paste} target="_blank" rel="noopener noreferrer" onClick={() => setOpened(true)}>
+              {opened ? "Open Zepto's sign-in again" : "Open Zepto's sign-in"}
+            </a>
+          </div>
+        </div>
+        <div className={`zp-step${opened ? " now" : ""}`}>
+          <span className="num">2</span>
+          <div className="body">
+            <strong>Copy the address of the page that won't load</strong>
+            <span className="zp-sub">After the OTP you'll see "can't connect" or "localhost". Nothing is wrong. Tap the address at the top of the browser, then Copy.</span>
+            <div className="zp-addr" aria-hidden="true">
+              <span className="bar">localhost/callback?code=…</span>
+              <span className="copy">Copy</span>
+            </div>
+          </div>
+        </div>
+        <div className={`zp-step${opened ? " now" : ""}`}>
+          <span className="num">3</span>
+          <div className="body">
+            <strong>Come back to this tab and paste</strong>
+            <span className="zp-sub">One tap. If your phone asks, allow Paste.</span>
+            <button className="zp-btn" disabled={busy !== null} onClick={pasteNow}>
+              {busy === "finish" ? "Connecting…" : "Paste and connect"}
+            </button>
+            {pasteHelp && <span className="zp-sub" style={{ color: "var(--act)" }}>That wasn't Zepto's address. Copy the whole address from the page that won't load, or paste it in the box.</span>}
+            <input className="input" placeholder="Or paste the address here" value={pasted} onChange={(e) => setPasted(e.target.value)} aria-label="The address from Zepto's sign-in" autoCapitalize="off" autoCorrect="off" />
+            {pasted.trim().length >= 10 && (
+              <button className="zp-btn ghost" disabled={busy !== null} onClick={finish}>
+                Finish connecting
+              </button>
+            )}
+          </div>
+        </div>
+        <ErrorNote error={error} />
+        <p className="zp-cap">This copy and paste goes away once Zepto adds Sorted to its list of apps.</p>
+      </>
+    );
   const bullet = (text: string) => (
     <div className="zp-bullet">
       <span className="dot">
@@ -151,36 +214,13 @@ function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: ZeptoFacts
         {bullet("You see Zepto's exact bill and pay yourself. Sorted never touches money")}
         {bullet("Disconnect any time, from the Zepto cart")}
       </div>
-      {!paste ? (
-        <>
-          <button className="zp-btn" disabled={busy !== null} onClick={start}>
-            {busy ? "Opening Zepto…" : z.needs_signin ? "Sign in to Zepto again" : "Connect Zepto"}
-          </button>
-          <button className="zp-btn ghost" onClick={onBack}>
-            Later, I'll use the market
-          </button>
-          <p className="zp-cap">Swiggy Instamart joins when Swiggy opens access</p>
-        </>
-      ) : (
-        <div className="zp-card pad" style={{ gap: 12 }}>
-          <span className="zp-lbl">Finish in three steps</span>
-          <span className="zp-bullet">
-            <span>
-              1. Sign in on Zepto's page with your phone number and OTP.{" "}
-              <a href={paste} target="_blank" rel="noopener noreferrer">
-                Open Zepto's sign-in
-              </a>
-            </span>
-          </span>
-          <span className="zp-bullet">2. After the OTP, your browser shows a page that won't load ("localhost"). That's expected. Copy the whole address from the top of that page.</span>
-          <span className="zp-bullet">3. Come back here and paste it.</span>
-          <input className="input" placeholder="Paste the address here" value={pasted} onChange={(e) => setPasted(e.target.value)} aria-label="The address from Zepto's sign-in" autoCapitalize="off" autoCorrect="off" />
-          <button className="zp-btn" disabled={busy !== null || pasted.trim().length < 10} onClick={finish}>
-            {busy === "finish" ? "Checking…" : "Finish connecting"}
-          </button>
-          <span className="zp-sub">This extra step goes away once Zepto adds Sorted to its list of apps.</span>
-        </div>
-      )}
+      <button className="zp-btn" disabled={busy !== null} onClick={start}>
+        {busy ? "Opening Zepto…" : z.needs_signin ? "Sign in to Zepto again" : "Connect Zepto"}
+      </button>
+      <button className="zp-btn ghost" onClick={onBack}>
+        Later, I'll use the market
+      </button>
+      <p className="zp-cap">Swiggy Instamart joins when Swiggy opens access</p>
       <ErrorNote error={error} />
     </>
   );
@@ -260,7 +300,9 @@ function Cart({ f, z, onBack, go }: { f: HomeFacts; z: ZeptoFacts; onBack: () =>
     setAsked(term);
     setFound(null);
     const r = await tap<{ products: Ranked[] }>("search", { q: term });
-    setFound(r?.products ?? []);
+    // The person is choosing, so every pack is shown, cheapest first; things that aren't it go last.
+    const all = r?.products ?? [];
+    setFound([...all.filter((p) => p.fits).sort((a, b) => a.pricePaise - b.pricePaise), ...all.filter((p) => !p.fits)]);
   };
   const add = async (p: Ranked) => {
     const { fits: _f, why: _w, ...product } = p;
@@ -374,14 +416,15 @@ function Cart({ f, z, onBack, go }: { f: HomeFacts; z: ZeptoFacts; onBack: () =>
           <input placeholder="Search Zepto, e.g. paneer" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search Zepto" enterKeyHint="search" />
           <span className="zp-tag">Zepto</span>
         </form>
-        {asked && <span className="zp-lbl">{found === null ? `Looking for ${asked} on Zepto…` : found.length ? `${asked} on Zepto now` : `Zepto has no ${asked} near you right now`}</span>}
+        {asked && <span className="zp-lbl">{found === null ? `Looking for ${asked} on Zepto…` : found.length ? `${asked} on Zepto now · cheapest first · tap one to add` : `Zepto has no ${asked} near you right now`}</span>}
         {found?.map((p, n) => (
           <button key={p.variantId} className="zp-opt" disabled={busy !== null || !p.inStock} onClick={() => add(p)}>
             <Thumb src={p.image} n={n} />
             <span style={{ flex: 1, minWidth: 0 }}>
-              <strong>{p.name}</strong>
+              <strong>{p.name}</strong> {n === 0 && p.fits && found.filter((x) => x.fits).length > 1 && <span className="zp-badge">Cheapest</span>}
+              {p.why === "Bought before" && <span className="zp-badge">You buy this</span>}
               <br />
-              <span className="zp-sub">{[p.pack, p.inStock ? p.why.toLowerCase() : "out of stock"].filter(Boolean).join(" · ")}</span>
+              <span className="zp-sub">{[p.pack, !p.inStock ? "out of stock" : p.fits ? perUnit(p)?.text : p.why.toLowerCase()].filter(Boolean).join(" · ")}</span>
             </span>
             <span className="zp-price">{paiseText(p.pricePaise)}</span>
           </button>

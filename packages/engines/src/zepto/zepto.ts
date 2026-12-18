@@ -124,7 +124,8 @@ const TUNED: Record<string, Tuning> = {
   mustard_oil: { q: "mustard oil", must: ["mustard", "oil"], avoid: ["hair"], ml: 1000 },
 };
 
-const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9\u0900-\u097f]+/g, " ").trim().split(/\s+/).filter(Boolean);
+// "Hershey's" and "hersheys" are the same word: apostrophes go before the split.
+const words = (s: string) => s.toLowerCase().replace(/['\u2018\u2019]/g, "").replace(/[^a-z0-9\u0900-\u097f]+/g, " ").trim().split(/\s+/).filter(Boolean);
 const clean = (name: string) => name.replace(/ \(.*\)$/, "").trim();
 
 function tuning(w: Wanted): Tuning {

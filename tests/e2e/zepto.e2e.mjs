@@ -83,6 +83,13 @@ await page.getByRole("button", { name: /^Use Amul Fresh Paneer/ }).click();
 await see("Items on Zepto");
 await see("Amul Fresh Paneer");
 await shot("cart-swapped");
+// Searching shows every pack, cheapest first, and adds nothing until one is tapped.
+await page.getByLabel("Search Zepto").fill("paneer");
+await page.getByLabel("Search Zepto").press("Enter");
+await see("cheapest first");
+await see("Cheapest");
+await shot("cart-search");
+await page.getByLabel("Search Zepto").fill("");
 // One tap for one more, one tap to remove; the list can put it back.
 await page.getByRole("button", { name: "One more" }).first().click();
 await page.getByRole("group", { name: /How many Onion/ }).getByText("2").waitFor({ timeout: 8000 });
