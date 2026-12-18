@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
-import { BottomNav, Chip, ErrorNote, Icon, Sheet, Top } from "../components/ui";
+import { Chip, ErrorNote, Icon, Sheet, Top } from "../components/ui";
 import { rpc, useCatalog, useFacts, useHomeDishes, useRefreshFacts, type CatalogItem, type DishOption } from "../lib/data";
 import { addDays, checkDeadline, dayLabel, homeSummary, ist, isCookDay, isLocked, mealsOfDay, normalizeName, shortDay, whenLabel, type HomeFacts, type Meal, type NoCooking } from "../lib/engines";
 import { useSession } from "../lib/session";
+import { FamilyNav, isNotAgain } from "./common";
 import { friendlyError } from "../lib/supabase";
 
 /** /pick with no day: open the day the family should pick for now. */
@@ -120,7 +121,7 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
               <h3>
                 {dayLabel(date, today)} {meal}
               </h3>
-              <span className="small muted">{f.household.eaters} people</span>
+              <span className="small muted">{row?.people ?? f.household.eaters} people</span>
             </div>
             {chosen.length ? (
               <div className="picked">
@@ -143,7 +144,7 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
           <div className="stack">
             {catalog.isLoading && <p className="muted">Loading dishes…</p>}
             {shown.map((d) => (
-              <DishRow key={d.key} d={d} on={chosen.includes(d.key)} onClick={() => setChosen(chosen.includes(d.key) ? chosen.filter((x) => x !== d.key) : [...chosen, d.key])} />
+              <DishRow key={d.key} d={d} notAgain={isNotAgain(f, d)} on={chosen.includes(d.key)} onClick={() => setChosen(chosen.includes(d.key) ? chosen.filter((x) => x !== d.key) : [...chosen, d.key])} />
             ))}
           </div>
           <div className="section-title">Not cooking this {meal}?</div>
@@ -174,12 +175,12 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
           }}
         />
       )}
-      <BottomNav />
+      <FamilyNav />
     </div>
   );
 }
 
-function DishRow({ d, on, onClick }: { d: DishOption; on: boolean; onClick: () => void }) {
+function DishRow({ d, on, notAgain, onClick }: { d: DishOption; on: boolean; notAgain?: boolean; onClick: () => void }) {
   return (
     <button className={`dish${on ? " on" : ""}`} onClick={onClick}>
       <span className="tick">{on && <Icon name="check" />}</span>
@@ -187,6 +188,7 @@ function DishRow({ d, on, onClick }: { d: DishOption; on: boolean; onClick: () =
         <span className="name">
           {d.name}
           {d.own && <span className="small muted"> · yours</span>}
+          {notAgain && <span className="small muted"> · someone said “not again”</span>}
         </span>
         <span className="ings">{d.ingredients.length ? d.ingredients.map((i) => i.name.replace(/ \(.*\)$/, "")).join(", ") : "No ingredient list"}</span>
       </span>

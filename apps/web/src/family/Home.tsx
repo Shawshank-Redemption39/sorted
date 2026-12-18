@@ -1,8 +1,9 @@
 import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { BottomNav, Icon, StateDot, useToast } from "../components/ui";
+import { Icon, StateDot, useToast } from "../components/ui";
 import { rpc, useFacts } from "../lib/data";
-import { homeSummary, ist, type DayCards, type HomeFacts, type MealCard, type MealState } from "../lib/engines";
+import { homeSummary, ist, mealsToRate, notesFor, notesLine, payDue, peopleFor, rupeesText, monthName, type DayCards, type HomeFacts, type MealCard, type MealState } from "../lib/engines";
+import { DishLinks, FamilyNav, RateDish, SettingsGear, capital, useRun } from "./common";
 import { checkMessage, todayMenu } from "../../../../packages/engines/src/conversation/cook.ts";
 import { useSession } from "../lib/session";
 
@@ -33,7 +34,6 @@ export function Home() {
   if (!f) return <div className="page" />;
   const now = new Date();
   const s = homeSummary(f, now);
-  const open = f.list.filter((r) => !r.bought_at);
   const seen = active?.events_seen_at ? Date.parse(active.events_seen_at) : 0;
   const cook = f.cook?.name ?? "your cook";
 
@@ -52,6 +52,7 @@ export function Home() {
     <div className="page">
       <div className="top">
         <h1>{f.household.name}</h1>
+        <SettingsGear />
       </div>
       <div className="headline">
         <span className="kicker">{ist(now).date === s.next.date ? "Today" : "Next up"}</span>
@@ -62,6 +63,9 @@ export function Home() {
           </Link>
         )}
       </div>
+
+      <PayReminder facts={f} />
+      <RateMeals facts={f} />
 
       <DayCard title="Today" day={{ date: ist(now).date, label: "Today", cards: s.today, deadline: null }} cook={cook} />
       {s.soon.map((d) => (
@@ -95,12 +99,14 @@ export function Home() {
       <ShareMenu facts={f} />
       <NotifyOptIn />
       {toast.node}
-      <BottomNav listCount={open.length} />
+      <FamilyNav />
     </div>
   );
 }
 
 function DayCard({ title, day, cook }: { title: string; day: DayCards; cook: string }) {
+  const { householdId } = useSession();
+  const f = useFacts(householdId).data!;
   const off = day.cards.length && day.cards.every((c) => c.state === "not_picked" && /is off|on leave/.test(c.line));
   const yours = day.cards.some((c) => c.state === "check_yourself");
   return (
@@ -110,7 +116,7 @@ function DayCard({ title, day, cook }: { title: string; day: DayCards; cook: str
         {off ? (
           <p className="muted">{day.cards[0]!.line}. Nothing to plan with her.</p>
         ) : (
-          day.cards.map((c) => <MealLine key={c.meal.meal} c={c} />)
+          day.cards.map((c) => <MealLine key={c.meal.meal} c={c} f={f} />)
         )}
         {yours && (
           <Link className="btn sm secondary" to={`/check/${day.date}`}>
@@ -123,16 +129,18 @@ function DayCard({ title, day, cook }: { title: string; day: DayCards; cook: str
   );
 }
 
-export function MealLine({ c }: { c: MealCard }) {
+export function MealLine({ c, f }: { c: MealCard; f: HomeFacts }) {
   const tone = TONE[c.state];
   const canChange = !c.locked && c.state !== "cooked";
+  const notes = notesLine(notesFor(f, c.meal.date, c.meal.meal), peopleFor(f, c.meal), c.meal.meal);
   return (
     <div className="meal">
       <StateDot tone={tone} />
       <div className="grow stack tight">
         <span className="what">{c.meal.meal[0]!.toUpperCase() + c.meal.meal.slice(1)}</span>
-        {c.meal.dishes.length > 0 && <span className="dishes">{c.meal.dishes.map((d) => d.name).join(", ")}</span>}
+        <DishLinks m={c.meal} />
         <span className={`line${tone === "act" ? " act" : tone === "go" ? " go" : ""}`}>{c.line}</span>
+        {notes && c.state !== "no_cooking" && <span className="line">{capital(notes)}</span>}
       </div>
       {canChange && (
         <Link className="btn sm ghost" to={`/pick/${c.meal.date}/${c.meal.meal}`}>
@@ -187,4 +195,44 @@ function timeAgo(iso: string, now: Date): string {
   if (mins < 60) return `${mins}m`;
   const h = Math.round(mins / 60);
   return h < 24 ? `${h}h` : `${Math.round(h / 24)}d`;
+}
+
+/** From the 1st, until it's marked paid: time to pay the cook for last month. */
+function PayReminder({ facts: f }: { facts: HomeFacts }) {
+  const due = payDue(f.pay, ist(new Date()).date);
+  if (!due?.remind || !f.cook) return null;
+  return (
+    <Link className="card pay-due" to="/money" style={{ textDecoration: "none", color: "inherit" }}>
+      <span className="small muted">{f.cook.name}'s pay</span>
+      <h3>
+        Time to pay {f.cook.name} for {monthName(due.month.month)}
+      </h3>
+      <span className="line">
+        {due.month.amount_inr !== null ? rupeesText(due.month.amount_inr) : ""} · {due.month.days_worked} days cooked
+        {due.month.leave_days ? ` · ${due.month.leave_days} off` : ""}
+      </span>
+      <span className="btn sm">Pay by UPI or mark as paid</span>
+    </Link>
+  );
+}
+
+/** After a meal: one tap per dish. Dislikes stay at home and shape what Sorted suggests. */
+function RateMeals({ facts: f }: { facts: HomeFacts }) {
+  const { run, error } = useRun();
+  const meals = mealsToRate(f, ist(new Date()).date);
+  if (!meals.length) return null;
+  const m = meals[0]!;
+  return (
+    <div className="card">
+      <h3>How was {m.date === ist(new Date()).date ? "today's" : "yesterday's"} {m.meal}?</h3>
+      {m.dishes.map((d) => (
+        <div key={d.position} className="stack tight">
+          <b>{d.name}</b>
+          <RateDish f={f} m={m} position={d.position} onRate={(r) => run("rate_dish", { p_meal: m.id, p_position: d.position, p_rating: r })} />
+        </div>
+      ))}
+      <span className="small muted">Only "Loved it" reaches {f.cook?.name ?? "your cook"}, as a count. Never who said it, and never the rest.</span>
+      {error && <div className="error">{error}</div>}
+    </div>
+  );
 }

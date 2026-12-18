@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
-import { BottomNav, Chip, Icon, Top, useToast } from "../components/ui";
+import { Chip, Icon, Top, useToast } from "../components/ui";
 import { rpc, useCatalog, useFacts, useRefreshFacts } from "../lib/data";
 import { dayLabel, ist, normalizeName, whenLabel, type ListRow } from "../lib/engines";
 import { useSession } from "../lib/session";
+import { FamilyNav } from "./common";
 import { friendlyError } from "../lib/supabase";
 
 const SHOPS = [
@@ -54,7 +55,7 @@ export function List() {
 
   return (
     <div className="page">
-      <Top title="List" />
+      <Top back="/kitchen" title="Shopping list" />
       {!open.length && (
         <div className="card flat">
           <h3>Nothing to buy</h3>
@@ -132,7 +133,7 @@ export function List() {
         </>
       )}
       {toast.node}
-      <BottomNav listCount={open.length} />
+      <FamilyNav />
     </div>
   );
 }

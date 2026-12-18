@@ -79,6 +79,7 @@ function HomePayCard({ home, thisMonth, onTick }: { home: CookHomeFacts; thisMon
         {pay.monthly_inr !== null && <div className="amount">{rupees(pay.monthly_inr)}</div>}
       </div>
       {pay.monthly_inr === null && <div className="line">{w.t("pay_not_set")}</div>}
+      <KindWordsLine home={home} />
       {pay.months.map((m) => (
         <MonthRow key={m.month} m={m} current={m.month === thisMonth} onTick={onTick} />
       ))}
@@ -119,4 +120,13 @@ function MonthRow({ m, current, onTick }: { m: PayMonth; current: boolean; onTic
       ) : null}
     </div>
   );
+}
+
+/** Only the kind part of the family's feedback reaches her: thank-yous and dishes people loved. */
+function KindWordsLine({ home }: { home: CookHomeFacts }) {
+  const w = useWords();
+  const k = home.kind_words;
+  if (!k || (!k.thanks && !k.loved.length)) return null;
+  const bits = [k.thanks ? w.t("thanks_n", { home: home.household.name, n: k.thanks }) : null, ...k.loved.map((d) => w.t("loved_n", { dish: w.dish(d), n: d.count }))].filter(Boolean);
+  return <div className="note kind">{bits.join(". ")}.</div>;
 }

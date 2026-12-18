@@ -61,14 +61,14 @@ export function MealScreen() {
   }
 
   const readOut = () =>
-    speak(w.lang, [h.household.name, w.meal(meal.meal), w.t("people", { n: h.household.eaters }), ...meal.dishes.map((d) => `${w.dish(d)}. ${w.t("needs")}: ${w.list(d.ingredients.map(w.item))}`)].join(". "));
+    speak(w.lang, [h.household.name, w.meal(meal.meal), w.t("people", { n: meal.people ?? h.household.eaters }), ...meal.dishes.map((d) => `${w.dish(d)}. ${w.t("needs")}: ${w.list(d.ingredients.map(w.item))}`)].join(". "));
 
   return (
     <div className="page no-nav">
       <Top back="/cook" title={h.household.name} right={f.cook.read_aloud && canSpeak() && decided ? <button className="btn sm ghost" onClick={readOut}>🔊 {w.t("listen")}</button> : undefined} />
       <div className="job-when">
         {dayWord} · {w.meal(meal.meal)} · {h.schedule.arrives_at}
-        {decided ? ` · ${w.t("people", { n: h.household.eaters })}` : ""}
+        {decided ? ` · ${w.t("people", { n: meal.people ?? h.household.eaters })}` : ""}
       </div>
       <ErrorNote error={error} />
 
@@ -83,6 +83,7 @@ export function MealScreen() {
           {meal.dishes.map((d) => (
             <DishCard key={d.position} dish={d} />
           ))}
+          {meal.keep_food ? <div className="note">{w.t("keep_food", { n: meal.keep_food })}</div> : null}
           <SuppliesLine meal={meal} />
           {meal.cooked_at && <div className="pill go big">✓ {w.t("cooked")}</div>}
         </>
@@ -167,6 +168,7 @@ function DishCard({ dish }: { dish: CookDish }) {
   return (
     <div className="card">
       <div className="dish-name">{w.dish(dish)}</div>
+      {(dish.left_out ?? []).length > 0 && <div className="line act">{w.t("leave_out", { items: w.list((dish.left_out ?? []).map(w.item)) })}</div>}
       {!open || !full.data ? (
         <>
           {dish.ingredients.length > 0 && (

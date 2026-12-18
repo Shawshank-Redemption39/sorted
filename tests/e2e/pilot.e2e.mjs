@@ -52,7 +52,7 @@ await page.waitForURL(APP + "/");
 await shot("home-day-0");
 
 // Pick: the app opens the day to pick for now
-await page.getByRole("link", { name: "Pick" }).last().click();
+await page.goto(`${APP}/pick`);
 await page.waitForURL(/pick\//);
 await page.getByText("Matar paneer", { exact: true }).click();
 await page.getByText("Roti", { exact: true }).first().click();

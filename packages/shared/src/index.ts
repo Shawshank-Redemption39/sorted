@@ -62,6 +62,14 @@ export interface DishInMeal {
   name: string;
   ingredients: Ingredient[]; // main ingredients only: never salt, oil or everyday masalas
   made?: Made | null; // after cooking, she can say how much she made
+  left_out?: Ingredient[]; // the home asked to leave these out: she is told "X nahi"
+}
+
+/** The family's view of a dish in a meal: also Sorted's own ingredients, and whether it was changed. */
+export interface FamilyDish extends DishInMeal {
+  base?: Ingredient[]; // the dish's ingredients before this home's changes
+  changed?: boolean;
+  this_meal_only?: boolean;
 }
 
 /** How much she made of a dish: less than usual, the usual amount, or more. */
@@ -84,6 +92,8 @@ export interface MealRow {
   menu_sent_at: IsoDateTime | null; // last menu (or change) she was sent
   started_at: IsoDateTime | null; // she tapped Shuru
   cooked_at: IsoDateTime | null; // she tapped Ho gaya
+  people?: number; // how many eat: the home's number, less who is out, plus guests
+  keep_food?: number; // people coming late: keep their food
 }
 
 // ---------- Shopping list ----------
@@ -122,6 +132,73 @@ export interface HomeFacts {
   events: HomeEvent[]; // the latest 30
   last_cook_message_at: IsoDateTime | null; // her latest message about this home
   pay?: (HomePay & { upi_id: string | null }) | null; // the cook's pay for this home; her UPI ID once she said Haan
+  // The family's side, part 2. Optional so older test fixtures still type-check.
+  me?: { id: Uuid; username: string; role: MemberRole } | null;
+  notes?: MealNote[]; // out tonight, guests, late
+  feedback?: DishFeedback[]; // the last week's taps after meals
+  not_again?: string[]; // dish keys ("d:rajma", "h:<id>") someone said "not again" to lately
+  dish_changes?: DishChange[]; // this home's usual way with a dish
+  suggestions?: Suggestion[]; // the Table
+  approvals?: WeekApproval[];
+  thanks?: { this_month: number; mine_today: boolean | null } | null;
+}
+
+// ---------- The family's side, part 2 ----------
+
+export type NoteKind = "out" | "guest" | "late";
+
+export interface MealNote {
+  id: Uuid;
+  date: IsoDate;
+  meal: Meal;
+  kind: NoteKind;
+  count: number;
+  member_id: Uuid | null;
+  by: string | null;
+}
+
+export type Rating = "loved" | "fine" | "not_again";
+
+export interface DishFeedback {
+  meal_id: Uuid;
+  position: number;
+  member_id: Uuid;
+  by: string | null;
+  rating: Rating;
+}
+
+export interface DishChange {
+  dish_key: string;
+  left_out: string[];
+  added: { item_id: string | null; name: string }[];
+}
+
+export interface SuggestionComment {
+  id: Uuid;
+  by: string | null;
+  body: string;
+  created_at: IsoDateTime;
+}
+
+export interface Suggestion {
+  id: Uuid;
+  date: IsoDate;
+  meal: Meal;
+  dish_id: string | null;
+  home_dish_id: Uuid | null;
+  name: string;
+  by: string | null;
+  by_id: Uuid | null;
+  status: "open" | "added" | "dropped";
+  decided_by: string | null;
+  created_at: IsoDateTime;
+  comments: SuggestionComment[];
+}
+
+export interface WeekApproval {
+  week_start: IsoDate; // a Monday
+  by: string | null;
+  at: IsoDateTime;
 }
 
 // ---------- The cook's pay (Hisaab) ----------
@@ -169,6 +246,12 @@ export interface CookHomeFacts {
   schedule: CookSchedule;
   meals: CookMealRow[];
   pay: HomePay;
+  kind_words?: KindWords; // this month: thank-yous and dishes people loved. Never dislikes, never names.
+}
+
+export interface KindWords {
+  thanks: number;
+  loved: { name: string; name_hi: string | null; count: number }[];
 }
 
 /** Everything the cook's side shows, in one read: what cook_facts() returns. */

@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { BottomNav, Chip, ErrorNote, Top, useToast } from "../components/ui";
+import { Chip, ErrorNote, Top, useToast } from "../components/ui";
 import { rpc, useFacts, usePeople, useRefreshFacts } from "../lib/data";
 import { addDays, clock, formatHouseCode, ist, shortDay, type Weekday } from "../lib/engines";
 import { useSession } from "../lib/session";
+import { FamilyNav } from "./common";
 import { friendlyError } from "../lib/supabase";
 import { CookForm } from "./Setup";
 
@@ -33,7 +34,7 @@ export function Settings() {
 
   return (
     <div className="page">
-      <Top title="Settings" />
+      <Top back="/" title="Settings" />
       <ErrorNote error={error} />
 
       <div className="section-title">Your cook</div>
@@ -135,7 +136,7 @@ export function Settings() {
         <span className="small muted">Signed in as {active?.username}. Use the same name and the house code to come back.</span>
       </div>
       {toast.node}
-      <BottomNav />
+      <FamilyNav />
     </div>
   );
 }
