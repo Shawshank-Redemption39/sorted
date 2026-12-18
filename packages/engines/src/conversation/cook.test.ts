@@ -1,6 +1,6 @@
 // The daily conversation with Rekha, as stories: the Sharma home from the build spec.
 import { describe, expect, it } from "vitest";
-import { decideCook, parseCook, spokenName, sweepHome, type CookInput, type OpenQuestion } from "./cook.ts";
+import { LOGIN_LINK_SLOT, decideCook, parseCook, spokenName, sweepHome, type CookInput, type OpenQuestion } from "./cook.ts";
 import { readNote } from "../voice/ruleReader.ts";
 import { at, D, DISHES, meal, row, sharma } from "../meals/fixtures.ts";
 import type { HomeFacts } from "../../../shared/src/index.ts";
@@ -181,6 +181,18 @@ describe("first time and strangers", () => {
     const yes = say("Haan", f, at(16, "10:32"), first.question as OpenQuestion);
     expect(yes.actions[0]).toEqual({ type: "consent", household_ids: ["H1"] });
     expect(yes.replies).toHaveLength(3);
+  });
+
+  it("her first message is Login (from the app): Haan then sends the link she asked for", () => {
+    const f = noHaan(sharma(week()));
+    const first = say("Login", f, at(16, "10:31"));
+    expect(first.replies[0]!.body).toContain("sirf khane ke kaam ke liye");
+    expect(first.actions).toEqual([]); // no link before her Haan
+    expect(first.question).toMatchObject({ type: "consent", then_login: true });
+    const yes = say("Haan", f, at(16, "10:32"), first.question as OpenQuestion);
+    expect(yes.actions).toEqual([{ type: "consent", household_ids: ["H1"] }, { type: "login_link" }]);
+    expect(yes.replies.map((r) => r.body).join("\n")).toContain(LOGIN_LINK_SLOT);
+    expect(yes.replies.every((r) => r.household_id === null)).toBe(true);
   });
 
   it("a home that adds her later gets nothing until she says Haan for it", () => {

@@ -23,7 +23,7 @@ export const LOGIN_LINK_SLOT = "{{login_link}}";
 export type Via = "whatsapp" | "app";
 
 export type OpenQuestion =
-  | { type: "consent"; household_ids?: string[]; expires_at: string } // no list: every home she hasn't said Haan for
+  | { type: "consent"; household_ids?: string[]; expires_at: string; then_login?: boolean } // no list: every home she hasn't said Haan for; then_login: she asked for the app link first
   | { type: "which_home"; options: { number: number; household_id: string; name: string }[]; expires_at: string }
   | { type: "check"; household_id: string; date: IsoDate; meal_ids: string[]; expires_at: string }
   | { type: "what_missing"; household_id: string; date: IsoDate | null; meal_ids: string[]; tries: number; expires_at: string }
@@ -313,6 +313,11 @@ export function decideCook(input: CookInput): CookDecision {
   return decideForHomes({ ...input, homes: agreed });
 }
 
+/** Her one-time app link. The slot is filled in by the bot, only for her own number. */
+function loginReply(homes: HomeFacts[]): Out {
+  return { household_id: null, body: `${listHindi(homes.map((h) => h.household.name))} ke liye Sorted app ka link:\n${LOGIN_LINK_SLOT}\n15 minute tak chalega, sirf ek baar. Yeh link kisi aur ko mat bhejiye.` };
+}
+
 /** Asking for her Haan: the first time, or when she names a home that added her later. Null: carry on. */
 function consentStep(input: CookInput, agreed: HomeFacts[], pending: HomeFacts[]): CookDecision | null {
   const { now } = input;
@@ -330,6 +335,14 @@ function consentStep(input: CookInput, agreed: HomeFacts[], pending: HomeFacts[]
     const which = whichHome({ message: input.text, homes: cookHomes(nowAgreed), openConversationLinkId: lastHome, now: ist(now).time });
     const resolved = which.kind === "home" ? byId.get(which.link_id) ?? null : null;
     const home = resolved ?? (nowAgreed.length === 1 ? nowAgreed[0]! : null);
+    // She tapped "WhatsApp se login" before saying Haan: after her Haan, the link she asked for.
+    if (open?.type === "consent" && open.then_login) {
+      return out(
+        [{ household_id: null, body: "Shukriya!" }, loginReply(nowAgreed)],
+        [{ type: "consent", household_ids: ids(asked) }, { type: "login_link" }],
+        null,
+      );
+    }
     const v = home ? visitReply(home, now) : askWhichHome(nowAgreed, expiry);
     return out(
       [{ household_id: null, body: "Shukriya! Ab se ghar pahunch kar bas ghar ka naam likhiye." }, ...v.replies],
@@ -358,7 +371,7 @@ function consentStep(input: CookInput, agreed: HomeFacts[], pending: HomeFacts[]
         },
       ],
       [],
-      { type: "consent", expires_at: expiry },
+      { type: "consent", expires_at: expiry, ...(intent.kind === "login" ? { then_login: true } : {}) },
     );
   }
 
@@ -407,10 +420,7 @@ function decideForHomes(input: CookInput): CookDecision {
   // Buttons and short commands work at any time.
   const home = resolved;
   if (intent.kind === "login") {
-    return out(
-      [{ household_id: null, body: `${listHindi(homes.map((h) => h.household.name))} ke liye Sorted app ka link:\n${LOGIN_LINK_SLOT}\n15 minute tak chalega, sirf ek baar. Yeh link kisi aur ko mat bhejiye.` }],
-      [{ type: "login_link" }],
-    );
+    return out([loginReply(homes)], [{ type: "login_link" }]);
   }
   if (intent.kind === "started" || intent.kind === "cooked") {
     if (!home) return askOrNone(which, homes, expiry);
