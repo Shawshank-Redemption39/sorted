@@ -4,13 +4,10 @@
 import { Link } from "react-router-dom";
 import { Top } from "../components/ui";
 import { useFacts } from "../lib/data";
-import { DAY_NEEDS, addDays, average, eatenDays, ist, shortDay, type EatenMeal } from "../lib/engines";
-import { pastPlates, useFood, useMealsBetween } from "../lib/food";
+import { addDays, ist, shortDay } from "../lib/engines";
+import { nutritionSummary, useFood, useMealsBetween } from "../lib/food";
 import { useSession } from "../lib/session";
 import { FamilyNav } from "./common";
-
-/** Lunch and dinner together are about two thirds of a day's food (ICMR-NIN meal pattern). */
-const SHARE: Record<string, number> = { breakfast: 0.25, lunch: 0.35, dinner: 0.3 };
 
 export function Eaten() {
   const { householdId } = useSession();
@@ -22,19 +19,8 @@ export function Eaten() {
   if (!f || !food || !past) return <div className="page" />;
 
   const people = f.household.eaters;
-  const eaten = past.filter((m) => m.dishes.length && (m.date < today || m.cooked));
-  const meals: EatenMeal[] = eaten.map((m) => ({ date: m.date, meal: m.meal, people, plates: pastPlates(food, m, people) }));
-  const days = eatenDays(meals);
-  const avg = average(days);
-  const mealKinds = ["breakfast", "lunch", "dinner"].filter((k) => eaten.some((m) => m.meal === k));
-  const share = mealKinds.reduce((s, k) => s + (SHARE[k] ?? 0.3), 0) || 0.65;
-  const need = { kcal: Math.round((DAY_NEEDS.kcal * share) / 50) * 50, protein: Math.round(DAY_NEEDS.protein * share), carbs: Math.round(DAY_NEEDS.carbs * share), fat: Math.round(DAY_NEEDS.fat * share) };
-  const lowProtein = days.filter((d) => d.protein < need.protein * 0.8).length;
-  const veg = new Set<string>();
-  for (const m of meals) for (const p of m.plates) for (const l of p.lines) if (food.items.get(l.item_id)?.shelf === "vegetables" && l.role === "main") veg.add(l.item_id);
-  const week = Array.from({ length: 7 }, (_, i) => addDays(from, i));
+  const { days, avg, need, lowProtein, veg, week, which } = nutritionSummary(food, past, people, today);
   const top = Math.max(need.kcal * 1.25, ...days.map((d) => d.kcal));
-  const which = mealKinds.length ? mealKinds.map((k) => k).join(" and ") : "lunch and dinner";
 
   return (
     <div className="page">
@@ -76,7 +62,7 @@ export function Eaten() {
             <Balance name="Protein" value={avg!.protein} need={need.protein} unit="g" warn={lowProtein >= 3 ? `Low on ${lowProtein} days` : null} />
             <Balance name="Carbs" value={avg!.carbs} need={need.carbs} unit="g" />
             <Balance name="Fat" value={avg!.fat} need={need.fat} unit="g" />
-            <Balance name="Vegetables" value={veg.size} need={12} unit="kinds" week />
+            <Balance name="Vegetables" value={veg} need={12} unit="kinds" week />
           </div>
 
           {lowProtein >= 3 && (
@@ -90,10 +76,26 @@ export function Eaten() {
           )}
         </>
       )}
-      <p className="small muted">
-        Estimates from each dish's recipe and {people} people eating, using Indian food tables (IFCT 2017, ICMR-NIN). Only meals planned in Sorted count, so breakfast and snacks
-        outside it are not in these numbers. Goals are the share of a moderately active adult's day (ICMR-NIN 2020) for {which}.
-      </p>
+      <div className="card">
+        <span className="label">How Sorted works this out</span>
+        <ol className="how">
+          <li>
+            <b>The recipe.</b> Every dish has its ingredients with amounts for 4 people (rajma: 200 g rajma, 2 onions, 3 tomatoes, about 20 g oil in the tadka), scaled to the {people} people
+            who eat at your home. What you leave out is dropped; what you add is counted.
+          </li>
+          <li>
+            <b>What's in each ingredient.</b> Calories, protein, carbs and fat in 100 g of it, from India's food tables (IFCT 2017, ICMR-National Institute of Nutrition).
+          </li>
+          <li>
+            <b>One plate.</b> The whole pot added up, divided by the people eating. A day is every plate of that day's {which}.
+          </li>
+          <li>
+            <b>The goal.</b> A moderately active adult needs about 2,000 kcal and 60 g protein a day (ICMR-NIN 2020). Only {which} planned in Sorted count here, so the goal is their share: about{" "}
+            {need.kcal.toLocaleString("en-IN")} kcal and {need.protein} g protein.
+          </li>
+        </ol>
+        <span className="small muted">These are estimates: the real amount depends on your cook's hand and the size of the vegetables. Good for spotting a pattern, like protein running low, not for exact counting. Your own dishes have no amounts, so they are a rougher guess.</span>
+      </div>
       <FamilyNav />
     </div>
   );

@@ -3,7 +3,7 @@
 // engine (packages/engines/src/family/nutrition.ts). The cook's side never loads any of this.
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "./supabase";
-import { packGrams, plateOf, type ItemFacts, type Plate, type RecipeLine } from "./engines";
+import { DAY_NEEDS, addDays, average, eatenDays, packGrams, plateOf, weekFoodCost, type EatenMeal, type ItemFacts, type Plate, type RecipeLine } from "./engines";
 
 export interface Food {
   items: Map<string, ItemFacts>;
@@ -142,5 +142,46 @@ export function pastPlates(food: Food, m: PastMeal, people: number): Plate[] {
   return m.dishes.map((d) => {
     const mains = d.dish_id ? (food.recipes.get(d.dish_id) ?? []).filter((l) => l.role === "main").map((l) => ({ item_id: l.item_id, name: l.item_id })) : [];
     return plateFor(food, { dish_id: d.dish_id, ingredients: [...mains, ...d.ingredients], left_out: d.left_out }, people);
+  });
+}
+
+/** Lunch and dinner together are about two thirds of a day's food (ICMR-NIN meal pattern). */
+const SHARE: Record<string, number> = { breakfast: 0.25, lunch: 0.35, dinner: 0.3 };
+
+/** The last 7 days, per person a day, against the share of a day's need those meals cover. */
+export function nutritionSummary(food: Food, past: PastMeal[], people: number, today: string) {
+  const from = addDays(today, -6);
+  const eaten = past.filter((m) => m.dishes.length && m.date >= from && (m.date < today || m.cooked));
+  const meals: EatenMeal[] = eaten.map((m) => ({ date: m.date, meal: m.meal, people, plates: pastPlates(food, m, people) }));
+  const days = eatenDays(meals);
+  const avg = average(days);
+  const mealKinds = ["breakfast", "lunch", "dinner"].filter((k) => eaten.some((m) => m.meal === k));
+  const share = mealKinds.reduce((s, k) => s + (SHARE[k] ?? 0.3), 0) || 0.65;
+  const need = { kcal: Math.round((DAY_NEEDS.kcal * share) / 50) * 50, protein: Math.round(DAY_NEEDS.protein * share), carbs: Math.round(DAY_NEEDS.carbs * share), fat: Math.round(DAY_NEEDS.fat * share) };
+  const lowProtein = days.filter((d) => d.protein < need.protein * 0.8).length;
+  const veg = new Set<string>();
+  for (const m of meals) for (const p of m.plates) for (const l of p.lines) if (food.items.get(l.item_id)?.shelf === "vegetables" && l.role === "main") veg.add(l.item_id);
+  const week = Array.from({ length: 7 }, (_, i) => addDays(from, i));
+  const which = mealKinds.length ? mealKinds.join(" and ") : "lunch and dinner";
+  return { days, avg, need, lowProtein, veg: veg.size, week, which };
+}
+
+/** This Monday-to-Sunday week: what was cooked and what is still planned, costed. */
+export function weekSpend(food: Food, meals: PastMeal[], people: number, today: string) {
+  const toEat = (ms: PastMeal[]): EatenMeal[] => ms.filter((m) => m.dishes.length).map((m) => ({ date: m.date, meal: m.meal, people, plates: pastPlates(food, m, people) }));
+  const doneMeals = meals.filter((m) => m.dishes.length && (m.date < today || m.cooked));
+  const restMeals = meals.filter((m) => m.dishes.length && !doneMeals.includes(m));
+  return { done: weekFoodCost(toEat(doneMeals)), planned: weekFoodCost(toEat(restMeals)), cooked: doneMeals.length, stillPlanned: restMeals.length };
+}
+
+export function useFoodBudget(householdId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["food-budget", householdId],
+    enabled: Boolean(householdId),
+    queryFn: async () => {
+      const { data, error } = await supabase.from("households").select("food_budget_week_inr").eq("id", householdId!).single();
+      if (error) throw error;
+      return (data as { food_budget_week_inr: number | null }).food_budget_week_inr;
+    },
   });
 }
