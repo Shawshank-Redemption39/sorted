@@ -69,6 +69,11 @@ await db.query("update public.links set created_at = now() - interval '45 days',
 await page.goto(APP);
 await page.waitForTimeout(1500);
 await shot("today");
+// What a phone shows mid-scroll: content passing under the bottom bar must stay readable.
+await page.evaluate(() => window.scrollTo(0, 420));
+await page.waitForTimeout(300);
+await page.screenshot({ path: `${OUT}/today-phone-view.png` });
+await page.evaluate(() => window.scrollTo(0, 0));
 
 // After the meal: Loved it for aloo gobi, Not again for roti.
 await page.getByRole("group", { name: "How was it?" }).first().getByRole("button", { name: "Loved it" }).click();
