@@ -1,4 +1,5 @@
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { useEffect } from "react";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { Spinner } from "./components/ui";
 import { CreateHome, JoinHome, Waiting, Welcome } from "./family/Welcome";
 import { Setup } from "./family/Setup";
@@ -28,6 +29,32 @@ export function App() {
   return <div className="app">{cook ? <CookSide /> : <Family />}</div>;
 }
 
+// A link to a page inside the app, opened on a phone that is not in a home yet: the person first
+// joins or creates a home, and is then taken to the page they asked for. Someone already in a home
+// goes straight there.
+const AFTER_KEY = "sorted-after-welcome";
+const FRONT_DOOR = ["/", "/create", "/join", "/tour"];
+function rememberWhereTo(path: string, search: string) {
+  if (!FRONT_DOOR.includes(path) && !path.startsWith("/setup") && !path.startsWith("/cook")) sessionStorage.setItem(AFTER_KEY, path + search);
+}
+function whereTo(): string | null {
+  const to = sessionStorage.getItem(AFTER_KEY);
+  return to && to.startsWith("/") && !to.startsWith("//") ? to : null;
+}
+
+/** The front door of a home that is set up: back from Zepto's sign-in, on to a remembered link, the tour, or Today. */
+function FrontDoor({ zepto, search, tourSeen }: { zepto: boolean; search: string; tourSeen: boolean }) {
+  const navigate = useNavigate();
+  const to = zepto ? `/zepto${search}` : tourSeen ? whereTo() : null;
+  useEffect(() => {
+    if (!to) return;
+    sessionStorage.removeItem(AFTER_KEY);
+    navigate(to, { replace: true });
+  }, [to, navigate]);
+  if (to) return <Spinner />;
+  return tourSeen ? <Home /> : <Navigate to="/tour" replace />;
+}
+
 function Family() {
   const { loading, error, active, householdId } = useSession();
   const facts = useFacts(householdId);
@@ -48,6 +75,7 @@ function Family() {
   if (!active) {
     // A phone signed in as a cook, and in no family, opens on the cook's side.
     if (cook.data && loc.pathname === "/") return <Navigate to="/cook" replace />;
+    rememberWhereTo(loc.pathname, loc.search);
     return (
       <Routes>
         <Route path="/create" element={<CreateHome />} />
@@ -78,7 +106,7 @@ function Family() {
       ) : (
         <>
           {/* Back from Zepto's sign-in: the server returns people to the front door with ?zepto=done. */}
-          <Route path="/" element={new URLSearchParams(loc.search).has("zepto") ? <Navigate to={`/zepto${loc.search}`} replace /> : active.tour_seen_at ? <Home /> : <Navigate to="/tour" replace />} />
+          <Route path="/" element={<FrontDoor zepto={new URLSearchParams(loc.search).has("zepto")} search={loc.search} tourSeen={Boolean(active.tour_seen_at)} />} />
           <Route path="/tour" element={<Tour />} />
           <Route path="/start-cook" element={<StartCook />} />
           <Route path="/pick" element={<PickStart />} />

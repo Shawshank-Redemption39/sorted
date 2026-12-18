@@ -253,10 +253,21 @@ describe("privacy", () => {
     await refused(db, anon, "select * from public.meals");
   });
 
+  // Supabase gives the app nothing on a new table unless a migration grants it. A table left out
+  // fails live with "permission denied", so every table must be readable by signed-in people
+  // (the row rules then decide which rows), and none by signed-out visitors.
+  it("every table says who may read it", async () => {
+    const tables = (await db.query("select tablename from pg_tables where schemaname = 'public' order by 1")).rows.map((r) => r.tablename as string);
+    expect(tables.length).toBeGreaterThan(20);
+    for (const t of tables) {
+      const can = (await db.query("select has_table_privilege('authenticated', $1, 'select') as whole, has_any_column_privilege('authenticated', $1, 'select') as some, has_table_privilege('anon', $1, 'select') as anon, has_table_privilege('service_role', $1, 'select, insert, update, delete') as server, has_table_privilege('authenticated', $1, 'insert') or has_table_privilege('authenticated', $1, 'update') or has_table_privilege('authenticated', $1, 'delete') as writes", [`public.${t}`])).rows[0];
+      expect({ t, ...can }).toEqual({ t, whole: t !== "cooks", some: true, anon: false, server: true, writes: false });
+    }
+  });
+
   it("the apps cannot write tables directly, or call the bot's functions", async () => {
     await refused(db, priya, "insert into public.shopping_items (household_id, name, source) values ($1, 'x', 'family')", [home]);
-    // an update the rules don't allow changes no rows
-    expect(await as(db, priya, "update public.meals set started_at = null where household_id = $1 returning id", [home])).toEqual([]);
+    await refused(db, priya, "update public.meals set started_at = null where household_id = $1 returning id", [home]);
     await refused(db, priya, "select public.bot_cook($1)", [COOK]);
     await refused(db, priya, `select public.bot_add_event($1, 'x', 'Fake', null)`, [home]);
   });

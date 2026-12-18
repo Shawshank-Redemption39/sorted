@@ -18,7 +18,8 @@ create or replace function auth.role() returns text language sql stable as $$
 $$;
 grant execute on all functions in schema auth to anon, authenticated, service_role;
 
--- Supabase grants table access to these roles by default and relies on row level security.
-alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
-alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+-- Since 30 October 2026 Supabase gives these roles nothing on a new table in `public`: a migration
+-- has to grant it. So nothing is granted here either, and a table a migration forgot fails in tests
+-- the same way it would fail live. (Functions can still be called by anyone unless revoked.)
+alter default privileges in schema public revoke all on tables from anon, authenticated, service_role;
+alter default privileges in schema public revoke all on sequences from anon, authenticated, service_role;

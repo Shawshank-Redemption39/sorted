@@ -305,8 +305,8 @@ describe("Hisaab: her pay, home by home", () => {
     expect(await as(db, anil, "select monthly_pay_inr from public.links")).toEqual([{ monthly_pay_inr: 4500 }]);
     // The apps cannot write the record directly, and another cook cannot confirm it.
     await refused(db, priya, "insert into public.cook_payments (household_id, cook_id, month, amount_inr, paid_at) select household_id, cook_id, '2020-01-01', 1, now() from public.links limit 1");
-    await as(db, rekhaPhone, "update public.cook_payments set amount_inr = 99999");
-    await as(db, priya, "update public.cook_payments set amount_inr = 1, received_at = null");
+    await refused(db, rekhaPhone, "update public.cook_payments set amount_inr = 99999");
+    await refused(db, priya, "update public.cook_payments set amount_inr = 1, received_at = null");
     expect((await db.query("select amount_inr, received_at is not null as got from public.cook_payments where household_id = $1", [sharma])).rows).toEqual([{ amount_inr: 6000, got: true }]);
     expect(await refused(db, sunitaPhone, "select public.cook_pay_received($1, $2)", [sharma, month])).toMatch(/juda nahi/);
     expect(await refused(db, priya, "select public.cook_pay_received($1, $2)", [sharma, month])).toMatch(/juda nahi/);
