@@ -91,7 +91,7 @@ export function StartCookBody({ facts }: { facts: HomeFacts }) {
   const link = SORTED_WHATSAPP ? `https://wa.me/${SORTED_WHATSAPP}?text=${encodeURIComponent(word)}` : null;
   const [qr, setQr] = useState<string | null>(null);
   useEffect(() => {
-    if (link) QRCode.toDataURL(link, { margin: 1, width: 220, color: { dark: "#241a12", light: "#ffffff" } }).then(setQr);
+    if (link) QRCode.toDataURL(link, { margin: 1, width: 220, color: { dark: "#1c1a16", light: "#ffffff" } }).then(setQr);
   }, [link]);
   if (!facts.cook?.phone)
     return <div className="note">Add {cook}'s WhatsApp number first, in Settings, once she has agreed. Then come back here to show her how to start.</div>;

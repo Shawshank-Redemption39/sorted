@@ -4,7 +4,7 @@
 // only its own line. Below it: what the home paid Zepto through Sorted.
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { Chip, ErrorNote, Icon, Sheet, Top } from "../components/ui";
+import { Chip, ErrorNote, Sheet, Top } from "../components/ui";
 import { useFacts } from "../lib/data";
 import { ist, monthName, payDue, payNote, rupeesText, upiLink, type HomeFacts, type PayMonth } from "../lib/engines";
 import { useSession } from "../lib/session";
@@ -15,7 +15,6 @@ export function Money() {
   const { householdId, isAdmin } = useSession();
   const f = useFacts(householdId).data;
   const { run, error, toast, busy } = useRun();
-  const [paying, setPaying] = useState<PayMonth | null>(null);
   const [amount, setAmount] = useState<string | null>(null);
   if (!f) return <div className="page" />;
   const today = ist(new Date()).date;
@@ -45,44 +44,53 @@ export function Money() {
           ) : (
             <>
               {due ? (
-                <div className={`card${due.remind ? " pay-due" : ""}`}>
-                  <span className="small muted">{due.early ? "This month, so far" : `${monthName(due.month.month)} · ${f.household.name}`}</span>
-                  <h3>
-                    {due.remind ? `Time to pay ${cook} for ${monthName(due.month.month)}` : `${monthName(due.month.month)}: ${rupeesText(due.month.amount_inr ?? pay.monthly_inr)}`}
-                  </h3>
-                  <span className="line">
-                    {rupeesText(due.month.amount_inr ?? pay.monthly_inr)} · {due.month.days_worked} days cooked{due.month.leave_days ? ` · ${due.month.leave_days} day${due.month.leave_days > 1 ? "s" : ""} off` : ""}
-                  </span>
-                  <button className="btn" onClick={() => setPaying(due.month)}>
-                    Pay {cook}
-                  </button>
-                </div>
+                <>
+                  {due.remind && (
+                    <div className="pay-banner">
+                      <b>1 {monthName(nextMonthOf(due.month.month))}:</b> time to pay {cook} for {monthName(due.month.month)}.
+                    </div>
+                  )}
+                  <div className="card">
+                    <span className="label">
+                      {due.early ? "This month, so far" : monthName(due.month.month)} · {f.household.name}
+                    </span>
+                    <div className="amount">{rupeesText(due.month.amount_inr ?? pay.monthly_inr)}</div>
+                    <span className="small muted">
+                      {due.month.days_worked} days cooked{due.month.leave_days ? ` · ${due.month.leave_days} day${due.month.leave_days > 1 ? "s" : ""} off` : ""}
+                    </span>
+                  </div>
+                  {!due.early && <PayPanel f={f} month={due.month} />}
+                </>
               ) : (
                 <div className="card">
                   <span className="line go">✓ {cook} is paid up</span>
                 </div>
               )}
-              {history.map((m) => (
-                <div key={m.month} className="card flat">
-                  <div className="row between">
-                    <b>{monthName(m.month)}</b>
-                    <b>{m.amount_inr !== null ? rupeesText(m.amount_inr) : ""}</b>
-                  </div>
-                  <span className="small muted">
-                    {m.paid_at ? `Paid ${new Date(m.paid_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })} ${m.method === "cash" ? "in cash" : "by UPI"}` : `${cook} marked it received`}
-                  </span>
-                  {m.received_at ? (
-                    <span className="line go">✓ {cook} confirmed she got it</span>
-                  ) : (
-                    <div className="row between">
-                      <span className="line">Waiting for {cook} to confirm</span>
-                      <button className="link" onClick={() => run("unmark_cook_paid", { p_household: f.household.id, p_month: m.month }, "Undone")}>
-                        Undo
-                      </button>
+              {history.length > 0 && (
+                <div className="card list">
+                  {history.map((m) => (
+                    <div key={m.month} className="hist">
+                      <div className="grow stack tight">
+                        <b>{monthName(m.month)}</b>
+                        <span className="small muted">
+                          {m.amount_inr !== null ? `${rupeesText(m.amount_inr)} · ` : ""}
+                          {m.paid_at ? `paid ${new Date(m.paid_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })} ${m.method === "cash" ? "in cash" : "by UPI"}` : `${cook} marked it received`}
+                        </span>
+                      </div>
+                      {m.received_at ? (
+                        <span className="line go strong">{cook} confirmed ✓</span>
+                      ) : (
+                        <div className="stack tight right-text">
+                          <span className="small muted">Waiting for {cook}</span>
+                          <button className="link" onClick={() => run("unmark_cook_paid", { p_household: f.household.id, p_month: m.month }, "Undone")}>
+                            Undo
+                          </button>
+                        </div>
+                      )}
                     </div>
-                  )}
+                  ))}
                 </div>
-              ))}
+              )}
               {isAdmin && (
                 <details className="card flat">
                   <summary>Change the monthly amount ({rupeesText(pay.monthly_inr)})</summary>
@@ -97,7 +105,6 @@ export function Money() {
 
       <GrocerySpend />
       <ErrorNote error={error} />
-      {paying && f.cook && <PaySheet f={f} month={paying} onClose={() => setPaying(null)} />}
       {toast.node}
       <FamilyNav />
     </div>
@@ -116,18 +123,20 @@ function PayAmount({ value, onChange, onSave, busy }: { value: string; onChange:
   );
 }
 
-/** Her QR with the amount and a note, her UPI ID to copy, then "Paid by UPI or cash?". */
-function PaySheet({ f, month, onClose }: { f: HomeFacts; month: PayMonth; onClose: () => void }) {
-  const { run, error, busy } = useRun();
+/** As in the mockup: her QR with the amount and note, her UPI ID, "Copy UPI ID and open my UPI app",
+ *  then "Paid by UPI or cash? Mark as paid", which asks which and saves it. */
+function PayPanel({ f, month }: { f: HomeFacts; month: PayMonth }) {
+  const { run, error, busy, toast } = useRun();
   const cook = f.cook!.name;
   const upi = f.pay?.upi_id ?? null;
   const amount = month.amount_inr ?? f.pay?.monthly_inr ?? 0;
   const note = payNote(f.household.name, month.month);
   const [qr, setQr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [method, setMethod] = useState<"upi" | "cash">(upi ? "upi" : "cash");
   useEffect(() => {
-    if (upi) QRCode.toDataURL(upiLink(upi, cook, { amount, note }), { margin: 1, width: 440, color: { dark: "#241a12", light: "#ffffff" } }).then(setQr);
+    if (upi) QRCode.toDataURL(upiLink(upi, cook, { amount, note }), { margin: 1, width: 360, color: { dark: "#1c1a16", light: "#ffffff" } }).then(setQr);
   }, [upi, cook, amount, note]);
 
   const copyAndOpen = async () => {
@@ -141,25 +150,25 @@ function PaySheet({ f, month, onClose }: { f: HomeFacts; month: PayMonth; onClos
   };
 
   const mark = async () => {
-    if (await run("mark_cook_paid", { p_household: f.household.id, p_month: month.month, p_method: method, p_amount_inr: amount }, `Marked as paid. ${cook} sees it in her Hisaab.`)) onClose();
+    if (await run("mark_cook_paid", { p_household: f.household.id, p_month: month.month, p_method: method, p_amount_inr: amount }, `Marked as paid. ${cook} sees it in her Hisaab.`)) setAsking(false);
   };
 
   return (
-    <Sheet onClose={onClose}>
-      <h3>
-        Pay {cook} {rupeesText(amount)} for {monthName(month.month)}
-      </h3>
+    <>
       {upi ? (
         <>
-          <span className="small muted">Scan with Google Pay, PhonePe or any UPI app. Enter {rupeesText(amount)} if your app asks. Note: {note}</span>
-          {qr && (
-            <div className="pay-qr">
-              <img src={qr} alt={`UPI QR code to pay ${cook}`} />
+          <div className="card pay-qr-card">
+            {qr && <img src={qr} alt={`UPI QR code to pay ${cook}`} />}
+            <div className="stack tight">
+              <b>Scan with any UPI app</b>
+              <span className="small muted">
+                Enter {rupeesText(amount)}. Note: {note}
+              </span>
+              <span className="upi-id">{upi}</span>
             </div>
-          )}
-          <div className="upi-id">{upi}</div>
-          <button className="btn secondary" onClick={copyAndOpen}>
-            <Icon name="copy" /> {copied ? "Copied. Opening your UPI app…" : "Copy UPI ID and open my UPI app"}
+          </div>
+          <button className="btn" onClick={copyAndOpen}>
+            {copied ? "Copied. Opening your UPI app…" : "Copy UPI ID and open my UPI app"}
           </button>
         </>
       ) : (
@@ -167,20 +176,35 @@ function PaySheet({ f, month, onClose }: { f: HomeFacts; month: PayMonth; onClos
           {cook} hasn't added her UPI ID yet. She can add it in her Hisaab tab. You can still pay in cash, or by UPI to her number, and mark it here.
         </div>
       )}
-      <div className="section-title">Paid by UPI or cash?</div>
-      <div className="chips">
-        <Chip on={method === "upi"} onClick={() => setMethod("upi")}>
-          UPI
-        </Chip>
-        <Chip on={method === "cash"} onClick={() => setMethod("cash")}>
-          Cash
-        </Chip>
-      </div>
-      <ErrorNote error={error} />
-      <button className="btn" disabled={busy} onClick={mark}>
-        Mark as paid
+      <button className="btn secondary" onClick={() => setAsking(true)}>
+        Paid by UPI or cash? Mark as paid
       </button>
-      <span className="small muted center">Sorted never touches the money. {cook} ticks “Mil gaya” when it reaches her.</span>
-    </Sheet>
+      {asking && (
+        <Sheet onClose={() => setAsking(false)}>
+          <h3>
+            How did you pay {cook} {rupeesText(amount)}?
+          </h3>
+          <div className="chips">
+            <Chip on={method === "upi"} onClick={() => setMethod("upi")}>
+              UPI
+            </Chip>
+            <Chip on={method === "cash"} onClick={() => setMethod("cash")}>
+              Cash
+            </Chip>
+          </div>
+          <ErrorNote error={error} />
+          <button className="btn" disabled={busy} onClick={mark}>
+            Mark as paid
+          </button>
+          <span className="small muted center">Sorted never touches the money. {cook} ticks “Mil gaya” when it reaches her.</span>
+        </Sheet>
+      )}
+      {toast.node}
+    </>
   );
+}
+
+function nextMonthOf(month: string) {
+  const [y, m] = month.split("-").map(Number) as [number, number];
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
 }

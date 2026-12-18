@@ -155,7 +155,7 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
             {row?.no_cooking && <Chip onClick={() => save(null)}>Undo no cooking</Chip>}
           </div>
           <ErrorNote error={error} />
-          <div className="bottom-bar" style={{ bottom: 64 }}>
+          <div className="bottom-bar" style={{ bottom: "calc(84px + env(safe-area-inset-bottom))" }}>
             <button className="btn" disabled={busy || (!chosen.length && !startKeys.length)} onClick={() => save()}>
               {busy ? "Saving…" : chosen.length ? `Save ${dayLabel(date, today)} ${meal}` : "Clear this meal"}
             </button>
