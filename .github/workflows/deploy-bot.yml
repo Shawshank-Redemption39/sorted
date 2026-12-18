@@ -33,7 +33,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Nothing reaches the pilot homes unless every test passes first.
+  tests:
+    uses: ./.github/workflows/tests.yml
+
   deploy:
+    needs: tests
     runs-on: ubuntu-latest
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -94,17 +99,20 @@ jobs:
              on conflict do nothing;"
           q "select coalesce(json_agg(name), '[]'::json) as names from private.applied_migrations"
           done_list=$(jq -c '.[0].names' /tmp/out.json)
+          # Every new file goes in as one change: if any of them fails, none of them is kept.
           ran=0
+          sql="begin;"
           for f in $(ls supabase/migrations/*.sql | sort); do
             name=$(basename "$f" .sql)
             if echo "$done_list" | jq -e --arg n "$name" 'index($n) != null' > /dev/null; then continue; fi
-            echo "Applying $name"
-            q "begin;
+            echo "Will apply $name"
+            sql="$sql
           $(cat "$f")
-          insert into private.applied_migrations (name) values ('$name');
-          commit;"
+          insert into private.applied_migrations (name) values ('$name');"
             ran=$((ran + 1))
           done
+          if [ "$ran" -gt 0 ]; then q "$sql
+          commit;"; fi
           echo "Database up to date ($ran new change(s))."
 
       - name: Deploy the bot

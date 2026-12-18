@@ -10,7 +10,7 @@ const ITEMS = Object.values(DISHES).flatMap((d) => d.ingredients.map((i) => ({ i
 function say(text: string, f: HomeFacts | HomeFacts[], now: Date, open: OpenQuestion | null = null, extra: Partial<CookInput> = {}) {
   const homes = Array.isArray(f) ? f : [f];
   return decideCook({
-    cook: { id: "C1", name: "Rekha", consent_at: "2026-12-01T00:00:00Z" },
+    cook: { id: "C1" },
     homes,
     open,
     last_home: null,
@@ -170,14 +170,39 @@ describe("first time and strangers", () => {
     expect(d.replies[0]!.body).toContain("abhi kisi ghar se juda nahi hai");
   });
 
+  const noHaan = (f: HomeFacts): HomeFacts => ({ ...f, cook: { ...f.cook!, consent_at: null } });
+
   it("her first message gets the consent text in her words; Haan then gives the menu", () => {
-    const f = sharma(week());
-    const first = decideCook({ cook: { id: "C1", name: "Rekha", consent_at: null }, homes: [f], open: null, last_home: null, text: "Sharma", now: at(16, "10:31"), reading: readNote("Sharma", ITEMS), ai_reading: null, ai_available: false });
+    const f = noHaan(sharma(week()));
+    const first = say("Sharma", f, at(16, "10:31"));
     expect(first.replies[0]!.body).toContain("sirf khane ke kaam ke liye");
+    expect(first.replies[0]!.body).toMatch(/^Namaste! Main Sorted hoon\./); // no name: each home calls her its own way
     expect(first.question).toMatchObject({ type: "consent" });
-    const yes = decideCook({ cook: { id: "C1", name: "Rekha", consent_at: null }, homes: [f], open: first.question as OpenQuestion, last_home: null, text: "Haan", now: at(16, "10:32"), reading: readNote("Haan", ITEMS), ai_reading: null, ai_available: false });
-    expect(yes.actions[0]).toEqual({ type: "consent" });
+    const yes = say("Haan", f, at(16, "10:32"), first.question as OpenQuestion);
+    expect(yes.actions[0]).toEqual({ type: "consent", household_ids: ["H1"] });
     expect(yes.replies).toHaveLength(3);
+  });
+
+  it("a home that adds her later gets nothing until she says Haan for it", () => {
+    const mehta: HomeFacts = noHaan({ ...sharma([meal(D(16), "dinner", ["rajma"])]), household: { id: "H2", name: "Mehta ghar", house_code: "AAAAAAAA", eaters: 3, setup_step: 3 }, schedule: { arrives_at: "16:00", days_off: [], leave_dates: [], meals: ["dinner"] } });
+    const homes = [sharma(week()), mehta];
+    // Her usual home works as before, and Mehta isn't mentioned.
+    const usual = say("Sharma", homes, at(16, "10:31"));
+    expect(usual.household_id).toBe("H1");
+    expect(usual.replies.map((r) => r.body).join(" ")).not.toContain("Mehta");
+    // Leave goes only to homes she said Haan for.
+    const leave = say("kal chhutti", homes, at(16, "12:00"));
+    expect(leave.question).toMatchObject({ type: "confirm_leave", household_ids: ["H1"] });
+    // She names Mehta: asked first, about Mehta only.
+    const ask = say("Mehta", homes, at(16, "16:01"));
+    expect(ask.replies[0]!.body).toContain("*Mehta ghar* ne bhi aapko Sorted par joda hai");
+    expect(ask.actions).toEqual([]);
+    expect(ask.question).toMatchObject({ type: "consent", household_ids: ["H2"] });
+    const yes = say("Haan", homes, at(16, "16:02"), ask.question as OpenQuestion);
+    expect(yes.actions[0]).toEqual({ type: "consent", household_ids: ["H2"] });
+    const no = say("Nahi", homes, at(16, "16:02"), ask.question as OpenQuestion);
+    expect(no.replies[0]!.body).toBe("Theek hai. Mehta ghar ko kuch nahi bataya jayega.");
+    expect(no.actions).toEqual([]);
   });
 
   it("two homes: the name decides, otherwise she picks by number", () => {

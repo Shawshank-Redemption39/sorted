@@ -1,0 +1,71 @@
+name: Bot health
+
+# Every hour, asks the database whether the WhatsApp bot is working:
+# cook messages it couldn't understand or answer, replies WhatsApp refused,
+# messages stuck waiting, and whether the every-minute run is still running.
+# If something is wrong it opens an issue named "The WhatsApp bot needs a look",
+# assigned to the repository owner, so GitHub emails them. Later problems are
+# added to the same issue. When all is well again, the issue is closed.
+#
+# Needs the same SUPABASE_ACCESS_TOKEN secret as the bot deploy. Run it by hand
+# from Actions > Bot health > Run workflow.
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: bot-health
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      REF: ${{ vars.SUPABASE_PROJECT_REF || 'jjwezughwhodjazeproo' }}
+      GH_TOKEN: ${{ github.token }}
+      TITLE: The WhatsApp bot needs a look
+      OWNER: ${{ github.repository_owner }}
+    steps:
+      - name: Ask the database
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::error::Add a secret named SUPABASE_ACCESS_TOKEN (the same one the bot deploy uses)."
+            exit 1
+          fi
+          code=$(jq -n '{query: "select private.bot_health() as h"}' | curl -s -o /tmp/out.json -w '%{http_code}' \
+            -X POST "https://api.supabase.com/v1/projects/${REF}/database/query" \
+            -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" -H "Content-Type: application/json" --data @-)
+          if [ "$code" -ge 300 ]; then
+            # Supabase itself didn't answer (or the project is paused): that is a problem too.
+            jq -n --arg c "$code" '{ok: false, problems: ["Could not reach the Supabase database (HTTP \($c)). The project may be paused or down."]}' > /tmp/health.json
+          else
+            jq '.[0].h' /tmp/out.json > /tmp/health.json
+          fi
+          cat /tmp/health.json
+
+      - name: Tell the owner, or close the alert when all is well
+        run: |
+          ok=$(jq -r '.ok' /tmp/health.json)
+          issue=$(gh api "repos/${GITHUB_REPOSITORY}/issues?state=open&per_page=100" --jq "[.[] | select(.title == env.TITLE and (.pull_request | not))][0].number // empty")
+          if [ "$ok" = "true" ]; then
+            echo "The bot is healthy."
+            if [ -n "$issue" ]; then
+              gh api -X POST "repos/${GITHUB_REPOSITORY}/issues/${issue}/comments" -f body="All well again as of $(date -u '+%d %b %H:%M UTC'). Closing this."
+              gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/${issue}" -f state=closed > /dev/null
+            fi
+            exit 0
+          fi
+          body=$(jq -r '"Found at the hourly check, " + (now | strftime("%d %b %H:%M UTC")) + ":\n\n" + (.problems | map("- " + .) | join("\n")) + "\n\nSee every message in Supabase: Table editor > messages, filtered to status = failed."' /tmp/health.json)
+          if [ -n "$issue" ]; then
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/issues/${issue}/comments" -f body="$body" > /dev/null
+          else
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/issues" -f title="$TITLE" -f body="$body" -f "assignees[]=$OWNER" > /dev/null
+          fi
+          echo "::warning::The bot needs a look. Details are in the issue \"$TITLE\"."

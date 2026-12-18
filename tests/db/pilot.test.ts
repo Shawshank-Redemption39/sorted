@@ -207,6 +207,9 @@ describe("the cook's visit on WhatsApp", () => {
     await processQueue(deps);
     const failed = await as(db, service, "select count(*)::int as n from public.messages where direction = 'out' and status = 'failed'");
     expect(failed[0].n).toBe(1);
+    // tried again a minute later, not straight away
+    expect(await flushOutgoing(deps)).toBe(0);
+    await db.query("update public.messages set taken_at = taken_at - interval '2 minutes' where direction = 'out' and status = 'failed'");
     await flushOutgoing(deps);
     const left = await as(db, service, "select count(*)::int as n from public.messages where direction = 'out' and status = 'failed'");
     expect(left[0].n).toBe(0);
@@ -237,7 +240,7 @@ describe("privacy", () => {
       const rows = await as(db, stranger, `select * from public.${t} where ${t === "meal_dishes" ? "meal_id in (select id from public.meals where household_id = $1)" : "household_id = $1"}`, [home]);
       expect(rows, t).toEqual([]);
     }
-    expect(await as(db, stranger, "select * from public.cooks")).toEqual([]);
+    expect(await as(db, stranger, "select id, phone from public.cooks")).toEqual([]);
     await refused(db, stranger, "select public.home_facts($1)", [home]);
     await refused(db, stranger, `select public.plan_meal($1, $2, 'lunch', '[]')`, [home, tomorrow]);
     await refused(db, stranger, `select public.add_to_list($1, '[{"name":"x"}]')`, [home]);
@@ -260,5 +263,68 @@ describe("privacy", () => {
 
   it("only the admin can change the cook", async () => {
     await refused(db, rohan, "select public.set_cook($1, 'Someone', '9800000009', '09:00', '{}', '{lunch}')", [home]);
+  });
+});
+
+describe("one message at a time for each cook", () => {
+  it("a second worker running at the same time leaves her next message alone", async () => {
+    await saveWebhook(deps, waBody(COOK, "menu"));
+    await saveWebhook(deps, waBody(COOK, "Sab hai"));
+    const first = await deps.rpc<{ body: string }[]>("bot_take_incoming", { p_limit: 10 });
+    expect(first.map((m) => m.body)).toEqual(["menu"]);
+    // the first is still being handled: nothing else of hers is taken
+    expect(await deps.rpc("bot_take_incoming", { p_limit: 10 })).toEqual([]);
+    await deps.rpc("bot_finish_incoming", { p_message: (first[0] as any).id, p_status: "done" });
+    const second = await deps.rpc<{ body: string }[]>("bot_take_incoming", { p_limit: 10 });
+    expect(second.map((m) => m.body)).toEqual(["Sab hai"]);
+    await deps.rpc("bot_finish_incoming", { p_message: (second[0] as any).id, p_status: "done" });
+  });
+
+  it("replies go out in the order they were written", async () => {
+    const before = outbox.length;
+    for (const body of ["pehla", "doosra", "teesra"]) await deps.rpc("bot_queue_out", { p_phone: COOK, p_body: body });
+    await flushOutgoing(deps);
+    expect(outbox.slice(before).map((o) => o.body)).toEqual(["pehla", "doosra", "teesra"]);
+  });
+});
+
+describe("bot health", () => {
+  it("says all is well, then names what failed", async () => {
+    await db.query("update public.messages set status = 'done' where status in ('failed', 'queued', 'processing')");
+    expect((await db.query("select private.bot_health() as h")).rows[0].h).toMatchObject({ ok: true, problems: [] });
+    await db.query("insert into public.messages (phone, direction, type, body, status, error) values ($1, 'out', 'text', 'x', 'failed', 'Recipient not in allowed list')", [COOK]);
+    const h = (await db.query("select private.bot_health() as h")).rows[0].h;
+    expect(h.ok).toBe(false);
+    expect(h.problems[0]).toBe("1 reply(ies) could not be sent on WhatsApp. Last error: Recipient not in allowed list");
+    await refused(db, priya, "select private.bot_health()");
+    await db.query("update public.messages set status = 'done' where status = 'failed'");
+  });
+});
+
+describe("a cook shared by two homes", () => {
+  it("each home's name for her stays its own", async () => {
+    await as(db, stranger, "select public.set_cook($1, 'Rekha didi', '98000 00001', '16:00', '{}', '{dinner}')", [other]);
+    expect((await facts()).cook?.name).toBe("Rekha");
+    expect((await facts(stranger, other)).cook?.name).toBe("Rekha didi");
+    // The shared row holds no name, and families can't read the bot's notes about her.
+    expect((await db.query("select name from public.cooks where phone = $1", [COOK])).rows[0].name).toBeNull();
+    await refused(db, stranger, "select open_question from public.cooks");
+    await refused(db, stranger, "select last_household_id from public.cooks");
+  });
+
+  it("her Haan for one home doesn't count for the new one", async () => {
+    expect((await facts(stranger, other)).cook?.consent_at).toBeNull();
+    expect((await facts()).cook?.consent_at).not.toBeNull();
+    // Her usual home still works, and the new one isn't mentioned.
+    const usual = await cookSays("Sharma");
+    expect(usual.join(" ")).not.toContain("Mehta");
+    const sweepHomes = await deps.rpc<{ household_id: string }[]>("bot_homes_to_sweep", {});
+    expect(sweepHomes.map((r) => r.household_id)).not.toContain(other);
+    // She names the new home: asked first.
+    const ask = await cookSays("Mehta");
+    expect(ask).toHaveLength(1);
+    expect(ask[0]).toContain("*Mehta ghar* ne bhi aapko Sorted par joda hai");
+    await cookSays("Haan");
+    expect((await facts(stranger, other)).cook?.consent_at).not.toBeNull();
   });
 });

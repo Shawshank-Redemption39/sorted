@@ -19,7 +19,7 @@ export const QUESTION_LIFETIME_MS = 3 * 3600_000;
 export const CONSENT_VERSION = "poc-1";
 
 export type OpenQuestion =
-  | { type: "consent"; expires_at: string }
+  | { type: "consent"; household_ids?: string[]; expires_at: string } // no list: every home she hasn't said Haan for
   | { type: "which_home"; options: { number: number; household_id: string; name: string }[]; expires_at: string }
   | { type: "check"; household_id: string; date: IsoDate; meal_ids: string[]; expires_at: string }
   | { type: "what_missing"; household_id: string; date: IsoDate | null; meal_ids: string[]; tries: number; expires_at: string }
@@ -27,8 +27,8 @@ export type OpenQuestion =
   | { type: "confirm_leave"; date: IsoDate; household_ids: string[]; expires_at: string };
 
 export interface CookInput {
-  cook: { id: string; name: string; consent_at: string | null } | null;
-  homes: HomeFacts[]; // her active homes, each with its full facts
+  cook: { id: string } | null;
+  homes: HomeFacts[]; // her active homes, each with its full facts (each home's name for her and her Haan are in home.cook)
   open: OpenQuestion | null;
   last_home: { household_id: string; at: string } | null;
   text: string;
@@ -45,7 +45,7 @@ export interface Out {
 }
 
 export type CookAction =
-  | { type: "consent" }
+  | { type: "consent"; household_ids: string[] }
   | { type: "menu_given"; household_id: string; meal_ids: string[] }
   | { type: "check_sent"; household_id: string; meal_ids: string[] }
   | { type: "check_answer"; household_id: string; date: IsoDate; meal_ids: string[]; missing: (Missing & { for_meals: string[] })[]; needed_by: string | null }
@@ -280,40 +280,59 @@ const NOT_UNDERSTOOD = (f: HomeFacts | null) =>
   `Samajh nahi aaya. Ghar pahunch kar bas *${f ? shortName(f) : "ghar ka naam"}* likhiye, menu mil jayega. Kuch kam ho to aise likhiye: *paneer nahi hai, tamatar kam hai*.`;
 
 export function decideCook(input: CookInput): CookDecision {
-  const { cook, homes, now } = input;
+  const { cook, homes } = input;
+  if (!cook || !homes.length) {
+    return { replies: [{ household_id: null, body: "Namaste! Yeh number abhi kisi ghar se juda nahi hai. Ghar walon se kahiye ki Sorted app mein aapka number jodein." }], actions: [], question: null, household_id: null, needs_ai: false };
+  }
+  // Her Haan is per home. A home she hasn't said Haan for gets nothing from her, and she hears nothing about it.
+  const agreed = homes.filter((h) => h.cook?.consent_at);
+  const pending = homes.filter((h) => !h.cook?.consent_at);
+  if (pending.length) {
+    const c = consentStep(input, agreed, pending);
+    if (c) return c;
+  }
+  return decideForHomes({ ...input, homes: agreed });
+}
+
+/** Asking for her Haan: the first time, or when she names a home that added her later. Null: carry on. */
+function consentStep(input: CookInput, agreed: HomeFacts[], pending: HomeFacts[]): CookDecision | null {
+  const { now } = input;
   const out = (replies: Out[], actions: CookAction[] = [], question: OpenQuestion | null | "keep" = "keep", household_id: string | null = null): CookDecision => ({ replies, actions, question, household_id, needs_ai: false });
   const expiry = new Date(now.getTime() + QUESTION_LIFETIME_MS).toISOString();
-
-  if (!cook || !homes.length) {
-    return out([{ household_id: null, body: "Namaste! Yeh number abhi kisi ghar se juda nahi hai. Ghar walon se kahiye ki Sorted app mein aapka number jodein." }], [], null);
-  }
-
   const open = input.open && Date.parse(input.open.expires_at) > now.getTime() ? input.open : null;
   const intent = parseCook(input.text);
-  const byId = new Map(homes.map((h) => [h.household.id, h]));
-  const lastHome = input.last_home && now.getTime() - Date.parse(input.last_home.at) < QUESTION_LIFETIME_MS ? input.last_home.household_id : null;
-  const which = whichHome({ message: input.text, homes: cookHomes(homes), openConversationLinkId: questionHome(open) ?? lastHome, now: ist(now).time });
-  const named = which.kind === "home" && which.because === "named" ? byId.get(which.link_id) ?? null : null;
-  const resolved = which.kind === "home" ? byId.get(which.link_id) ?? null : null;
+  const ids = (hs: HomeFacts[]) => hs.map((h) => h.household.id);
+  const asked = open?.type === "consent" ? pending.filter((h) => !open.household_ids || open.household_ids.includes(h.household.id)) : [];
 
-  // First time: say what Sorted keeps and why, in her words, before anything else.
-  if (!cook.consent_at) {
-    if (open?.type === "consent" && intent.kind === "yes") {
-      const home = resolved ?? homes[0]!;
-      const v = homes.length > 1 && !resolved ? askWhichHome(homes, expiry) : visitReply(home, now);
-      return { ...out([{ household_id: null, body: "Shukriya! Ab se ghar pahunch kar bas ghar ka naam likhiye." }, ...v.replies], [{ type: "consent" }, ...v.actions], v.question, resolved?.household.id ?? null) };
-    }
-    if (open?.type === "consent" && intent.kind === "no") {
-      return out([{ household_id: null, body: "Theek hai. Jab chahein, *Haan* likh dijiye." }], [], open);
-    }
-    const names = homes.map((h) => h.household.name);
-    const first = homes[0]!;
+  if (asked.length && intent.kind === "yes") {
+    const nowAgreed = [...agreed, ...asked];
+    const byId = new Map(nowAgreed.map((h) => [h.household.id, h]));
+    const lastHome = input.last_home && now.getTime() - Date.parse(input.last_home.at) < QUESTION_LIFETIME_MS ? input.last_home.household_id : null;
+    const which = whichHome({ message: input.text, homes: cookHomes(nowAgreed), openConversationLinkId: lastHome, now: ist(now).time });
+    const resolved = which.kind === "home" ? byId.get(which.link_id) ?? null : null;
+    const home = resolved ?? (nowAgreed.length === 1 ? nowAgreed[0]! : null);
+    const v = home ? visitReply(home, now) : askWhichHome(nowAgreed, expiry);
+    return out(
+      [{ household_id: null, body: "Shukriya! Ab se ghar pahunch kar bas ghar ka naam likhiye." }, ...v.replies],
+      [{ type: "consent", household_ids: ids(asked) }, ...v.actions],
+      v.question,
+      home?.household.id ?? null,
+    );
+  }
+  if (asked.length && intent.kind === "no") {
+    if (!agreed.length) return out([{ household_id: null, body: "Theek hai. Jab chahein, *Haan* likh dijiye." }], [], open);
+    return out([{ household_id: null, body: `Theek hai. ${listHindi(asked.map((h) => h.household.name))} ko kuch nahi bataya jayega.` }], [], null);
+  }
+
+  // The very first time: say what Sorted keeps and why, in her words, before anything else.
+  if (!agreed.length) {
+    const first = pending[0]!;
     return out(
       [
         {
           household_id: null,
           body:
-            `Namaste ${cook.name}! Main Sorted hoon. ${listHindi(names)} ne aapko yahan joda hai.\n` +
+            `Namaste! Main Sorted hoon. ${listHindi(pending.map((h) => h.household.name))} ne aapko yahan joda hai.\n` +
             `Har roz ghar pahunch kar bas *${shortName(first)}* likhiye. Aaj ka menu milega, aur agle din ke khane ka saamaan check karna hoga. Jo kam ho bata dijiye, ghar wale mangwa lenge. Phone nahi karna padega.\n\n` +
             `Aapka number aur voice note sirf khane ke kaam ke liye rakhe jaate hain. Theek hai?`,
           buttons: ["Haan", "Nahi"],
@@ -323,6 +342,42 @@ export function decideCook(input: CookInput): CookDecision {
       { type: "consent", expires_at: expiry },
     );
   }
+
+  // She names a home that added her later: ask for that home before telling her anything about it.
+  const which = whichHome({ message: input.text, homes: cookHomes([...agreed, ...pending]), openConversationLinkId: null, now: ist(now).time });
+  const named = which.kind === "home" && which.because === "named" ? pending.find((h) => h.household.id === which.link_id) ?? null : null;
+  if (named) {
+    const tag = homeTag(named);
+    return out(
+      [
+        {
+          household_id: null,
+          body:
+            `${tag} ne bhi aapko Sorted par joda hai. Wahan ka menu aur saamaan bhi yahin milega.\n` +
+            `Aapka number aur voice note sirf khane ke kaam ke liye rakhe jaate hain. ${tag} ke liye theek hai?`,
+          buttons: ["Haan", "Nahi"],
+        },
+      ],
+      [],
+      { type: "consent", household_ids: [named.household.id], expires_at: expiry },
+    );
+  }
+  return null;
+}
+
+/** Everything else, for the homes she has said Haan for. */
+function decideForHomes(input: CookInput): CookDecision {
+  const { homes, now } = input;
+  const out = (replies: Out[], actions: CookAction[] = [], question: OpenQuestion | null | "keep" = "keep", household_id: string | null = null): CookDecision => ({ replies, actions, question, household_id, needs_ai: false });
+  const expiry = new Date(now.getTime() + QUESTION_LIFETIME_MS).toISOString();
+
+  const open = input.open && Date.parse(input.open.expires_at) > now.getTime() ? input.open : null;
+  const intent = parseCook(input.text);
+  const byId = new Map(homes.map((h) => [h.household.id, h]));
+  const lastHome = input.last_home && now.getTime() - Date.parse(input.last_home.at) < QUESTION_LIFETIME_MS ? input.last_home.household_id : null;
+  const which = whichHome({ message: input.text, homes: cookHomes(homes), openConversationLinkId: questionHome(open) ?? lastHome, now: ist(now).time });
+  const named = which.kind === "home" && which.because === "named" ? byId.get(which.link_id) ?? null : null;
+  const resolved = which.kind === "home" ? byId.get(which.link_id) ?? null : null;
 
   // She names a home, or says hello: the visit reply for that home.
   if (named && (intent.kind === "free" || intent.kind === "menu")) {

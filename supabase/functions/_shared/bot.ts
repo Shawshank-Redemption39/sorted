@@ -25,7 +25,7 @@ export interface BotDeps {
 }
 
 interface CookRow {
-  cook: { id: string; name: string; consent_at: string | null } | null;
+  cook: { id: string } | null;
   open_question: OpenQuestion | null;
   last_home: { household_id: string; at: string } | null;
   household_ids: string[];
@@ -69,22 +69,33 @@ async function loadHomes(deps: BotDeps, ids: string[]): Promise<HomeFacts[]> {
   return homes;
 }
 
+// Each round takes at most one message per cook (the oldest), so her messages are
+// handled one at a time and in order, even when two workers run at once.
+const MAX_ROUNDS = 10;
+
 export async function processQueue(deps: BotDeps): Promise<number> {
-  const rows = await deps.rpc<Incoming[]>("bot_take_incoming", { p_limit: 10 });
-  const items = rows.length ? await deps.items() : [];
-  for (const m of rows) {
-    try {
-      await processOne(deps, m, items);
-    } catch (e) {
-      deps.log?.("message failed", m.id, e);
-      await deps.rpc("bot_finish_incoming", { p_message: m.id, p_status: "failed", p_error: String((e as Error)?.message ?? e).slice(0, 500) });
-      if (m.attempts === 1 && m.type === "voice") {
-        await deps.rpc("bot_queue_out", { p_phone: m.phone, p_body: "Aapka voice note mil gaya. Thodi der mein samajh kar batate hain." });
+  let total = 0;
+  let items: CatalogItem[] | null = null;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const rows = await deps.rpc<Incoming[]>("bot_take_incoming", { p_limit: 10 });
+    if (!rows.length) break;
+    items ??= await deps.items();
+    for (const m of rows) {
+      try {
+        await processOne(deps, m, items);
+      } catch (e) {
+        deps.log?.("message failed", m.id, e);
+        await deps.rpc("bot_finish_incoming", { p_message: m.id, p_status: "failed", p_error: String((e as Error)?.message ?? e).slice(0, 500) });
+        if (m.attempts === 1 && m.type === "voice") {
+          await deps.rpc("bot_queue_out", { p_phone: m.phone, p_body: "Aapka voice note mil gaya. Thodi der mein samajh kar batate hain." });
+        }
       }
     }
+    total += rows.length;
+    // Her replies go out before her next message is read.
+    await flushOutgoing(deps);
   }
-  await flushOutgoing(deps);
-  return rows.length;
+  return total;
 }
 
 async function processOne(deps: BotDeps, m: Incoming, items: CatalogItem[]) {
@@ -148,7 +159,7 @@ async function carryOut(deps: BotDeps, cookId: string | null, actions: CookActio
   for (const a of actions) {
     switch (a.type) {
       case "consent":
-        if (cookId) await deps.rpc("bot_set_consent", { p_cook: cookId, p_version: CONSENT_VERSION });
+        if (cookId) await deps.rpc("bot_set_consent", { p_cook: cookId, p_version: CONSENT_VERSION, p_households: a.household_ids });
         break;
       case "last_home":
         if (cookId) await deps.rpc("bot_set_last_home", { p_cook: cookId, p_household: a.household_id });
@@ -209,7 +220,18 @@ export async function sweep(deps: BotDeps): Promise<number> {
 
 // ---------- 4. Sending: everything queued goes out, failures are retried ----------
 
+// Each round sends at most one message per phone (the oldest), so replies arrive in order.
 export async function flushOutgoing(deps: BotDeps): Promise<number> {
+  let total = 0;
+  for (let round = 0; round < MAX_ROUNDS * 2; round++) {
+    const sent = await flushRound(deps);
+    if (!sent) break;
+    total += sent;
+  }
+  return total;
+}
+
+async function flushRound(deps: BotDeps): Promise<number> {
   const rows = await deps.rpc<{ id: string; phone: string; body: string; buttons: string[] | null }[]>("bot_take_outgoing", { p_limit: 30 });
   for (const r of rows) {
     let ok = false;
