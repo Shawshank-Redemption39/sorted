@@ -25,6 +25,9 @@ export function Welcome() {
           {code ? "Set up a new home instead" : "Join my family's home"}
         </Link>
         <p className="small muted center">No passwords. You pick a name, and the home's admin lets you in once.</p>
+        <Link className="btn ghost" to="/cook">
+          Main cook hoon · I'm the cook
+        </Link>
       </div>
     </div>
   );

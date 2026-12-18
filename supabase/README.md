@@ -4,9 +4,10 @@
 
 | Group | Tables |
 | --- | --- |
-| People | `households`, `members`, `cooks` (just her number), `links` (which cook, what this home calls her, her Haan for this home, when she comes, her day off and leave days) |
+| People | `households`, `members`, `cooks` (her number, her app language, read-aloud, her UPI id), `links` (which cook, what this home calls her, her Haan for this home, when she comes, her day off and leave days, her monthly pay here) |
+| Pay | `cook_payments` (one row per home, cook and month: paid by UPI or cash, and whether she confirmed) |
 | Catalog | `items`, `dishes`, `recipes`, `recipe_ingredients` (loaded from `catalog/*.yaml` by `pnpm catalog:seed`) |
-| Meals | `home_dishes` (the family's own dishes), `meals`, `meal_dishes` |
+| Meals | `home_dishes` (the family's own dishes), `meals`, `meal_dishes` (with how much she made: less, same, more) |
 | Shopping | `shopping_items` (the list: what, for which day and meal, needed by when, bought) |
 | Telling the family | `home_events` (the updates on Home) |
 | WhatsApp | `messages` (every message in and out; outgoing ones are the outbox) |
@@ -20,7 +21,20 @@ The app reads everything about a home with one call, `home_facts(home)`, and wri
 `create_household`, `request_join`, `approve_member`, `remove_member`, `make_admin`, `reset_house_code`,
 `set_home_details`, `set_cook` (admin), `remove_cook`, `set_cook_leave`, `add_home_dish`, `plan_meal`,
 `set_no_cooking`, `family_check`, `add_to_list`, `mark_bought`, `unmark_bought`, `remove_from_list`,
-`mark_tour_seen`, `mark_events_seen`.
+`mark_tour_seen`, `mark_events_seen`, and for pay `set_cook_pay` (admin), `mark_cook_paid`, `unmark_cook_paid`.
+`home_facts` also carries `pay` (the last months, and her UPI id once she has said Haan).
+
+**The cook's side.** She signs in with `cook_login(token)` and reads everything with one call,
+`cook_facts()`: her homes (only those she said Haan for), their menus, recipes and what is in the
+kitchen for each meal, her pay, and the homes still waiting for her Haan (name only). It never
+carries the shopping list, the budget, the house code or dislikes. She writes directly only through
+`cook_save_settings`, `cook_pay_received` and `cook_sign_out`. Everything else she taps goes to
+the `cook-app` function below.
+
+**Her login link.** `bot_login_link` makes a random token and keeps only its hash, in
+`private.cook_logins`, which no app can read. The link works once, for 15 minutes; asking for a new
+one cancels the old one; five wrong tries in an hour locks that phone out for a while. The token
+rides after the `#` in the link, so it never reaches a server log or a link preview.
 
 The bot uses the `bot_*` functions, which only the server can call.
 
@@ -28,6 +42,7 @@ The bot uses the `bot_*` functions, which only the server can call.
 | --- | --- |
 | `functions/whatsapp-webhook` | Meta calls this for every message. It checks Meta's signature, saves the message (twice delivered is saved once), answers at once, then understands and replies in the background. |
 | `functions/bot-worker` | Every minute: retries failures; if the family picks the next day while the cook is still there (she wrote in the last 45 minutes), sends her the check; if today's menu changed after she had it, sends her one message after 2 quiet minutes. |
+| `functions/cook-app` | The cook's taps in the app: Haan, Shuru, Ban gaya, the check, kuch khatam, chhutti. It checks who she is and that the home is hers, then runs the very same steps as WhatsApp (`_shared/cookApp.ts`), so the family sees the same updates either way. Viewing a menu in the app never counts as "she has it", so the bot never writes to her because of the app. Tested in `tests/db/cook-app.test.ts`. |
 | `functions/_shared/bot.ts` | The plumbing between the database, the engines and WhatsApp. Each cook's messages are handled one at a time, in order, and replies go out in order. Tested end to end in `tests/db/pilot.test.ts`. |
 
 **Each home's cook is its own.** The name a family types for her is kept on that home's link and only that home sees it.
@@ -50,9 +65,10 @@ New database files are applied together as one change: if one fails, none is kep
    Optionally `ANTHROPIC_API_KEY`: if set, Claude reads the hard notes instead.
 3. **Deploy the bot from GitHub**: add the repo secret `SUPABASE_ACCESS_TOKEN` (make one at
    supabase.com/dashboard/account/tokens), then Actions > "Deploy WhatsApp bot to Supabase" > Run workflow.
-   It applies any new files in `migrations/` (it remembers which have run), deploys `whatsapp-webhook` and `bot-worker`, turns on `pg_cron` and `pg_net`, sets a steady
+   It applies any new files in `migrations/` (it remembers which have run), deploys `whatsapp-webhook`, `bot-worker` and `cook-app`, turns on `pg_cron` and `pg_net`, sets a steady
    `WORKER_SECRET` and schedules the bot to wake every minute. It runs again by itself when the bot's code changes.
-   (By hand instead: `supabase functions deploy whatsapp-webhook --no-verify-jwt`, the same for `bot-worker`,
+   The cook's login link points at the published app: `https://<owner>.github.io/<repo>/` unless you set the Actions variable `APP_URL`.
+   (By hand instead: `supabase functions deploy whatsapp-webhook --no-verify-jwt`, the same for `bot-worker` and `cook-app`,
    and the `cron.schedule` call in the workflow.)
 4. **Meta**: in the app's WhatsApp > Configuration, set the callback URL to
    `https://<project-ref>.supabase.co/functions/v1/whatsapp-webhook`, the verify token to `WHATSAPP_VERIFY_TOKEN`,

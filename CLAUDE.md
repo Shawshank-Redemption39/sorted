@@ -6,4 +6,5 @@
 - Every new table needs row level security and a test in `tests/db/` proving another home cannot read it.
 - Never edit an applied migration; add a new file. Never hand-edit `supabase/seed.sql`; run `pnpm catalog:seed`.
 - Run `pnpm test` and `pnpm typecheck` before pushing. Database tests need `pnpm db:local`.
+- The cook's side (`apps/web/src/cook/`) reads only `cook_facts()`. Never add the shopping list, budget, house code or dislikes to it. Her words live in `packages/engines/src/words/cookApp.ts`, all seven languages. Her taps go through `supabase/functions/_shared/cookApp.ts`, which reuses the bot's steps.
 - Cook-facing words are Roman-script Hinglish and short; every message names the home. Sorted never messages the cook first.

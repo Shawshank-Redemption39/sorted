@@ -61,7 +61,7 @@ export function BottomNav({ listCount }: { listCount?: number }) {
   );
 }
 
-export function Icon({ name }: { name: "home" | "pick" | "list" | "settings" | "check" | "bell" | "whatsapp" | "copy" }) {
+export function Icon({ name }: { name: "home" | "pick" | "list" | "settings" | "check" | "bell" | "whatsapp" | "copy" | "calendar" | "rupee" }) {
   const p = { width: 22, height: 22, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
   switch (name) {
     case "home":
@@ -78,6 +78,10 @@ export function Icon({ name }: { name: "home" | "pick" | "list" | "settings" | "
       return <svg {...p}><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></svg>;
     case "whatsapp":
       return <svg {...p}><path d="M4 20l1.3-3.8A8 8 0 1 1 8 19Z" /><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 1c-1 0-2.5-1.5-2.5-2.5l1-1-1-2Z" /></svg>;
+    case "calendar":
+      return <svg {...p}><rect x="4" y="5.5" width="16" height="14.5" rx="2.5" /><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" /></svg>;
+    case "rupee":
+      return <svg {...p}><path d="M7 5h10M7 9.5h10M7 5h3a4.5 4.5 0 0 1 0 9H7l7 6" /></svg>;
     case "copy":
       return <svg {...p}><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8" /></svg>;
   }

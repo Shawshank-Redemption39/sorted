@@ -37,6 +37,7 @@ export interface CookInfo {
   name: string;
   phone: string | null; // E.164, "+919812345678"; null until the family adds it
   consent_at: IsoDateTime | null;
+  uses_app?: boolean; // she has signed in to the cook's side of the app
 }
 
 export interface CookSchedule {
@@ -60,7 +61,11 @@ export interface DishInMeal {
   home_dish_id: Uuid | null; // a dish this family added
   name: string;
   ingredients: Ingredient[]; // main ingredients only: never salt, oil or everyday masalas
+  made?: Made | null; // after cooking, she can say how much she made
 }
+
+/** How much she made of a dish: less than usual, the usual amount, or more. */
+export type Made = "less" | "same" | "more";
 
 export type NoCooking = "eating_out" | "away" | "cook_leave" | "family_cooks";
 
@@ -116,6 +121,62 @@ export interface HomeFacts {
   list: ListRow[]; // open items, and items bought in the last 3 days
   events: HomeEvent[]; // the latest 30
   last_cook_message_at: IsoDateTime | null; // her latest message about this home
+  pay?: (HomePay & { upi_id: string | null }) | null; // the cook's pay for this home; her UPI ID once she said Haan
+}
+
+// ---------- The cook's pay (Hisaab) ----------
+
+export interface PayMonth {
+  month: IsoDate; // the month worked, as its first day: "2026-12-01"
+  days_worked: number; // days she started or finished cooking in this home
+  leave_days: number;
+  amount_inr: number | null; // what was paid, or the monthly amount if not paid yet
+  method: "upi" | "cash" | null;
+  paid_at: IsoDateTime | null; // the family tapped "Mark as paid"
+  received_at: IsoDateTime | null; // she tapped "Mil gaya"
+}
+
+export interface HomePay {
+  monthly_inr: number | null; // null until the family types it
+  months: PayMonth[]; // this month first, then the two before
+}
+
+// ---------- The cook's side of the app ----------
+
+export type CookLanguage = "hinglish" | "hi" | "kn" | "te" | "ne" | "bho" | "en";
+
+/** Something on the list for one meal: all she is told about the shopping. */
+export interface Supply {
+  item_id: string | null;
+  name: string;
+  status: "out" | "low";
+  bought: boolean;
+}
+
+export interface CookDish extends DishInMeal {
+  name_hi: string | null;
+}
+
+export interface CookMealRow extends Omit<MealRow, "dishes"> {
+  dishes: CookDish[];
+  supplies: Supply[];
+}
+
+/** One home as its cook sees it: no house code, no shopping list, no family updates. */
+export interface CookHomeFacts {
+  household: { id: Uuid; name: string; eaters: number };
+  cook: { id: Uuid; name: string | null; consent_at: IsoDateTime | null }; // what this home calls her
+  schedule: CookSchedule;
+  meals: CookMealRow[];
+  pay: HomePay;
+}
+
+/** Everything the cook's side shows, in one read: what cook_facts() returns. */
+export interface CookFacts {
+  now: IsoDateTime;
+  cook: { id: Uuid; language: CookLanguage; read_aloud: boolean; upi_id: string | null; phone_tail: string | null };
+  homes: CookHomeFacts[]; // only homes she said Haan for, in visit order
+  pending: { household_id: Uuid; name: string }[]; // homes that added her and wait for her Haan
 }
 
 /** Something that has to be bought, as the cook or family said it. */
@@ -213,3 +274,24 @@ export interface Recipe {
   jain_safe: boolean;
   has_onion_garlic: boolean;
 }
+
+// ---------- Her taps in the app ----------
+// Sent to the cook-app server function, which runs the bot's own steps for each.
+
+export interface TapMissing {
+  item_id?: string | null; // a catalog item, or
+  name?: string | null; // something typed into this home's own dish
+  status: "out" | "low";
+}
+
+export type CookTap =
+  | { type: "consent"; household_id: Uuid } // her Haan for a home that added her
+  | { type: "started"; household_id: Uuid; meal?: Meal }
+  | { type: "cooked"; household_id: Uuid; meal?: Meal; made?: { meal: Meal; position: number; made: Made }[] }
+  /** Her check of a cooking day. `picked` is each meal's picked_at as she saw it: a menu changed since is not checked. */
+  | { type: "check"; household_id: Uuid; date: IsoDate; picked: Record<Uuid, IsoDateTime | null>; missing: TapMissing[] }
+  | { type: "ran_out"; household_id: Uuid; missing: TapMissing[] }
+  | { type: "leave"; date: IsoDate; household_ids: Uuid[] };
+
+export type TapError = "not_cook" | "not_your_home" | "bad_request" | "menu_changed" | "nothing_to_report" | "bad_date";
+export type TapResult = { ok: true; said: string[] } | { ok: false; error: TapError };

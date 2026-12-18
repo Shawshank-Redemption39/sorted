@@ -11,6 +11,7 @@ const items = (await db.query("select id, name, names from public.items")).rows;
 const deps: BotDeps = {
   rpc: rpcAdapter(db),
   items: async () => items,
+  appUrl: process.env.APP_URL ?? "http://localhost:5173/",
   send: async (phone, body, buttons) => {
     console.log(`\n→ ${phone}\n${body}${buttons?.length ? `\n[ ${buttons.join(" ] [ ")} ]` : ""}`);
     return { ok: true, wa_id: `wamid.out.${Date.now()}.${Math.random()}` };

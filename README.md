@@ -18,6 +18,16 @@ Picked after her visit? The family checks the ingredients themselves from a chec
 She can say "kal chhutti" and the family is told. Sorted never messages her first, so no WhatsApp
 template is needed.
 
+**The cook's side of the app.** The same app has two sides, chosen at sign-in. The cook sends
+"Login" to Sorted on WhatsApp and gets a link that works once, for 15 minutes, and opens the app
+signed in as her. She sees four tabs: **Aaj** (today's cooking, home by home, with the recipes),
+**Kal** (tomorrow's menu and the "kya hai, kya nahi" check), **Mere ghar** (her homes, her days,
+chhutti) and **Hisaab** (her pay, home by home). Her taps (Haan, Shuru, Ban gaya, what is missing,
+chhutti) do exactly what the same words do on WhatsApp. She only ever sees homes she said Haan
+for, and only their menus and recipes: never the shopping list, the budget, the house code, or
+what anyone dislikes. She can read the app in Hinglish, Hindi, Kannada, Telugu, Nepali, Bhojpuri
+or English, and have it read aloud. WhatsApp stays Hinglish.
+
 Left out of the pilot on purpose (see the build spec): amounts, cost, nutrition, catalogue review,
 push notifications, screenshots, ratings, kitchen stock.
 
@@ -25,11 +35,11 @@ push notifications, screenshots, ratings, kitchen stock.
 
 | Folder | What it is |
 | --- | --- |
-| `apps/web/` | The family's web app (installable): setup, Home, Pick, Check, List, Settings |
-| `packages/engines/` | The rules, as plain functions: `days` (cooking days, deadlines), `meals` (meal states), `conversation` (everything the bot says), `voice` (reading her notes), `mapping` (house codes, which home) |
+| `apps/web/` | The web app (installable). `src/family/` is the family's side: setup, Home, Pick, Check, List, Settings. `src/cook/` is the cook's side: Aaj, Kal, Mere ghar, Hisaab |
+| `packages/engines/` | The rules, as plain functions: `days` (cooking days, deadlines), `meals` (meal states), `conversation` (everything the bot says, and the steps her app taps share with it), `words` (the cook app's words in seven languages), `voice` (reading her notes), `mapping` (house codes, which home) |
 | `packages/connectors/` | WhatsApp Cloud API, Sarvam speech-to-text, the optional AI note reader |
 | `supabase/migrations/` | The database tables, privacy rules and functions |
-| `supabase/functions/` | The WhatsApp webhook and the every-minute worker |
+| `supabase/functions/` | The WhatsApp webhook, the every-minute worker, and `cook-app` (the cook's taps) |
 | `catalog/` | The draft dish and item list (`items.yaml`, `dishes.yaml`) |
 | `tests/` | Database, bot and privacy tests; `tests/e2e` clicks through the app |
 
@@ -52,7 +62,11 @@ POSTGREST_BIN=/path/to/postgrest pnpm dev:stack     # prints two VITE_ lines: pu
 pnpm --filter @sorted/web dev                       # open http://localhost:5173
 npx tsx tests/e2e/cook-says.ts +919800000001 "Sharma"   # be the cook (use the number you gave in setup)
 npx tsx tests/e2e/cook-says.ts sweep                    # the bot's every-minute run
+npx tsx tests/e2e/cook-says.ts +919800000001 "Login"    # prints her one-time link: open it to see her side
 ```
+
+To see the cook's side with two homes already set up: `npx tsx tests/e2e/cook-seed.ts`, then send
+"Login" from `+919800000011`.
 
 Going live for the pilot (Supabase, Meta's test number, the web app): see `supabase/README.md`.
 
@@ -63,9 +77,13 @@ Going live for the pilot (Supabase, Meta's test number, the web app): see `supab
   The apps cannot write tables directly: every write is a function that checks who is asking.
 - Keys for WhatsApp, speech and AI live only in server settings, never in the app or the repository.
 - Cook-facing words are Roman-script Hinglish, short, and every message names the home.
+- Every word on the cook's side lives in `packages/engines/src/words/cookApp.ts`, in all seven languages. A new phrase without all seven does not compile.
+- The cook's side reads one call, `cook_facts()`, and nothing else. Anything she must not see is simply not in it.
 
 ## Pilot-only shortcuts
 
 - Family sign-in is a username plus the house code, approved once by the home's admin. Phone sign-in comes before launch.
 - WhatsApp runs on Meta's free test number, which can message up to 5 numbers. The cook's number must be added there once.
 - One cook per home.
+- The cook's translations (Hindi, Kannada, Telugu, Nepali, Bhojpuri) are a first pass and need a native speaker's check.
+- Pay is a record only: the family marks a month paid (UPI or cash) and the cook can confirm she got it. No money passes through Sorted.
