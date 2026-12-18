@@ -31,6 +31,7 @@ const svg = (d: ReactNode, size = 20, width = 2) => (
 );
 const IconBack = () => svg(<path d="M15 5l-7 7 7 7" />);
 const IconCheck = ({ size = 18 }: { size?: number }) => svg(<path d="M5 12.5l4.5 4.5L19 7.5" />, size, 2.4);
+const IconBin = () => svg(<path d="M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7M10.5 11v5M13.5 11v5" />, 17, 1.8);
 const IconSearch = () => svg(<><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></>, 18, 1.8);
 
 function ZTop({ title, onBack }: { title: string; onBack: () => void }) {
@@ -95,10 +96,12 @@ export function Zepto() {
   else if (view.at === "brand" && z.lines.some((l) => l.id === view.line.id)) body = <Brand f={f} line={z.lines.find((l) => l.id === view.line.id)!} onBack={cart} />;
   else if (view.at === "pay" && z.lines.length) body = <Pay f={f} z={z} quote={view.quote} onBack={cart} />;
   else body = <Cart f={f} z={z} onBack={home} go={setView} />;
+  // The ordering screens have no bottom bar, as in the mockups: one job, and nothing moving under the thumb.
+  const done = Boolean(z.connected && !z.needs_signin && z.has_address && !waiting && paid && !z.lines.length && !orderMore);
   return (
-    <div className="page">
+    <div className="page" style={done ? undefined : { paddingBottom: 40 }}>
       <div className="zp">{body}</div>
-      <FamilyNav />
+      {done && <FamilyNav />}
     </div>
   );
 }
@@ -268,6 +271,18 @@ function Cart({ f, z, onBack, go }: { f: HomeFacts; z: ZeptoFacts; onBack: () =>
       toast.show({ text: `Added ${p.name}.` });
     }
   };
+  const [changing, setChanging] = useState<string | null>(null); // the one line being changed, dimmed meanwhile
+  const setQty = async (l: ZeptoLine, quantity: number) => {
+    setChanging(l.id);
+    await tap("qty", { line: l.id, quantity });
+    setChanging(null);
+  };
+  const remove = async (l: ZeptoLine) => {
+    setChanging(l.id);
+    const ok = await tap("remove", { line: l.id });
+    setChanging(null);
+    if (ok) toast.show({ text: `Removed ${l.product_name}.` });
+  };
   const seeBill = async () => {
     const r = await tap<{ quote: ZeptoQuoteFacts }>("quote");
     if (r) go({ at: "pay", quote: r.quote });
@@ -312,18 +327,34 @@ function Cart({ f, z, onBack, go }: { f: HomeFacts; z: ZeptoFacts; onBack: () =>
           </div>
         )}
         {z.lines.map((l, n) => (
-          <button key={l.id} className="zp-row" disabled={busy !== null} onClick={() => go({ at: "brand", line: l })} aria-label={`${l.product_name}. Swap, change how many, or remove`}>
-            <Thumb src={l.image} n={n} />
-            <span className="grow">
-              <strong>{l.product_name}</strong> {l.usual && <span className="zp-badge">You buy this</span>}
-              <br />
-              <span className="zp-sub">{[`${l.pack ?? ""}${l.quantity > 1 ? ` × ${l.quantity}` : ""}`.trim(), reason(f, l)].filter(Boolean).join(" · ")}</span>
-            </span>
-            <span className="zp-right">
-              <span className="zp-price">{paiseText(l.price_paise * l.quantity)}</span>
-              <span className="zp-swap">Swap</span>
-            </span>
-          </button>
+          <div key={l.id} className={`zp-item${changing === l.id ? " busy" : ""}`}>
+            <button className="zp-row" disabled={busy !== null} onClick={() => go({ at: "brand", line: l })} aria-label={`${l.product_name}. Swap the brand or pack`}>
+              <Thumb src={l.image} n={n} />
+              <span className="grow">
+                <strong>{l.product_name}</strong> {l.usual && <span className="zp-badge">You buy this</span>}
+                <br />
+                <span className="zp-sub">{[l.pack, reason(f, l)].filter(Boolean).join(" · ")}</span>
+              </span>
+              <span className="zp-right">
+                <span className="zp-price">{paiseText(l.price_paise * l.quantity)}</span>
+                <span className="zp-swap">Swap</span>
+              </span>
+            </button>
+            <div className="zp-ctl">
+              <button className="zp-remove" disabled={busy !== null} onClick={() => remove(l)}>
+                <IconBin /> Remove
+              </button>
+              <span className="zp-qty" role="group" aria-label={`How many ${l.product_name}`}>
+                <button disabled={busy !== null || l.quantity <= 1} onClick={() => setQty(l, l.quantity - 1)} aria-label="One less">
+                  −
+                </button>
+                <b>{l.quantity}</b>
+                <button disabled={busy !== null || l.quantity >= 20} onClick={() => setQty(l, l.quantity + 1)} aria-label="One more">
+                  +
+                </button>
+              </span>
+            </div>
+          </div>
         ))}
       </div>
       {uncovered.length > 0 && (
@@ -693,7 +724,8 @@ function PayNow({ f, order, onBack }: { f: HomeFacts; order: ZeptoOrderFacts; on
       </div>
       {order.pay_link ? (
         <>
-          <a className="zp-btn" href={order.pay_link} target="_blank" rel="noopener noreferrer">
+          {/* A upi: link hands over to the UPI app by itself; opening it in a new tab leaves an empty page to close. */}
+          <a className="zp-btn" href={order.pay_link} {...(/^upi:/i.test(order.pay_link) ? {} : { target: "_blank", rel: "noopener noreferrer" })}>
             Pay with my UPI app
           </a>
           {qr && (

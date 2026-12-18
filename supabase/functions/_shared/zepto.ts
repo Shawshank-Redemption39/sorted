@@ -314,6 +314,22 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
       return {};
     }
 
+    // Plus or minus on a cart line: the same product, a different number.
+    case "qty": {
+      const old = (await lines()).find((l) => l.id === str(body.line));
+      const quantity = Math.round(Number(body.quantity));
+      if (!(quantity >= 1 && quantity <= 20)) throw new Sorry("Choose between 1 and 20.");
+      if (!old || old.quantity === quantity) return {};
+      await withZepto(d, household, (z) => z.setCart([change(old, quantity)]));
+      await d.rpc("zepto_srv_line_put", {
+        p_household: household,
+        p_line: old.id,
+        p_row: { variant_id: old.variant_id, store_product_id: old.store_product_id, product_name: old.product_name, pack: old.pack, price_paise: old.price_paise, image: old.image, quantity },
+        p_added_by: old.added_by,
+      });
+      return {};
+    }
+
     case "remove": {
       const old = (await lines()).find((l) => l.id === str(body.line));
       if (!old) return {};

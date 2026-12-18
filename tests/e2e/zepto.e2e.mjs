@@ -83,6 +83,16 @@ await page.getByRole("button", { name: /^Use Amul Fresh Paneer/ }).click();
 await see("Items on Zepto");
 await see("Amul Fresh Paneer");
 await shot("cart-swapped");
+// One tap for one more, one tap to remove; the list can put it back.
+await page.getByRole("button", { name: "One more" }).first().click();
+await page.getByRole("group", { name: /How many Onion/ }).getByText("2").waitFor({ timeout: 8000 });
+await shot("cart-two-onions");
+await page.getByRole("button", { name: "Remove" }).first().click();
+await see("Removed Onion");
+await see("Add 1 more from your list");
+await click("Add 1 more from your list");
+await page.getByRole("group", { name: /How many Onion/ }).waitFor({ timeout: 8000 });
+if (await page.locator("nav").count()) throw new Error("the bottom bar is showing on the cart");
 await page.goto(`${APP}/list`);
 await see("Zepto cart");
 await shot("list");

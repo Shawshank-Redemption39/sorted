@@ -180,6 +180,20 @@ describe("the cart", () => {
     expect(await tap({ action: "put", line: again.id, product: amul, quantity: 2 })).toEqual({ ok: true }); // two packs, as before
   });
 
+  it("plus and minus change how many, in Zepto's cart too, and keep the line", async () => {
+    const onion = (await facts()).lines.find((l: any) => l.wanted === "Onion");
+    expect(await tap({ action: "qty", line: onion.id, quantity: 3 })).toEqual({ ok: true });
+    const after = (await facts()).lines.find((l: any) => l.wanted === "Onion");
+    expect(after).toMatchObject({ id: onion.id, quantity: 3, list_row: onion.list_row, added_by: onion.added_by });
+    expect(zepto.cart.get("v-onion-1kg")).toBe(3);
+    expect(await tap({ action: "qty", line: onion.id, quantity: 0 })).toMatchObject({ ok: false });
+    expect(await tap({ action: "qty", line: onion.id, quantity: 1 })).toEqual({ ok: true });
+    expect(zepto.cart.get("v-onion-1kg")).toBe(1);
+    await tap({ action: "qty", line: onion.id, quantity: 5 }, anilM, mehta); // another home's tap does nothing
+    expect(zepto.cart.get("v-onion-1kg")).toBe(1);
+    expect(zepto.orders).toEqual([]);
+  });
+
   it("adds something that isn't on the list, and removes a line", async () => {
     const s = await tap({ action: "search", q: "ketchup" });
     expect(await tap({ action: "put", product: s.products[0], quantity: 1, wanted: "Ketchup" })).toEqual({ ok: true });
