@@ -37,41 +37,48 @@ export function Home() {
   const seen = active?.events_seen_at ? Date.parse(active.events_seen_at) : 0;
   const cook = f.cook?.name ?? "your cook";
 
-  let action: { to: string; label: string } | null = null;
-  if (s.headline.startsWith("Buy")) action = { to: "/list", label: "Open the list" };
+  let action: { to: string; label: string; date: string } | null = null;
+  if (s.headline.startsWith("Buy")) action = { to: "/list", label: "Open the list", date: s.next.date };
   else if (s.headline.includes("yourself")) {
     const d = [...s.soon, s.next].find((x) => x.cards.some((c) => c.state === "check_yourself" || c.state === "not_picked"));
     const unpicked = d?.cards.find((c) => c.state === "not_picked");
-    action = unpicked ? { to: `/pick/${d!.date}/${unpicked.meal.meal}`, label: `Pick ${d!.label}'s food` } : { to: `/check/${d!.date}`, label: "Check the ingredients" };
+    action = unpicked ? { to: `/pick/${d!.date}/${unpicked.meal.meal}`, label: `Pick ${d!.label}'s food`, date: d!.date } : { to: `/check/${d!.date}`, label: "Check the ingredients", date: d!.date };
   } else if (s.headline.startsWith("Pick")) {
     const first = s.next.cards.find((c) => c.state === "not_picked");
-    action = { to: `/pick/${s.next.date}/${first?.meal.meal ?? "lunch"}`, label: `Pick ${s.next.label}'s food` };
+    action = { to: `/pick/${s.next.date}/${first?.meal.meal ?? "lunch"}`, label: `Pick ${s.next.label}'s food`, date: s.next.date };
   }
+
+  const days: DayCards[] = [{ date: ist(now).date, label: "Today", cards: s.today, deadline: null }, ...s.soon, s.next];
 
   return (
     <div className="page">
       <div className="top">
-        <h1>{f.household.name}</h1>
+        <div className="greeting">
+          <span className="hi">
+            {greeting(now)}
+            {active?.username ? `, ${capital(active.username)}` : ""} · {now.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}
+          </span>
+          <span className="home">{f.household.name}</span>
+        </div>
         <SettingsGear />
       </div>
       <div className="headline">
         <span className="kicker">{ist(now).date === s.next.date ? "Today" : "Next up"}</span>
-        <span className="big">{s.headline}</span>
-        {action && (
-          <Link className="btn" to={action.to}>
-            {action.label}
-          </Link>
-        )}
+        <h1 className="big">{marked(s.headline)}</h1>
       </div>
 
       <PayReminder facts={f} />
-      <RateMeals facts={f} />
 
-      <DayCard title="Today" day={{ date: ist(now).date, label: "Today", cards: s.today, deadline: null }} cook={cook} />
-      {s.soon.map((d) => (
-        <DayCard key={d.date} title={d.label} day={d} cook={cook} />
+      {days.map((d, i) => (
+        <DayCard key={`${d.date}-${i}`} title={d.label} day={d} cook={cook} action={action && i === days.findIndex((x) => x.date === action!.date) ? action : null} />
       ))}
-      <DayCard title={s.next.label} day={s.next} cook={cook} />
+      {action && !days.some((d) => d.date === action!.date) && (
+        <Link className="btn" to={action.to}>
+          {action.label}
+        </Link>
+      )}
+
+      <RateMeals facts={f} />
 
       {f.events.length > 0 && (
         <>
@@ -104,21 +111,29 @@ export function Home() {
   );
 }
 
-function DayCard({ title, day, cook }: { title: string; day: DayCards; cook: string }) {
+function DayCard({ title, day, cook, action }: { title: string; day: DayCards; cook: string; action: { to: string; label: string } | null }) {
   const { householdId } = useSession();
   const f = useFacts(householdId).data!;
   const off = day.cards.length && day.cards.every((c) => c.state === "not_picked" && /is off|on leave/.test(c.line));
   const yours = day.cards.some((c) => c.state === "check_yourself");
   return (
     <>
-      <div className="section-title">{title}</div>
       <div className="card">
+        <div className="card-head">
+          <span className="label">{title === "Today" ? "Today's menu" : title}{peopleLine(f, day)}</span>
+          <Link to="/week">Week</Link>
+        </div>
         {off ? (
           <p className="muted">{day.cards[0]!.line}. Nothing to plan with her.</p>
         ) : (
           day.cards.map((c) => <MealLine key={c.meal.meal} c={c} f={f} />)
         )}
-        {yours && (
+        {action && (
+          <Link className="btn" to={action.to}>
+            {action.label}
+          </Link>
+        )}
+        {yours && action?.to !== `/check/${day.date}` && (
           <Link className="btn sm secondary" to={`/check/${day.date}`}>
             Check {title === "Today" ? "today's" : `${title}'s`} ingredients
           </Link>
@@ -235,4 +250,22 @@ function RateMeals({ facts: f }: { facts: HomeFacts }) {
       {error && <div className="error">{error}</div>}
     </div>
   );
+}
+
+function greeting(now: Date) {
+  const h = Number(now.toLocaleString("en-GB", { hour: "numeric", hour12: false, timeZone: "Asia/Kolkata" }));
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+}
+
+/** The mockup's highlighter: under "sorted" when the day is done, otherwise under the first word (the thing to do). */
+function marked(text: string) {
+  const i = text.indexOf("sorted");
+  if (i >= 0) return <>{text.slice(0, i)}<em>sorted</em>{text.slice(i + 6)}</>;
+  const sp = text.indexOf(" ");
+  return sp < 0 ? <em>{text}</em> : <><em>{text.slice(0, sp)}</em>{text.slice(sp)}</>;
+}
+
+function peopleLine(f: HomeFacts, day: DayCards) {
+  const n = Math.max(0, ...day.cards.map((c) => peopleFor(f, c.meal)));
+  return n ? ` · for ${n}` : "";
 }

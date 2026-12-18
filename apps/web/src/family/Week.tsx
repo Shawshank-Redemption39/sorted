@@ -26,9 +26,54 @@ export function Week() {
   const cooking = cards.filter((c) => c.state !== "no_cooking" && !/is off|on leave/.test(c.line));
   const planned = cooking.filter((c) => c.meal.dishes.length).length;
 
+  const strip = weekDays(start);
+  const approvalCard = (
+    <div className="card">
+      {approval ? (
+        <div className="row between">
+          <span className="line go">✓ {approval.by ?? "Someone"} said this week looks good</span>
+          <button className="link" onClick={() => run("approve_week", { p_household: f.household.id, p_week_start: start, p_on: false })}>
+            Undo
+          </button>
+        </div>
+      ) : (
+        <>
+          <h3>Does this week look good?</h3>
+          <span className="small muted">Anyone at home can say yes. The others can still comment on the Table.</span>
+          <button className="btn" disabled={!planned} onClick={() => run("approve_week", { p_household: f.household.id, p_week_start: start }, "Week approved")}>
+            Looks good
+          </button>
+        </>
+      )}
+      <ErrorNote error={error} />
+    </div>
+  );
+
   return (
     <div className="page">
-      <Top title={start === thisWeek ? "This week" : "Next week"} />
+      <div className="top">
+        <h1>{start === thisWeek ? "This week" : "Next week"}</h1>
+        <span className="right small strong">
+          {planned} of {cooking.length} planned
+        </span>
+      </div>
+      <div className="week-strip">
+        {strip.map((d) => {
+          const open = d >= today && d <= addDays(today, AHEAD);
+          const dots = open ? mealsOfDay(f, d).map((m) => (m.dishes.length ? "go" : "wait")) : [];
+          return (
+            <a key={d} className={`wpill${d === today ? " on" : ""}${open ? "" : " past"}`} href={open ? `#day-${d}` : undefined}>
+              <span className="d">{shortDay(d)}</span>
+              <span className="n">{Number(d.slice(8))}</span>
+              <span className="dots">
+                {dots.map((t, i) => (
+                  <i key={i} className={t} />
+                ))}
+              </span>
+            </a>
+          );
+        })}
+      </div>
       <div className="chips">
         <button className={`chip${start === thisWeek ? " on" : ""}`} onClick={() => setParams({})}>
           This week
@@ -37,33 +82,11 @@ export function Week() {
           Next week
         </button>
       </div>
-      <div className="card">
-        <div className="row between">
-          <h3>
-            {planned} of {cooking.length} meals planned
-          </h3>
-        </div>
-        {approval ? (
-          <div className="row between">
-            <span className="line go">✓ {approval.by ?? "Someone"} said this week looks good</span>
-            <button className="link" onClick={() => run("approve_week", { p_household: f.household.id, p_week_start: start, p_on: false })}>
-              Undo
-            </button>
-          </div>
-        ) : (
-          <>
-            <span className="small muted">Anyone at home can say the week looks good. The others can still comment on the Table.</span>
-            <button className="btn" disabled={!planned} onClick={() => run("approve_week", { p_household: f.household.id, p_week_start: start }, "Week approved")}>
-              Looks good
-            </button>
-          </>
-        )}
-        <ErrorNote error={error} />
-      </div>
       {days.map((d) => (
         <WeekDay key={d} f={f} date={d} today={today} />
       ))}
       {days.length < 7 && <p className="small muted center">Days further ahead open here as they come closer.</p>}
+      {approvalCard}
       {toast.node}
       <FamilyNav />
     </div>
@@ -75,18 +98,16 @@ function WeekDay({ f, date, today }: { f: HomeFacts; date: string; today: string
   const off = f.schedule && !isCookDay(date, f.schedule);
   const cards = mealsOfDay(f, date).map((m) => mealCard(f, m, now));
   return (
-    <div className="week-day">
-      <div className="section-title">
-        {date === today ? "Today" : dayLabel(date, today)} · {shortDay(date)} {Number(date.slice(8))}
-      </div>
-      <div className="card">
+    <div className="week-day" id={`day-${date}`}>
+      <div className={`card${date === today ? " today" : ""}`}>
+        <h3 className="day-title">{date === today ? "Today" : dayLabel(date, today)}</h3>
         {off && cards.every((c) => !c.meal.dishes.length) ? (
           <p className="muted">{cards[0]?.line ?? "No cooking"}.</p>
         ) : (
           cards.map((c) => <MealLine key={c.meal.meal} c={c} f={f} />)
         )}
         {cards.some((c) => c.state === "not_picked" && !off) && (
-          <Link className="btn sm secondary" to={`/pick/${date}/${cards.find((c) => c.state === "not_picked")!.meal.meal}`}>
+          <Link className="btn sm" to={`/pick/${date}/${cards.find((c) => c.state === "not_picked")!.meal.meal}`}>
             Pick {date === today ? "today's" : `${dayLabel(date, today)}'s`} food
           </Link>
         )}

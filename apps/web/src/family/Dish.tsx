@@ -158,14 +158,16 @@ function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
             </div>
           </div>
 
-          <div className="section-title">Keep this change</div>
-          <div className="chips">
-            <Chip on={!always} onClick={() => setAlways(false)}>
-              {when} only
-            </Chip>
-            <Chip on={always} onClick={() => setAlways(true)}>
-              Always for {f.household.name}
-            </Chip>
+          <div className="card">
+            <span className="label">Keep this change</span>
+            <div className="row two">
+              <button className={`choice${!always ? " on" : ""}`} onClick={() => setAlways(false)}>
+                {when} only
+              </button>
+              <button className={`choice${always ? " on" : ""}`} onClick={() => setAlways(true)}>
+                Always for {f.household.name}
+              </button>
+            </div>
           </div>
           <div className="script">
             <span className="small muted">{cook[0]!.toUpperCase() + cook.slice(1)}'s menu will say:</span>

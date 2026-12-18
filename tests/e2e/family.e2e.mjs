@@ -121,10 +121,10 @@ await shot("kitchen");
 await tab("Money");
 await page.waitForURL(/money/);
 await shot("money");
-await page.getByRole("button", { name: "Pay Rekha" }).click();
+await page.getByRole("button", { name: "Paid by UPI or cash? Mark as paid" }).click();
 await page.waitForTimeout(800);
 await shot("money-pay-sheet");
-await page.getByRole("button", { name: "Mark as paid" }).click();
+await page.getByRole("button", { name: "Mark as paid", exact: true }).click();
 await page.waitForTimeout(1000);
 await shot("money-marked-paid");
 

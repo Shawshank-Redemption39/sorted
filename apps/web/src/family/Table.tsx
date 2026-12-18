@@ -30,17 +30,20 @@ export function Table() {
       <p className="small muted">Suggest dishes, comment, and say who's eating. Anyone at home can approve; nobody waits on a vote.</p>
 
       <div className="card">
-        <span className="small muted">{weekToApprove === thisWeek ? "This week" : "Next week"}</span>
+        <h3>
+          {weekToApprove === thisWeek ? "This week" : "Next week"}
+          {approval ? "" : " · ready to approve"}
+        </h3>
         {approval ? (
           <span className="line go">✓ {approval.by ?? "Someone"} approved it</span>
         ) : (
           <>
-            <h3>Ready to approve?</h3>
-            <div className="row">
-              <Link className="btn sm secondary" to={weekToApprove === thisWeek ? "/week" : "/week?w=next"}>
+            <span className="small muted">Any one of you can approve. The others can comment.</span>
+            <div className="row two">
+              <Link className="btn secondary" to={weekToApprove === thisWeek ? "/week" : "/week?w=next"}>
                 See the week
               </Link>
-              <button className="btn sm" disabled={busy} onClick={() => run("approve_week", { p_household: f.household.id, p_week_start: weekToApprove }, "Week approved")}>
+              <button className="btn" disabled={busy} onClick={() => run("approve_week", { p_household: f.household.id, p_week_start: weekToApprove }, "Week approved")}>
                 Approve
               </button>
             </div>
