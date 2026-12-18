@@ -66,8 +66,11 @@ jobs:
           SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
-          # A fresh secret for the every-minute wake-up; the same one goes into the schedule below.
-          WORKER_SECRET=$(openssl rand -hex 24)
+          # The secret for the every-minute wake-up; the same one goes into the schedule below.
+          # It is worked out from the Supabase token, so it stays the same on every deploy and the
+          # wake-up never knocks with an old one while a deploy is half done (that showed up as a
+          # false "bot worker answered with an error" alert). It changes only if the token does.
+          WORKER_SECRET=$(printf 'sorted-bot-worker' | openssl dgst -sha256 -hmac "$SUPABASE_ACCESS_TOKEN" | awk '{print $NF}')
           echo "::add-mask::$WORKER_SECRET"
           echo "WORKER_SECRET=$WORKER_SECRET" >> "$GITHUB_ENV"
           umask 077
