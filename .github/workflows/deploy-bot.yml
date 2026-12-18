@@ -74,8 +74,8 @@ jobs:
 
       - name: Deploy the bot
         run: |
-          supabase functions deploy whatsapp-webhook --remote="$REF" --yes --no-verify-jwt --use-api
-          supabase functions deploy bot-worker --remote="$REF" --yes --no-verify-jwt --use-api
+          supabase functions deploy whatsapp-webhook --remote="$REF" --yes --no-verify-jwt --use-api --import-map supabase/functions/deno.json
+          supabase functions deploy bot-worker --remote="$REF" --yes --no-verify-jwt --use-api --import-map supabase/functions/deno.json
 
       - name: Wake the bot every minute
         run: |
