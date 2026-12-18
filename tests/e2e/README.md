@@ -29,7 +29,7 @@ Screenshots are saved in `build/e2e-shots/cook/`.
 address, builds the cart from the list, changes a brand, sees the bill, pays, and checks Money.
 
 ```
-node tests/e2e/zepto.e2e.mjs        # add VITE_ZEPTO=1 to apps/web/.env.local first
+node tests/e2e/zepto.e2e.mjs
 ```
 
 Screenshots are saved in `build/e2e-shots/zepto/`.

@@ -409,9 +409,9 @@ function PayNow({ f, order }: { f: HomeFacts; order: ZeptoOrderFacts }) {
 
 // ---------- The card on Kitchen ----------
 
-// Until ordering has been tried with a real order, the invitation to connect is shown only where
-// VITE_ZEPTO is set. The /zepto screen itself always works, and a connected home always sees its cart.
-const INVITE = Boolean(import.meta.env.VITE_ZEPTO);
+// Every home is offered Zepto ordering, in Kitchen and on the shopping list. Setting VITE_ZEPTO=0
+// at build time hides the offer again (a connected home still sees its cart).
+const INVITE = import.meta.env.VITE_ZEPTO !== "0";
 
 /** Kitchen's order card: connect, or what's in the cart and what it comes to. */
 export function ZeptoCard({ f }: { f: HomeFacts }) {

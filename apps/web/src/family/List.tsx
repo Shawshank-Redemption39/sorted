@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { Chip, Icon, Top, useToast } from "../components/ui";
 import { rpc, useCatalog, useFacts, useRefreshFacts } from "../lib/data";
 import { dayLabel, ist, normalizeName, whenLabel, type ListRow } from "../lib/engines";
@@ -6,9 +7,9 @@ import { useSession } from "../lib/session";
 import { FamilyNav } from "./common";
 import { friendlyError } from "../lib/supabase";
 
+// Zepto is ordered inside Sorted (the button below). These two open the shop's own site.
 const SHOPS = [
   { name: "Blinkit", url: "https://blinkit.com/" },
-  { name: "Zepto", url: "https://www.zeptonow.com/" },
   { name: "Instamart", url: "https://www.swiggy.com/instamart" },
 ];
 
@@ -93,6 +94,10 @@ export function List() {
               <Icon name="whatsapp" /> Share
             </a>
           </div>
+          <Link className="btn" to="/zepto">
+            Order these on Zepto
+          </Link>
+          <span className="small muted">Sorted fills your Zepto cart from this list. You check it, see Zepto's bill and pay by UPI, all here.</span>
           <div className="shops">
             {SHOPS.map((s) => (
               <a key={s.name} className="chip" href={s.url} target="_blank" rel="noreferrer">

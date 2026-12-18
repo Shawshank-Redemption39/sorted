@@ -8,7 +8,7 @@ name: Publish app to GitHub Pages
 #   VITE_SUPABASE_URL       your Supabase project URL (defaults to the pilot's project)
 #   VITE_SUPABASE_ANON_KEY  the public "anon" key (safe in a web page; never the service key)
 #   VITE_SORTED_WHATSAPP    the bot's WhatsApp number, digits only (optional)
-#   VITE_ZEPTO              set to 1 to invite every home to connect Zepto (after the first real test order).
+#   VITE_ZEPTO              set to 0 to hide the Zepto offer from homes that have not connected.
 #                           Until then the Zepto screen is reached only at /zepto.
 
 on:
