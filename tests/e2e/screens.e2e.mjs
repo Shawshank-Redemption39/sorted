@@ -114,7 +114,7 @@ async function screen(page, name) {
   await page.getByRole("button", { name: /^Save / }).click();
   await page.waitForTimeout(800);
 
-  for (const [path, name] of [["/", "today"], ["/week", "week"], ["/table", "table"], ["/kitchen", "kitchen"], ["/list", "list"], ["/zepto", "zepto"], ["/money", "money"], ["/settings", "settings"], ["/settings/cook", "settings-cook"]]) {
+  for (const [path, name] of [["/", "today"], ["/week", "week"], ["/table", "table"], ["/kitchen", "kitchen"], ["/list", "list"], ["/zepto", "zepto"], ["/money", "money"], ["/eat", "what-we-ate"], ["/settings", "settings"], ["/settings/cook", "settings-cook"]]) {
     await page.goto(APP + path);
     await screen(page, name);
   }

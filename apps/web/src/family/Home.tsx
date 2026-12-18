@@ -78,6 +78,16 @@ export function Home() {
         </Link>
       )}
 
+      <Link className="card link-card" to="/eat">
+        <div className="row between">
+          <div className="stack tight">
+            <span className="label">What we ate</span>
+            <b>Calories and protein per person, last 7 days</b>
+          </div>
+          <span className="go-link">›</span>
+        </div>
+      </Link>
+
       <RateMeals facts={f} />
 
       {f.events.length > 0 && (

@@ -4,9 +4,12 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT, loadCatalog } from "./catalog.ts";
+import { checkNutrition, loadNutrition, nutritionSql } from "./nutrition.ts";
 
 const checkOnly = process.argv.includes("--check");
 const { catalog, errors } = loadCatalog();
+const nutrition = loadNutrition();
+errors.push(...checkNutrition(nutrition, new Set(catalog.items.map((i) => i.id))));
 
 if (errors.length) {
   console.error(`The catalog has ${errors.length} problem(s):`);
@@ -60,6 +63,8 @@ for (const r of catalog.recipes) {
   }
 }
 
+lines.push("", "-- Weights and food values for the family's estimates (catalog/nutrition.yaml).");
+lines.push(...nutritionSql(nutrition));
 lines.push("", "commit;", "");
 
 const total = `${catalog.items.length} items, ${catalog.dishes.length} dishes, ${catalog.recipes.length} recipes`;

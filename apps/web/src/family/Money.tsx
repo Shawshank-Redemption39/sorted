@@ -10,6 +10,7 @@ import { ist, monthName, payDue, payNote, rupeesText, upiLink, type HomeFacts, t
 import { useSession } from "../lib/session";
 import { FamilyNav, useRun } from "./common";
 import { GrocerySpend } from "./Zepto";
+import { FoodWeek } from "./FoodWeek";
 
 export function Money() {
   const { householdId, isAdmin } = useSession();
@@ -26,6 +27,7 @@ export function Money() {
   return (
     <div className="page">
       <Top title="Money" />
+      <FoodWeek />
       {!f.cook ? (
         <div className="note">Add your cook in Settings to keep her pay here.</div>
       ) : (

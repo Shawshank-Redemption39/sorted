@@ -29,6 +29,9 @@ export function Table() {
       <Top title="The Table" />
       <p className="small muted">Suggest dishes, comment, and say who's eating. Anyone at home can approve; nobody waits on a vote.</p>
 
+      <div className="section-title">Out, late or guests? Tell the kitchen</div>
+      <KitchenNotes f={f} />
+
       <div className="card">
         <h3>
           {weekToApprove === thisWeek ? "This week" : "Next week"}
@@ -69,9 +72,6 @@ export function Table() {
           </span>
         </div>
       ))}
-
-      <div className="section-title">Notes for the kitchen</div>
-      <KitchenNotes f={f} />
 
       <div className="card">
         <h3>Thank {cook}</h3>

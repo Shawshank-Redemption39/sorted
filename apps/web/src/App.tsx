@@ -13,6 +13,7 @@ import { Week } from "./family/Week";
 import { Table } from "./family/Table";
 import { Kitchen } from "./family/Kitchen";
 import { Money } from "./family/Money";
+import { Eaten } from "./family/Eaten";
 import { Dish } from "./family/Dish";
 import { Zepto } from "./family/Zepto";
 import { useFacts } from "./lib/data";
@@ -117,6 +118,7 @@ function Family() {
           <Route path="/table" element={<Table />} />
           <Route path="/kitchen" element={<Kitchen />} />
           <Route path="/money" element={<Money />} />
+          <Route path="/eat" element={<Eaten />} />
           <Route path="/zepto" element={<Zepto />} />
           <Route path="/dish/:mealId/:position" element={<Dish />} />
           <Route path="/settings" element={<Settings />} />
