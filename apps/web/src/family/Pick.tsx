@@ -137,6 +137,16 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
             {row?.no_cooking && <p className="small muted">Marked as no cooking. Picking a dish undoes that.</p>}
           </div>
 
+          <div className="card">
+            <span className="label">Not cooking this {meal}?</span>
+            <div className="chips">
+              <Chip onClick={() => save("eating_out")}>Eating out</Chip>
+              <Chip onClick={() => save("away")}>We're away</Chip>
+              <Chip onClick={() => save("family_cooks")}>We'll cook</Chip>
+              {row?.no_cooking && <Chip onClick={() => save(null)}>Undo no cooking</Chip>}
+            </div>
+          </div>
+
           <input className="input" placeholder="Search dishes or an ingredient (paneer, aloo…)" value={search} onChange={(e) => setSearch(e.target.value)} />
           <button className="btn sm secondary" onClick={() => setAdding(true)}>
             + Add your own dish
@@ -146,13 +156,6 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
             {shown.map((d) => (
               <DishRow key={d.key} d={d} notAgain={isNotAgain(f, d)} on={chosen.includes(d.key)} onClick={() => setChosen(chosen.includes(d.key) ? chosen.filter((x) => x !== d.key) : [...chosen, d.key])} />
             ))}
-          </div>
-          <div className="section-title">Not cooking this {meal}?</div>
-          <div className="chips">
-            <Chip onClick={() => save("eating_out")}>Eating out</Chip>
-            <Chip onClick={() => save("away")}>We're away</Chip>
-            <Chip onClick={() => save("family_cooks")}>We'll cook</Chip>
-            {row?.no_cooking && <Chip onClick={() => save(null)}>Undo no cooking</Chip>}
           </div>
           <ErrorNote error={error} />
           <div className="bottom-bar" style={{ bottom: "calc(84px + env(safe-area-inset-bottom))" }}>

@@ -7,6 +7,8 @@ import { Chip, ErrorNote, Top } from "../components/ui";
 import { useCatalog, useFacts } from "../lib/data";
 import { dayLabel, isLocked, ist, menuLine, normalizeName, peopleFor, type FamilyDish, type HomeFacts, type Ingredient, type MealRow } from "../lib/engines";
 import { useSession } from "../lib/session";
+import { plateFor, rupees, useFood } from "../lib/food";
+import { amountText, type Plate } from "../lib/engines";
 import { FamilyNav, RateDish, cookOf, useRun } from "./common";
 
 const keyOf = (i: { item_id: string | null; name: string }) => i.item_id ?? i.name.toLowerCase();
@@ -44,7 +46,18 @@ function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
   const [always, setAlways] = useState(!d.this_meal_only);
   const [q, setQ] = useState("");
   const catalog = useCatalog();
+  const food = useFood(f.household.id).data;
   const { run, error, toast, busy } = useRun();
+  const people = peopleFor(f, m);
+  const dishWith = (o: string[], a: Ingredient[]) => ({ dish_id: d.dish_id, ingredients: [...base.filter((i) => !o.includes(keyOf(i))), ...a], left_out: base.filter((i) => o.includes(keyOf(i))) });
+  const full = food ? plateFor(food, { dish_id: d.dish_id, ingredients: [...base, ...added], left_out: [] }, people) : null;
+  const nowPlate = food ? plateFor(food, dishWith(out, added), people) : null;
+  const wasPlate = food ? plateFor(food, dishWith(startOut, startAdded), people) : null;
+  const amountOf = (i: Ingredient) => {
+    const l = i.item_id ? full?.lines.find((x) => x.item_id === i.item_id) : null;
+    return l ? amountText(l) : "";
+  };
+  const fats = (full?.lines ?? []).filter((l) => l.role === "masala" && food?.items.get(l.item_id)?.shelf === "oils" || ["butter", "ghee"].includes(l.item_id) && l.role === "masala");
   const locked = isLocked(m, now) || Boolean(m.cooked_at);
   const changed = out.join() !== startOut.join() || added.map(keyOf).join() !== startAdded.map(keyOf).join() || always !== !d.this_meal_only;
   const matches = useMemo(() => {
@@ -101,6 +114,7 @@ function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
           return (
             <div key={keyOf(i)} className={`ingr${isOut ? " out" : ""}`}>
               <span className="grow name">{i.name}</span>
+              <span className="amt">{amountOf(i)}</span>
               {!locked && (
                 <button className="btn sm ghost" style={{ width: "auto" }} onClick={() => setOut(isOut ? out.filter((k) => k !== keyOf(i)) : [...out, keyOf(i)])}>
                   {isOut ? "Add back" : "Leave out"}
@@ -115,6 +129,7 @@ function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
             <span className="grow name">
               {i.name} <span className="small muted">· added</span>
             </span>
+            <span className="amt">{amountOf(i)}</span>
             {!locked && (
               <button className="btn sm ghost" style={{ width: "auto" }} onClick={() => setAdded(added.filter((a) => keyOf(a) !== keyOf(i)))}>
                 Remove
@@ -122,9 +137,21 @@ function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
             )}
           </div>
         ))}
+        {fats.map((l) => (
+          <div key={l.item_id} className="ingr">
+            <span className="grow name">
+              {l.name} <span className="small muted">· in the tadka</span>
+            </span>
+            <span className="amt">{amountText(l)}</span>
+          </div>
+        ))}
         {!base.length && !added.length && <p className="muted small">No ingredient list for this dish yet.</p>}
-        <span className="small muted">Main ingredients only. Salt, oil and everyday masalas are never on the list.</span>
+        <span className="small muted">
+          Amounts for {people} {people === 1 ? "person" : "people"}, estimated from {d.dish_id ? "Sorted's recipe" : "your list"}. Salt and everyday masalas are never on the shopping list.
+        </span>
       </div>
+
+      {nowPlate && <PlateCard now={nowPlate} was={changed ? wasPlate : null} own={!d.dish_id} />}
 
       {locked ? (
         <div className="note">{m.cooked_at ? "This meal is cooked." : `${cook[0]!.toUpperCase() + cook.slice(1)} has started cooking. This dish can't be changed now.`}</div>
@@ -184,6 +211,25 @@ function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
       )}
       {toast.node}
       <FamilyNav />
+    </div>
+  );
+}
+
+/** "Now about ₹170 · 455 kcal a plate", with what it was before an unsaved change. */
+function PlateCard({ now, was, own }: { now: Plate; was: Plate | null; own: boolean }) {
+  const line = (p: Plate) => `${p.cost != null ? `about ${rupees(p.cost)} · ` : ""}${p.kcal} kcal · ${Math.round(p.protein)} g protein`;
+  const differs = was && (was.kcal !== now.kcal || was.cost !== now.cost);
+  return (
+    <div className="card">
+      <b>
+        {differs ? "Now " : ""}
+        {line(now)} a plate
+      </b>
+      {differs && <span className="small muted">was {line(was)}</span>}
+      <span className="small muted">
+        Estimate{own ? " (your own dish: amounts guessed)" : ""}: Indian food tables (IFCT 2017) and {now.lines.some((l) => l.zeptoPrice) ? "your Zepto prices where known, else typical prices" : "typical city prices"}.
+        {now.unknown.length ? ` Not counted: ${now.unknown.join(", ")}.` : ""}
+      </span>
     </div>
   );
 }

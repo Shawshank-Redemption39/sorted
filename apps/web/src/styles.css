@@ -404,3 +404,25 @@ html, body { overscroll-behavior: none; }
 body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: var(--bg); z-index: 20; pointer-events: none; }
 .page:has(.bottom-bar) { padding-bottom: calc(190px + env(safe-area-inset-bottom)); }
 body:has(.nav) .page:has(.bottom-bar) { padding-bottom: calc(270px + env(safe-area-inset-bottom)); }
+.ingr .amt { font-size: 14px; font-weight: 750; color: var(--ink); white-space: nowrap; }
+.ingr.out .amt { color: var(--faint); text-decoration: line-through; }
+
+/* What we ate */
+.bars { position: relative; height: 150px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; align-items: end; margin-top: 18px; }
+.bars .goal { position: absolute; left: 0; right: 0; border-top: 1.5px dashed var(--dash); }
+.bars .goal span { position: absolute; right: 0; top: -18px; font-size: 11px; font-weight: 700; color: var(--muted); }
+.bar-col { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; }
+.bar-col .bar { width: 100%; max-width: 26px; border-radius: 8px 8px 4px 4px; background: var(--teal); }
+.bar-col .bar.today { background: #b9b1a2; }
+.balance { display: flex; flex-direction: column; gap: 6px; padding: 6px 0; }
+.meter { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--teal); border-radius: 4px; }
+.meter i.low { background: #b97d10; }
+.warn-line { color: var(--teal); font-weight: 700; }
+.card.tip { background: var(--teal-light); box-shadow: none; }
+.budget-bar { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
+.budget-bar i { display: block; height: 100%; background: var(--teal); }
+.budget-bar i.over { background: var(--act); }
+.kv { display: flex; justify-content: space-between; gap: 10px; padding: 11px 0; border-top: 1px solid var(--line); }
+.kv:first-of-type { border-top: 0; }
+.link-card { text-decoration: none; color: inherit; }
