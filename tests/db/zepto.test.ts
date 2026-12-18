@@ -1,0 +1,279 @@
+// Zepto ordering on a real database, against a stand-in Zepto: a home signs in, Sorted fills the
+// cart from the list, the family swaps a brand, sees Zepto's bill, and pays. Plus the rules that
+// matter most: nothing is ordered without a tap on Pay, Sorted touches only its own cart lines,
+// the sign-in is locked and unreadable by any app, and no home reads another home's rows.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type pg from "pg";
+import { anon, as, freshDatabase, newPhone, refused, rpcAdapter, service } from "./helpers.ts";
+import { FakeZepto } from "./fake-zepto.ts";
+import { fillCart, finishSignIn, handleZepto, PASTE_REDIRECT, zeptoSweep, type Member, type ZeptoDeps } from "../../supabase/functions/_shared/zepto.ts";
+import { addDays, ist } from "../../packages/engines/src/days/days.ts";
+
+let db: pg.Client;
+const priya = newPhone(); // admin, Sharma ghar
+const anil = newPhone(); // admin, Mehta ghar
+let sharma: string;
+let mehta: string;
+let priyaM: Member;
+let anilM: Member;
+const zepto = new FakeZepto();
+let clock = new Date();
+let deps: ZeptoDeps;
+const KEY = "test-key-test-key-test-key-test-key-1234";
+
+const facts = async (who = priya, id = sharma) => (await as(db, who, "select public.zepto_facts($1) as f", [id]))[0].f;
+const tap = (body: Record<string, unknown>, who = priyaM, home = sharma) => handleZepto(deps, home, who, body) as Promise<any>;
+const events = async (id = sharma) => (await db.query("select title, body from public.home_events where household_id = $1 and kind = 'zepto' order by created_at", [id])).rows;
+
+beforeAll(async () => {
+  db = await freshDatabase("sorted_zepto");
+  // The database's clock is the real one; the fill and reminder times are tested through the SQL below.
+  deps = { rpc: rpcAdapter(db), fetch: zepto.fetch, tokenKey: KEY, redirectUri: PASTE_REDIRECT, mcpUrl: "https://mcp.zepto.test/mcp", now: () => clock };
+  sharma = (await as(db, priya, "select public.create_household('Sharma ghar', 'Priya') as r"))[0].r.household_id;
+  mehta = (await as(db, anil, "select public.create_household('Mehta ghar', 'Anil') as r"))[0].r.household_id;
+  priyaM = (await as(db, service, "select public.zepto_srv_member($1, $2) as m", [(priya as any).uid, sharma]))[0].m;
+  anilM = (await as(db, service, "select public.zepto_srv_member($1, $2) as m", [(anil as any).uid, mehta]))[0].m;
+  const tomorrow = addDays(ist(new Date()).date, 1);
+  await as(db, priya, `select public.add_to_list($1, '[{"item_id":"onion"},{"item_id":"paneer"},{"item_id":"tomato"},{"name":"Dragon fruit"}]')`, [sharma]);
+  await db.query("update public.shopping_items set for_date = $1 where household_id = $2 and item_id = 'onion'", [tomorrow, sharma]);
+  await db.query("update public.shopping_items set for_date = $1 where household_id = $2 and item_id = 'tomato'", [addDays(tomorrow, 3), sharma]);
+}, 60_000);
+
+afterAll(async () => {
+  await db?.end();
+});
+
+describe("connecting a home", () => {
+  it("a phone only speaks for a home it belongs to", async () => {
+    expect((await as(db, service, "select public.zepto_srv_member($1, $2) as m", [(anil as any).uid, sharma]))[0].m).toBeNull();
+  });
+
+  it("signs in on Zepto's page and comes back with a one-time code", async () => {
+    expect((await facts()).connected).toBe(false);
+    const start = await tap({ action: "start" });
+    expect(start).toMatchObject({ ok: true, paste: true });
+    const pasted = zepto.signIn(start.url);
+    // Another home cannot finish a sign-in this home started.
+    expect(await tap({ action: "finish", url: pasted }, anilM, mehta)).toMatchObject({ ok: false });
+    // ...and trying used it up: a sign-in works once.
+    expect(await tap({ action: "finish", url: pasted })).toMatchObject({ ok: false });
+    const again = await tap({ action: "start" });
+    expect(await tap({ action: "finish", url: "hello" })).toMatchObject({ ok: false });
+    expect(await tap({ action: "finish", url: zepto.signIn(again.url) })).toEqual({ ok: true });
+    expect(await facts()).toMatchObject({ connected: true, needs_signin: false, has_address: false, connected_by: "Priya" });
+    expect((await events()).at(-1).title).toBe("Zepto connected");
+  });
+
+  it("the hosted way: Zepto returns straight to Sorted's server once it allows the address", async () => {
+    const hosted = { ...deps, redirectUri: "https://sorted.example/functions/v1/zepto/return" };
+    const start = (await handleZepto(hosted, mehta, anilM, { action: "start" })) as any;
+    expect(start.paste).toBe(false);
+    const back = new URL(zepto.signIn(start.url));
+    expect(await finishSignIn(hosted, back.searchParams.get("state")!, back.searchParams.get("code")!)).toBe(mehta);
+    expect((await facts(anil, mehta)).connected).toBe(true);
+    // An address Zepto has not allowed is refused in plain words.
+    const not = (await handleZepto({ ...deps, redirectUri: "https://elsewhere.example/return" }, mehta, anilM, { action: "start" })) as any;
+    expect(not).toMatchObject({ ok: false });
+  });
+
+  it("keeps the sign-in locked, and where no app can read it", async () => {
+    const row = (await db.query("select sealed from private.zepto_connections where household_id = $1", [sharma])).rows[0];
+    expect(row.sealed).toMatch(/^v1\./);
+    expect(row.sealed).not.toMatch(/at-\d|rt-\d/);
+    for (const t of zepto.tokens) expect(row.sealed).not.toContain(t);
+    expect(await refused(db, priya, "select * from private.zepto_connections")).toMatch(/permission denied/);
+    expect(await refused(db, priya, "select public.zepto_srv_connection($1)", [sharma])).toMatch(/permission denied/);
+    expect(await refused(db, anon, "select public.zepto_facts($1)", [sharma])).toMatch(/permission denied/);
+    // One home's locked sign-in cannot be opened as another home's.
+    await db.query("begin");
+    await db.query("update private.zepto_connections set sealed = (select sealed from private.zepto_connections where household_id = $1) where household_id = $2", [sharma, mehta]);
+    expect(await tap({ action: "addresses" }, anilM, mehta)).toMatchObject({ ok: false });
+    await db.query("rollback");
+  });
+
+  it("picks one of the person's saved Zepto addresses", async () => {
+    expect(await tap({ action: "search", q: "onion" })).toMatchObject({ ok: false, error: "Choose a delivery address first" });
+    const a = await tap({ action: "addresses" });
+    expect(a.addresses.map((x: any) => x.label)).toEqual(["Home", "Office"]);
+    expect(await tap({ action: "set_address", id: "nope" })).toMatchObject({ ok: false });
+    expect(await tap({ action: "set_address", id: "addr-home" })).toEqual({ ok: true });
+    expect(await facts()).toMatchObject({ has_address: true, address_label: "Home" });
+  });
+});
+
+describe("the cart", () => {
+  it("the 7 pm fill adds what tomorrow needs, tells the home once, and orders nothing", async () => {
+    // Only tomorrow's rows and rows with no day: onion, paneer, dragon fruit. Tomato is for later.
+    const r = await fillCart(deps, sharma, "Sorted", false);
+    expect(r).toEqual({ added: 2, total_paise: 3900 + 9900, not_found: ["Dragon fruit"] });
+    const f = await facts();
+    expect(f.lines.map((l: any) => [l.wanted, l.variant_id, l.added_by])).toEqual([["Onion", "v-onion-1kg", "Sorted"], ["Paneer", "v-paneer-mm", "Sorted"]]); // Milky Mist: bought before
+    expect(zepto.cart.get("v-onion-1kg")).toBe(1);
+    expect(zepto.cart.get("v-own-chips")).toBe(2); // the person's own things are untouched
+    expect(zepto.orders).toEqual([]);
+    expect(zepto.calls).not.toContain("create_order");
+    // Running it again adds nothing twice.
+    expect((await fillCart(deps, sharma, "Sorted", false)).added).toBe(0);
+  });
+
+  it("the worker runs the fill once a day, after 7 pm India time, only for homes with something short", async () => {
+    await db.query("update public.zepto_cart_lines set removed_at = now() where household_id = $1", [sharma]);
+    const due = async () => (await as(db, service, "select * from public.zepto_srv_homes_due()")).filter((h: any) => h.kind === "fill").map((h: any) => h.household_id);
+    // Whatever the time is now, the rule is "from 7 pm India time": before then no home is due.
+    if (ist(new Date()).time < "19:00") expect(await due()).toEqual([]);
+    // Make it evening for the database, then let the worker run. Mehta ghar has nothing on its list.
+    const sql = (await db.query("select pg_get_functiondef('public.zepto_srv_homes_due()'::regprocedure) as d")).rows[0].d as string;
+    expect(sql).toContain("t.clock >= time '19:00'");
+    await db.query(sql.replace("t.clock >= time '19:00'", "true"));
+    expect(await due()).toEqual([sharma]);
+    const s = await zeptoSweep(deps);
+    expect(s.filled).toBe(1);
+    expect(await due()).toEqual([]);
+    expect((await zeptoSweep(deps)).filled).toBe(0);
+    const told = (await events()).filter((e: any) => e.title.startsWith("Tomorrow is ready to stock"));
+    expect(told).toHaveLength(1);
+    expect(told[0].title).toBe("Tomorrow is ready to stock: 2 items in your Zepto cart, about ₹138");
+    expect(told[0].body).toContain("Couldn't find on Zepto: Dragon fruit.");
+    expect(zepto.orders).toEqual([]);
+  });
+
+  it("anyone at home can build the cart for the whole list", async () => {
+    const r = await tap({ action: "build" });
+    expect(r).toMatchObject({ ok: true, added: 1, not_found: ["Dragon fruit"] }); // tomato: the 500 g is out of stock, so the 1 kg
+    expect((await facts()).lines.map((l: any) => [l.variant_id, l.added_by])).toContainEqual(["v-tomato-1kg", "Priya"]);
+  });
+
+  it("shows Zepto's whole list for a thing, and swaps the brand", async () => {
+    const f = await facts();
+    const paneer = f.lines.find((l: any) => l.wanted === "Paneer");
+    const s = await tap({ action: "search", line: paneer.id });
+    expect(s.products.map((p: any) => [p.variantId, p.fits])).toEqual([["v-paneer-mm", true], ["v-paneer-amul", true], ["v-paneer-tikka", false]]);
+    const amul = s.products[1];
+    expect(await tap({ action: "put", line: paneer.id, product: amul, quantity: 2 })).toEqual({ ok: true });
+    const after = (await facts()).lines.find((l: any) => l.wanted === "Paneer");
+    expect(after).toMatchObject({ variant_id: "v-paneer-amul", quantity: 2, product_name: "Amul Fresh Paneer", pack: "200 g", price_paise: 9500, added_by: "Priya" });
+    expect(after.list_row).toBe(paneer.list_row); // still covers the same row of the list
+    expect(zepto.cart.has("v-paneer-mm")).toBe(false);
+    expect(zepto.cart.get("v-paneer-amul")).toBe(2);
+  });
+
+  it("adds something that isn't on the list, and removes a line", async () => {
+    const s = await tap({ action: "search", q: "ketchup" });
+    expect(await tap({ action: "put", product: s.products[0], quantity: 1, wanted: "Ketchup" })).toEqual({ ok: true });
+    const line = (await facts()).lines.find((l: any) => l.wanted === "Ketchup");
+    expect(zepto.cart.get("v-ketchup")).toBe(1);
+    expect(await tap({ action: "remove", line: line.id })).toEqual({ ok: true });
+    expect(zepto.cart.has("v-ketchup")).toBe(false);
+    expect((await facts()).lines.map((l: any) => l.wanted).sort()).toEqual(["Onion", "Paneer", "Tomato"]);
+    expect(zepto.cart.get("v-own-chips")).toBe(2);
+  });
+
+  it("another home can neither see nor change this cart", async () => {
+    expect(await refused(db, anil, "select public.zepto_facts($1)", [sharma])).toBeTruthy();
+    expect(await as(db, anil, "select * from public.zepto_cart_lines")).toEqual([]);
+    expect(await as(db, anil, "select * from public.zepto_orders")).toEqual([]);
+    expect((await as(db, priya, "select * from public.zepto_cart_lines")).length).toBeGreaterThan(0);
+    expect(await refused(db, priya, "update public.zepto_cart_lines set quantity = 9")).toMatch(/permission denied/);
+    expect(await refused(db, priya, "insert into public.zepto_orders (household_id, zepto_order_id, total_paise) values ($1, 'x', 1)", [sharma])).toMatch(/permission denied/);
+    const line = (await facts()).lines[0];
+    await tap({ action: "remove", line: line.id }, anilM, mehta); // a line id from another home does nothing
+    expect((await facts()).lines).toHaveLength(3);
+  });
+});
+
+describe("paying", () => {
+  it("nothing can be paid without a fresh bill for exactly this cart", async () => {
+    expect(await tap({ action: "pay" })).toMatchObject({ ok: false, code: "quote_old" });
+    const q = await tap({ action: "quote" });
+    // Zepto's bill covers its whole cart: Sorted's three lines, the person's own chips, and the delivery fee.
+    expect(q.items_paise).toBe(3900 + 2 * 9500 + 4400);
+    expect(q.quote.total_paise).toBe(q.items_paise + 2 * 2000 + 3000);
+    expect(q.quote.bill).toContainEqual({ label: "Delivery fee", paise: 3000 });
+    expect((await facts()).quote.total_paise).toBe(q.quote.total_paise);
+    // The cart changes: the bill no longer counts.
+    const onion = (await facts()).lines.find((l: any) => l.wanted === "Onion");
+    await tap({ action: "put", line: onion.id, product: { variantId: onion.variant_id, storeProductId: onion.store_product_id, name: onion.product_name, pricePaise: onion.price_paise, pack: onion.pack }, quantity: 2 });
+    expect((await facts()).quote).toBeNull();
+    expect(await tap({ action: "pay" })).toMatchObject({ ok: false, code: "quote_old" });
+    // Ten minutes pass: the bill no longer counts.
+    await tap({ action: "quote" });
+    clock = new Date(clock.getTime() + 11 * 60_000);
+    expect(await tap({ action: "pay" })).toMatchObject({ ok: false, code: "quote_old" });
+    // Zepto's price moves between the bill and the tap: the person sees the new bill first.
+    await tap({ action: "quote" });
+    zepto.deliveryFee = 3500;
+    expect(await tap({ action: "pay" })).toMatchObject({ ok: false, code: "quote_old" });
+    expect(zepto.orders).toEqual([]);
+  });
+
+  it("a tap on Pay places the order with a UPI link; paying it takes the things off the list", async () => {
+    const q = await tap({ action: "quote" });
+    const paid = await tap({ action: "pay" });
+    expect(paid).toMatchObject({ ok: true, status: "awaiting_payment", pay_link: "https://pay.example/z/ZO" + zepto.orders[0].orderCode.slice(2) });
+    expect(zepto.orders).toHaveLength(1);
+    let f = await facts();
+    expect(f.lines).toEqual([]);
+    expect(f.order).toMatchObject({ status: "awaiting_payment", total_paise: q.quote.total_paise, placed_by: "Priya" });
+    expect(f.order.items).toHaveLength(3);
+    // A second tap, or a second person, does not make a second order.
+    expect(await tap({ action: "pay" })).toMatchObject({ ok: true, already: true, order_id: paid.order_id });
+    expect(zepto.orders).toHaveLength(1);
+    expect(await tap({ action: "check", order: paid.order_id })).toMatchObject({ status: "awaiting_payment" });
+    // The person pays in their UPI app; Zepto confirms.
+    zepto.orders[0].status = "CONFIRMED";
+    expect(await tap({ action: "check", order: paid.order_id })).toMatchObject({ status: "paid" });
+    f = await facts();
+    expect(f.order.status).toBe("paid");
+    expect(f.orders).toHaveLength(1);
+    const list = (await db.query("select name, bought_at is not null as bought from public.shopping_items where household_id = $1 order by name", [sharma])).rows;
+    expect(list).toEqual([{ name: "Dragon fruit", bought: false }, { name: "Onion", bought: true }, { name: "Paneer", bought: true }, { name: "Tomato", bought: true }]);
+    const e = (await events()).at(-1);
+    expect(e.title).toBe("Paid: Zepto is bringing 3 items");
+    expect(e.body).toContain("Priya paid ₹");
+  });
+
+  it("an order nobody pays goes back to the cart", async () => {
+    await as(db, priya, `select public.add_to_list($1, '[{"item_id":"onion"}]')`, [sharma]);
+    await tap({ action: "build" });
+    await tap({ action: "quote" });
+    const o = await tap({ action: "pay" });
+    expect((await facts()).lines).toEqual([]);
+    await db.query("update public.zepto_orders set created_at = now() - interval '31 minutes' where id = $1", [o.order_id]);
+    await zeptoSweep(deps);
+    const f = await facts();
+    expect(f.lines.map((l: any) => l.wanted)).toEqual(["Onion"]);
+    expect(f.orders).toHaveLength(1);
+    expect((await db.query("select bought_at from public.shopping_items where household_id = $1 and item_id = 'onion' and bought_at is null", [sharma])).rowCount).toBe(1);
+  });
+});
+
+describe("the sign-in over time", () => {
+  it("renews itself quietly", async () => {
+    const before = (await db.query("select sealed from private.zepto_connections where household_id = $1", [sharma])).rows[0].sealed;
+    clock = new Date(clock.getTime() + 2 * 3600_000);
+    expect(await tap({ action: "addresses" })).toMatchObject({ ok: true });
+    expect((await db.query("select sealed from private.zepto_connections where household_id = $1", [sharma])).rows[0].sealed).not.toBe(before);
+  });
+
+  it("when Zepto ends it, the home is asked to sign in again, once", async () => {
+    zepto.tokens.clear();
+    expect(await tap({ action: "addresses" })).toMatchObject({ ok: false, code: "needs_signin" });
+    expect(await tap({ action: "addresses" })).toMatchObject({ ok: false, code: "needs_signin" });
+    expect((await facts()).needs_signin).toBe(true);
+    expect((await events()).filter((e: any) => e.title === "Zepto needs you to sign in again")).toHaveLength(1);
+    expect((await as(db, service, "select * from public.zepto_srv_homes_due()")).map((h: any) => h.household_id)).not.toContain(sharma);
+    // Signing in again brings it back, with the same address.
+    const start = await tap({ action: "start" });
+    await tap({ action: "finish", url: zepto.signIn(start.url) });
+    expect(await facts()).toMatchObject({ connected: true, needs_signin: false, address_label: "Home" });
+  });
+
+  it("one tap disconnects: the sign-in is deleted", async () => {
+    await as(db, priya, "select public.disconnect_zepto($1)", [sharma]);
+    expect((await db.query("select 1 from private.zepto_connections where household_id = $1", [sharma])).rowCount).toBe(0);
+    expect(await facts()).toMatchObject({ connected: false, lines: [] });
+    expect(await tap({ action: "build" })).toMatchObject({ ok: false, code: "not_connected" });
+    expect(await tap({ action: "addresses" })).toMatchObject({ ok: false, code: "not_connected" });
+    expect(await refused(db, anil, "select public.disconnect_zepto($1)", [sharma])).toBeTruthy();
+  });
+});

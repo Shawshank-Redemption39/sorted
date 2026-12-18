@@ -7,6 +7,7 @@ import { transcribe } from "../../../packages/connectors/src/speech/sarvam.ts";
 import { transcribeWithGroq } from "../../../packages/connectors/src/speech/groq.ts";
 import { readNoteWithAi, readNoteWithGroq, readNoteWithSarvam } from "../../../packages/connectors/src/ai/readNote.ts";
 import type { BotDeps, CatalogItem } from "./bot.ts";
+import { PASTE_REDIRECT, type ZeptoDeps } from "./zepto.ts";
 
 declare const Deno: { env: { get(k: string): string | undefined } };
 const env = (k: string) => Deno.env.get(k);
@@ -66,6 +67,27 @@ export function botDeps(): BotDeps {
           : undefined,
     // Where the app is published, for the cook's one-time login link.
     appUrl: env("APP_URL"),
+    log: (...a) => console.error(...a),
+  };
+}
+
+/**
+ * Zepto ordering. ZEPTO_TOKEN_KEY locks every home's sign-in. ZEPTO_REDIRECT_URI is where Zepto
+ * sends people back after sign-in: this project's /functions/v1/zepto/return once Zepto has
+ * allowed it; until then it is left unset and people paste the address back (Zepto allows localhost).
+ */
+export function zeptoDeps(): ZeptoDeps {
+  const db = serverClient();
+  return {
+    async rpc(fn, args) {
+      const { data, error } = await db.rpc(fn, args);
+      if (error) throw new Error(`${fn}: ${error.message}`);
+      return data;
+    },
+    fetch,
+    tokenKey: env("ZEPTO_TOKEN_KEY") ?? "",
+    redirectUri: env("ZEPTO_REDIRECT_URI") || PASTE_REDIRECT,
+    mcpUrl: env("ZEPTO_MCP_URL") || undefined,
     log: (...a) => console.error(...a),
   };
 }

@@ -1,7 +1,7 @@
 // Money: paying the cook each month. Sorted never touches the money: the family pays her on
 // their own UPI app (from her QR, or her UPI ID) or in cash, then taps "Mark as paid".
 // She ticks "Mil gaya" in her Hisaab, and both sides see the same record. Each home sees
-// only its own line. Grocery spend joins this tab with ordering (part 3).
+// only its own line. Below it: what the home paid Zepto through Sorted.
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { Chip, ErrorNote, Icon, Sheet, Top } from "../components/ui";
@@ -9,6 +9,7 @@ import { useFacts } from "../lib/data";
 import { ist, monthName, payDue, payNote, rupeesText, upiLink, type HomeFacts, type PayMonth } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { FamilyNav, useRun } from "./common";
+import { GrocerySpend } from "./Zepto";
 
 export function Money() {
   const { householdId, isAdmin } = useSession();
@@ -94,10 +95,7 @@ export function Money() {
         </>
       )}
 
-      <div className="section-title">Groceries</div>
-      <div className="card flat">
-        <span className="line">Spend against a budget shows here once orders go through Sorted.</span>
-      </div>
+      <GrocerySpend />
       <ErrorNote error={error} />
       {paying && f.cook && <PaySheet f={f} month={paying} onClose={() => setPaying(null)} />}
       {toast.node}

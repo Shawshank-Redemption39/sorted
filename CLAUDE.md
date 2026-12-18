@@ -8,3 +8,4 @@
 - Run `pnpm test` and `pnpm typecheck` before pushing. Database tests need `pnpm db:local`.
 - The cook's side (`apps/web/src/cook/`) reads only `cook_facts()`. Never add the shopping list, budget, house code or dislikes to it. Her words live in `packages/engines/src/words/cookApp.ts`, all seven languages. Her taps go through `supabase/functions/_shared/cookApp.ts`, which reuses the bot's steps.
 - Cook-facing words are Roman-script Hinglish and short; every message names the home. Sorted never messages the cook first.
+- Zepto: an order is created only in the `pay` action of `supabase/functions/_shared/zepto.ts`, after a member's tap. Never place an order from the worker. A home's Zepto sign-in is only ever saved encrypted in `private.zepto_connections` and never sent to the app. Sorted changes only cart lines it added.

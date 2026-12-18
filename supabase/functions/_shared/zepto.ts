@@ -1,0 +1,403 @@
+// Zepto ordering: the plumbing between the database, the rules (packages/engines/src/zepto) and
+// Zepto's connection (packages/connectors/src/zepto). Used by the `zepto` function (the family's
+// taps) and by the every-minute worker (the 7 pm fill, the morning reminder, watching for payment).
+//
+// The rules that keep it safe:
+//   - Each home's sign-in is unlocked only here, on the server, for that home's own request.
+//   - Sorted changes only the cart lines it added itself.
+//   - An order is placed only inside `pay`, which runs only when a signed-in member of the home
+//     taps Pay on a bill Zepto quoted in the last 10 minutes for exactly this cart.
+import {
+  cartKey,
+  cartTotalPaise,
+  fillNotice,
+  pickProduct,
+  quoteGood,
+  rankProducts,
+  readOrderStatus,
+  reminderNotice,
+  zeptoQuery,
+  type Quote,
+  type Wanted,
+  type ZeptoProduct,
+} from "../../../packages/engines/src/zepto/index.ts";
+import { authorizeUrl, challengeFor, discover, exchangeCode, randomText, refresh, register, SignInExpired, ZEPTO_MCP_URL, type AuthServer, type Tokens } from "../../../packages/connectors/src/zepto/oauth.ts";
+import { McpError, McpSession } from "../../../packages/connectors/src/zepto/mcp.ts";
+import { shapeOf, Zepto } from "../../../packages/connectors/src/zepto/client.ts";
+import { seal, unseal } from "../../../packages/connectors/src/zepto/seal.ts";
+
+export interface ZeptoDeps {
+  rpc<T = unknown>(fn: string, args: Record<string, unknown>): Promise<T>;
+  fetch: typeof fetch;
+  tokenKey: string; // ZEPTO_TOKEN_KEY: locks every home's sign-in. Server secret only.
+  redirectUri: string; // where Zepto sends the person back after sign-in
+  mcpUrl?: string;
+  now?: () => Date;
+  log?: (...a: unknown[]) => void;
+}
+
+/** Zepto allows a return to "localhost" for everyone. Until it allows Sorted's own address, the person copies that address back into Sorted. */
+export const PASTE_REDIRECT = "http://localhost/callback";
+export const isPaste = (redirectUri: string) => /^http:\/\/(localhost|127\.0\.0\.1)(\/|$)/.test(redirectUri);
+
+interface SignIn {
+  client_id: string;
+  verifier: string;
+  server: AuthServer;
+  redirect_uri: string;
+}
+interface Connection extends Tokens {
+  client_id: string;
+  server: AuthServer;
+  device_id: string;
+}
+interface ConnRow {
+  sealed: string;
+  address_id: string | null;
+  address_label: string | null;
+  needs_signin: boolean;
+  quote: (Quote & { bill: { label: string; paise: number }[]; methods: string[] }) | null;
+}
+export interface Line {
+  id: string;
+  list_row: string | null;
+  item_id: string | null;
+  wanted: string;
+  variant_id: string;
+  store_product_id: string;
+  product_name: string;
+  brand: string | null;
+  pack: string | null;
+  price_paise: number;
+  image: string | null;
+  quantity: number;
+  added_by: string;
+}
+export interface Member {
+  id: string;
+  name: string;
+  role: string;
+}
+
+/** Something to tell the person, in words they can act on. */
+export class Sorry extends Error {
+  constructor(message: string, readonly code = "sorry") {
+    super(message);
+  }
+}
+
+const now = (d: ZeptoDeps) => d.now?.() ?? new Date();
+const mcpUrl = (d: ZeptoDeps) => d.mcpUrl ?? ZEPTO_MCP_URL;
+const asCart = (lines: Line[]) => lines.map((l) => ({ variantId: l.variant_id, quantity: l.quantity, pricePaise: l.price_paise }));
+
+// ---------- Signing in ----------
+
+export async function startSignIn(d: ZeptoDeps, household: string, member: Member): Promise<{ url: string; paste: boolean }> {
+  const server = await discover(d.fetch, mcpUrl(d));
+  const client_id = await register(d.fetch, server, d.redirectUri);
+  const verifier = randomText(48);
+  const state = randomText(24);
+  const blob: SignIn = { client_id, verifier, server, redirect_uri: d.redirectUri };
+  await d.rpc("zepto_srv_signin_save", { p_state: state, p_household: household, p_member: member.id, p_sealed: await seal(d.tokenKey, state, blob) });
+  const url = authorizeUrl(server, { clientId: client_id, redirectUri: d.redirectUri, state, challenge: await challengeFor(verifier), resource: mcpUrl(d) });
+  return { url, paste: isPaste(d.redirectUri) };
+}
+
+/** Zepto sent the person back with a one-time code. `onlyFor`: the home that must have started this sign-in (the paste way). */
+export async function finishSignIn(d: ZeptoDeps, state: string, code: string, onlyFor?: { household: string; member: string }): Promise<string> {
+  const row = await d.rpc<{ household_id: string; member_id: string | null; sealed: string } | null>("zepto_srv_signin_take", { p_state: state });
+  if (!row) throw new Sorry("That sign-in took too long. Tap Connect Zepto and try again.");
+  if (onlyFor && (row.household_id !== onlyFor.household || row.member_id !== onlyFor.member)) throw new Sorry("That sign-in was started by someone else. Tap Connect Zepto and try again.");
+  const s = await unseal<SignIn>(d.tokenKey, state, row.sealed);
+  let tokens: Tokens;
+  try {
+    tokens = await exchangeCode(d.fetch, s.server, { clientId: s.client_id, redirectUri: s.redirect_uri, code, verifier: s.verifier, resource: mcpUrl(d) }, now(d).getTime());
+  } catch {
+    throw new Sorry("Zepto did not accept that sign-in. Tap Connect Zepto and try again.");
+  }
+  const conn: Connection = { ...tokens, client_id: s.client_id, server: s.server, device_id: crypto.randomUUID() };
+  await d.rpc("zepto_srv_connect", { p_household: row.household_id, p_member: row.member_id, p_sealed: await seal(d.tokenKey, row.household_id, conn) });
+  return row.household_id;
+}
+
+/** The address the person copied from their browser after signing in: pull the code and state out of it. */
+export function readPasted(text: string): { code: string; state: string } | null {
+  const t = text.trim();
+  const q = t.includes("?") ? t.slice(t.indexOf("?") + 1) : t;
+  const p = new URLSearchParams(q.replace(/#.*$/, ""));
+  const code = p.get("code");
+  const state = p.get("state");
+  return code && state ? { code, state } : null;
+}
+
+// ---------- Talking to Zepto as one home ----------
+
+async function open(d: ZeptoDeps, household: string): Promise<{ zepto: Zepto; row: ConnRow }> {
+  const row = await d.rpc<ConnRow | null>("zepto_srv_connection", { p_household: household });
+  if (!row) throw new Sorry("Connect Zepto first.", "not_connected");
+  if (row.needs_signin) throw new Sorry("Zepto needs you to sign in again.", "needs_signin");
+  let conn: Connection;
+  try {
+    conn = await unseal<Connection>(d.tokenKey, household, row.sealed);
+  } catch {
+    return lost(d, household); // the server's key changed: the saved sign-in can no longer be opened
+  }
+  if (conn.expires_at != null && conn.expires_at < now(d).getTime() + 60_000) {
+    if (!conn.refresh_token) return lost(d, household);
+    try {
+      conn = { ...conn, ...(await refresh(d.fetch, conn.server, { clientId: conn.client_id, refreshToken: conn.refresh_token, resource: mcpUrl(d) }, now(d).getTime())) };
+      await d.rpc("zepto_srv_update", { p_household: household, p_sealed: await seal(d.tokenKey, household, conn) });
+    } catch (e) {
+      if (e instanceof SignInExpired) return lost(d, household);
+      throw e;
+    }
+  }
+  return { zepto: new Zepto(new McpSession(mcpUrl(d), conn.access_token, d.fetch), conn.device_id, row.address_id), row };
+}
+
+async function lost(d: ZeptoDeps, household: string): Promise<never> {
+  await d.rpc("zepto_srv_update", { p_household: household, p_needs_signin: true });
+  throw new Sorry("Zepto needs you to sign in again.", "needs_signin");
+}
+
+/** Run something against Zepto; if Zepto says the sign-in is over, remember that and say so. */
+async function withZepto<T>(d: ZeptoDeps, household: string, run: (z: Zepto, row: ConnRow) => Promise<T>): Promise<T> {
+  const { zepto, row } = await open(d, household);
+  try {
+    return await run(zepto, row);
+  } catch (e) {
+    if (e instanceof McpError && (e.status === 401 || e.status === 403)) return lost(d, household);
+    if (e instanceof McpError) throw new Sorry(e.message, "zepto");
+    throw e;
+  }
+}
+
+const lineRow = (p: ZeptoProduct, extra: Record<string, unknown>) => ({
+  variant_id: p.variantId,
+  store_product_id: p.storeProductId,
+  product_name: p.name,
+  brand: p.brand,
+  pack: p.pack,
+  price_paise: p.pricePaise,
+  image: p.image,
+  ...extra,
+});
+
+// ---------- Filling the cart ----------
+
+export interface FillResult {
+  added: number;
+  total_paise: number;
+  not_found: string[];
+}
+
+/**
+ * Put what the list is short of into the home's Zepto cart: for each thing, search, take the pack
+ * that fits (what the home bought before first), add one. Things already in the cart are left alone.
+ * `all`: every open list row (someone tapped "Build cart"); otherwise only what tomorrow needs.
+ */
+export async function fillCart(d: ZeptoDeps, household: string, by: string, all: boolean): Promise<FillResult> {
+  const due = await d.rpc<(Wanted & { id: string })[]>("zepto_srv_list_due", { p_household: household, p_all: all });
+  if (!due.length) return { added: 0, total_paise: 0, not_found: [] };
+  return withZepto(d, household, async (z) => {
+    const before = await z.boughtBefore();
+    const have = new Set((await d.rpc<Line[]>("zepto_srv_lines", { p_household: household })).map((l) => l.variant_id));
+    const out: FillResult = { added: 0, total_paise: 0, not_found: [] };
+    for (const w of due.slice(0, 30)) {
+      let pick: ZeptoProduct | null = null;
+      try {
+        pick = pickProduct(w, await z.search(zeptoQuery(w)), before);
+      } catch (e) {
+        if (e instanceof McpError && (e.status === 401 || e.status === 403)) throw e;
+        d.log?.("zepto search failed", w.name, e);
+      }
+      if (!pick || have.has(pick.variantId)) {
+        if (!pick) out.not_found.push(w.name);
+        continue;
+      }
+      await z.setQuantity(pick, 1);
+      await d.rpc("zepto_srv_line_put", { p_household: household, p_line: null, p_row: lineRow(pick, { list_row: w.id, item_id: w.item_id, wanted: w.name, quantity: 1 }), p_added_by: by });
+      have.add(pick.variantId);
+      out.added++;
+      out.total_paise += pick.pricePaise;
+    }
+    return out;
+  });
+}
+
+// ---------- The family's taps ----------
+
+type Body = Record<string, unknown>;
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+
+export async function handleZepto(d: ZeptoDeps, household: string, member: Member, body: Body): Promise<Record<string, unknown>> {
+  try {
+    return { ok: true, ...(await act(d, household, member, body)) };
+  } catch (e) {
+    if (e instanceof Sorry) return { ok: false, error: e.message, code: e.code };
+    if (e instanceof McpError) return { ok: false, error: e.message, code: "zepto" };
+    d.log?.("zepto", str(body.action), e);
+    return { ok: false, error: "Zepto isn't answering right now. Try again in a minute.", code: "server" };
+  }
+}
+
+async function act(d: ZeptoDeps, household: string, member: Member, body: Body): Promise<Record<string, unknown>> {
+  const lines = () => d.rpc<Line[]>("zepto_srv_lines", { p_household: household });
+  switch (str(body.action)) {
+    case "start":
+      return startSignIn(d, household, member);
+
+    case "finish": {
+      const p = readPasted(str(body.url));
+      if (!p) throw new Sorry("That doesn't look like the address from Zepto's sign-in. Copy the whole address from the top of the browser and paste it here.");
+      await finishSignIn(d, p.state, p.code, { household, member: member.id });
+      return {};
+    }
+
+    case "addresses":
+      return { addresses: await withZepto(d, household, (z) => z.addresses()) };
+
+    case "set_address": {
+      const all = await withZepto(d, household, (z) => z.addresses());
+      const a = all.find((x) => x.id === str(body.id));
+      if (!a) throw new Sorry("That address is no longer saved in Zepto. Pick another.");
+      await d.rpc("zepto_srv_update", { p_household: household, p_address_id: a.id, p_address_label: a.label === "Address" && a.line ? a.line.slice(0, 40) : a.label, p_clear_quote: true });
+      return {};
+    }
+
+    case "build":
+      return { ...(await fillCart(d, household, member.name, true)) };
+
+    // Zepto's whole list for one thing, best first, so the home can pick the brand.
+    case "search": {
+      const line = (await lines()).find((l) => l.id === str(body.line));
+      const q = str(body.q).trim().slice(0, 60);
+      const wanted: Wanted = line ? { item_id: line.item_id, name: line.wanted } : { item_id: null, name: q };
+      if (!line && q.length < 2) throw new Sorry("Type what you're looking for.");
+      const products = await withZepto(d, household, async (z) => rankProducts(wanted, await z.search(q || zeptoQuery(wanted)), await z.boughtBefore()));
+      return { products };
+    }
+
+    // Add something, swap a line for another pack, or change how many.
+    case "put": {
+      const p = body.product as ZeptoProduct | undefined;
+      const quantity = Math.round(Number(body.quantity ?? 1));
+      if (!p?.variantId || !p.storeProductId || !p.name || !Number.isFinite(p.pricePaise) || !(quantity >= 1 && quantity <= 20)) throw new Sorry("Pick something from Zepto's list.");
+      const old = (await lines()).find((l) => l.id === str(body.line));
+      await withZepto(d, household, async (z) => {
+        if (old && old.variant_id !== p.variantId) await z.setQuantity({ variantId: old.variant_id, storeProductId: old.store_product_id, pricePaise: old.price_paise }, 0);
+        await z.setQuantity(p, quantity);
+      });
+      await d.rpc("zepto_srv_line_put", { p_household: household, p_line: old?.id ?? null, p_row: lineRow(p, { wanted: str(body.wanted) || undefined, quantity }), p_added_by: old?.added_by === "Sorted" && old.variant_id === p.variantId ? "Sorted" : member.name });
+      return {};
+    }
+
+    case "remove": {
+      const old = (await lines()).find((l) => l.id === str(body.line));
+      if (!old) return {};
+      await withZepto(d, household, (z) => z.setQuantity({ variantId: old.variant_id, storeProductId: old.store_product_id, pricePaise: old.price_paise }, 0));
+      await d.rpc("zepto_srv_line_remove", { p_household: household, p_line: old.id });
+      return {};
+    }
+
+    // Zepto's own bill for the cart as it is now. Good for 10 minutes, and only for this cart.
+    case "quote": {
+      const cart = await lines();
+      if (!cart.length) throw new Sorry("The cart is empty.");
+      const bill = await withZepto(d, household, (z) => z.bill());
+      const quote = { cart_key: cartKey(asCart(cart)), total_paise: bill.totalPaise, at: now(d).toISOString(), bill: bill.lines, methods: bill.methods };
+      await d.rpc("zepto_srv_update", { p_household: household, p_quote: quote });
+      return { quote, items_paise: cartTotalPaise(asCart(cart)) };
+    }
+
+    // A person tapped Pay. The only place an order is ever created.
+    case "pay": {
+      const waiting = (await d.rpc<{ id: string; household_id: string }[]>("zepto_srv_orders_waiting", {})).find((o) => o.household_id === household);
+      if (waiting) return { order_id: waiting.id, already: true };
+      const cart = await lines();
+      if (!cart.length) throw new Sorry("The cart is empty.");
+      return withZepto(d, household, async (z, row) => {
+        if (!quoteGood(row.quote, asCart(cart), now(d))) throw new Sorry("The cart or the time has moved on since Zepto's bill. Look at the new bill, then pay.", "quote_old");
+        const bill = await z.bill();
+        if (bill.totalPaise !== row.quote!.total_paise) {
+          const quote = { cart_key: row.quote!.cart_key, total_paise: bill.totalPaise, at: now(d).toISOString(), bill: bill.lines, methods: bill.methods };
+          await d.rpc("zepto_srv_update", { p_household: household, p_quote: quote });
+          throw new Sorry("Zepto's price changed just now. Look at the new bill, then pay.", "quote_old");
+        }
+        const order = await z.placeOrder(bill.methods);
+        const status = readOrderStatus(order.status);
+        const id = await d.rpc<string>("zepto_srv_order_placed", {
+          p_household: household, p_member: member.id, p_zepto_order: order.id, p_status: status, p_zepto_status: order.status,
+          p_total_paise: order.totalPaise ?? bill.totalPaise, p_bill: bill.lines, p_pay_link: order.payLink,
+        });
+        return { order_id: id, pay_link: order.payLink, status };
+      });
+    }
+
+    // Has the payment gone through? The app asks every few seconds while the pay screen is open.
+    case "check": {
+      const o = (await d.rpc<{ id: string; household_id: string; zepto_order_id: string }[]>("zepto_srv_orders_waiting", {})).find((x) => x.household_id === household && x.id === str(body.order));
+      if (!o) return { status: "settled" };
+      return { status: await checkOrder(d, o) };
+    }
+
+    // For checking what Zepto offers after a change on its side. Admins only; no one's details.
+    case "inspect": {
+      if (member.role !== "admin") throw new Sorry("Only an admin can do that.");
+      return withZepto(d, household, async (z) => ({
+        tools: await z.describe(),
+        search: shapeOf(await (z as unknown as { ask(k: string, f: object, v: object): Promise<unknown> }).ask("search", { query: "query" }, { query: "onion" }).catch((e) => String(e))),
+      }));
+    }
+
+    default:
+      throw new Sorry("Sorted doesn't know that button yet. Update the app and try again.");
+  }
+}
+
+async function checkOrder(d: ZeptoDeps, o: { id: string; household_id: string; zepto_order_id: string }): Promise<string> {
+  const z = await withZepto(d, o.household_id, (zepto) => zepto.order(o.zepto_order_id));
+  const status = z ? readOrderStatus(z.status) : "awaiting_payment";
+  if (z && status !== "awaiting_payment") await d.rpc("zepto_srv_order_status", { p_order: o.id, p_status: status, p_zepto_status: z.status });
+  return status;
+}
+
+// ---------- The every-minute worker ----------
+
+/** The 7 pm fill, the reminder before the cook comes, and watching orders that wait for payment. */
+export async function zeptoSweep(d: ZeptoDeps): Promise<{ filled: number; reminded: number; checked: number }> {
+  const out = { filled: 0, reminded: 0, checked: 0 };
+  const due = await d.rpc<{ household_id: string; kind: "fill" | "reminder"; cook: string | null }[]>("zepto_srv_homes_due", {});
+  for (const h of due.slice(0, 10)) {
+    try {
+      // Once a day each: taken before the work, so a failure is not repeated every minute.
+      if (!(await d.rpc<boolean>("zepto_srv_daily_take", { p_household: h.household_id, p_kind: h.kind }))) continue;
+      if (h.kind === "fill") {
+        const r = await fillCart(d, h.household_id, "Sorted", false);
+        const cart = await d.rpc<Line[]>("zepto_srv_lines", { p_household: h.household_id });
+        if (r.added) {
+          const n = fillNotice(cart.length, cartTotalPaise(asCart(cart)), r.not_found);
+          await d.rpc("zepto_srv_tell", { p_household: h.household_id, p_title: n.title, p_body: n.body, p_dedupe: "zepto-fill" });
+        }
+        out.filled++;
+      } else {
+        const cart = await d.rpc<Line[]>("zepto_srv_lines", { p_household: h.household_id });
+        const n = reminderNotice(cart.length, h.cook ?? "Your cook");
+        await d.rpc("zepto_srv_tell", { p_household: h.household_id, p_title: n.title, p_body: n.body, p_dedupe: "zepto-reminder" });
+        out.reminded++;
+      }
+    } catch (e) {
+      d.log?.("zepto sweep failed", h.household_id, h.kind, e instanceof Error ? e.message : e);
+    }
+  }
+  await d.rpc("zepto_srv_expire_orders", {});
+  for (const o of (await d.rpc<{ id: string; household_id: string; zepto_order_id: string }[]>("zepto_srv_orders_waiting", {})).slice(0, 10)) {
+    try {
+      await checkOrder(d, o);
+      out.checked++;
+    } catch (e) {
+      d.log?.("zepto order check failed", o.id, e instanceof Error ? e.message : e);
+    }
+  }
+  return out;
+}

@@ -378,3 +378,55 @@ export type CookTap =
 
 export type TapError = "not_cook" | "not_your_home" | "bad_request" | "menu_changed" | "nothing_to_report" | "bad_date";
 export type TapResult = { ok: true; said: string[] } | { ok: false; error: TapError };
+
+// ---------- Ordering from Zepto ----------
+
+/** One line Sorted put in the home's Zepto cart. Prices are in paise. */
+export interface ZeptoLine {
+  id: Uuid;
+  list_row: Uuid | null;
+  item_id: string | null;
+  wanted: string; // what the home asked for: "Onion"
+  variant_id: string;
+  store_product_id: string;
+  product_name: string;
+  brand: string | null;
+  pack: string | null;
+  price_paise: number;
+  image: string | null;
+  quantity: number;
+  added_by: string; // "Sorted" (the 7 pm fill) or a member's name
+}
+
+export interface ZeptoQuoteFacts {
+  cart_key: string;
+  total_paise: number;
+  at: IsoDateTime;
+  bill: { label: string; paise: number }[];
+  methods: string[];
+}
+
+export interface ZeptoOrderFacts {
+  id: Uuid;
+  status: "awaiting_payment" | "paid" | "failed";
+  total_paise: number;
+  bill: { label: string; paise: number }[];
+  pay_link: string | null;
+  placed_by: string | null;
+  created_at: IsoDateTime;
+  paid_at: IsoDateTime | null;
+  items: { name: string; pack: string | null; quantity: number; price_paise: number }[];
+}
+
+/** What zepto_facts() returns: everything the family's screens show about Zepto. Never the sign-in. */
+export interface ZeptoFacts {
+  connected: boolean;
+  needs_signin: boolean;
+  address_label: string | null;
+  has_address: boolean;
+  connected_by: string | null;
+  lines: ZeptoLine[];
+  quote: ZeptoQuoteFacts | null;
+  order: ZeptoOrderFacts | null; // the one being paid for, or the latest from the last day
+  orders: ZeptoOrderFacts[]; // paid, last two months
+}

@@ -12,3 +12,7 @@ verify_jwt = false
 [functions.bot-worker]
 verify_jwt = false
 
+
+# Checks the family's session itself; Zepto's sign-in returns to it with no Supabase login.
+[functions.zepto]
+verify_jwt = false

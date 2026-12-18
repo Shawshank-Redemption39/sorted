@@ -7,4 +7,5 @@ export { normalizeName } from "../../../../packages/engines/src/catalog/names.ts
 export { menuLine, spokenName } from "../../../../packages/engines/src/conversation/cook.ts";
 export * from "../../../../packages/engines/src/family/index.ts";
 export * from "../../../../packages/engines/src/words/index.ts";
+export * from "../../../../packages/engines/src/zepto/index.ts";
 export type * from "../../../../packages/shared/src/index.ts";

@@ -13,6 +13,7 @@ import { Table } from "./family/Table";
 import { Kitchen } from "./family/Kitchen";
 import { Money } from "./family/Money";
 import { Dish } from "./family/Dish";
+import { Zepto } from "./family/Zepto";
 import { useFacts } from "./lib/data";
 import { useSession } from "./lib/session";
 import { isConfigured } from "./lib/supabase";
@@ -76,7 +77,8 @@ function Family() {
         <Route path="*" element={<Navigate to={`/setup/${step}`} replace />} />
       ) : (
         <>
-          <Route path="/" element={active.tour_seen_at ? <Home /> : <Navigate to="/tour" replace />} />
+          {/* Back from Zepto's sign-in: the server returns people to the front door with ?zepto=done. */}
+          <Route path="/" element={new URLSearchParams(loc.search).has("zepto") ? <Navigate to={`/zepto${loc.search}`} replace /> : active.tour_seen_at ? <Home /> : <Navigate to="/tour" replace />} />
           <Route path="/tour" element={<Tour />} />
           <Route path="/start-cook" element={<StartCook />} />
           <Route path="/pick" element={<PickStart />} />
@@ -87,6 +89,7 @@ function Family() {
           <Route path="/table" element={<Table />} />
           <Route path="/kitchen" element={<Kitchen />} />
           <Route path="/money" element={<Money />} />
+          <Route path="/zepto" element={<Zepto />} />
           <Route path="/dish/:mealId/:position" element={<Dish />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/settings/cook" element={<EditCook />} />

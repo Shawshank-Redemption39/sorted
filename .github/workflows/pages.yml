@@ -8,6 +8,8 @@ name: Publish app to GitHub Pages
 #   VITE_SUPABASE_URL       your Supabase project URL (defaults to the pilot's project)
 #   VITE_SUPABASE_ANON_KEY  the public "anon" key (safe in a web page; never the service key)
 #   VITE_SORTED_WHATSAPP    the bot's WhatsApp number, digits only (optional)
+#   VITE_ZEPTO              set to 1 to invite every home to connect Zepto (after the first real test order).
+#                           Until then the Zepto screen is reached only at /zepto.
 
 on:
   push:
@@ -53,6 +55,7 @@ jobs:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || 'https://jjwezughwhodjazeproo.supabase.co' }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || 'sb_publishable_9Si9PCUHIMigDwKAUmT-4Q_C8l2ZOhQ' }}
           VITE_SORTED_WHATSAPP: ${{ vars.VITE_SORTED_WHATSAPP || '15556307567' }}
+          VITE_ZEPTO: ${{ vars.VITE_ZEPTO }}
         run: pnpm --filter @sorted/web build
       # GitHub Pages has no "send every page to index.html" setting, so a copy
       # named 404.html lets links like /sorted/list open the app too.

@@ -14,6 +14,10 @@ name: Deploy WhatsApp bot to Supabase
 #              WHATSAPP_VERIFY_TOKEN  any long random text; type the same into Meta's webhook form
 #              SARVAM_API_KEY         for voice notes (optional)
 #              ANTHROPIC_API_KEY      reads notes the rules can't (optional)
+#   Variables: ZEPTO_REDIRECT_URI     where Zepto sends people back after sign-in. Set it to
+#                                     https://<project>.supabase.co/functions/v1/zepto/return once Zepto has
+#                                     allowed that address. Until then leave it unset: people paste the address back.
+#   Secrets:   ZEPTO_TOKEN_KEY        locks each home's Zepto sign-in (optional: one is worked out if unset)
 #   Variables: APP_URL                where the app is published, for the cook's login link
 #                                     (defaults to https://<owner>.github.io/<repo>/)
 # Keys stay in GitHub and Supabase. They are never printed or saved in the code.
@@ -68,6 +72,8 @@ jobs:
           SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           # Where the app is published: the cook's "WhatsApp se login" link opens it.
+          ZEPTO_REDIRECT_URI: ${{ vars.ZEPTO_REDIRECT_URI }}
+          ZEPTO_TOKEN_KEY: ${{ secrets.ZEPTO_TOKEN_KEY }}
           APP_URL: ${{ vars.APP_URL || format('https://{0}.github.io/{1}/', github.repository_owner, github.event.repository.name) }}
         run: |
           # The secret for the every-minute wake-up; the same one goes into the schedule below.
@@ -77,9 +83,15 @@ jobs:
           WORKER_SECRET=$(printf 'sorted-bot-worker' | openssl dgst -sha256 -hmac "$SUPABASE_ACCESS_TOKEN" | awk '{print $NF}')
           echo "::add-mask::$WORKER_SECRET"
           echo "WORKER_SECRET=$WORKER_SECRET" >> "$GITHUB_ENV"
+          # The key that locks each home's Zepto sign-in. Like the one above it stays the same on every
+          # deploy; if the Supabase token is ever replaced, homes are asked to sign in to Zepto again.
+          if [ -z "$ZEPTO_TOKEN_KEY" ]; then
+            ZEPTO_TOKEN_KEY=$(printf 'sorted-zepto-sign-ins' | openssl dgst -sha256 -hmac "$SUPABASE_ACCESS_TOKEN" | awk '{print $NF}')
+          fi
+          echo "::add-mask::$ZEPTO_TOKEN_KEY"
           umask 077
           f=$(mktemp)
-          for k in WHATSAPP_TOKEN WHATSAPP_PHONE_NUMBER_ID WHATSAPP_APP_SECRET WHATSAPP_VERIFY_TOKEN GROQ_API_KEY SARVAM_API_KEY ANTHROPIC_API_KEY WORKER_SECRET APP_URL; do
+          for k in WHATSAPP_TOKEN WHATSAPP_PHONE_NUMBER_ID WHATSAPP_APP_SECRET WHATSAPP_VERIFY_TOKEN GROQ_API_KEY SARVAM_API_KEY ANTHROPIC_API_KEY WORKER_SECRET APP_URL ZEPTO_TOKEN_KEY ZEPTO_REDIRECT_URI; do
             [ -n "${!k}" ] && printf '%s=%s\n' "$k" "${!k}" >> "$f"
           done
           supabase secrets set --remote="$REF" --yes --env-file "$f" > /dev/null
@@ -128,6 +140,8 @@ jobs:
           supabase functions deploy bot-worker --remote="$REF" --yes --no-verify-jwt --use-api --import-map supabase/functions/deno.json
           # The cook's taps in the app. It checks her session itself, so the gateway check is off like the others.
           supabase functions deploy cook-app --remote="$REF" --yes --no-verify-jwt --use-api --import-map supabase/functions/deno.json
+          # Zepto ordering for the family. It checks the session itself; Zepto's sign-in returns to it without one.
+          supabase functions deploy zepto --remote="$REF" --yes --no-verify-jwt --use-api --import-map supabase/functions/deno.json
 
       - name: Wake the bot every minute
         run: |

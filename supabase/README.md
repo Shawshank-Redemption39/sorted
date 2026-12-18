@@ -10,6 +10,7 @@
 | Meals | `home_dishes` (the family's own dishes), `meals`, `meal_dishes` (with how much she made: less, same, more) |
 | Shopping | `shopping_items` (the list: what, for which day and meal, needed by when, bought) |
 | Telling the family | `home_events` (the updates on Home) |
+| Zepto | `zepto_cart_lines` (what Sorted put in the home's Zepto cart), `zepto_orders` (Zepto's bill, the UPI link, paid or not). Each home's sign-in is in `private.zepto_connections`, encrypted, where no app can read it |
 | WhatsApp | `messages` (every message in and out; outgoing ones are the outbox) |
 
 A meal's state (not picked, waiting for her check, check it yourself, needs buying, ready, with the
@@ -43,7 +44,18 @@ The bot uses the `bot_*` functions, which only the server can call.
 | `functions/whatsapp-webhook` | Meta calls this for every message. It checks Meta's signature, saves the message (twice delivered is saved once), answers at once, then understands and replies in the background. |
 | `functions/bot-worker` | Every minute: retries failures; if the family picks the next day while the cook is still there (she wrote in the last 45 minutes), sends her the check; if today's menu changed after she had it, sends her one message after 2 quiet minutes. |
 | `functions/cook-app` | The cook's taps in the app: Haan, Shuru, Ban gaya, the check, kuch khatam, chhutti. It checks who she is and that the home is hers, then runs the very same steps as WhatsApp (`_shared/cookApp.ts`), so the family sees the same updates either way. Viewing a menu in the app never counts as "she has it", so the bot never writes to her because of the app. Tested in `tests/db/cook-app.test.ts`. |
+| `functions/zepto` | Ordering from Zepto: connect, pick the address, build the cart from the list, Zepto's list for a thing, swap, remove, Zepto's bill, pay. It checks the session and that the person belongs to the home. The logic is in `_shared/zepto.ts`, tested against a stand-in Zepto in `tests/db/zepto.test.ts`. |
 | `functions/_shared/bot.ts` | The plumbing between the database, the engines and WhatsApp. Each cook's messages are handled one at a time, in order, and replies go out in order. Tested end to end in `tests/db/pilot.test.ts`. |
+
+**Ordering from Zepto.** Sorted talks to Zepto's official connection (github.com/zeptonow/mcp). The rules are in `packages/engines/src/zepto`
+(which product is the right one, in what pack; when to fill; how long a bill holds) and the connection in `packages/connectors/src/zepto`.
+
+- A home signs in on Zepto's own page (phone and OTP). The sign-in is encrypted with `ZEPTO_TOKEN_KEY`, a server secret, before it is saved, one row per home. Disconnect deletes it.
+- At 7 pm India time the worker adds what tomorrow's food is short of to the home's Zepto cart and tells the home once. Anyone can also build the cart, add, remove or change a brand. Sorted changes only the lines it added.
+- Zepto has no booked slots: it delivers in minutes once paid. So the home pays when someone is in, that night or the next morning. If the cart is still unpaid an hour before the cook comes, Sorted reminds once.
+- An order is created in one place only: when a member taps Pay on a bill Zepto quoted in the last 10 minutes for exactly that cart. Payment is by Zepto's UPI link; money never touches Sorted.
+- Until Zepto allows Sorted's return address (`https://<project>.supabase.co/functions/v1/zepto/return`), `ZEPTO_REDIRECT_URI` stays unset and people paste the address back after sign-in. Once allowed, set the Actions variable `ZEPTO_REDIRECT_URI` to that address and run the deploy.
+- Zepto does not publish the exact shape of its answers, so the client reads fields by name wherever they sit. The `inspect` action (admins) shows what Zepto offers now, with no one's details.
 
 **Each home's cook is its own.** The name a family types for her is kept on that home's link and only that home sees it.
 Her "Haan" is per home too: when a new home adds her number, Sorted tells her nothing about it until she names that home and says Haan for it.

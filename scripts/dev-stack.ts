@@ -3,6 +3,8 @@
 //   /rest/v1  -> PostgREST on a fresh local database with every migration and the starter catalog
 //   /auth/v1  -> anonymous sign-in only (the PoC needs nothing else)
 //   /functions/v1/cook-app -> the cook's taps, run by the same code as the real server function
+//   /functions/v1/zepto    -> Zepto ordering, same server code, against a stand-in Zepto (no real orders).
+//                             Its sign-in page signs in at once; "pay" an order with: curl -X POST localhost:54321/fake-zepto/paid
 // Usage: POSTGREST_BIN=/path/to/postgrest pnpm dev:stack   (needs `pnpm db:local` first)
 // Then run the web app with VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=<printed key>.
 import { createServer, request } from "node:http";
@@ -14,6 +16,8 @@ import { join } from "node:path";
 import pg from "pg";
 import { freshDatabase, rpcAdapter } from "../tests/db/helpers.ts";
 import { handleCookTap } from "../supabase/functions/_shared/cookApp.ts";
+import { finishSignIn, handleZepto, zeptoSweep, type Member, type ZeptoDeps } from "../supabase/functions/_shared/zepto.ts";
+import { FakeZepto } from "../tests/db/fake-zepto.ts";
 
 const SECRET = "sorted-local-dev-secret-at-least-32-characters";
 const PORT = 54321;
@@ -85,6 +89,16 @@ async function main() {
   const serverDeps = { rpc: rpcAdapter(server), items: async () => items };
   let line: Promise<unknown> = Promise.resolve();
 
+  // Zepto, against the stand-in. It "returns" to this server, like the hosted sign-in will.
+  const APP = process.env.APP_URL ?? "http://localhost:5173/";
+  const fake = new FakeZepto();
+  fake.allowed.push(/^http:\/\/localhost:54321\//);
+  const zeptoDeps: ZeptoDeps = {
+    rpc: rpcAdapter(server), fetch: fake.fetch, tokenKey: SECRET, redirectUri: `http://localhost:${PORT}/functions/v1/zepto/return`,
+    mcpUrl: "https://mcp.zepto.test/mcp", log: (...a) => console.error(...a),
+  };
+  setInterval(() => void (line = line.then(() => zeptoSweep(zeptoDeps)).catch((e) => console.error("zepto sweep", e))), 60_000);
+
   createServer(async (req, res) => {
     const cors = {
       "access-control-allow-origin": req.headers.origin ?? "*",
@@ -125,6 +139,40 @@ async function main() {
         return send(200, await work);
       } catch (e) {
         console.error("cook-app", e);
+        return send(500, { ok: false, error: "server" });
+      }
+    }
+
+    if (url.pathname === "/functions/v1/zepto/return") {
+      const ok = await finishSignIn(zeptoDeps, url.searchParams.get("state") ?? "", url.searchParams.get("code") ?? "").then(() => "done", () => "failed");
+      return res.writeHead(302, { ...cors, location: `${APP}?zepto=${ok}` }).end();
+    }
+    // The stand-in for Zepto's own sign-in page: it signs the person in at once and sends them back.
+    if (url.pathname === "/fake-zepto/authorize") return res.writeHead(302, { ...cors, location: fake.signIn(`https://auth.zepto.test/authorize${url.search}`) }).end();
+    // The stand-in for paying in a UPI app.
+    if (url.pathname === "/fake-zepto/paid") {
+      for (const o of fake.orders) o.status = "CONFIRMED";
+      return send(200, { paid: fake.orders.length });
+    }
+    if (url.pathname === "/functions/v1/zepto" && req.method === "POST") {
+      const claims = verify(String(req.headers.authorization ?? "").replace(/^Bearer /i, ""));
+      if (!claims?.sub) return send(401, { ok: false, error: "Please open Sorted again." });
+      let raw = "";
+      for await (const c of req) raw += c;
+      const body = JSON.parse(raw || "{}");
+      const work = line.then(async () => {
+        const member = await zeptoDeps.rpc<Member | null>("zepto_srv_member", { p_user: String(claims.sub), p_household: body.household });
+        if (!member) return { ok: false, error: "This is not your home." };
+        const r = await handleZepto(zeptoDeps, body.household, member, body);
+        // Send the browser to the stand-in sign-in page instead of Zepto's.
+        if (body.action === "start" && typeof r.url === "string") r.url = r.url.replace("https://auth.zepto.test/authorize", `http://localhost:${PORT}/fake-zepto/authorize`);
+        return r;
+      });
+      line = work.catch(() => {});
+      try {
+        return send(200, await work);
+      } catch (e) {
+        console.error("zepto", e);
         return send(500, { ok: false, error: "server" });
       }
     }
