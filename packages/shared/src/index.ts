@@ -98,7 +98,10 @@ export interface MealRow {
   cooked_at: IsoDateTime | null; // she tapped Ho gaya
   people?: number; // how many eat: the home's number, less who is out, plus guests
   keep_food?: number; // people coming late: keep their food
+  spice?: Spice | null; // how spicy the family asked for; null is as usual
 }
+
+export type Spice = "mild" | "medium" | "hot";
 
 // ---------- Shopping list ----------
 
@@ -138,6 +141,7 @@ export interface HomeFacts {
   pay?: (HomePay & { upi_id: string | null }) | null; // the cook's pay for this home; her UPI ID once she said Haan
   // The family's side, part 2. Optional so older test fixtures still type-check.
   me?: { id: Uuid; username: string; role: MemberRole } | null;
+  members?: { id: Uuid; name: string }[]; // everyone in this home who uses the app
   notes?: MealNote[]; // out tonight, guests, late
   feedback?: DishFeedback[]; // the last week's taps after meals
   not_again?: string[]; // dish keys ("d:rajma", "h:<id>") someone said "not again" to lately

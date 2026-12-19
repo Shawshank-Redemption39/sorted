@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ErrorNote, Top } from "../components/ui";
 import { rpc, useFacts, useRefreshFacts } from "../lib/data";
-import { dayLabel, ingredientsOf, ist, isCookDay, mealsOfDay, missingForDay, neededBy, type Missing } from "../lib/engines";
+import { amountText, dayLabel, ingredientsOf, ist, isCookDay, mealsOfDay, missingForDay, neededBy, peopleFor, type Missing } from "../lib/engines";
+import { plateFor, useFood } from "../lib/food";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
 
@@ -16,6 +17,7 @@ export function CheckDay() {
   const [need, setNeed] = useState<Record<string, "out" | "low">>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const food = useFood(householdId).data;
   if (!f) return null;
   const today = ist(new Date()).date;
   const meals = mealsOfDay(f, date).filter((m) => m.dishes.length && !m.no_cooking);
@@ -23,6 +25,12 @@ export function CheckDay() {
   const noList = meals.flatMap((m) => m.dishes).filter((d) => !d.ingredients.length);
   const key = (i: { item_id: string | null; name: string }) => i.item_id ?? i.name.toLowerCase();
   const day = dayLabel(date, today);
+  const cookComes = f.schedule ? isCookDay(date, f.schedule) : false;
+  // How much of each thing the day's food needs, for the people eating each meal.
+  const grams = new Map<string, number>();
+  if (food) for (const m of meals) for (const d of m.dishes) for (const l of plateFor(food, d, peopleFor(f, m)).lines) if (l.role !== "masala" && l.grams != null) grams.set(l.item_id, (grams.get(l.item_id) ?? 0) + l.grams);
+  const needs = (i: { item_id: string | null }) => (i.item_id && grams.has(i.item_id) ? amountText({ grams: grams.get(i.item_id)!, pieces: null }) : "");
+  const eaters = meals.length ? Math.max(...meals.map((m) => peopleFor(f, m))) : 0;
 
   async function save() {
     setBusy(true);
@@ -44,7 +52,7 @@ export function CheckDay() {
     <div className="page no-nav">
       <Top back="/" title={`Check ${day === "Today" ? "today" : day}`} />
       <p className="muted">
-        {f.cook?.name ?? "Your cook"} has left for the day, so this one is yours. Look in the kitchen and tap anything you don't have. It goes on your list.
+{cookComes ? `${f.cook?.name ?? "Your cook"} has left for the day, so this one is yours.` : `${f.cook?.name ?? "Your cook"} isn't coming ${day === "Today" ? "today" : `on ${day}`}, so this one is yours.`} Is there enough of each at home{eaters ? ` for ${eaters}` : ""}? Tap Low or Need and it goes on your list.
       </p>
       {!meals.length && <p className="muted">Nothing is picked for {day} yet.</p>}
       {meals.map((m) => (
@@ -64,7 +72,10 @@ export function CheckDay() {
             });
             return (
               <div key={key(i)} className="item">
-                <span className="grow name">{i.name}</span>
+                <span className="grow stack tight">
+                  <span className="name">{i.name}</span>
+                  {needs(i) && <span className="sub">about {needs(i)} needed</span>}
+                </span>
                 <div className="toggle2" role="group" aria-label={i.name}>
                   <button className={`have${!v ? " on" : ""}`} onClick={() => set(null)}>Have</button>
                   <button className={`need${v === "low" ? " on" : ""}`} onClick={() => set("low")}>Low</button>

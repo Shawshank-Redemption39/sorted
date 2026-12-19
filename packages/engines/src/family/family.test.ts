@@ -71,6 +71,8 @@ describe("what the cook is told", () => {
   it("falls back to the home's number", () => {
     const m = meal(D(17), "lunch", ["aloo_gobi"]);
     expect(menuLine(sharma([m]), m)).toBe("Lunch, 4 log: aloo gobi.");
+    expect(menuLine(sharma([m]), { ...m, spice: "mild" })).toBe("Lunch, 4 log, kam teekha: aloo gobi.");
+    expect(menuLine(sharma([m]), { ...m, spice: "hot" })).toBe("Lunch, 4 log, zyada teekha: aloo gobi.");
   });
 });
 

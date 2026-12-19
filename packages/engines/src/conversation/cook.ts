@@ -139,14 +139,18 @@ const homeTag = (f: HomeFacts) => `*${f.household.name}*`;
 const shortName = (f: HomeFacts) => f.household.name.replace(/\s+(ghar|home|house|family)$/i, "");
 const cookName = (f: HomeFacts) => f.cook?.name ?? "Your cook";
 
-/** "Lunch, 3 log: aloo gobi (pyaaz nahi), roti. 1 ka khana rakhna." How many eat follows who is out and guests. */
+/** How spicy, in the cook's words. */
+export const SPICE_WORDS = { mild: "kam teekha", medium: "medium teekha", hot: "zyada teekha" } as const;
+
+/** "Lunch, 3 log, kam teekha: aloo gobi (pyaaz nahi), roti. 1 ka khana rakhna." How many eat follows who is out and guests. */
 export function menuLine(f: HomeFacts, m: MealRow): string {
   const dishes = m.dishes.map((d) => {
     const out = (d.left_out ?? []).map(spokenName);
     return `${d.name.toLowerCase()}${out.length ? ` (${listHindi(out)} nahi)` : ""}`;
   });
   const late = m.keep_food ? ` ${m.keep_food} ka khana rakhna.` : "";
-  return `${mealWord(m.meal)}, ${m.people ?? f.household.eaters} log: ${dishes.join(", ")}.${late}`;
+  const spice = m.spice ? `, ${SPICE_WORDS[m.spice]}` : "";
+  return `${mealWord(m.meal)}, ${m.people ?? f.household.eaters} log${spice}: ${dishes.join(", ")}.${late}`;
 }
 
 // ---------- Message 1: today's menu ----------

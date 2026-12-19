@@ -162,6 +162,42 @@ describe("the Table", () => {
     expect(mealOf(await facts(), tomorrow, "lunch").people).toBe(7);
   });
 
+  it("anyone in the home can tap a member off for a meal, and only in their own home", async () => {
+    const f = await facts();
+    expect(f.members?.map((m) => m.name)).toEqual(["Priya", "Rohan"]);
+    const rohanId = f.members!.find((m) => m.name === "Rohan")!.id;
+    const before = mealOf(f, tomorrow, "lunch").people!;
+    await as(db, priya, "select public.set_member_out($1, $2, 'lunch', $3, true)", [sharma, tomorrow, rohanId]);
+    await as(db, priya, "select public.set_member_out($1, $2, 'lunch', $3, true)", [sharma, tomorrow, rohanId]); // twice is once
+    const after = await facts();
+    expect(mealOf(after, tomorrow, "lunch").people).toBe(before - 1);
+    expect(after.notes?.some((n) => n.kind === "out" && n.member_id === rohanId && n.date === tomorrow)).toBe(true);
+    await as(db, rohan, "select public.set_member_out($1, $2, 'lunch', $3, false)", [sharma, tomorrow, rohanId]);
+    expect(mealOf(await facts(), tomorrow, "lunch").people).toBe(before);
+    // Another home cannot touch this home, and a home cannot mark someone who is not theirs.
+    expect(await refused(db, anil, "select public.set_member_out($1, $2, 'lunch', $3, true)", [sharma, tomorrow, rohanId])).toBeTruthy();
+    expect(await refused(db, anil, "select public.set_member_out($1, $2, 'lunch', $3, true)", [mehta, tomorrow, rohanId])).toMatch(/not in this home/);
+    expect(await refused(db, anon, "select public.set_member_out($1, $2, 'lunch', $3, true)", [sharma, tomorrow, rohanId])).toBeTruthy();
+    expect(await refused(db, priya, "select public.set_member_out($1, $2, 'lunch', $3, true)", [sharma, addDays(today, -1), rohanId])).toMatch(/passed/);
+  });
+
+  it("spice is saved with the meal and the cook sees it, in her app and her WhatsApp menu", async () => {
+    const m = mealOf(await facts(), tomorrow, "lunch");
+    expect(m.spice).toBeNull();
+    await as(db, rohan, "select public.set_meal_spice($1, $2, 'lunch', 'mild')", [sharma, tomorrow]);
+    const f = await facts();
+    expect(mealOf(f, tomorrow, "lunch").spice).toBe("mild");
+    expect(menuLine(f, mealOf(f, tomorrow, "lunch"))).toMatch(/log, kam teekha: /);
+    const cm = (await cookFacts()).homes.find((h) => h.household.id === sharma)!.meals.find((x) => x.id === m.id)!;
+    expect(cm.spice).toBe("mild");
+    expect(await refused(db, priya, "select public.set_meal_spice($1, $2, 'lunch', 'fiery')", [sharma, tomorrow])).toMatch(/spice/);
+    expect(await refused(db, priya, "select public.set_meal_spice($1, $2, 'breakfast', 'hot')", [sharma, addDays(today, 9)])).toMatch(/Pick the food first/);
+    expect(await refused(db, anil, "select public.set_meal_spice($1, $2, 'lunch', 'hot')", [sharma, tomorrow])).toBeTruthy();
+    expect(await refused(db, anon, "select public.set_meal_spice($1, $2, 'lunch', 'hot')", [sharma, tomorrow])).toBeTruthy();
+    await as(db, priya, "select public.set_meal_spice($1, $2, 'lunch', null)", [sharma, tomorrow]);
+    expect(mealOf(await facts(), tomorrow, "lunch").spice).toBeNull();
+  });
+
   it("a thank-you counts once a day per person, and she sees the count", async () => {
     expect((await as(db, priya, "select public.thank_cook($1) as ok", [sharma]))[0].ok).toBe(true);
     expect((await as(db, priya, "select public.thank_cook($1) as ok", [sharma]))[0].ok).toBe(false);

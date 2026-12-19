@@ -61,7 +61,7 @@ export function MealScreen() {
   }
 
   const readOut = () =>
-    speak(w.lang, [h.household.name, w.meal(meal.meal), w.t("people", { n: meal.people ?? h.household.eaters }), ...meal.dishes.map((d) => `${w.dish(d)}. ${w.t("needs")}: ${w.list(d.ingredients.map(w.item))}`)].join(". "));
+    speak(w.lang, [h.household.name, w.meal(meal.meal), w.t("people", { n: meal.people ?? h.household.eaters }), ...(meal.spice ? [w.t(`spice_${meal.spice}`)] : []), ...meal.dishes.map((d) => `${w.dish(d)}. ${w.t("needs")}: ${w.list(d.ingredients.map(w.item))}`)].join(". "));
 
   return (
     <div className="page no-nav">
@@ -69,6 +69,7 @@ export function MealScreen() {
       <div className="job-when">
         {dayWord} · {w.meal(meal.meal)} · {h.schedule.arrives_at}
         {decided ? ` · ${w.t("people", { n: meal.people ?? h.household.eaters })}` : ""}
+        {decided && meal.spice ? ` · ${w.t(`spice_${meal.spice}`)}` : ""}
       </div>
       <ErrorNote error={error} />
 

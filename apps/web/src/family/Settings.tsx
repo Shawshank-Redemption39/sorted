@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Chip, ErrorNote, Top, useToast } from "../components/ui";
+import { Chip, ErrorNote, Sheet, Top, useToast } from "../components/ui";
 import { rpc, useFacts, usePeople, useRefreshFacts } from "../lib/data";
 import { addDays, clock, formatHouseCode, ist, shortDay, type Weekday } from "../lib/engines";
 import { useSession } from "../lib/session";
-import { FamilyNav } from "./common";
 import { friendlyError } from "../lib/supabase";
 import { CookForm } from "./Setup";
+import { openFeedback } from "./Feedback";
 
 const DAY_NAMES: Record<Weekday, string> = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
 
@@ -17,6 +17,7 @@ export function Settings() {
   const refresh = useRefreshFacts();
   const toast = useToast();
   const [error, setError] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
   if (!f) return <div className="page" />;
   const today = ist(new Date()).date;
   const cook = f.cook?.name ?? "Your cook";
@@ -33,7 +34,7 @@ export function Settings() {
   const joinLink = `${location.origin}${import.meta.env.BASE_URL}join?code=${f.household.house_code}`;
 
   return (
-    <div className="page">
+    <div className="page no-nav">
       <Top back="/" title="Settings" />
       <ErrorNote error={error} />
 
@@ -130,13 +131,30 @@ export function Settings() {
         <Link className="link" to="/tour">
           Replay the tour
         </Link>
-        <button className="link" onClick={signOut} style={{ textAlign: "left" }}>
+        <button className="link" onClick={openFeedback} style={{ textAlign: "left" }}>
+          Send feedback about the app
+        </button>
+        <span className="small muted">Or hold a blank part of any screen for three seconds.</span>
+        <button className="link" onClick={() => setLeaving(true)} style={{ textAlign: "left" }}>
           Sign out on this phone
         </button>
         <span className="small muted">Signed in as {active?.username}. Use the same name and the house code to come back.</span>
       </div>
+      {leaving && (
+        <Sheet onClose={() => setLeaving(false)}>
+          <h3>Sign out on this phone?</h3>
+          <span className="small muted">
+            Your home and its food stay as they are. To come back, use the name {active?.username} and the house code.
+          </span>
+          <button className="btn" onClick={signOut}>
+            Sign out
+          </button>
+          <button className="btn secondary" onClick={() => setLeaving(false)}>
+            Stay signed in
+          </button>
+        </Sheet>
+      )}
       {toast.node}
-      <FamilyNav />
     </div>
   );
 }

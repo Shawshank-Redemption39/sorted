@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { App } from "./App";
 import { SessionProvider } from "./lib/session";
+import { healStuckViewport } from "./lib/iosViewport";
 import "./styles.css";
 
 // When a new version is published, the new service worker takes over and the
@@ -17,6 +18,8 @@ if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
     window.location.reload();
   });
 }
+
+healStuckViewport();
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true, staleTime: 10_000 } },

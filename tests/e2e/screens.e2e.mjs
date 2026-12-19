@@ -59,10 +59,16 @@ async function screen(page, name) {
     }
     return worst && { ...worst, barTop: top };
   });
+  // One bar at the bottom, never two: a screen has the tab bar or a fixed button, not both.
+  const twoBars = await page.evaluate(() => {
+    const seen = (q) => [...document.querySelectorAll(q)].some((e) => e.getBoundingClientRect().height > 0);
+    return seen(".nav") && seen(".bottom-bar");
+  });
+  if (twoBars) problems.push(`${name}: two bars at the bottom, the tab bar and a fixed button`);
   const wide = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   if (wide) problems.push(`${name}: wider than the screen, it scrolls sideways`);
   if (bad) problems.push(`${name}: "${bad.text}" ends at ${Math.round(bad.bottom)}px, under a bar that starts at ${Math.round(bad.barTop)}px`);
-  console.log(`${bad || wide ? "XX" : "ok"}  ${name}`);
+  console.log(`${bad || wide || twoBars ? "XX" : "ok"}  ${name}`);
 }
 
 // Signed out.
@@ -112,12 +118,77 @@ async function screen(page, name) {
   await page.getByText("Jeera rice", { exact: true }).first().click();
   await screen(page, "pick-chosen");
   await page.getByRole("button", { name: /^Save / }).click();
+  // When the cook won't check a meal, saving the day's last meal leads straight to "is there
+  // enough at home?", with how much of each thing the food needs.
   await page.waitForTimeout(800);
+  // One-tap staples for tonight.
+  await page.goto(`${APP}/pick/${new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10)}/dinner`);
+  await page.getByRole("button", { name: "+ Roti" }).click();
+  await page.getByRole("button", { name: "+ Rice" }).click();
+  // Who is eating and how spicy: tap the one family member off, add two guests, choose Mild.
+  await page.getByText("Cooking for 4").waitFor();
+  await page.locator(".person").first().click();
+  await page.getByText("Cooking for 3").waitFor();
+  await page.locator(".eating").getByRole("button", { name: "More" }).click();
+  await page.getByText("Cooking for 4").waitFor();
+  await page.locator(".eating").getByRole("button", { name: "More" }).click();
+  await page.getByText("Cooking for 5").waitFor();
+  await page.getByRole("button", { name: "Mild" }).click();
+  await screen(page, "pick-staples-today");
+  await page.getByRole("button", { name: /^Save / }).click();
+  await page.waitForURL(/\/check\//);
+  {
+    const saved = (await db.query("select spice, private.people_for(household_id, date, meal) as people from public.meals where household_id = $1 and date = private.today_ist() and meal = 'dinner'", [home])).rows[0];
+    if (saved?.spice !== "mild" || saved?.people !== 5) problems.push(`pick: spice and people saved as ${JSON.stringify(saved)}, expected mild for 5`);
+    console.log("ok  who-eats-and-spice");
+  }
+  await page.getByText(/about .+ needed/).first().waitFor();
+  await screen(page, "check-staples-today");
+  await page.waitForTimeout(300);
 
   for (const [path, name] of [["/", "today"], ["/week", "week"], ["/groceries", "groceries"], ["/kitchen", "kitchen"], ["/list", "list"], ["/zepto", "zepto"], ["/money", "money"], ["/eat", "what-we-ate"], ["/settings", "settings"], ["/settings/cook", "settings-cook"]]) {
     await page.goto(APP + path);
     await screen(page, name);
   }
+  // Signing out asks first.
+  await page.goto(`${APP}/settings`);
+  await page.getByRole("button", { name: "Sign out on this phone" }).click();
+  await screen(page, "settings-sign-out-asks");
+  await page.getByRole("button", { name: "Stay signed in" }).click();
+  // Feedback: holding a blank part of the screen for three seconds opens the pop-up; a short
+  // press or holding a button does not.
+  await page.goto(`${APP}/week`);
+  await page.waitForTimeout(600);
+  const hold = async (x, y, ms) => {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.waitForTimeout(ms);
+  };
+  const popup = page.getByRole("heading", { name: "Tell us what you think" });
+  await hold(6, 300, 1000);
+  await page.mouse.up();
+  await page.waitForTimeout(2500);
+  if (await popup.isVisible()) problems.push("feedback: a one-second press opened the pop-up");
+  const tabBar = await page.locator(".nav a").first().boundingBox();
+  await hold(tabBar.x + 20, tabBar.y + 20, 3300);
+  if (await popup.isVisible()) problems.push("feedback: holding a tab opened the pop-up");
+  await page.mouse.up();
+  await page.goto(`${APP}/week`);
+  await page.waitForTimeout(600);
+  await hold(6, 300, 1500);
+  await page.screenshot({ path: `${OUT}/feedback-1-keep-holding.png` });
+  await page.waitForTimeout(1900);
+  await page.mouse.up();
+  if (!(await popup.isVisible())) problems.push("feedback: holding a blank part for three seconds did not open the pop-up");
+  await page.screenshot({ path: `${OUT}/feedback-2-popup.png` });
+  await page.fill("#fb", "The week is easy to read");
+  await page.screenshot({ path: `${OUT}/feedback-3-written.png` });
+  await page.getByRole("button", { name: "Send feedback" }).click();
+  await page.getByText("Thanks. Your feedback was sent.").waitFor();
+  await page.screenshot({ path: `${OUT}/feedback-4-sent.png` });
+  const sent = (await db.query("select screen, message from public.app_feedback where household_id = $1", [home])).rows;
+  if (sent.length !== 1 || sent[0].screen !== "/week" || sent[0].message !== "The week is easy to read") problems.push(`feedback: saved ${JSON.stringify(sent)}`);
+  console.log("ok  feedback");
   await sizes(page, [["/", "today"], ["/week", "week"], ["/money", "money"], ["/pick", "pick"]]);
   const meal = (await db.query("select id from public.meals where household_id = $1 order by date limit 1", [home])).rows[0];
   if (meal) {
@@ -191,5 +262,5 @@ async function screen(page, name) {
 
 await browser.close();
 await db.end();
-console.log(problems.length ? `\n${problems.length} screen(s) have something under a bar:\n${problems.join("\n")}` : "\nNothing sits under a bar on any screen.");
+console.log(problems.length ? `\n${problems.length} problem(s):\n${problems.join("\n")}` : "\nNothing sits under a bar and no screen has two bars.");
 process.exit(problems.length ? 1 : 0);

@@ -45,6 +45,7 @@ export function Week() {
           <button className="btn" disabled={!planned} onClick={() => run("approve_week", { p_household: f.household.id, p_week_start: start }, "Week approved")}>
             Looks good
           </button>
+          {!planned && <span className="small muted center">Pick at least one meal this week first.</span>}
         </>
       )}
       <ErrorNote error={error} />

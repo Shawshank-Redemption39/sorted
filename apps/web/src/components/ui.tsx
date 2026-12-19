@@ -1,12 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 
 export function Top({ title, back, right }: { title?: ReactNode; back?: string | true; right?: ReactNode }) {
   const nav = useNavigate();
   return (
     <div className="top">
       {back && (
-        <button className="back" aria-label="Back" onClick={() => (back === true ? nav(-1) : nav(back))}>
+        <button className="back" aria-label="Back" onClick={() => (back === true ? (window.history.state?.idx > 0 ? nav(-1) : nav("/")) : nav(back))}>
           ‹
         </button>
       )}
@@ -40,9 +40,12 @@ export function Stepper({ value, onChange, min = 1, max = 20 }: { value: number;
 
 /** The family's five tabs. The shopping list lives in Kitchen; Settings is behind the gear on Today. */
 export function BottomNav({ listCount }: { listCount?: number }) {
+  // Screens that live inside a tab keep that tab lit, so the bar always says where you are.
+  const { pathname } = useLocation();
+  const inside = (paths: string[]) => (paths.includes(pathname) ? "active" : undefined);
   return (
     <nav className="nav five" aria-label="Main">
-      <NavLink to="/" end>
+      <NavLink to="/" end className={inside(["/eat"])}>
         <Icon name="home" />
         Today
       </NavLink>
@@ -54,7 +57,7 @@ export function BottomNav({ listCount }: { listCount?: number }) {
         <Icon name="basket" />
         Groceries
       </NavLink>
-      <NavLink to="/kitchen">
+      <NavLink to="/kitchen" className={inside(["/list"])}>
         <Icon name="kitchen" />
         Kitchen{listCount ? <span className="badge">{listCount}</span> : null}
       </NavLink>

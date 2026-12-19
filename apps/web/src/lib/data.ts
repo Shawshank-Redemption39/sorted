@@ -45,11 +45,27 @@ export interface CatalogItem {
 }
 
 /** Sorted's dishes with their main ingredients, and every item (for typing your own dish or list). Loaded once. */
+const CATALOG_KEY = "sorted-catalog-v1";
+type Catalog = { dishes: DishOption[]; items: CatalogItem[] };
+/** The copy saved on this phone last time, so Pick food opens with dishes at once. */
+function savedCatalog(): { data: Catalog; at: number } | undefined {
+  try {
+    const raw = localStorage.getItem(CATALOG_KEY);
+    return raw ? (JSON.parse(raw) as { data: Catalog; at: number }) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function useCatalog() {
+  const saved = savedCatalog();
   return useQuery({
     queryKey: ["catalog"],
-    staleTime: Infinity,
-    queryFn: async () => {
+    // Shown straight away from the phone's copy, refreshed quietly when it is over 6 hours old.
+    staleTime: 6 * 3600_000,
+    initialData: saved?.data,
+    initialDataUpdatedAt: saved?.at,
+    queryFn: async (): Promise<Catalog> => {
       const [dishes, recipes, items] = await Promise.all([
         supabase.from("dishes").select("id, name, name_hi, cuisine, meals").order("name"),
         supabase.from("recipes").select("catalog_key, dish_id, recipe_ingredients(role, items(id, name, names, assumed_present, shelf))").eq("author_kind", "sorted"),
@@ -77,7 +93,13 @@ export function useCatalog() {
         ingredients: ings.get(d.id) ?? [],
         own: false,
       }));
-      return { dishes: options, items: (items.data ?? []) as CatalogItem[] };
+      const catalog = { dishes: options, items: (items.data ?? []) as CatalogItem[] };
+      try {
+        localStorage.setItem(CATALOG_KEY, JSON.stringify({ data: catalog, at: Date.now() }));
+      } catch {
+        // a full phone just means no saved copy
+      }
+      return catalog;
     },
   });
 }

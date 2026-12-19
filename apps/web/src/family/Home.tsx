@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { Icon, StateDot, useToast } from "../components/ui";
+import { Icon, useToast } from "../components/ui";
+import { Plates } from "../components/Plate";
 import { rpc, useFacts } from "../lib/data";
 import { homeSummary, ist, mealsToRate, notesFor, notesLine, payDue, peopleFor, pronouns, rupeesText, monthName, type DayCards, type HomeFacts, type MealCard, type MealState } from "../lib/engines";
 import { DishLinks, FamilyNav, RateDish, SettingsGear, capital, useRun } from "./common";
@@ -156,19 +157,21 @@ export function MealLine({ c, f }: { c: MealCard; f: HomeFacts }) {
   const notes = notesLine(notesFor(f, c.meal.date, c.meal.meal), peopleFor(f, c.meal), c.meal.meal);
   return (
     <div className="meal">
-      <StateDot tone={tone} />
+      <Plates names={c.state === "no_cooking" ? [] : c.meal.dishes.map((d) => d.name)} size={c.meal.dishes.length > 1 ? 38 : 44} />
       <div className="grow stack tight">
-        <span className="what">{c.meal.meal[0]!.toUpperCase() + c.meal.meal.slice(1)}</span>
+        <span className="what-row">
+          <span className="what">{c.meal.meal[0]!.toUpperCase() + c.meal.meal.slice(1)}</span>
+          {canChange && (
+            <Link className="change" to={`/pick/${c.meal.date}/${c.meal.meal}`}>
+              {c.meal.dishes.length ? "Change" : "Pick"}
+            </Link>
+          )}
+        </span>
         <DishLinks m={c.meal} />
         <span className={`line${tone === "act" ? " act" : tone === "go" ? " go" : ""}`}>{c.line}</span>
         {notes && c.state !== "no_cooking" && <span className="line">{capital(notes)}</span>}
         <PlateLine c={c} f={f} />
       </div>
-      {canChange && (
-        <Link className="btn sm ghost" to={`/pick/${c.meal.date}/${c.meal.meal}`}>
-          {c.meal.dishes.length ? "Change" : "Pick"}
-        </Link>
-      )}
     </div>
   );
 }

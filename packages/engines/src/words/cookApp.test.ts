@@ -35,6 +35,8 @@ describe("the cook app's words", () => {
   it("fills in the blanks and joins lists her way", () => {
     expect(say("hinglish", "people", { n: 4 })).toBe("4 log");
     expect(say("en", "people", { n: 4 })).toBe("4 people");
+    expect(say("hinglish", "spice_mild")).toBe("Kam teekha");
+    expect(say("hi", "spice_hot")).toBe("ज़्यादा तीखा");
     expect(say("kn", "homes_count", { n: 2 })).toBe("2 ಮನೆ");
     expect(listIn("hinglish", ["aloo", "gobi", "tamatar"])).toBe("aloo, gobi aur tamatar");
     expect(listIn("en", ["aloo"])).toBe("aloo");
