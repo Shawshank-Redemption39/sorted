@@ -7,6 +7,12 @@ import { useSession } from "../lib/session";
 import { FamilyNav, isNotAgain } from "./common";
 import { friendlyError } from "../lib/supabase";
 
+/** Everyday sides a family adds to most meals, so nobody has to search for "steamed rice". */
+const STAPLES = ["roti", "plain_rice", "dal_tadka", "jeera_rice", "raita", "green_salad"];
+const STAPLE_LABEL: Record<string, string> = { roti: "Roti", plain_rice: "Rice", dal_tadka: "Dal", jeera_rice: "Jeera rice", raita: "Raita", green_salad: "Salad" };
+/** Everyday words people type for the staples. */
+const ALIASES: Record<string, string> = { chawal: "steamed rice", chaawal: "steamed rice", rice: "rice", chapati: "roti", chapatti: "roti", phulka: "roti", fulka: "roti", daal: "dal", dahi: "raita" };
+
 /** /pick with no day: open the day the family should pick for now. */
 export function PickStart() {
   const { householdId } = useSession();
@@ -47,10 +53,13 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
   const all = useMemo(() => [...(own.data ?? []), ...(catalog.data?.dishes ?? [])], [own.data, catalog.data]);
   const byKey = useMemo(() => new Map(all.map((d) => [d.key, d])), [all]);
   const shown = useMemo(() => {
-    const q = normalizeName(search);
+    const q = normalizeName(ALIASES[normalizeName(search)] ?? search);
     const list = q ? all.filter((d) => normalizeName(`${d.name} ${d.hi ?? ""} ${d.ingredients.map((i) => [i.name, ...i.names].join(" ")).join(" ")}`).includes(q)) : all.filter((d) => d.own || d.meals.includes(meal));
     return list.slice(0, q ? 60 : 200);
   }, [all, search, meal]);
+
+  const toggle = (k: string) => setChosen((c) => (c.includes(k) ? c.filter((x) => x !== k) : [...c, k]));
+  const staples = useMemo(() => STAPLES.map((id) => byKey.get(`d:${id}`)).filter((d): d is DishOption => Boolean(d && d.meals.includes(meal))), [byKey, meal]);
 
   const locked = row ? isLocked(row, now) || Boolean(row.cooked_at) : false;
   const deadline = f.schedule ? checkDeadline(date, f.schedule) : null;
@@ -116,6 +125,28 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
         </div>
       ) : (
         <>
+          <div className="card not-cooking">
+            <span className="label">Not cooking this {meal}?</span>
+            <div className="chips">
+              <Chip onClick={() => save("eating_out")}>Eating out</Chip>
+              <Chip onClick={() => save("away")}>We're away</Chip>
+              <Chip onClick={() => save("family_cooks")}>We'll cook</Chip>
+              {row?.no_cooking && <Chip onClick={() => save(null)}>Undo no cooking</Chip>}
+            </div>
+          </div>
+
+          <div className="card staples">
+            <span className="label">Everyday staples, one tap</span>
+            <div className="chips">
+              {staples.map((d) => (
+                <Chip key={d.key} on={chosen.includes(d.key)} onClick={() => toggle(d.key)}>
+                  {chosen.includes(d.key) ? "✓ " : "+ "}
+                  {STAPLE_LABEL[d.dish_id ?? ""] ?? d.name}
+                </Chip>
+              ))}
+            </div>
+          </div>
+
           <div className="card">
             <div className="row between">
               <h3>
@@ -132,19 +163,9 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
                 ))}
               </div>
             ) : (
-              <p className="muted small">Tap dishes below. Most meals are two: a main and a roti or rice.</p>
+              <p className="muted small">Add roti, rice or dal above, then pick a main below.</p>
             )}
             {row?.no_cooking && <p className="small muted">Marked as no cooking. Picking a dish undoes that.</p>}
-          </div>
-
-          <div className="card">
-            <span className="label">Not cooking this {meal}?</span>
-            <div className="chips">
-              <Chip onClick={() => save("eating_out")}>Eating out</Chip>
-              <Chip onClick={() => save("away")}>We're away</Chip>
-              <Chip onClick={() => save("family_cooks")}>We'll cook</Chip>
-              {row?.no_cooking && <Chip onClick={() => save(null)}>Undo no cooking</Chip>}
-            </div>
           </div>
 
           <input className="input" placeholder="Search dishes or an ingredient (paneer, aloo…)" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -154,7 +175,7 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
           <div className="stack">
             {catalog.isLoading && <p className="muted">Loading dishes…</p>}
             {shown.map((d) => (
-              <DishRow key={d.key} d={d} notAgain={isNotAgain(f, d)} on={chosen.includes(d.key)} onClick={() => setChosen(chosen.includes(d.key) ? chosen.filter((x) => x !== d.key) : [...chosen, d.key])} />
+              <DishRow key={d.key} d={d} notAgain={isNotAgain(f, d)} on={chosen.includes(d.key)} onClick={() => toggle(d.key)} />
             ))}
           </div>
           <ErrorNote error={error} />
