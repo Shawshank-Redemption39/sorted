@@ -177,7 +177,7 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
               <h3>
                 {dayLabel(date, today)} {meal}
               </h3>
-              <span className="small muted">{row?.people ?? f.household.eaters} people</span>
+              <span className="small muted">{people} {people === 1 ? "person" : "people"}</span>
             </div>
             {chosen.length ? (
               <div className="picked">
