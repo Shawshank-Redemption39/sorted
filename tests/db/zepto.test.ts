@@ -134,6 +134,7 @@ describe("the cart", () => {
     expect(told).toHaveLength(1);
     expect(told[0].title).toBe("Tomorrow is ready to stock: 2 items in your Zepto cart, about ₹138");
     expect(told[0].body).toContain("Couldn't find on Zepto: Dragon fruit.");
+    expect(told[0].body).toContain("Sorted added: Onion, Milky Mist Paneer."); // the notice names what was added
     expect(zepto.orders).toEqual([]);
   });
 
@@ -285,25 +286,33 @@ describe("paying", () => {
 
   it("the bill puts right a Zepto cart that has drifted from Sorted's, and removes the extras only when asked", async () => {
     await as(db, priya, `select public.add_to_list($1, '[{"item_id":"tomato"}]')`, [sharma]);
-    await tap({ action: "build" });
+    await fillCart(deps, sharma, "Sorted", true);
     const mine = (await facts()).lines;
     expect(mine.length).toBeGreaterThan(0);
     // Zepto's cart loses one of Sorted's things and gains two that Sorted knows nothing about.
     zepto.cart.delete(mine[0].variant_id);
     zepto.cart.set("v-own-chips", 2);
     zepto.cart.set("v-onion-5kg", 1);
+    // The cart screen can ask what is left in Zepto from before, without changing anything.
+    expect((await tap({ action: "extras" })).others.map((o: any) => o.variantId).sort()).toEqual(["v-onion-5kg", "v-own-chips"]);
+    expect(zepto.cart.get("v-onion-5kg")).toBe(1);
     const q = await tap({ action: "quote" });
     expect(zepto.cart.get(mine[0].variant_id)).toBe(mine[0].quantity);
     expect(q.quote.others.map((o: any) => o.variantId).sort()).toEqual(["v-onion-5kg", "v-own-chips"]);
     expect(zepto.cart.get("v-onion-5kg")).toBe(1); // still there: only a tap removes it
-    expect(await tap({ action: "clear_others" })).toEqual({ ok: true });
+    // One at a time, then the rest. Sorted's own lines are never touched by this.
+    expect(await tap({ action: "clear_others", variant: "v-onion-5kg" })).toEqual({ ok: true });
     expect(zepto.cart.has("v-onion-5kg")).toBe(false);
+    expect(zepto.cart.get("v-own-chips")).toBe(2);
+    expect(await tap({ action: "clear_others" })).toEqual({ ok: true });
     expect(zepto.cart.has("v-own-chips")).toBe(false);
+    expect(zepto.cart.get(mine[0].variant_id)).toBe(mine[0].quantity);
     expect((await facts()).quote).toBeNull();
     expect((await tap({ action: "quote" })).quote.others).toEqual([]);
-    // Back to how the next test expects it.
-    for (const l of (await facts()).lines) await tap({ action: "remove", variant: l.variant_id });
+    // Undo takes out everything Sorted added by itself, in Zepto's cart too.
+    expect(await tap({ action: "undo_fill" })).toEqual({ ok: true, removed: mine.length });
     expect((await facts()).lines).toEqual([]);
+    for (const l of mine) expect(zepto.cart.has(l.variant_id)).toBe(false);
     await db.query("update public.shopping_items set removed_at = now() where household_id = $1 and item_id = 'tomato' and bought_at is null", [sharma]);
   });
 

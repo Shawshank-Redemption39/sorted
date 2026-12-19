@@ -270,11 +270,13 @@ export function paiseText(paise: number): string {
 const things = (n: number) => `${n} item${n === 1 ? "" : "s"}`;
 
 /** What the home is told when Sorted has filled the cart. */
-export function fillNotice(added: number, totalPaise: number, notFound: string[]): { title: string; body: string } {
+export function fillNotice(added: number, totalPaise: number, notFound: string[], names: string[] = []): { title: string; body: string } {
   const miss = notFound.length ? ` Couldn't find on Zepto: ${notFound.map(clean).join(", ")}.` : "";
+  // Say what Sorted put in the cart, by name: nobody should find a thing there they were not told about.
+  const what = names.length ? `Sorted added: ${names.slice(0, 8).join(", ")}${names.length > 8 ? ` and ${names.length - 8} more` : ""}. Open Groceries to remove any you don't want, change brands or add things, then pay.` : "Open Kitchen to change brands or add things, then pay.";
   return {
     title: `Tomorrow is ready to stock: ${things(added)} in your Zepto cart, about ${paiseText(totalPaise)}`,
-    body: `Open Kitchen to change brands or add things, then pay. Zepto brings it in minutes, so pay when someone is home to take it. Nothing is ordered until someone taps Pay.${miss}`,
+    body: `${what} Zepto brings it in minutes, so pay when someone is home to take it. Nothing is ordered until someone taps Pay.${miss}`,
   };
 }
 

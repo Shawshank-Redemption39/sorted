@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import QRCode from "qrcode";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ErrorNote, Sheet, Stepper, useToast } from "../components/ui";
 import { rpc, useFacts, useRefreshFacts } from "../lib/data";
 import { cartTotalPaise, dayLabel, ist, paiseText, parsePack, QUOTE_MINUTES, type HomeFacts, type Ranked, type ZeptoFacts, type ZeptoLine, type ZeptoOrderFacts, type ZeptoQuoteFacts } from "../lib/engines";
@@ -285,6 +286,20 @@ export function Address({ f, first, onBack, onClose }: { f: HomeFacts; first: bo
 
 /** Why a thing is in the cart, in a few words: "for Saturday's dinner", "running low". */
 function reason(f: HomeFacts, l: ZeptoLine): string | null {
+  const who = whoAdded(f, l);
+  const why = whyHere(f, l);
+  // The cook's own ask already says who: no second name beside it.
+  return (why?.startsWith("added by") ? why : [who, why].filter(Boolean).join(" · ")) || null;
+}
+
+/** Said only when it wasn't the person looking: "added by Sorted", "added by Priya". */
+function whoAdded(f: HomeFacts, l: ZeptoLine): string | null {
+  const me = f.members?.find((m) => m.id === f.me?.id)?.name;
+  if (l.added_by === "Sorted") return "added by Sorted";
+  return l.added_by && l.added_by !== me ? `added by ${l.added_by}` : null;
+}
+
+function whyHere(f: HomeFacts, l: ZeptoLine): string | null {
   const row = l.list_row ? f.list.find((r) => r.id === l.list_row) : null;
   if (row?.source === "cook") return `added by ${row.added_by ?? "your cook"}`;
   if (row?.for_date) return `for ${dayLabel(row.for_date, ist(new Date()).date)}${row.for_meals[0] ? `'s ${row.for_meals[0]}` : ""}`.replace("for Today", "for today");
@@ -305,6 +320,26 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
   const total = lineTotal(z.lines);
   const bySorted = z.lines.length > 0 && z.lines.every((l) => l.added_by === "Sorted");
   const cook = f.cook?.name ?? null;
+  const auto = z.lines.filter((l) => l.added_by === "Sorted");
+  // What is in the real Zepto cart besides these lines: left from an earlier cart, or added in the Zepto app.
+  const qc = useQueryClient();
+  const extras = useQuery({
+    queryKey: ["zepto-extras", f.household.id],
+    staleTime: 30_000,
+    queryFn: async () => {
+      const r = await zeptoTap<{ others: NonNullable<ZeptoQuoteFacts["others"]> }>(f.household.id, "extras");
+      return r.ok ? r.others : [];
+    },
+  });
+  const others = extras.data ?? [];
+  const clearOthers = async (variant?: string) => {
+    await tap("clear_others", variant ? { variant } : {});
+    await qc.invalidateQueries({ queryKey: ["zepto-extras", f.household.id] });
+  };
+  const undoFill = async () => {
+    const r = await tap<{ removed: number }>("undo_fill");
+    if (r) toast.show({ text: `Removed the ${r.removed === 1 ? "one thing" : `${r.removed} things`} Sorted added.` });
+  };
 
   const build = async () => {
     const r = await tap<{ added: number; not_found: string[] }>("build");
@@ -363,6 +398,43 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
     <>
       <ZTop title="Order on Zepto" onBack={onBack} />
       {note}
+      {others.length > 0 && (
+        <div className="zp-others" role="region" aria-label="Left in your Zepto cart">
+          <span className="zp-lbl">Left in your Zepto cart from before</span>
+          <span className="zp-sub">These are not from this cart, but Zepto will bill for them. Remove what you don't want.</span>
+          {others.map((o) => (
+            <div key={o.variantId} className="zp-line">
+              <span>
+                {o.name}
+                {o.quantity > 1 ? ` × ${o.quantity}` : ""}
+                {o.pack ? ` · ${o.pack}` : ""}
+              </span>
+              <span style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                <b>{o.pricePaise != null ? paiseText(o.pricePaise * o.quantity) : ""}</b>
+                <button className="zp-remove" disabled={busy !== null} onClick={() => clearOthers(o.variantId)} aria-label={`Remove ${o.name}`}>
+                  Remove
+                </button>
+              </span>
+            </div>
+          ))}
+          {others.length > 1 && (
+            <button className="zp-add" style={{ alignSelf: "flex-start" }} disabled={busy !== null} onClick={() => clearOthers()}>
+              Remove all of these
+            </button>
+          )}
+        </div>
+      )}
+      {auto.length > 0 && (
+        <div className="zp-others" role="region" aria-label="Added by Sorted">
+          <span className="zp-lbl">Sorted added {auto.length === 1 ? "this" : `these ${auto.length}`}, not you</span>
+          <span style={{ fontSize: 14.5, lineHeight: 1.4 }}>
+            <b>{auto.map((l) => l.product_name).join(", ")}.</b> Added from your shopping list for tomorrow's food. Remove any one below, or undo them all.
+          </span>
+          <button className="zp-add" style={{ alignSelf: "flex-start" }} disabled={busy !== null} onClick={undoFill}>
+            {busy === "undo_fill" ? "Removing…" : "Undo: remove what Sorted added"}
+          </button>
+        </div>
+      )}
       {z.lines.length > 0 && (
         <div className="zp-banner">
           {bySorted ? (

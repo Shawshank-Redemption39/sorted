@@ -102,11 +102,32 @@ await page.getByRole("navigation").getByRole("link", { name: /Groceries/ }).wait
 
 await page.goto(`${APP}/zepto`);
 await see("Order on Zepto");
-await shot("cart-empty");
+// What is left in the real Zepto cart from before shows here, before any bill.
+await see("Left in your Zepto cart from before");
+await see("Chips");
+await shot("cart-leftovers");
 await click("Build cart from my list");
 await see("Swap");
 await page.getByText("to your Zepto cart").waitFor({ state: "detached", timeout: 9000 }).catch(() => {});
 await shot("cart-filled");
+// What the 7 pm fill adds is called out as not the person's own, with the names and a way to undo it.
+{
+  const pg = require("pg");
+  const db = new pg.Client({ host: "localhost", port: Number(process.env.SORTED_PG_PORT ?? 54329), user: "postgres", database: "sorted_dev" });
+  await db.connect();
+  await db.query("update public.zepto_cart_lines set added_by = 'Sorted' where added_by = 'Priya'");
+  await page.reload();
+  await see("not you");
+  await see("Undo: remove what Sorted added");
+  await shot("cart-added-by-sorted");
+  await page.goto(`${APP}/groceries`);
+  await see("to your cart, not you");
+  await shot("groceries-added-by-sorted");
+  await db.query("update public.zepto_cart_lines set added_by = 'Priya' where added_by = 'Sorted'");
+  await db.end();
+  await page.goto(`${APP}/zepto`);
+  await see("Items on Zepto");
+}
 await page.getByRole("button", { name: /Paneer/ }).first().click();
 await see("Everything Zepto has near you right now");
 await see("Amul Fresh Paneer");
@@ -129,7 +150,7 @@ await page.getByLabel("Search Zepto").fill("");
 await page.getByRole("button", { name: "One more" }).first().click();
 await page.getByRole("group", { name: /How many Onion/ }).getByText("2").waitFor({ timeout: 8000 });
 await shot("cart-two-onions");
-await page.getByRole("button", { name: "Remove" }).first().click();
+await page.getByRole("button", { name: "Remove", exact: true }).first().click();
 await see("Removed Onion");
 await see("Add 1 more from your list");
 await click("Add 1 more from your list");

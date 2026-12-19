@@ -409,16 +409,35 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
       return { quote, items_paise: cartTotalPaise(asCart(cart)) };
     }
 
-    // The person taps "Remove" under the things on the bill that are not from this order:
-    // the ones the last bill named, and only those, leave the Zepto cart.
+    // What is in the real Zepto cart that Sorted didn't put there: left from an earlier cart, or
+    // added in the Zepto app. Read-only; the cart screen shows it before the bill does.
+    case "extras": {
+      const mine = new Set((await lines()).map((l) => l.variant_id));
+      const inZepto = await withZepto(d, household, (z) => z.cart());
+      return { others: (inZepto ?? []).filter((r) => !mine.has(r.variantId)), read: inZepto !== null };
+    }
+
+    // The person taps "Remove" under the things that are not from this order. Zepto's cart is read
+    // again here, and only what is in it and is not Sorted's leaves: one thing when the tap names
+    // it, otherwise all of them.
     case "clear_others": {
+      const mine = new Set((await lines()).map((l) => l.variant_id));
       await withZepto(d, household, async (z, row) => {
-        // One of them when the tap names it, otherwise all of them.
-        const others = ((row.quote as { others?: ZeptoCartRow[] } | null)?.others ?? []).filter((o) => !body.variant || o.variantId === str(body.variant)).slice(0, 40);
+        const inZepto = (await z.cart()) ?? (row.quote as { others?: ZeptoCartRow[] } | null)?.others ?? [];
+        const others = inZepto.filter((o) => !mine.has(o.variantId) && (!body.variant || o.variantId === str(body.variant))).slice(0, 40);
         await z.setCart(others.map((o) => ({ variantId: o.variantId, storeProductId: o.storeProductId ?? o.variantId, pricePaise: o.pricePaise ?? 0, name: o.name, pack: o.pack, quantity: 0 })));
       });
       await d.rpc("zepto_srv_update", { p_household: household, p_clear_quote: true });
       return {};
+    }
+
+    // "Undo" on the notice that Sorted added things: everything Sorted itself put in the cart
+    // comes out, in one go. What people added stays.
+    case "undo_fill": {
+      const auto = (await lines()).filter((l) => l.added_by === "Sorted");
+      if (auto.length) await withZepto(d, household, (z) => z.setCart(auto.map((l) => change(l, 0))));
+      for (const l of auto) await d.rpc("zepto_srv_line_remove", { p_household: household, p_line: l.id });
+      return { removed: auto.length };
     }
 
     // Before disconnecting: what Sorted put in the Zepto cart comes out of it, so nothing is left
@@ -511,7 +530,7 @@ export async function zeptoSweep(d: ZeptoDeps): Promise<{ filled: number; remind
         const r = await fillCart(d, h.household_id, "Sorted", false);
         const cart = await d.rpc<Line[]>("zepto_srv_lines", { p_household: h.household_id });
         if (r.added) {
-          const n = fillNotice(cart.length, cartTotalPaise(asCart(cart)), r.not_found);
+          const n = fillNotice(cart.length, cartTotalPaise(asCart(cart)), r.not_found, cart.filter((l) => l.added_by === "Sorted").map((l) => l.product_name));
           await d.rpc("zepto_srv_tell", { p_household: h.household_id, p_title: n.title, p_body: n.body, p_dedupe: "zepto-fill" });
         }
         out.filled++;

@@ -170,6 +170,7 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
     toast.show({ text: r.added ? `Added ${r.added} to your Zepto cart.${miss}` : `Nothing added.${miss}` });
   };
   const waiting = z.order?.status === "awaiting_payment" ? z.order : null;
+  const auto = z.lines.filter((l) => l.added_by === "Sorted");
 
   const search = () => {
     const q = typing.trim();
@@ -243,6 +244,14 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
           </button>
         ))}
       </div>
+      {auto.length > 0 && (
+        <Link className="zp-banner" to="/zepto" style={{ textDecoration: "none", color: "inherit" }}>
+          <b>
+            Sorted added {auto.length === 1 ? "1 thing" : `${auto.length} things`} to your cart, not you:
+          </b>{" "}
+          {auto.map((l) => l.product_name).join(", ")}. Tap to review or undo.
+        </Link>
+      )}
       {fromCook.length > 0 && (
         <div className="zp-banner" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <span>
