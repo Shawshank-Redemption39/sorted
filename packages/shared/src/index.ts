@@ -31,13 +31,17 @@ export interface Member {
   events_seen_at: IsoDateTime | null;
 }
 
-/** The cook, and when she comes. One cook per home in the pilot. */
+/** What a home said about its cook. null: not said, and the app says "they". */
+export type CookGender = "female" | "male" | null;
+
+/** The cook, and when they come. One cook per home in the pilot. */
 export interface CookInfo {
   id: Uuid;
   name: string;
   phone: string | null; // E.164, "+919812345678"; null until the family adds it
   consent_at: IsoDateTime | null;
-  uses_app?: boolean; // she has signed in to the cook's side of the app
+  uses_app?: boolean; // signed in to the cook's side of the app
+  gender?: CookGender; // set by this home's admin; never shown to the cook
 }
 
 export interface CookSchedule {

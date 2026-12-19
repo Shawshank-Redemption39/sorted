@@ -14,6 +14,7 @@ import { addDays, dayName, hindiDay, hindiDayName, ist, mealWord, neededBy, when
 import { cookPresent, ingredientsOf, isLocked, listWords, mealsOfDay, missingForDay, nextDay, rowsForMeal } from "../meals/meals.ts";
 import { whichHome, type CookHome } from "../mapping/whichHome.ts";
 import type { Reading } from "../voice/ruleReader.ts";
+import { pronouns } from "../words/pronouns.ts";
 
 export const QUESTION_LIFETIME_MS = 3 * 3600_000;
 export const CONSENT_VERSION = "poc-1";
@@ -98,7 +99,7 @@ const YES = new Set(["haan", "han", "ha", "haa", "haan ji", "ji haan", "ji han",
 const NO = new Set(["nahi", "nahin", "nai", "na", "no", "n", "galat", "galat hai", "नहीं", "नही", "ना", "गलत", "👎", "❌"]);
 const ALL_THERE = new Set(["sab hai", "sab kuch hai", "sabkuch hai", "sab hai ji", "sab", "haan sab hai", "sab theek hai", "sab ghar par hai", "sab ghar pe hai", "all there", "all ok", "everything", "सब है", "सब कुछ है"]);
 const SOMETHING_MISSING = new Set(["kuch kam hai", "kuch kam", "kuch nahi hai", "kam hai", "kuch missing hai", "कुछ कम है"]);
-const STARTED = new Set(["shuru", "shuru kar rahi hoon", "shuru kar diya", "start", "started", "शुरू"]);
+const STARTED = new Set(["shuru", "shuru kar rahi hoon", "shuru kar raha hoon", "shuru kar diya", "start", "started", "शुरू"]);
 const COOKED = new Set(["ho gaya", "ho gya", "hogaya", "ban gaya", "khana ban gaya", "done", "finished", "हो गया", "बन गया"]);
 const RAN_OUT = new Set(["kuch khatam", "kuch khatam hai", "kuch khatam ho gaya", "कुछ ख़त्म", "कुछ खत्म"]);
 const MENU = new Set(["menu", "aaj ka menu", "aaj kya banana hai", "kya banana hai", "hi", "hello", "hii", "hey", "namaste", "namaskar", "help", "madad", "मेनू", "नमस्ते", "?"]);
@@ -114,7 +115,7 @@ export function parseCook(text: string): CookIntent {
   if (STARTED.has(t)) return { kind: "started" };
   if (COOKED.has(t)) return { kind: "cooked" };
   if (RAN_OUT.has(t)) return { kind: "ran_out" };
-  if (/(^| )(chhutti|chutti|chhuti|छुट्टी|leave)( |$)/.test(t) || /nahi aa(u|oo)ngi|nahi aa paungi/.test(t)) {
+  if (/(^| )(chhutti|chutti|chhuti|छुट्टी|leave)( |$)/.test(t) || /nahi aa(u|oo)ng[ia]|nahi aa paung[ia]/.test(t)) {
     return { kind: "leave", when: /(^| )(kal|कल|tomorrow)( |$)/.test(t) ? "tomorrow" : "today" };
   }
   if (YES.has(t)) return { kind: "yes" };
@@ -182,7 +183,7 @@ export function todayMenu(f: HomeFacts, now: Date): Piece {
         household_id: f.household.id,
         kind: "today_unpicked",
         title: `${cookName(f)} is here and today's food isn't picked`,
-        body: "Pick it in the app now, or she'll cook with what's at home.",
+        body: `Pick it in the app now, or ${pronouns(f.cook?.gender).theyll} cook with what's at home.`,
         dedupe: `today_unpicked:${today}`,
       });
     return { replies: [{ household_id: f.household.id, body: body.replace(/\n\n+/g, "\n") }], actions };
@@ -247,7 +248,7 @@ export function checkMessage(f: HomeFacts, now: Date, opts: { onlyIfPicked?: boo
           household_id: f.household.id,
           kind: "cook_here_unpicked",
           title: `${cookName(f)} is here now`,
-          body: `Pick ${dayName(date)}'s food in the next 30 minutes and she can check it before she leaves.`,
+          body: `Pick ${dayName(date)}'s food in the next 30 minutes and ${pronouns(f.cook?.gender).they} can check it before leaving.`,
           dedupe: `cook_here_unpicked:${today}`,
         },
       ],
@@ -575,7 +576,7 @@ export function takeLeave(homes: HomeFacts[], date: IsoDate, now: Date, via: Via
         household_id: f.household.id,
         kind: "cook_leave",
         title: date === today ? `${cookName(f)} isn't coming today` : `${cookName(f)} won't come on ${dayName(date)}`,
-        body: date === today ? `She said so ${where}. Today's food is up to you.` : `She said so ${where}. ${dayName(date)}'s food is up to you, and her next check moves to today's visit.`,
+        body: date === today ? `${pronouns(f.cook?.gender).They} said so ${where}. Today's food is up to you.` : `${pronouns(f.cook?.gender).They} said so ${where}. ${dayName(date)}'s food is up to you, and the next check moves to today's visit.`,
         dedupe: `leave:${date}`,
       })),
     ],

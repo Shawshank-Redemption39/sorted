@@ -163,7 +163,7 @@ export function mealCard(f: HomeFacts, m: MealRow, now: Date): MealCard {
       else line = "Not picked yet";
       break;
     case "waiting_check":
-      line = ctx.cookPresent || (m.check_sent_at && Date.parse(m.check_sent_at) >= Date.parse(m.picked_at ?? "")) ? `${cook} is checking this now` : deadline ? `${cook} checks this on ${whenLabel(deadline)}` : `${cook} checks this on her next visit`;
+      line = ctx.cookPresent || (m.check_sent_at && Date.parse(m.check_sent_at) >= Date.parse(m.picked_at ?? "")) ? `${cook} is checking this now` : deadline ? `${cook} checks this on ${whenLabel(deadline)}` : `${cook} checks this on the next visit`;
       break;
     case "check_yourself":
       line = away ? `${cook} isn't coming before this. Check these yourself` : m.check_sent_at ? `${cook} didn't answer. Check these yourself` : `${cook} has left for today. Check these yourself`;

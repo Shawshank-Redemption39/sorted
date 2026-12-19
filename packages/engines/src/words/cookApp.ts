@@ -48,8 +48,8 @@ const WORDS = {
   ],
   login_button: ["WhatsApp kholo", "WhatsApp खोलो", "WhatsApp ತೆರೆಯಿರಿ", "WhatsApp తెరవండి", "WhatsApp खोल्नुहोस्", "WhatsApp खोलीं", "Open WhatsApp"],
   login_no_number: [
-    "Jis number par aap Sorted ko menu ke liye likhti hain, usi par Login bhejiye.",
-    "जिस नंबर पर आप Sorted को मेनू के लिए लिखती हैं, उसी पर Login भेजिए।",
+    "Jis number par Sorted se aapka menu aata hai, usi par Login bhejiye.",
+    "जिस नंबर पर Sorted से आपका मेनू आता है, उसी पर Login भेजिए।",
     "ನೀವು ಮೆನುಗಾಗಿ Sorted ಗೆ ಬರೆಯುವ ನಂಬರ್‌ಗೇ Login ಕಳುಹಿಸಿ.",
     "మీరు మెనూ కోసం Sorted కి రాసే నంబర్‌కే Login పంపండి.",
     "जुन नम्बरमा तपाईं Sorted लाई मेनुको लागि लेख्नुहुन्छ, त्यहीँ Login पठाउनुहोस्।",

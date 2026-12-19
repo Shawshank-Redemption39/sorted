@@ -78,7 +78,7 @@ export function Settings() {
                   );
                 })}
               </div>
-              <span className="small muted">She can also tell Sorted herself: "kal chhutti".</span>
+              <span className="small muted">{cook} can also tell Sorted directly: "kal chhutti".</span>
             </div>
           </>
         ) : (

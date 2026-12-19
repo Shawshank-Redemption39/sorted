@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { Chip, ErrorNote, Icon, Sheet, Top } from "../components/ui";
 import { rpc, useCatalog, useFacts, useHomeDishes, useRefreshFacts, type CatalogItem, type DishOption } from "../lib/data";
-import { addDays, checkDeadline, dayLabel, homeSummary, ist, isCookDay, isLocked, mealsOfDay, normalizeName, shortDay, whenLabel, type HomeFacts, type Meal, type NoCooking } from "../lib/engines";
+import { addDays, checkDeadline, dayLabel, homeSummary, ist, isCookDay, isLocked, mealsOfDay, normalizeName, pronouns, shortDay, whenLabel, type HomeFacts, type Meal, type NoCooking } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { FamilyNav, isNotAgain } from "./common";
 import { friendlyError } from "../lib/supabase";
@@ -48,6 +48,7 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cook = f.cook?.name ?? "Your cook";
+  const p = pronouns(f.cook?.gender);
   const meals: Meal[] = f.schedule?.meals.length ? f.schedule.meals : ["lunch", "dinner"];
 
   const all = useMemo(() => [...(own.data ?? []), ...(catalog.data?.dishes ?? [])], [own.data, catalog.data]);
@@ -69,8 +70,8 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
     ? `${cook} isn't coming ${date === today ? "today" : `on ${dayLabel(date, today)}`}. You'll check the ingredients yourself.`
     : date === today
       ? row?.with_cook_at
-        ? `${cook} already has today's menu. She gets one message about the change.`
-        : `For today. ${cook} gets it when she messages Sorted.`
+        ? `${cook} already has today's menu. ${p.They} get${p.s} one message about the change.`
+        : `For today. ${cook} gets it when ${p.they} message${p.s} Sorted.`
       : late
         ? `Too late for ${cook} to check. You'll check the ingredients yourself.`
         : `${cook} can check this on ${whenLabel(deadline!)}.`;

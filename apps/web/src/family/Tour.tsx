@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import QRCode from "qrcode";
 import { Top } from "../components/ui";
 import { rpc, useFacts } from "../lib/data";
-import { clock, type HomeFacts } from "../lib/engines";
+import { clock, pronouns, type HomeFacts } from "../lib/engines";
 import { useSession } from "../lib/session";
 
 /** Sorted's WhatsApp number, digits only (Meta's test number in the pilot). */
@@ -19,6 +19,7 @@ export function Tour() {
   const [i, setI] = useState(0);
   if (!facts) return null;
   const cook = facts.cook?.name ?? "Your cook";
+  const p = pronouns(facts.cook?.gender);
   const at = clock(facts.schedule?.arrives_at ?? "10:30");
   const cards = [
     {
@@ -26,16 +27,16 @@ export function Tour() {
         <div className="loop" style={{ width: "86%" }}>
           <div><b>1</b>You pick</div>
           <div><b>2</b>{cook} checks</div>
-          <div><b>4</b>She cooks</div>
+          <div><b>4</b>{p.They} cook{p.s}</div>
           <div><b>3</b>You buy</div>
         </div>
       ),
-      title: `You pick. ${cook} checks. You buy. She cooks.`,
+      title: `You pick. ${cook} checks. You buy. ${p.They} cook${p.s}.`,
       body: "That's the whole thing. No phone call about food.",
     },
-    { art: "🕥", title: `Pick before ${cook} comes`, body: `${cook} comes at ${at}. Pick the next day's food before that. She checks the kitchen for it while she's there, and you get the rest of the day to buy what's missing.` },
-    { art: "📝", title: "Picked late? You check", body: "If you pick after she has left, Sorted shows you the ingredients. Tap what you don't have and it goes on your list." },
-    { art: "🛒", title: "Bought it? One tap", body: "When she says something is missing, it shows up here and on your list the same minute. Tap Bought when it's in the kitchen." },
+    { art: "🕥", title: `Pick before ${cook} comes`, body: `${cook} comes at ${at}. Pick the next day's food before that. ${p.They} check${p.s} the kitchen for it while ${p.theyre} there, and you get the rest of the day to buy what's missing.` },
+    { art: "📝", title: "Picked late? You check", body: `If you pick after ${p.they} ${p.has} left, Sorted shows you the ingredients. Tap what you don't have and it goes on your list.` },
+    { art: "🛒", title: "Bought it? One tap", body: `When ${p.they} say${p.s} something is missing, it shows up here and on your list the same minute. Tap Bought when it's in the kitchen.` },
   ];
   const last = i === cards.length - 1;
   async function finish() {
@@ -87,6 +88,7 @@ export function StartCook() {
 
 export function StartCookBody({ facts }: { facts: HomeFacts }) {
   const cook = facts.cook?.name ?? "your cook";
+  const p = pronouns(facts.cook?.gender);
   const word = shortHomeName(facts.household.name);
   const link = SORTED_WHATSAPP ? `https://wa.me/${SORTED_WHATSAPP}?text=${encodeURIComponent(word)}` : null;
   const [qr, setQr] = useState<string | null>(null);
@@ -94,10 +96,10 @@ export function StartCookBody({ facts }: { facts: HomeFacts }) {
     if (link) QRCode.toDataURL(link, { margin: 1, width: 220, color: { dark: "#1c1a16", light: "#ffffff" } }).then(setQr);
   }, [link]);
   if (!facts.cook?.phone)
-    return <div className="note">Add {cook}'s WhatsApp number first, in Settings, once she has agreed. Then come back here to show her how to start.</div>;
+    return <div className="note">Add {cook}'s WhatsApp number first, in Settings, once {p.they} {p.has} agreed. Then come back here to show {p.them} how to start.</div>;
   return (
     <>
-      <p className="muted">Hand her your phone, or let her scan this with hers. It opens Sorted on WhatsApp with "{word}" already typed. She presses send.</p>
+      <p className="muted">Hand {p.them} your phone, or let {p.them} scan this with {p.theirs}. It opens Sorted on WhatsApp with "{word}" already typed. {p.They} press{p.s ? "es" : ""} send.</p>
       {qr && <img className="qr" src={qr} width={220} height={220} alt="QR code to message Sorted on WhatsApp" />}
       {link && (
         <a className="btn secondary" href={link} target="_blank" rel="noreferrer">
@@ -105,12 +107,12 @@ export function StartCookBody({ facts }: { facts: HomeFacts }) {
         </a>
       )}
       {!link && <div className="note">Sorted's WhatsApp number isn't set in this copy of the app yet.</div>}
-      <div className="section-title">Say this to her</div>
+      <div className="section-title">Say this to {p.them}</div>
       <div className="script">
         "{cook} ji, jab bhi ghar aayein, is number par <b>{word}</b> likh dijiye. Aaj ka menu aa jayega, aur kal ke khane ka saamaan check karke bata dijiye. Jo kam ho, hum mangwa lenge. Phone nahi karna padega."
       </div>
       <div className="note">
-        Pilot only: WhatsApp's test number can only reach numbers added in Meta's WhatsApp settings. Add {cook}'s number ({facts.cook?.phone}) there once, with the code she gets on her phone.
+        Pilot only: WhatsApp's test number can only reach numbers added in Meta's WhatsApp settings. Add {cook}'s number ({facts.cook?.phone}) there once, with the code {p.they} get{p.s} on {p.their} phone.
       </div>
     </>
   );

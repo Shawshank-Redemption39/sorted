@@ -129,6 +129,35 @@ async function screen(page, name) {
     await page.goto(`${APP}/check/${date}`);
     await screen(page, "check-day");
   }
+  // The cook's gender: not said by default ("their"), and the words follow what the home picks.
+  const body = async (path) => {
+    await page.goto(APP + path);
+    await page.waitForTimeout(700);
+    return page.locator("body").innerText();
+  };
+  await db.query("update public.cooks set upi_id = null where id in (select cook_id from public.links where household_id = $1)", [home]);
+  let money = await body("/money");
+  if (!/hasn't added their UPI ID yet\. They can add it in their Hisaab/.test(money)) problems.push("money: a cook with no gender set should read 'their'");
+  if (/\b(she|her|he|his|him)\b/i.test(money)) problems.push("money: a gendered word shows for a cook with no gender set");
+  await screen(page, "money-cook-not-said");
+  await page.goto(`${APP}/settings/cook`);
+  await page.getByRole("button", { name: "Man", exact: true }).click();
+  await screen(page, "settings-cook-gender");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.waitForURL(`${APP}/settings`);
+  money = await body("/money");
+  if (!/hasn't added his UPI ID yet\. He can add it in his Hisaab/.test(money)) problems.push("money: after choosing Man the words should read 'his' and 'He'");
+  await screen(page, "money-cook-man");
+  await page.goto(`${APP}/settings/cook`);
+  await page.getByRole("button", { name: "Woman", exact: true }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.waitForURL(`${APP}/settings`);
+  money = await body("/money");
+  if (!/hasn't added her UPI ID yet\. She can add it in her Hisaab/.test(money)) problems.push("money: after choosing Woman the words should read 'her' and 'She'");
+  await page.goto(`${APP}/settings/cook`);
+  await page.getByRole("button", { name: "Not said", exact: true }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.waitForURL(`${APP}/settings`);
   await ctx.close();
 }
 

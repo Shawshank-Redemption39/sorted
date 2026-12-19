@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Chip, ErrorNote, Top } from "../components/ui";
 import { useCatalog, useFacts } from "../lib/data";
-import { dayLabel, isLocked, ist, menuLine, normalizeName, peopleFor, type FamilyDish, type HomeFacts, type Ingredient, type MealRow } from "../lib/engines";
+import { dayLabel, isLocked, ist, menuLine, normalizeName, peopleFor, pronouns, type FamilyDish, type HomeFacts, type Ingredient, type MealRow } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { plateFor, rupees, useFood } from "../lib/food";
 import { amountText, type Plate } from "../lib/engines";
@@ -100,7 +100,7 @@ function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
           <RateDish f={f} m={m} position={d.position} onRate={(r) => run("rate_dish", { p_meal: m.id, p_position: d.position, p_rating: r })} />
           {d.made && (
             <span className="line">
-              {cook[0]!.toUpperCase() + cook.slice(1)} said she made {MADE[d.made]}.
+              {cook[0]!.toUpperCase() + cook.slice(1)} said {pronouns(f.cook?.gender).they} made {MADE[d.made]}.
             </span>
           )}
           <span className="small muted">Only “Loved it” reaches {cook}, as a count. Dislikes stay at home and shape what Sorted suggests.</span>
