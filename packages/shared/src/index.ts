@@ -405,6 +405,9 @@ export interface ZeptoLine {
   quantity: number;
   added_by: string; // "Sorted" (the 7 pm fill) or a member's name
   usual: boolean; // a product this home buys: chosen as "always", or bought from Zepto before
+  rating?: number | null; // Zepto's stars when it was put in the cart
+  rating_count?: number | null;
+  why?: string | null; // why this one: "Top rated", "Bought before", "Usual pack", "Chosen by Priya"
 }
 
 export interface ZeptoQuoteFacts {

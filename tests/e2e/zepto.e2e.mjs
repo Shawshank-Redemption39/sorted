@@ -101,9 +101,13 @@ await click("Build cart from my list");
 await see("Swap");
 await page.getByText("to your Zepto cart").waitFor({ state: "detached", timeout: 9000 }).catch(() => {});
 await shot("cart-filled");
+// Every product Sorted picked says why: the best rated onion that fits, and the paneer this home buys.
+await see("Picked for you: top rated on Zepto · 4.2★ from 1.5k ratings");
+await see("Picked for you: your home buys this");
 await page.getByRole("button", { name: /Paneer/ }).first().click();
 await see("Everything Zepto has near you right now");
 await see("Amul Fresh Paneer");
+await see("4.5★ from 5.4k ratings"); // every pack shows its stars
 await shot("brands");
 await page.getByRole("button", { name: /Amul Fresh Paneer/ }).first().click();
 await page.getByRole("switch", { name: "Always buy this brand" }).click();
@@ -111,12 +115,13 @@ await shot("brands-picked");
 await page.getByRole("button", { name: /^Use Amul Fresh Paneer/ }).click();
 await see("Items on Zepto");
 await see("Amul Fresh Paneer");
+await see("Chosen by Priya");
 await shot("cart-swapped");
-// Searching shows every pack, cheapest first, and adds nothing until one is tapped.
+// Searching shows every pack, best rated first (what the home buys before that), and adds nothing until one is tapped.
 await page.getByLabel("Search Zepto").fill("paneer");
 await page.getByLabel("Search Zepto").press("Enter");
-await see("cheapest first");
-await see("Cheapest");
+await see("best rated first");
+await see("4.5★");
 await shot("cart-search");
 await page.getByLabel("Search Zepto").fill("");
 // One tap for one more, one tap to remove; the list can put it back.

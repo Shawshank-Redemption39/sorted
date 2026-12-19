@@ -19,24 +19,25 @@ export interface FakeProduct {
   oos?: boolean;
   ad?: boolean; // a paid placement
   aisle?: string; // what a broad search like "vegetables" finds it under
+  stars?: [number, number]; // Zepto's rating and how many rated it
 }
 
 export const SHELF: FakeProduct[] = [
-  { id: "v-onion-ad", sp: "sp-0", name: "Onion Farm Select", pack: "1 kg", price: 3500, ad: true, aisle: "vegetables" },
-  { id: "v-onion-1kg", sp: "sp-1", name: "Onion", pack: "1 kg", price: 3900, aisle: "vegetables" },
-  { id: "v-onion-500", sp: "sp-2", name: "Onion", pack: "500 g", price: 2200 },
+  { id: "v-onion-ad", sp: "sp-0", name: "Onion Farm Select", pack: "1 kg", price: 3500, ad: true, aisle: "vegetables", stars: [4.8, 90] },
+  { id: "v-onion-1kg", sp: "sp-1", name: "Onion", pack: "1 kg", price: 3900, aisle: "vegetables", stars: [4.2, 1500] },
+  { id: "v-onion-500", sp: "sp-2", name: "Onion", pack: "500 g", price: 2200, stars: [4.4, 900] },
   { id: "v-onion-powder", sp: "sp-3", name: "Onion Powder", brand: "Keya", pack: "50 g", price: 9900 },
-  { id: "v-onion-5kg", sp: "sp-4", name: "Onion Value Pack", pack: "5 kg", price: 17500 },
-  { id: "v-paneer-amul", sp: "sp-5", name: "Amul Fresh Paneer", brand: "Amul", pack: "200 g", price: 9500 },
-  { id: "v-paneer-mm", sp: "sp-6", name: "Milky Mist Paneer", brand: "Milky Mist", pack: "200 g", price: 9900 },
-  { id: "v-paneer-tikka", sp: "sp-7", name: "Paneer Tikka Masala Ready To Eat", brand: "MTR", pack: "300 g", price: 14000 },
+  { id: "v-onion-5kg", sp: "sp-4", name: "Onion Value Pack", pack: "5 kg", price: 17500, stars: [4.6, 200] },
+  { id: "v-paneer-amul", sp: "sp-5", name: "Amul Fresh Paneer", brand: "Amul", pack: "200 g", price: 9500, stars: [4.5, 5400] },
+  { id: "v-paneer-mm", sp: "sp-6", name: "Milky Mist Paneer", brand: "Milky Mist", pack: "200 g", price: 9900, stars: [4.3, 2100] },
+  { id: "v-paneer-tikka", sp: "sp-7", name: "Paneer Tikka Masala Ready To Eat", brand: "MTR", pack: "300 g", price: 14000, stars: [3.9, 300] },
   { id: "v-tomato-500", sp: "sp-8", name: "Tomato Local", pack: "500 g", price: 2100, oos: true },
-  { id: "v-tomato-1kg", sp: "sp-9", name: "Tomato Hybrid", pack: "1 kg", price: 4400, aisle: "vegetables" },
-  { id: "v-ketchup", sp: "sp-10", name: "Kissan Tomato Ketchup", brand: "Kissan", pack: "450 g", price: 9000 },
-  { id: "v-potato-1kg", sp: "sp-11", name: "Potato", pack: "1 kg", price: 3200, aisle: "vegetables" },
+  { id: "v-tomato-1kg", sp: "sp-9", name: "Tomato Hybrid", pack: "1 kg", price: 4400, aisle: "vegetables", stars: [4.1, 2600] },
+  { id: "v-ketchup", sp: "sp-10", name: "Kissan Tomato Ketchup", brand: "Kissan", pack: "450 g", price: 9000, stars: [4.4, 12000] },
+  { id: "v-potato-1kg", sp: "sp-11", name: "Potato", pack: "1 kg", price: 3200, aisle: "vegetables", stars: [4.2, 3100] },
   { id: "v-gobi", sp: "sp-12", name: "Cauliflower", pack: "1 pc", price: 4500, aisle: "vegetables" },
-  { id: "v-milk", sp: "sp-13", name: "Amul Taaza Toned Milk", brand: "Amul", pack: "500 ml", price: 2900, aisle: "milk" },
-  { id: "v-curd", sp: "sp-14", name: "Milky Mist Curd", brand: "Milky Mist", pack: "400 g", price: 4200, aisle: "milk" },
+  { id: "v-milk", sp: "sp-13", name: "Amul Taaza Toned Milk", brand: "Amul", pack: "500 ml", price: 2900, aisle: "milk", stars: [4.6, 22000] },
+  { id: "v-curd", sp: "sp-14", name: "Milky Mist Curd", brand: "Milky Mist", pack: "400 g", price: 4200, aisle: "milk", stars: [4.5, 7800] },
 ];
 
 export class FakeZepto {
@@ -73,7 +74,7 @@ export class FakeZepto {
   }
 
   private product(p: FakeProduct) {
-    return { name: p.name, price: p.price, mrp: p.price + 500, packSize: p.pack, productVariantId: p.id, storeProductId: p.sp, availableQuantity: p.oos ? 0 : 9, isAd: Boolean(p.ad), imageUrl: `https://cdn.example/${p.id}.png` };
+    return { name: p.name, price: p.price, mrp: p.price + 500, packSize: p.pack, productVariantId: p.id, storeProductId: p.sp, availableQuantity: p.oos ? 0 : 9, isAd: Boolean(p.ad), imageUrl: `https://cdn.example/${p.id}.png`, ...(p.stars ? { ratingSummary: { averageRating: p.stars[0], totalRatings: p.stars[1] } } : {}) };
   }
 
   private tool(name: string, a: Record<string, any>): unknown {

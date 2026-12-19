@@ -17,8 +17,8 @@ import { MereGhar } from "./MereGhar";
 import { Hisaab } from "./Hisaab";
 import { CookSettings } from "./CookSettings";
 
-const LOGIN_HASH = "#cook-login=";
-export const isCookLoginLink = (hash: string) => hash.startsWith(LOGIN_HASH);
+import { isCookLoginLink, LOGIN_HASH } from "./loginLink";
+export { isCookLoginLink };
 
 type LinkState = "none" | "working" | "old" | "locked";
 

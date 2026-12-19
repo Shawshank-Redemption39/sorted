@@ -1,35 +1,42 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { Spinner } from "./components/ui";
 import { CreateHome, JoinHome, Waiting, Welcome } from "./family/Welcome";
-import { Setup } from "./family/Setup";
-import { StartCook, Tour } from "./family/Tour";
 import { Home } from "./family/Home";
 import { Pick, PickStart } from "./family/Pick";
-import { CheckDay } from "./family/CheckDay";
-import { List } from "./family/List";
-import { EditCook, Settings } from "./family/Settings";
 import { Week } from "./family/Week";
-import { Kitchen } from "./family/Kitchen";
-import { Money } from "./family/Money";
-import { Eaten } from "./family/Eaten";
-import { Dish } from "./family/Dish";
-import { Zepto } from "./family/Zepto";
 import { HoldForFeedback } from "./family/Feedback";
 import { useCatalog } from "./lib/data";
-import { Groceries } from "./family/Groceries";
 import { useFacts } from "./lib/data";
 import { useSession } from "./lib/session";
 import { isConfigured } from "./lib/supabase";
-import { CookSide, isCookLoginLink } from "./cook/CookSide";
+import { isCookLoginLink } from "./cook/loginLink";
 import { useCookFacts } from "./cook/data";
+
+// Screens used less often load the first time they're opened (then the phone keeps them), so the
+// app itself starts faster. Today, Week and Pick food are in the first download.
+const named = <K extends string>(load: () => Promise<Record<K, React.ComponentType>>, name: K) => lazy(() => load().then((m) => ({ default: m[name] })));
+const Setup = named(() => import("./family/Setup"), "Setup");
+const Tour = named(() => import("./family/Tour"), "Tour");
+const StartCook = named(() => import("./family/Tour"), "StartCook");
+const CheckDay = named(() => import("./family/CheckDay"), "CheckDay");
+const List = named(() => import("./family/List"), "List");
+const Settings = named(() => import("./family/Settings"), "Settings");
+const EditCook = named(() => import("./family/Settings"), "EditCook");
+const Kitchen = named(() => import("./family/Kitchen"), "Kitchen");
+const Money = named(() => import("./family/Money"), "Money");
+const Eaten = named(() => import("./family/Eaten"), "Eaten");
+const Dish = named(() => import("./family/Dish"), "Dish");
+const Zepto = named(() => import("./family/Zepto"), "Zepto");
+const Groceries = named(() => import("./family/Groceries"), "Groceries");
+const CookSide = named(() => import("./cook/CookSide"), "CookSide");
 
 export function App() {
   const loc = useLocation();
   if (!isConfigured) return <NotConnected />;
   // One app, two sides. The cook's side lives under /cook, and her WhatsApp login link lands there.
   const cook = isCookLoginLink(loc.hash) || loc.pathname === "/cook" || loc.pathname.startsWith("/cook/");
-  return <div className="app">{cook ? <CookSide /> : <Family />}</div>;
+  return <div className="app"><Suspense fallback={<Spinner />}>{cook ? <CookSide /> : <Family />}</Suspense></div>;
 }
 
 // A link to a page inside the app, opened on a phone that is not in a home yet: the person first

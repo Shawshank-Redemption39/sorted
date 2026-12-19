@@ -106,6 +106,9 @@ function readProduct(o: Obj): ZeptoCartItem | null {
   const left = pick(f, [/available.?quantity|stock.?count|inventory/i], isNum);
   const qty = pick(f, [/^quantity$/i, /^qty$/i, /^count$/i, /cart.?quantity/i], isNum);
   const image = pick(f, [/image|thumbnail|img/i], (v) => typeof v === "string" && /^https?:/.test(v));
+  // Zepto's stars, wherever the answer keeps them: "rating", "averageRating", "ratingSummary.averageRating"...
+  const stars = pick(f, [/^(avg|average)?.?rating$/i, /average.?rating|avg.?rating|rating.?(value|avg|average|score)|^stars?$/i], (v) => isNum(v) && Number(v) >= 0 && Number(v) <= 5);
+  const raters = pick(f, [/rating.?count|ratings?.?total|total.?ratings?|num.?ratings?|no.?of.?ratings?|review.?count|reviews?.?total|^(rating|review)s$/i], (v) => isNum(v) && Number(v) >= 0);
   return {
     variantId,
     storeProductId: text(f, ...STORE_PRODUCT) ?? variantId,
@@ -117,6 +120,8 @@ function readProduct(o: Obj): ZeptoCartItem | null {
     inStock: stock ? !stock[1] : avail ? Boolean(avail[1]) : left ? Number(left[1]) > 0 : true,
     image: image ? String(image[1]) : null,
     isAd: Boolean(pick(f, [/^is.?ad$/i, /sponsored|^is.?promoted$/i], (v) => v === true)),
+    rating: stars && Number(stars[1]) > 0 ? Math.round(Number(stars[1]) * 10) / 10 : null,
+    ratingCount: raters ? Math.round(Number(raters[1])) : null,
     quantity: qty ? Number(qty[1]) : 1,
   };
 }

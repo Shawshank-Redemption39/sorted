@@ -108,6 +108,8 @@ describe("the cart", () => {
     expect(r).toEqual({ added: 2, total_paise: 3900 + 9900, not_found: ["Dragon fruit"] });
     const f = await facts();
     expect(f.lines.map((l: any) => [l.wanted, l.variant_id, l.added_by])).toEqual([["Onion", "v-onion-1kg", "Sorted"], ["Paneer", "v-paneer-mm", "Sorted"]]); // Milky Mist: bought before
+    // Each line says why Sorted picked it: the best rated onion that fits, the paneer this home buys.
+    expect(f.lines.map((l: any) => [l.why, l.rating, l.rating_count])).toEqual([["Top rated", 4.2, 1500], ["Bought before", 4.3, 2100]]);
     expect(zepto.cart.get("v-onion-1kg")).toBe(1);
     expect(zepto.cart.get("v-own-chips")).toBe(2); // the person's own things are untouched
     expect(zepto.orders).toEqual([]);

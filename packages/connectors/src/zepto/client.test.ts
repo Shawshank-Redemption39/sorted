@@ -30,7 +30,14 @@ describe("Zepto's answers", () => {
 
   it("reads products and addresses in Zepto's own shape", () => {
     const [p] = readProducts({ products: [{ name: "Onion", price: 3900, mrp: 4500, packSize: "1 kg", productVariantId: "v1", storeProductId: "s1", availableQuantity: 0, isAd: true, imageUrl: "https://cdn.example/o.png" }] });
-    expect(p).toMatchObject({ variantId: "v1", storeProductId: "s1", name: "Onion", pack: "1 kg", pricePaise: 3900, mrpPaise: 4500, inStock: false, isAd: true, image: "https://cdn.example/o.png" });
+    expect(p).toMatchObject({ variantId: "v1", storeProductId: "s1", name: "Onion", pack: "1 kg", pricePaise: 3900, mrpPaise: 4500, inStock: false, isAd: true, image: "https://cdn.example/o.png", rating: null, ratingCount: null });
+    // Stars, wherever Zepto keeps them, and never a count read as stars.
+    const read = (o: Record<string, unknown>) => readProducts({ products: [{ name: "Onion", price: 3900, productVariantId: "v1", ...o }] })[0]!;
+    expect(read({ rating: 4.36, ratingCount: 2100 })).toMatchObject({ rating: 4.4, ratingCount: 2100 });
+    expect(read({ ratingSummary: { averageRating: "4.2", totalRatings: 980 } })).toMatchObject({ rating: 4.2, ratingCount: 980 });
+    expect(read({ avgRating: 4.5, reviewCount: "12" })).toMatchObject({ rating: 4.5, ratingCount: 12 });
+    expect(read({ rating: 0, ratingCount: 0 })).toMatchObject({ rating: null, ratingCount: 0 });
+    expect(read({ rating: 37 })).toMatchObject({ rating: null });
     expect(readAddresses({ addresses: [{ id: "a1", label: "Home", addressLine: "12 Lake Road", addressLocality: "Pune", postalCode: "411001" }] })).toEqual([{ id: "a1", label: "Home", line: "12 Lake Road, Pune, 411001" }]);
   });
 });

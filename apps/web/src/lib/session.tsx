@@ -23,9 +23,20 @@ interface SessionValue {
 const Ctx = createContext<SessionValue | null>(null);
 const ACTIVE_KEY = "sorted-active-home";
 
+function savedUserId(): string | null {
+  try {
+    const id = JSON.parse(localStorage.getItem("sorted-session") ?? "null")?.user?.id;
+    return typeof id === "string" ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 export function SessionProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
-  const [userId, setUserId] = useState<string | null>(null);
+  // Read who this phone is from the saved sign-in at once, so the saved screens show without
+  // waiting for the network. ensureSession() then confirms it (and refreshes the sign-in if needed).
+  const [userId, setUserId] = useState<string | null>(savedUserId);
   const [error, setError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(() => localStorage.getItem(ACTIVE_KEY));
 
@@ -67,6 +78,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     await supabase.auth.signOut();
     localStorage.removeItem(ACTIVE_KEY);
+    localStorage.removeItem("sorted-screens");
     qc.clear();
     setUserId(await ensureSession());
   }, [qc]);

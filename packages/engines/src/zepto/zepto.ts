@@ -22,6 +22,8 @@ export interface ZeptoProduct {
   inStock: boolean;
   image: string | null;
   isAd?: boolean; // a paid placement in Zepto's list: never picked by Sorted
+  rating?: number | null; // Zepto's star rating, 0 to 5, when Zepto shows one
+  ratingCount?: number | null; // how many people rated it
 }
 
 /** What the kitchen is short of, from the shopping list. */
@@ -149,13 +151,30 @@ export function zeptoQuery(w: Wanted): string {
 
 export interface Ranked extends ZeptoProduct {
   fits: boolean; // Sorted believes this is the thing asked for
-  why: string; // "Bought before", "Usual pack", "Closest pack", or why not
+  why: string; // "Bought before", "Top rated", "Usual pack", "Closest pack", or why not
+}
+
+/** Fewer ratings count for less: a 5★ from 3 people is not better than a 4.4★ from 2,000. */
+const PRIOR = { stars: 4, people: 20 };
+export function ratingScore(p: Pick<ZeptoProduct, "rating" | "ratingCount">): number | null {
+  if (p.rating == null || !Number.isFinite(p.rating)) return null;
+  const n = p.ratingCount ?? PRIOR.people;
+  return Math.round(((p.rating * n + PRIOR.stars * PRIOR.people) / (n + PRIOR.people)) * 100) / 100;
+}
+
+/** "4.4★ from 2.1k ratings", or "4.4★" when Zepto gives no count. */
+export function ratingText(p: Pick<ZeptoProduct, "rating" | "ratingCount">): string | null {
+  if (p.rating == null) return null;
+  const n = p.ratingCount;
+  const count = n == null ? "" : n >= 1000 ? ` from ${(n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, "")}k ratings` : ` from ${n} rating${n === 1 ? "" : "s"}`;
+  return `${p.rating.toFixed(1)}★${count}`;
 }
 
 /**
  * Zepto's whole search list for one thing, best first. The family sees all of it to pick a brand;
- * Sorted puts the first one that fits in the cart. Order: what this home bought before, then the
- * usual pack (the smallest pack that covers it), then the cheapest.
+ * Sorted puts the first one that fits in the cart. Order: what this home bought before, then among
+ * sensible packs (covers what's needed, at most four times as much) the best rated, then the usual
+ * pack (the smallest pack that covers it), then the cheapest.
  */
 export function rankProducts(w: Wanted, products: ZeptoProduct[], boughtBefore: ReadonlySet<string> = new Set()): Ranked[] {
   const t = tuning(w);
@@ -178,13 +197,18 @@ export function rankProducts(w: Wanted, products: ZeptoProduct[], boughtBefore: 
     const before = boughtBefore.has(p.variantId);
     const fits = named && !bad && p.inStock;
     const why = !p.inStock ? "Out of stock" : bad ? `Looks like ${bad}` : !named ? "A different thing" : before ? "Bought before" : off === 0 ? "Usual pack" : off < 3 ? "Closest pack" : "";
-    return { p: { ...p, fits, why } as Ranked, key: [fits ? 0 : 1, before ? 0 : 1, Math.round(off * 4), p.pricePaise] };
+    const score = ratingScore(p);
+    return { p: { ...p, fits, why } as Ranked, key: [fits ? 0 : 1, before ? 0 : 1, off < 2 ? 0 : 1, -(score ?? 0), Math.round(off * 4), p.pricePaise] };
   });
   scored.sort((a, b) => {
     for (let i = 0; i < a.key.length; i++) if (a.key[i] !== b.key[i]) return a.key[i]! - b.key[i]!;
     return 0;
   });
-  return scored.map((s) => s.p);
+  const out = scored.map((s) => s.p);
+  // Say so when the first pick is there for its rating.
+  const top = out[0];
+  if (top?.fits && top.why !== "Bought before" && ratingScore(top) != null) top.why = "Top rated";
+  return out;
 }
 
 /** The one Sorted puts in the cart by itself, or null when nothing on Zepto's list is clearly the thing. */

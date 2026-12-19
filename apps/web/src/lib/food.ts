@@ -10,12 +10,20 @@ export interface Food {
   recipes: Map<string, RecipeLine[]>; // Sorted's main recipe of each dish, by dish id
 }
 
+// Kept on the phone as plain lists (a Map can't be saved), and turned back into Maps when read.
+interface SavedFood {
+  items: [string, ItemFacts][];
+  recipes: [string, RecipeLine[]][];
+}
+const toFood = (s: SavedFood): Food => ({ items: new Map(s.items), recipes: new Map(s.recipes) });
+
 export function useFood(householdId: string | null | undefined) {
   return useQuery({
     queryKey: ["food", householdId],
     enabled: Boolean(householdId),
     staleTime: 10 * 60_000,
-    queryFn: async (): Promise<Food> => {
+    select: toFood,
+    queryFn: async (): Promise<SavedFood> => {
       const [items, recipes, zepto] = await Promise.all([
         supabase
           .from("items")
@@ -55,7 +63,7 @@ export function useFood(householdId: string | null | undefined) {
           (r.recipe_ingredients ?? []).map((x: any) => ({ item_id: x.item_id, role: x.role, amount_kind: x.amount_kind, amount_count: x.amount_count == null ? null : Number(x.amount_count) })),
         );
       }
-      return { items: map, recipes: rec };
+      return { items: [...map], recipes: [...rec] };
     },
   });
 }

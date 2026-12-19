@@ -12,7 +12,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import QRCode from "qrcode";
 import { ErrorNote, Sheet, Stepper, useToast } from "../components/ui";
 import { rpc, useFacts, useRefreshFacts } from "../lib/data";
-import { cartTotalPaise, dayLabel, ist, paiseText, parsePack, QUOTE_MINUTES, type HomeFacts, type Ranked, type ZeptoFacts, type ZeptoLine, type ZeptoOrderFacts, type ZeptoQuoteFacts } from "../lib/engines";
+import { cartTotalPaise, dayLabel, ist, paiseText, parsePack, QUOTE_MINUTES, ratingScore, ratingText, type HomeFacts, type Ranked, type ZeptoFacts, type ZeptoLine, type ZeptoOrderFacts, type ZeptoQuoteFacts } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
 import { useRefreshZepto, useZepto, zeptoTap } from "../lib/zepto";
@@ -377,6 +377,12 @@ function Cart({ f, z, onBack, go }: { f: HomeFacts; z: ZeptoFacts; onBack: () =>
                 <strong>{l.product_name}</strong> {l.usual && <span className="zp-badge">You buy this</span>}
                 <br />
                 <span className="zp-sub">{[l.pack, reason(f, l)].filter(Boolean).join(" · ")}</span>
+                {whyPicked(l) && (
+                  <>
+                    <br />
+                    <span className="zp-why">{whyPicked(l)}</span>
+                  </>
+                )}
               </span>
               <span className="zp-right">
                 <span className="zp-price">{paiseText(l.price_paise * l.quantity)}</span>
@@ -417,15 +423,15 @@ function Cart({ f, z, onBack, go }: { f: HomeFacts; z: ZeptoFacts; onBack: () =>
           <input placeholder="Search Zepto, e.g. paneer" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search Zepto" enterKeyHint="search" />
           <span className="zp-tag">Zepto</span>
         </form>
-        {asked && <span className="zp-lbl">{found === null ? `Looking for ${asked} on Zepto…` : found.length ? `${asked} on Zepto now · cheapest first · tap one to add` : `Zepto has no ${asked} near you right now`}</span>}
+        {asked && <span className="zp-lbl">{found === null ? `Looking for ${asked} on Zepto…` : found.length ? `${asked} on Zepto now · best rated first · tap one to add` : `Zepto has no ${asked} near you right now`}</span>}
         {found?.map((p, n) => (
           <button key={p.variantId} className="zp-opt" disabled={busy !== null || !p.inStock} onClick={() => add(p)}>
             <Thumb src={p.image} n={n} />
             <span style={{ flex: 1, minWidth: 0 }}>
-              <strong>{p.name}</strong> {n === 0 && p.fits && found.filter((x) => x.fits).length > 1 && <span className="zp-badge">Cheapest</span>}
+              <strong>{p.name}</strong> {p.why === "Top rated" && <span className="zp-badge">Top rated</span>}
               {p.why === "Bought before" && <span className="zp-badge">You buy this</span>}
               <br />
-              <span className="zp-sub">{[p.pack, !p.inStock ? "out of stock" : p.fits ? perUnit(p)?.text : p.why.toLowerCase()].filter(Boolean).join(" · ")}</span>
+              <span className="zp-sub">{[p.pack, !p.inStock ? "out of stock" : p.fits ? perUnit(p)?.text : p.why.toLowerCase(), p.rating ? `${p.rating.toFixed(1)}★` : null].filter(Boolean).join(" · ")}</span>
             </span>
             <span className="zp-price">{paiseText(p.pricePaise)}</span>
           </button>
@@ -476,6 +482,16 @@ export function perUnit(p: { pack: string | null; name: string; pricePaise: numb
 }
 const brandOf = (name: string) => name.trim().split(/\s+/)[0] ?? "";
 
+/** Why Sorted put this product in the cart, in a line the family can read before swapping. */
+export function whyPicked(l: Pick<ZeptoLine, "why" | "usual" | "rating" | "rating_count">): string | null {
+  const stars = ratingText({ rating: l.rating ?? null, ratingCount: l.rating_count ?? null });
+  if (l.why?.startsWith("Chosen by")) return l.why;
+  if (l.why === "Bought before" || (l.usual && !l.why)) return "Picked for you: your home buys this";
+  if (l.why === "Top rated") return `Picked for you: top rated on Zepto${stars ? ` · ${stars}` : ""}`;
+  if (l.why) return `Picked for you: the right pack at the best price${stars ? ` · ${stars}` : ""}`;
+  return null;
+}
+
 function Brand({ f, line, onBack }: { f: HomeFacts; line: ZeptoLine; onBack: () => void }) {
   const { tap, busy, error } = useTap(f.household.id);
   const [products, setProducts] = useState<Ranked[] | null>(null);
@@ -483,7 +499,7 @@ function Brand({ f, line, onBack }: { f: HomeFacts; line: ZeptoLine; onBack: () 
   const [always, setAlways] = useState(false);
   const [wasAlways, setWasAlways] = useState(false);
   const [qty, setQty] = useState(line.quantity);
-  const [sort, setSort] = useState<"best" | "price" | "per">("best");
+  const [sort, setSort] = useState<"best" | "price" | "per" | "rating">("best");
   const [under, setUnder] = useState(false);
   const [stock, setStock] = useState(true);
   const [brand, setBrand] = useState("");
@@ -503,6 +519,7 @@ function Brand({ f, line, onBack }: { f: HomeFacts; line: ZeptoLine; onBack: () 
     const list = all.filter((p) => (!under || p.pricePaise < cap) && (!stock || p.inStock) && (!brand || brandOf(p.name) === brand) && (!pack || p.pack === pack));
     if (sort === "price") return [...list].sort((a, b) => a.pricePaise - b.pricePaise);
     if (sort === "per") return [...list].sort((a, b) => (perUnit(a)?.value ?? 1e9) - (perUnit(b)?.value ?? 1e9));
+    if (sort === "rating") return [...list].sort((a, b) => (ratingScore(b) ?? -1) - (ratingScore(a) ?? -1));
     return list;
   }, [all, under, stock, brand, pack, sort]);
   const brands = [...new Set(all.map((p) => brandOf(p.name)))].sort();
@@ -532,6 +549,7 @@ function Brand({ f, line, onBack }: { f: HomeFacts; line: ZeptoLine; onBack: () 
         Sort by
         <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sort by">
           <option value="best">Best match ▾</option>
+          <option value="rating">Rating: high to low ▾</option>
           <option value="price">Price: low to high ▾</option>
           <option value="per">Price per 100 g ▾</option>
         </select>
@@ -568,14 +586,14 @@ function Brand({ f, line, onBack }: { f: HomeFacts; line: ZeptoLine; onBack: () 
             <Thumb src={p.image} n={n} lg />
             <span style={{ flex: 1, minWidth: 0 }}>
               <strong style={{ fontSize: 15, fontWeight: 800 }}>{p.name}</strong>
-              {p.why === "Bought before" && (
+              {(p.why === "Bought before" || p.why === "Top rated") && (
                 <>
                   <br />
-                  <span className="zp-badge">You buy this</span>
+                  <span className="zp-badge">{p.why === "Top rated" ? "Top rated" : "You buy this"}</span>
                 </>
               )}
               <br />
-              <span className="zp-sub">{[p.pack, p.inStock ? per?.text : "out of stock"].filter(Boolean).join(" · ")}</span>
+              <span className="zp-sub">{[p.pack, p.inStock ? per?.text : "out of stock", ratingText(p)].filter(Boolean).join(" · ")}</span>
             </span>
             <span className="zp-price">{paiseText(p.pricePaise)}</span>
             <span className={`zp-radio zp-rt${on ? " on" : ""}`}>{on && <IconCheck size={14} />}</span>

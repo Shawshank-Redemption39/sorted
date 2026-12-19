@@ -7,6 +7,8 @@ const base = process.env.BASE_PATH ?? "/";
 
 export default defineConfig({
   base,
+  // Each build gets its own name, so a copy of the screens saved by an older build is never shown.
+  define: { "import.meta.env.VITE_BUILD": JSON.stringify(process.env.GITHUB_SHA ?? String(Date.now())) },
   plugins: [
     react(),
     VitePWA({

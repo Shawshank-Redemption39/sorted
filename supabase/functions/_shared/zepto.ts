@@ -73,6 +73,9 @@ export interface Line {
   image: string | null;
   quantity: number;
   added_by: string;
+  rating?: number | null;
+  rating_count?: number | null;
+  why?: string | null;
 }
 export interface Member {
   id: string;
@@ -181,7 +184,7 @@ const changeTo = (p: ZeptoProduct, quantity: number): CartChange => ({ variantId
 const usualKey = (w: { item_id?: string | null; name: string }) => w.item_id ?? w.name.replace(/ \(.*\)$/, "").trim().toLowerCase();
 const usuals = (d: ZeptoDeps, household: string) => d.rpc<Record<string, string>>("zepto_srv_usuals", { p_household: household });
 
-const lineRow = (p: ZeptoProduct, extra: Record<string, unknown>) => ({
+const lineRow = (p: ZeptoProduct & { why?: string }, extra: Record<string, unknown>) => ({
   variant_id: p.variantId,
   store_product_id: p.storeProductId,
   product_name: p.name,
@@ -189,6 +192,10 @@ const lineRow = (p: ZeptoProduct, extra: Record<string, unknown>) => ({
   pack: p.pack,
   price_paise: p.pricePaise,
   image: p.image,
+  // Zepto's stars and why this one was chosen, so the cart can say "Top rated on Zepto · 4.4★".
+  rating: typeof p.rating === "number" ? p.rating : null,
+  rating_count: typeof p.ratingCount === "number" ? p.ratingCount : null,
+  why: typeof p.why === "string" ? p.why.slice(0, 40) : null,
   ...extra,
 });
 
@@ -325,7 +332,9 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
         await d.rpc("zepto_srv_usual_put", { p_household: household, p_key: usualKey({ item_id: old?.item_id ?? null, name: wantedName }), p_variant: body.always ? p.variantId : null, p_name: p.name, p_by: member.name });
       }
       const usual = body.always === true || (body.always !== false && (p as { why?: string }).why === "Bought before");
-      await d.rpc("zepto_srv_line_put", { p_household: household, p_line: old?.id ?? null, p_row: lineRow(p, { wanted: str(body.wanted) || undefined, quantity, usual }), p_added_by: old?.added_by === "Sorted" && old.variant_id === p.variantId ? "Sorted" : member.name });
+      // A person's own pick says so; the same product with a new number keeps its reason.
+      const why = old && old.variant_id === p.variantId ? old.why ?? null : `Chosen by ${member.name}`.slice(0, 40);
+      await d.rpc("zepto_srv_line_put", { p_household: household, p_line: old?.id ?? null, p_row: lineRow({ ...p, why: why ?? undefined }, { wanted: str(body.wanted) || undefined, quantity, usual }), p_added_by: old?.added_by === "Sorted" && old.variant_id === p.variantId ? "Sorted" : member.name });
       return {};
     }
 
@@ -339,7 +348,7 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
       await d.rpc("zepto_srv_line_put", {
         p_household: household,
         p_line: old.id,
-        p_row: { variant_id: old.variant_id, store_product_id: old.store_product_id, product_name: old.product_name, pack: old.pack, price_paise: old.price_paise, image: old.image, quantity },
+        p_row: { variant_id: old.variant_id, store_product_id: old.store_product_id, product_name: old.product_name, pack: old.pack, price_paise: old.price_paise, image: old.image, quantity, rating: old.rating ?? null, rating_count: old.rating_count ?? null, why: old.why ?? null },
         p_added_by: old.added_by,
       });
       return {};
