@@ -201,16 +201,17 @@ function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
             <br />“{menuLine(f, preview)}”
           </div>
           <ErrorNote error={error} />
-          <button className="btn" disabled={!changed || busy} onClick={save}>
-            {busy ? "Saving…" : `Save, ${cook} sees it`}
-          </button>
           <Link className="link center" to={`/pick/${m.date}/${m.meal}`}>
             Change the whole meal instead
           </Link>
+          <div className="bottom-bar">
+            <button className="btn" disabled={!changed || busy} onClick={save}>
+              {busy ? "Saving…" : `Save, ${cook} sees it`}
+            </button>
+          </div>
         </>
       )}
       {toast.node}
-      <FamilyNav />
     </div>
   );
 }

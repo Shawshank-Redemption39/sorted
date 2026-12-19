@@ -4,7 +4,7 @@ import { Chip, ErrorNote, Icon, Sheet, Top } from "../components/ui";
 import { rpc, useCatalog, useFacts, useHomeDishes, useRefreshFacts, type CatalogItem, type DishOption } from "../lib/data";
 import { addDays, checkDeadline, dayLabel, homeSummary, ist, isCookDay, isLocked, mealsOfDay, normalizeName, shortDay, whenLabel, type HomeFacts, type Meal, type NoCooking } from "../lib/engines";
 import { useSession } from "../lib/session";
-import { FamilyNav, isNotAgain } from "./common";
+import { isNotAgain } from "./common";
 import { friendlyError } from "../lib/supabase";
 
 /** Everyday sides a family adds to most meals, so nobody has to search for "steamed rice". */
@@ -97,7 +97,7 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
   const days = Array.from({ length: 9 }, (_, i) => addDays(today, i));
   return (
     <div className="page">
-      <Top title="Pick food" />
+      <Top back="/" title="Pick food" />
       <div className="days">
         {days.map((d) => {
           const offDay = f.schedule && !isCookDay(d, f.schedule);
@@ -179,7 +179,7 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
             ))}
           </div>
           <ErrorNote error={error} />
-          <div className="bottom-bar" style={{ bottom: "calc(84px + env(safe-area-inset-bottom))" }}>
+          <div className="bottom-bar">
             <button className="btn" disabled={busy || (!chosen.length && !startKeys.length)} onClick={() => save()}>
               {busy ? "Saving…" : chosen.length ? `Save ${dayLabel(date, today)} ${meal}` : "Clear this meal"}
             </button>
@@ -199,7 +199,6 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
           }}
         />
       )}
-      <FamilyNav />
     </div>
   );
 }
