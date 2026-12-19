@@ -237,7 +237,25 @@ function MadeSheet({ dishes, busy, error, onClose, onSend }: { dishes: CookDish[
 }
 
 /** Kuch khatam: tap what ran out, from this meal's items or by searching every item. */
-function RanOutSheet({ suggestions, busy, error, onClose, onSend }: { suggestions: Ingredient[]; busy: boolean; error: string | null; onClose: () => void; onSend: (missing: TapMissing[]) => void }) {
+export function RanOutSheet({
+  suggestions,
+  busy,
+  error,
+  onClose,
+  onSend,
+  title,
+  home,
+  vegetables,
+}: {
+  suggestions: Ingredient[];
+  busy: boolean;
+  error: string | null;
+  onClose: () => void;
+  onSend: (missing: TapMissing[]) => void;
+  title?: string;
+  home?: string; // named when the cook opens this outside one home's meal
+  vegetables?: boolean; // offer the vegetable shelf to tap, before any search
+}) {
   const w = useWords();
   const catalog = useCatalog();
   const [marks, setMarks] = useState<Record<string, ItemState>>({});
@@ -250,12 +268,15 @@ function RanOutSheet({ suggestions, busy, error, onClose, onSend }: { suggestion
       ? (catalog.data?.items ?? [])
           .filter((i) => !shown.some((s) => s.item_id === i.id) && [i.name, ...i.names].some((n) => normalizeName(n).includes(needle)))
           .slice(0, 6)
-      : [];
+      : vegetables
+        ? (catalog.data?.items ?? []).filter((i) => i.shelf === "vegetables" && !shown.some((s) => s.item_id === i.id)).slice(0, 40)
+        : [];
   const missing: TapMissing[] = shown.filter((i) => (marks[itemKey(i)] ?? "have") !== "have").map((i) => ({ item_id: i.item_id, name: i.name, status: marks[itemKey(i)] as "out" | "low" }));
   return (
     <Sheet onClose={onClose}>
-      <h2>{w.t("what_ran_out")}</h2>
-      <p className="small muted">{w.t("tap_to_mark")}</p>
+      <h2>{title ?? w.t("what_ran_out")}</h2>
+      {home && <p className="small muted">{home}</p>}
+      {shown.length > 0 && <p className="small muted">{w.t("tap_to_mark")}</p>}
       <div className="tiles">
         {shown.map((i) => (
           <ItemTile key={itemKey(i)} item={i} state={marks[itemKey(i)] ?? "have"} onChange={(s) => setMarks({ ...marks, [itemKey(i)]: s })} />

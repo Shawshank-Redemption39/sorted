@@ -606,6 +606,9 @@ function askOrNone(_which: unknown, homes: HomeFacts[], expiry: string): CookDec
   return { replies: a.replies, actions: [], question: a.question, household_id: null, needs_ai: false };
 }
 
+/** A readable name for an item that is on none of this home's dishes: "green_peas" is "Green peas". */
+const fromId = (id: string) => (id.charAt(0).toUpperCase() + id.slice(1)).replace(/_/g, " ");
+
 /** What she says is missing, from the rules, or the AI if the rules found nothing. */
 function missingFrom(input: CookInput, f: HomeFacts, listing: boolean): Missing[] | "ask_ai" {
   const reading = input.ai_reading ?? input.reading;
@@ -613,11 +616,11 @@ function missingFrom(input: CookInput, f: HomeFacts, listing: boolean): Missing[
   for (const m of f.meals) for (const d of m.dishes) for (const i of d.ingredients) if (i.item_id) names.set(i.item_id, i.name);
   const found: Missing[] = [];
   for (const c of reading.changes) {
-    if (c.action === "out" || c.action === "spoiled") found.push({ item_id: c.item_id, name: names.get(c.item_id) ?? c.item_id, status: "out" });
-    else if (c.action === "running_out" || c.action === "some") found.push({ item_id: c.item_id, name: names.get(c.item_id) ?? c.item_id, status: "low" });
+    if (c.action === "out" || c.action === "spoiled") found.push({ item_id: c.item_id, name: names.get(c.item_id) ?? fromId(c.item_id), status: "out" });
+    else if (c.action === "running_out" || c.action === "some") found.push({ item_id: c.item_id, name: names.get(c.item_id) ?? fromId(c.item_id), status: "low" });
   }
   // Asked "what's missing?", a bare list of items means they are missing.
-  if (listing) for (const id of reading.unclear_items) if (!found.some((x) => x.item_id === id)) found.push({ item_id: id, name: names.get(id) ?? id, status: "out" });
+  if (listing) for (const id of reading.unclear_items) if (!found.some((x) => x.item_id === id)) found.push({ item_id: id, name: names.get(id) ?? fromId(id), status: "out" });
   if (!found.length && !input.ai_reading && input.ai_available && reading.leftover_words) return "ask_ai";
   return found;
 }
@@ -661,7 +664,7 @@ function applyMissing(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[
     });
   } else {
     actions.push({ type: "report_missing", household_id: f.household.id, date: today, missing });
-    actions.push({ type: "event", household_id: f.household.id, kind: "ran_out", title: `${cook} says something ran out`, body: `${names}. It's on your list.`, dedupe: null });
+    actions.push({ type: "event", household_id: f.household.id, kind: "ran_out", title: `${cook} added to your shopping list`, body: `${names}. Open Groceries to buy it.`, dedupe: null });
   }
   const body = q.missing.length ? `${homeTag(f)}: theek hai. Ghar walon ko bata diya.` : `${homeTag(f)}: theek hai, shukriya.`;
   return { replies: [{ household_id: f.household.id, body }], actions, question: null, household_id: f.household.id, needs_ai: false };

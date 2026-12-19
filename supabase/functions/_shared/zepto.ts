@@ -205,8 +205,10 @@ export interface FillResult {
  * that fits (what the home bought before first), add one. Things already in the cart are left alone.
  * `all`: every open list row (someone tapped "Build cart"); otherwise only what tomorrow needs.
  */
-export async function fillCart(d: ZeptoDeps, household: string, by: string, all: boolean): Promise<FillResult> {
-  const due = await d.rpc<(Wanted & { id: string })[]>("zepto_srv_list_due", { p_household: household, p_all: all });
+export async function fillCart(d: ZeptoDeps, household: string, by: string, all: boolean, only?: string[]): Promise<FillResult> {
+  let due = await d.rpc<(Wanted & { id: string })[]>("zepto_srv_list_due", { p_household: household, p_all: all });
+  // Only these rows of the home's own list, such as the ones its cook added.
+  if (only) due = due.filter((w) => only.includes(w.id));
   if (!due.length) return { added: 0, total_paise: 0, not_found: [] };
   return withZepto(d, household, async (z) => {
     const before = await z.boughtBefore();
@@ -278,7 +280,7 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
     }
 
     case "build":
-      return { ...(await fillCart(d, household, member.name, true)) };
+      return { ...(await fillCart(d, household, member.name, true, Array.isArray(body.rows) ? body.rows.map(String).slice(0, 40) : undefined)) };
 
     // Zepto's whole list for one thing, best first, so the home can pick the brand.
     case "search": {

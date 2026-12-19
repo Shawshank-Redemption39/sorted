@@ -294,6 +294,15 @@ describe("paying", () => {
     expect(f.orders).toHaveLength(1);
     expect((await db.query("select bought_at from public.shopping_items where household_id = $1 and item_id = 'onion' and bought_at is null", [sharma])).rowCount).toBe(1);
   });
+
+  it("adds only the list rows it is asked for, such as the ones the cook added", async () => {
+    await as(db, priya, `select public.add_to_list($1, '[{"item_id":"potato"},{"item_id":"cauliflower"}]')`, [sharma]);
+    const row = (await db.query("select id from public.shopping_items where household_id = $1 and item_id = 'potato' and bought_at is null and removed_at is null", [sharma])).rows[0].id;
+    expect(await tap({ action: "build", rows: [row] })).toMatchObject({ ok: true, added: 1 });
+    const wanted = (await facts()).lines.map((l: any) => l.wanted);
+    expect(wanted).toContain("Potato");
+    expect(wanted).not.toContain("Cauliflower");
+  });
 });
 
 describe("the sign-in over time", () => {

@@ -235,7 +235,7 @@ describe("her taps run the bot's own steps", () => {
     expect((await tap({ type: "ran_out", household_id: sharma, missing: [{ item_id: "curd", status: "out" }] })).ok).toBe(true);
     const f = await homeFacts(priya, sharma);
     expect(f.list.find((x) => x.item_id === "curd")?.source).toBe("cook");
-    expect(f.events[0]!.title).toBe("Rekha didi says something ran out");
+    expect(f.events[0]!.title).toBe("Rekha didi added to your shopping list");
   });
 
   it("Ban gaya closes the meal, with how much she made", async () => {

@@ -62,6 +62,15 @@ await see("Gupta ghar ne aapko Sorted par joda hai");
 ok(!(await page.content()).includes("Chole"), "a home she hasn't said Haan for shows no menu");
 await shot("aaj");
 
+// Something the family didn't note: the cook picks the home, taps a vegetable and sends it.
+await tap("Kuch mangwana hai");
+await page.getByRole("button", { name: "Sharma ghar" }).click();
+await page.getByText("Kya mangwana hai?").waitFor();
+await page.getByRole("button", { name: /\+ / }).first().click();
+await shot("kuch-mangwana");
+await tap("Bhej do");
+await page.getByText("Ghar walon ko bata diya").waitFor();
+
 // One meal: the dishes and what they need, then her buttons.
 await page.getByText("Aloo gobi, Dal tadka, Roti").click();
 await see("Chahiye");

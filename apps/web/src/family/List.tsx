@@ -142,7 +142,7 @@ export function List() {
 }
 
 function why(r: ListRow, today: string): string {
-  const who = r.source === "cook" ? `${r.added_by ?? "Cook"} said it's ${r.status === "low" ? "running low" : "out"}` : `Added by ${r.added_by ?? "family"}`;
+  const who = r.source === "cook" ? `Added by ${r.added_by ?? "your cook"} · ${r.status === "low" ? "running low" : "ran out"}` : `Added by ${r.added_by ?? "family"}`;
   if (!r.for_date) return who;
   const day = dayLabel(r.for_date, today);
   return `For ${day === "Today" ? "today's" : `${day}'s`} ${r.for_meals.length && r.for_meals.length < 3 ? r.for_meals.join(" and ") : "food"} · ${who}`;

@@ -269,6 +269,7 @@ export function Address({ f, first, onBack, onClose }: { f: HomeFacts; first: bo
 /** Why a thing is in the cart, in a few words: "for Saturday's dinner", "running low". */
 function reason(f: HomeFacts, l: ZeptoLine): string | null {
   const row = l.list_row ? f.list.find((r) => r.id === l.list_row) : null;
+  if (row?.source === "cook") return `added by ${row.added_by ?? "your cook"}`;
   if (row?.for_date) return `for ${dayLabel(row.for_date, ist(new Date()).date)}${row.for_meals[0] ? `'s ${row.for_meals[0]}` : ""}`.replace("for Today", "for today");
   if (row?.status === "low") return "running low";
   const want = plain(l.wanted).toLowerCase();

@@ -4,6 +4,7 @@
 // Needs: pnpm db:local, pnpm dev:stack, the web app on :5173. Screenshots go to build/e2e-shots/zepto/.
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 
@@ -163,5 +164,23 @@ await shot("money");
 await page.goto(`${APP}/`);
 await see("Paid: Zepto is bringing 3 items");
 await shot("today");
+
+// The cook adds something the family didn't note. They see who added it, and add it in one tap.
+const cookSays = (text) => execFileSync("npx", ["tsx", "tests/e2e/cook-says.ts", "+919800000077", text], { encoding: "utf8" });
+cookSays("Sharma");
+cookSays("Haan");
+cookSays("gobi khatam hai");
+cookSays("Haan"); // the bot reads it back first
+await page.goto(`${APP}/list`);
+await see("Added by Rekha");
+await shot("list-added-by-cook");
+await page.goto(`${APP}/groceries`);
+await see("Rekha added 1 thing to buy.");
+await shot("groceries-cook-added");
+await click("Add to Zepto cart");
+await see("Added 1 to your Zepto cart.");
+await page.goto(`${APP}/zepto`);
+await see("added by Rekha");
+await shot("cart-added-by-cook");
 await browser.close();
 console.log(`Zepto ordering clicked through. ${n} screenshots in ${OUT}/`);

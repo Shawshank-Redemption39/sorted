@@ -1,8 +1,10 @@
 // Aaj: every home she cooks in today, in visit order.
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Icon } from "../components/ui";
+import { Icon, Sheet, useToast } from "../components/ui";
 import { isCookDay, ist, mealsOfDay, nextDay, type CookMealRow } from "../lib/engines";
-import { asHome, useCookFacts } from "./data";
+import { asHome, cookTap, useCookFacts, useRefreshCook } from "./data";
+import { RanOutSheet } from "./MealScreen";
 import { CookNav } from "./CookSide";
 import { PendingHomes } from "./MereGhar";
 import { MealCard } from "./parts";
@@ -11,7 +13,30 @@ import { useWords } from "./words";
 export function Aaj() {
   const w = useWords();
   const f = useCookFacts().data;
+  const refresh = useRefreshCook();
+  const toast = useToast();
+  const [need, setNeed] = useState<string | null>(null); // "pick", or the home the cook is asking for
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   if (!f) return <div className="page" />;
+  const needHome = f.homes.find((h) => h.household.id === need);
+  async function send(household_id: string, missing: Parameters<typeof RanOutSheet>[0]["onSend"] extends (m: infer M) => void ? M : never) {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await cookTap({ type: "ran_out", household_id, missing });
+      await refresh();
+      if (!r.ok) setError(w.t("error_generic"));
+      else {
+        toast.show({ text: w.t("family_told") });
+        setNeed(null);
+      }
+    } catch (e) {
+      setError(w.t(/fetch|network/i.test(String((e as Error)?.message)) ? "offline" : "error_generic"));
+    } finally {
+      setBusy(false);
+    }
+  }
   const now = new Date();
   const today = ist(now).date;
 
@@ -60,6 +85,9 @@ export function Aaj() {
             {w.t("tab_today")} · {jobs ? w.t("jobs", { n: jobs }) : w.t("nothing_today")}
           </div>
           {cards}
+          <button className="btn secondary" onClick={() => setNeed(f.homes.length === 1 ? f.homes[0]!.household.id : "pick")}>
+            {w.t("need_to_buy")}
+          </button>
           <Link className="card flat job" to="/cook/kal">
             <div className="row between">
               <div className="stack tight">
@@ -71,6 +99,29 @@ export function Aaj() {
           </Link>
         </>
       )}
+      {need === "pick" && (
+        <Sheet onClose={() => setNeed(null)}>
+          <h2>{w.t("need_to_buy")}</h2>
+          {f.homes.map((h) => (
+            <button key={h.household.id} className="btn secondary" onClick={() => setNeed(h.household.id)}>
+              {h.household.name}
+            </button>
+          ))}
+        </Sheet>
+      )}
+      {needHome && (
+        <RanOutSheet
+          title={w.t("what_to_buy")}
+          home={needHome.household.name}
+          vegetables
+          suggestions={[]}
+          busy={busy}
+          error={error}
+          onClose={() => setNeed(null)}
+          onSend={(missing) => send(needHome.household.id, missing)}
+        />
+      )}
+      {toast.node}
       <CookNav />
     </div>
   );

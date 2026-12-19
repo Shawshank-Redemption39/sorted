@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ErrorNote, Top } from "../components/ui";
+import { ErrorNote, Top, useToast } from "../components/ui";
 import { useFacts } from "../lib/data";
 import { paiseText, type HomeFacts, type ZeptoFacts, type ZeptoLine, type ZeptoProduct } from "../lib/engines";
 import { useSession } from "../lib/session";
@@ -89,6 +89,16 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
   const inCart = new Map(z.lines.map((l) => [l.variant_id, l]));
   const covered = new Set(z.lines.map((l) => l.list_row));
   const toBuy = f.list.filter((r) => !r.bought_at && !covered.has(r.id));
+  const fromCook = toBuy.filter((r) => r.source === "cook");
+  const cook = fromCook[0]?.added_by ?? "Your cook";
+  const toast = useToast();
+  const addHers = () =>
+    during("cook", async () => {
+      const r = await tap<{ added: number; not_found: string[] }>("build", { rows: fromCook.map((x) => x.id) });
+      if (!r) return;
+      const miss = r.not_found.length ? ` Couldn't find: ${r.not_found.map(plain).join(", ")}.` : "";
+      toast.show({ text: r.added ? `Added ${r.added} to your Zepto cart.${miss}` : `Nothing added.${miss}` });
+    });
   const waiting = z.order?.status === "awaiting_payment" ? z.order : null;
   const total = lineTotal(z.lines);
   const count = z.lines.reduce((n, l) => n + l.quantity, 0);
@@ -152,6 +162,19 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
           </button>
         ))}
       </div>
+      {fromCook.length > 0 && (
+        <div className="zp-banner" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <span>
+            <b>
+              {cook} added {fromCook.length === 1 ? "1 thing" : `${fromCook.length} things`} to buy.
+            </b>{" "}
+            {fromCook.map((r) => plain(r.name)).join(", ")}.
+          </span>
+          <button className="zp-add" style={{ alignSelf: "flex-start" }} disabled={changing !== null} onClick={addHers}>
+            {changing === "cook" ? "Adding…" : "Add to Zepto cart"}
+          </button>
+        </div>
+      )}
       {toBuy.length > 0 && (
         <div className="zp-card pad" style={{ gap: 10 }}>
           <span className="zp-lbl">On your shopping list · tap one to choose its pack</span>
@@ -236,6 +259,7 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
       ) : (
         <p className="zp-cap">Your cart is empty. Every evening at 7, Sorted also adds what tomorrow's food is short of.</p>
       )}
+      {toast.node}
     </>
   );
 }
