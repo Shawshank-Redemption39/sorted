@@ -18,11 +18,12 @@ export interface FakeProduct {
   price: number; // paise
   oos?: boolean;
   ad?: boolean; // a paid placement
+  aisle?: string; // what a broad search like "vegetables" finds it under
 }
 
 export const SHELF: FakeProduct[] = [
-  { id: "v-onion-ad", sp: "sp-0", name: "Onion Farm Select", pack: "1 kg", price: 3500, ad: true },
-  { id: "v-onion-1kg", sp: "sp-1", name: "Onion", pack: "1 kg", price: 3900 },
+  { id: "v-onion-ad", sp: "sp-0", name: "Onion Farm Select", pack: "1 kg", price: 3500, ad: true, aisle: "vegetables" },
+  { id: "v-onion-1kg", sp: "sp-1", name: "Onion", pack: "1 kg", price: 3900, aisle: "vegetables" },
   { id: "v-onion-500", sp: "sp-2", name: "Onion", pack: "500 g", price: 2200 },
   { id: "v-onion-powder", sp: "sp-3", name: "Onion Powder", brand: "Keya", pack: "50 g", price: 9900 },
   { id: "v-onion-5kg", sp: "sp-4", name: "Onion Value Pack", pack: "5 kg", price: 17500 },
@@ -30,8 +31,12 @@ export const SHELF: FakeProduct[] = [
   { id: "v-paneer-mm", sp: "sp-6", name: "Milky Mist Paneer", brand: "Milky Mist", pack: "200 g", price: 9900 },
   { id: "v-paneer-tikka", sp: "sp-7", name: "Paneer Tikka Masala Ready To Eat", brand: "MTR", pack: "300 g", price: 14000 },
   { id: "v-tomato-500", sp: "sp-8", name: "Tomato Local", pack: "500 g", price: 2100, oos: true },
-  { id: "v-tomato-1kg", sp: "sp-9", name: "Tomato Hybrid", pack: "1 kg", price: 4400 },
+  { id: "v-tomato-1kg", sp: "sp-9", name: "Tomato Hybrid", pack: "1 kg", price: 4400, aisle: "vegetables" },
   { id: "v-ketchup", sp: "sp-10", name: "Kissan Tomato Ketchup", brand: "Kissan", pack: "450 g", price: 9000 },
+  { id: "v-potato-1kg", sp: "sp-11", name: "Potato", pack: "1 kg", price: 3200, aisle: "vegetables" },
+  { id: "v-gobi", sp: "sp-12", name: "Cauliflower", pack: "1 pc", price: 4500, aisle: "vegetables" },
+  { id: "v-milk", sp: "sp-13", name: "Amul Taaza Toned Milk", brand: "Amul", pack: "500 ml", price: 2900, aisle: "milk" },
+  { id: "v-curd", sp: "sp-14", name: "Milky Mist Curd", brand: "Milky Mist", pack: "400 g", price: 4200, aisle: "milk" },
 ];
 
 export class FakeZepto {
@@ -86,7 +91,7 @@ export class FakeZepto {
         return {
           sections: a.queries.map((query: string) => {
             const q = String(query).toLowerCase().split(/\s+/);
-            return { query, products: SHELF.filter((p) => q.some((w) => p.name.toLowerCase().includes(w))).map((p) => this.product(p)) };
+            return { query, products: SHELF.filter((p) => q.some((w) => p.name.toLowerCase().includes(w) || p.aisle === w)).map((p) => this.product(p)) };
           }),
         };
       }

@@ -50,9 +50,9 @@ export function BottomNav({ listCount }: { listCount?: number }) {
         <Icon name="calendar" />
         Week
       </NavLink>
-      <NavLink to="/table">
-        <Icon name="table" />
-        Table
+      <NavLink to="/groceries">
+        <Icon name="basket" />
+        Groceries
       </NavLink>
       <NavLink to="/kitchen">
         <Icon name="kitchen" />
@@ -66,11 +66,13 @@ export function BottomNav({ listCount }: { listCount?: number }) {
   );
 }
 
-export type IconName = "home" | "pick" | "list" | "settings" | "check" | "bell" | "whatsapp" | "copy" | "calendar" | "rupee" | "table" | "kitchen" | "heart";
+export type IconName = "home" | "pick" | "list" | "settings" | "check" | "bell" | "whatsapp" | "copy" | "calendar" | "rupee" | "table" | "basket" | "kitchen" | "heart";
 
 export function Icon({ name }: { name: IconName }) {
   const p = { width: 22, height: 22, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
   switch (name) {
+    case "basket":
+      return <svg {...p}><path d="M4 9.5h16l-1.6 9.5H5.6L4 9.5Z" /><path d="M8.5 9.5 12 4l3.5 5.5" /><path d="M9.5 13v3M14.5 13v3" /></svg>;
     case "home":
       return <svg {...p}><path d="M3 11.5 12 4l9 7.5" /><path d="M5.5 10v9.5h13V10" /></svg>;
     case "pick":

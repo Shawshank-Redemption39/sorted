@@ -10,12 +10,12 @@ import { CheckDay } from "./family/CheckDay";
 import { List } from "./family/List";
 import { EditCook, Settings } from "./family/Settings";
 import { Week } from "./family/Week";
-import { Table } from "./family/Table";
 import { Kitchen } from "./family/Kitchen";
 import { Money } from "./family/Money";
 import { Eaten } from "./family/Eaten";
 import { Dish } from "./family/Dish";
 import { Zepto } from "./family/Zepto";
+import { Groceries } from "./family/Groceries";
 import { useFacts } from "./lib/data";
 import { useSession } from "./lib/session";
 import { isConfigured } from "./lib/supabase";
@@ -46,7 +46,7 @@ function whereTo(): string | null {
 /** The front door of a home that is set up: back from Zepto's sign-in, on to a remembered link, the tour, or Today. */
 function FrontDoor({ zepto, search, tourSeen }: { zepto: boolean; search: string; tourSeen: boolean }) {
   const navigate = useNavigate();
-  const to = zepto ? `/zepto${search}` : tourSeen ? whereTo() : null;
+  const to = zepto ? `/groceries${search}` : tourSeen ? whereTo() : null;
   useEffect(() => {
     if (!to) return;
     sessionStorage.removeItem(AFTER_KEY);
@@ -115,7 +115,9 @@ function Family() {
           <Route path="/check/:date" element={<CheckDay />} />
           <Route path="/list" element={<List />} />
           <Route path="/week" element={<Week />} />
-          <Route path="/table" element={<Table />} />
+          <Route path="/groceries" element={<Groceries />} />
+          {/* The Table tab was folded into Week; old links still land somewhere useful. */}
+          <Route path="/table" element={<Navigate to="/week" replace />} />
           <Route path="/kitchen" element={<Kitchen />} />
           <Route path="/money" element={<Money />} />
           <Route path="/eat" element={<Eaten />} />

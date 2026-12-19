@@ -66,6 +66,34 @@ await see("Where should Zepto deliver?");
 await see("Home");
 await shot("address");
 await page.getByRole("button", { name: /Home/ }).click();
+
+// Groceries: the shop. Buy again, an aisle, a thing from the list, a search; Add, plus, and remove.
+await see("What you bought from Zepto before");
+await see("Milky Mist Paneer");
+await shot("groceries-buy-again");
+await page.getByRole("tab", { name: "Vegetables" }).click();
+await see("Potato");
+if (await page.getByText("Onion Farm Select").count()) throw new Error("an advert is on the shelf");
+await page.getByRole("button", { name: "Add Potato" }).click();
+await see("1 item · ₹32");
+await page.getByRole("group", { name: "How many Potato" }).getByRole("button", { name: "One more" }).click();
+await see("2 items · ₹64");
+await shot("groceries-aisle");
+await page.getByText("On your shopping list").waitFor();
+await page.getByRole("button", { name: "Paneer", exact: true }).click();
+await see("Amul Fresh Paneer");
+await shot("groceries-from-list");
+await page.getByLabel("Search Zepto").fill("ketchup");
+await page.getByLabel("Search Zepto").press("Enter");
+await see("Kissan Tomato Ketchup");
+await page.getByRole("tab", { name: "Vegetables" }).click();
+await page.getByRole("group", { name: "How many Potato" }).getByRole("button", { name: "One less" }).click();
+await see("1 item · ₹32");
+await page.getByRole("button", { name: "Remove Potato" }).click();
+await see("Your cart is empty");
+await page.getByRole("navigation").getByRole("link", { name: /Groceries/ }).waitFor();
+
+await page.goto(`${APP}/zepto`);
 await see("Order on Zepto");
 await shot("cart-empty");
 await click("Build cart from my list");

@@ -19,7 +19,7 @@ import { useRefreshZepto, useZepto, zeptoTap } from "../lib/zepto";
 import { FamilyNav } from "./common";
 import "./zepto.css";
 
-const lineTotal = (lines: ZeptoLine[]) => cartTotalPaise(lines.map((l) => ({ variantId: l.variant_id, quantity: l.quantity, pricePaise: l.price_paise })));
+export const lineTotal = (lines: ZeptoLine[]) => cartTotalPaise(lines.map((l) => ({ variantId: l.variant_id, quantity: l.quantity, pricePaise: l.price_paise })));
 const plain = (name: string) => name.replace(/ \(.*\)$/, "");
 const clockIst = (at: Date | string) => new Date(at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }).toLowerCase();
 const RECENT = 3 * 3600_000;
@@ -30,9 +30,9 @@ const svg = (d: ReactNode, size = 20, width = 2) => (
   </svg>
 );
 const IconBack = () => svg(<path d="M15 5l-7 7 7 7" />);
-const IconCheck = ({ size = 18 }: { size?: number }) => svg(<path d="M5 12.5l4.5 4.5L19 7.5" />, size, 2.4);
+export const IconCheck = ({ size = 18 }: { size?: number }) => svg(<path d="M5 12.5l4.5 4.5L19 7.5" />, size, 2.4);
 const IconBin = () => svg(<path d="M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7M10.5 11v5M13.5 11v5" />, 17, 1.8);
-const IconSearch = () => svg(<><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></>, 18, 1.8);
+export const IconSearch = () => svg(<><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></>, 18, 1.8);
 
 function ZTop({ title, onBack }: { title: string; onBack: () => void }) {
   return (
@@ -46,13 +46,13 @@ function ZTop({ title, onBack }: { title: string; onBack: () => void }) {
 }
 
 /** The picture of a product, on the mockup's tinted square. */
-function Thumb({ src, n = 0, lg }: { src: string | null; n?: number; lg?: boolean }) {
+export function Thumb({ src, n = 0, lg }: { src: string | null; n?: number; lg?: boolean }) {
   const [broken, setBroken] = useState(false);
   return <span className={`zp-thumb t${n % 5}${lg ? " lg" : ""}`}>{src && !broken ? <img src={src} alt="" loading="lazy" onError={() => setBroken(true)} /> : <i />}</span>;
 }
 
 /** Runs one tap on the server, then refreshes; keeps the error line and the busy state. */
-function useTap(household: string) {
+export function useTap(household: string) {
   const refresh = useRefreshZepto();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -86,7 +86,7 @@ export function Zepto() {
   if (!f || !z) return <div className="page">{zq.error ? <div className="error">{friendlyError(zq.error)}</div> : null}</div>;
   const waiting = z.order?.status === "awaiting_payment" ? z.order : null;
   const paid = z.order?.status === "paid" && Date.now() - Date.parse(z.order.paid_at ?? z.order.created_at) < RECENT ? z.order : null;
-  const home = () => nav("/kitchen");
+  const home = () => nav("/groceries");
   const cart = () => setView({ at: "cart" });
   let body: ReactNode;
   if (!z.connected || z.needs_signin) body = <Connect f={f} z={z} failed={signin === "failed"} onBack={home} onDone={() => setParams({}, { replace: true })} />;
@@ -108,7 +108,7 @@ export function Zepto() {
 
 // ---------- Connecting (mockup 09) ----------
 
-function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: ZeptoFacts; failed: boolean; onBack: () => void; onDone: () => void }) {
+export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: ZeptoFacts; failed: boolean; onBack: () => void; onDone: () => void }) {
   const { tap, busy, error } = useTap(f.household.id);
   const [paste, setPaste] = useState<string | null>(null); // Zepto's sign-in page, when the address has to be pasted back
   const [pasted, setPasted] = useState("");
@@ -226,7 +226,7 @@ function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: ZeptoFacts
   );
 }
 
-function Address({ f, first, onBack, onClose }: { f: HomeFacts; first: boolean; onBack: () => void; onClose: () => void }) {
+export function Address({ f, first, onBack, onClose }: { f: HomeFacts; first: boolean; onBack: () => void; onClose: () => void }) {
   const { tap, busy, error } = useTap(f.household.id);
   const [list, setList] = useState<{ id: string; label: string; line: string }[] | null>(null);
   useEffect(() => {
@@ -465,7 +465,7 @@ function Cart({ f, z, onBack, go }: { f: HomeFacts; z: ZeptoFacts; onBack: () =>
 // ---------- Choose any brand (mockup 27) ----------
 
 /** "₹47.5 per 100 g", worked out from the pack. Null when the pack can't be read. */
-function perUnit(p: { pack: string | null; name: string; pricePaise: number }): { text: string; value: number } | null {
+export function perUnit(p: { pack: string | null; name: string; pricePaise: number }): { text: string; value: number } | null {
   const k = parsePack(p.pack) ?? parsePack(p.name);
   const rs = (n: number) => `₹${n >= 100 ? Math.round(n) : Math.round(n * 10) / 10}`;
   if (k?.grams) return { value: p.pricePaise / k.grams, text: `${rs(p.pricePaise / k.grams)} per 100 g` };
@@ -902,11 +902,11 @@ export function ZeptoCard({ f }: { f: HomeFacts }) {
     title = `Paid ${paiseText(z.order!.total_paise)}. Zepto is on the way`;
     line = "Usually about 10 minutes.";
   } else {
-    title = "Zepto cart";
-    line = open ? `${open} on your list. Sorted adds what tomorrow needs at 7 pm, or build the cart now.` : "Nothing to order right now.";
+    title = "Shop on Zepto";
+    line = open ? `${open} on your list. Sorted adds what tomorrow needs at 7 pm, or shop now in Groceries.` : "Search anything, see every pack and price, pay Zepto yourself.";
   }
   return (
-    <Link className={`card${waiting ? " pay-due" : ""}`} to="/zepto" style={{ textDecoration: "none", color: "inherit" }}>
+    <Link className={`card${waiting ? " pay-due" : ""}`} to={waiting || z.lines.length ? "/zepto" : "/groceries"} style={{ textDecoration: "none", color: "inherit" }}>
       <div className="row between">
         <h3>{title}</h3>
         <span className="go-link">{z.connected ? "Open" : "Connect"}</span>
@@ -928,8 +928,8 @@ export function GrocerySpend() {
     return !INVITE ? null : (
       <>
         <div className="section-title">Groceries</div>
-        <Link className="card flat" to="/zepto" style={{ textDecoration: "none", color: "inherit" }}>
-          <span className="line">Connect Zepto in Kitchen and what you spend on groceries shows here.</span>
+        <Link className="card flat" to="/groceries" style={{ textDecoration: "none", color: "inherit" }}>
+          <span className="line">Connect Zepto in Groceries and what you spend there shows here.</span>
         </Link>
       </>
     );

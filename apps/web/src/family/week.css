@@ -1,0 +1,8 @@
+/* Week: "Out, late or guests?" stays folded until someone needs it. */
+.fold { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); }
+.fold > summary { list-style: none; cursor: pointer; padding: 14px 18px; display: flex; flex-direction: column; gap: 2px; font-weight: 800; font-size: 16px; position: relative; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after { content: "+"; position: absolute; right: 18px; top: 50%; transform: translateY(-50%); font-size: 24px; font-weight: 500; color: var(--kesar); }
+.fold[open] > summary::after { content: "−"; }
+.fold > summary .small { font-weight: 500; }
+.fold > .card { box-shadow: none; background: none; padding-top: 0; }

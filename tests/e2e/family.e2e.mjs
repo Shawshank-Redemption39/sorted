@@ -1,4 +1,4 @@
-// Clicks through the family's tabs in a phone-sized browser: Today, Week, the Table, a dish,
+// Clicks through the family's tabs in a phone-sized browser: Today, Week (with suggestions, guests and thanks), a dish,
 // Kitchen and Money (paying the cook). Needs: pnpm db:local, pnpm dev:stack, the web app on :5173.
 // Screenshots go to build/e2e-shots/family/.
 import { createRequire } from "node:module";
@@ -87,7 +87,7 @@ await page.waitForURL(/week/);
 await shot("week");
 
 // A dish: leave out the onion for this meal only.
-await page.getByRole("link", { name: "Rajma" }).first().click();
+await page.getByRole("link", { name: /Rajma/ }).first().click();
 await page.waitForURL(/dish\//);
 await shot("dish");
 await page.locator(".ingr", { hasText: "Onion" }).getByRole("button", { name: "Leave out" }).click();
@@ -97,9 +97,10 @@ await page.getByRole("button", { name: /^Save, / }).click();
 await page.waitForTimeout(800);
 await shot("dish-saved");
 
-// The Table: suggest chole, comment, add to plan; a guest and a thank-you.
-await tab("Table");
-await page.waitForURL(/table/);
+// Week holds what the Table tab used to: suggest chole, comment, add to plan; a guest and a thank-you.
+await tab("Week");
+await page.waitForURL(/week/);
+if (await page.getByRole("navigation").getByRole("link", { name: "Table" }).count()) throw new Error("the Table tab is still there");
 await click("Suggest a dish");
 await page.fill(".sheet input", "chole");
 await page.getByRole("button", { name: /^Chole/ }).first().click();
@@ -107,17 +108,20 @@ await page.waitForTimeout(800);
 await page.getByLabel("Comment on Chole").fill("Yes, less oil please");
 await page.getByRole("button", { name: "Comment", exact: true }).click();
 await page.waitForTimeout(600);
-await shot("table-suggestion");
+await shot("week-suggestion");
+await page.getByText("Out, late or guests?").click();
 await page.getByRole("button", { name: "More" }).click();
 await page.waitForTimeout(600);
 await click("Thank Rekha");
 await page.waitForTimeout(600);
-await shot("table-notes-thanks");
+await shot("week-notes-thanks");
 await click("Add to plan");
 await page.waitForTimeout(800);
-await click("Approve");
+await click("Looks good");
 await page.waitForTimeout(800);
-await shot("table-approved");
+await shot("week-approved");
+await page.goto(`${APP}/table`); // an old link to the Table lands on Week
+await page.waitForURL(/week/);
 
 await tab("Kitchen");
 await page.waitForURL(/kitchen/);

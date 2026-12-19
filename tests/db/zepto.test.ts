@@ -180,6 +180,18 @@ describe("the cart", () => {
     expect(await tap({ action: "put", line: again.id, product: amul, quantity: 2 })).toEqual({ ok: true }); // two packs, as before
   });
 
+  it("the Groceries shelf: an aisle or a search in Zepto's order without adverts, buy-again with nothing typed, and looking changes nothing", async () => {
+    const cartBefore = new Map(zepto.cart);
+    const veg = await tap({ action: "shop", q: "vegetables" });
+    expect(veg.products.map((p: any) => p.variantId)).toEqual(["v-onion-1kg", "v-tomato-1kg", "v-potato-1kg", "v-gobi"]); // the advert is left out
+    const again = await tap({ action: "shop" });
+    expect(again.products.map((p: any) => [p.variantId, p.bought])).toEqual([["v-paneer-mm", true]]);
+    expect((await tap({ action: "shop", q: "paneer" })).products.find((p: any) => p.variantId === "v-paneer-mm").bought).toBe(true);
+    expect(zepto.cart).toEqual(cartBefore);
+    expect(zepto.orders).toEqual([]);
+    expect(await tap({ action: "shop", q: "milk" }, anilM, mehta)).toMatchObject({ ok: false }); // a home that isn't connected sees no shelf
+  });
+
   it("plus and minus change how many, in Zepto's cart too, and keep the line", async () => {
     const onion = (await facts()).lines.find((l: any) => l.wanted === "Onion");
     expect(await tap({ action: "qty", line: onion.id, quantity: 3 })).toEqual({ ok: true });

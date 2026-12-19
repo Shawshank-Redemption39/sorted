@@ -1,5 +1,5 @@
 // The food estimates and the "out or away" choices, in a phone-sized browser: the pick screen
-// (Eating out / We're away at the top), the Table (out, late or guests first), a dish with
+// (Eating out / We're away at the top), Week (out, late or guests first), a dish with
 // amounts and a plate's calories and cost, "What we ate" for the last 7 days, and Money's
 // weekly food budget. Needs: pnpm db:local, pnpm dev:stack, the web app on :5173.
 // Screenshots go to build/e2e-shots/food/.
@@ -97,12 +97,12 @@ await page.getByText("Jeera rice", { exact: true }).first().click();
 await page.getByRole("button", { name: /^Save / }).click();
 await page.waitForTimeout(1000);
 
-await page.goto(`${APP}/table`);
+await page.goto(`${APP}/week`);
 await page.waitForTimeout(800);
 const notes = await page.getByText("Out, late or guests?").boundingBox();
-const approve = await page.getByText(/ready to approve|approved it/).first().boundingBox();
-ok(notes.y < approve.y, "out, late or guests comes first on the Table");
-await shot("table-top", false);
+const firstDay = await page.locator(".week-day").first().boundingBox();
+ok(notes.y < firstDay.y, "out, late or guests comes first on Week");
+await shot("week-top", false);
 
 // A dish: amounts for the people eating, and a plate's calories and cost.
 const meal = (await db.query("select m.id from public.meals m join public.meal_dishes d on d.meal_id = m.id where m.household_id = $1 and d.dish_id = 'rajma' and m.cooked_at is null order by m.date limit 1", [home])).rows[0];

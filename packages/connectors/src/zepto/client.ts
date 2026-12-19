@@ -357,6 +357,16 @@ export class Zepto {
     }
   }
 
+  /** The products this home bought from Zepto before, for "Buy again". Empty when Zepto doesn't say. */
+  async pastItems(): Promise<ZeptoProduct[]> {
+    try {
+      const { data } = await this.ask("get_past_order_items", {}, false);
+      return readProducts(data).map(({ quantity: _q, ...p }) => p);
+    } catch {
+      return [];
+    }
+  }
+
   /** What Zepto offers and takes right now. No one's details: names and input names only. */
   async describe(): Promise<{ name: string; takes: string[] }[]> {
     return (await this.mcp.tools()).map((t) => ({ name: t.name, takes: Object.keys(t.inputSchema?.properties ?? {}) }));

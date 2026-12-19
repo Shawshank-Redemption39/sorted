@@ -1,66 +1,27 @@
-// The Table: where everyone at home has a say. Anyone can approve the week or add a suggested
-// dish to the plan; the others comment. Notes for the kitchen change how many eat, and a
-// thank-you reaches the cook as a count in her Hisaab.
+// The parts of Week where everyone at home has a say: who is out, late or bringing guests,
+// suggested dishes with comments, and a thank-you for the cook. (These used to be a tab of their
+// own, "The Table"; it did much the same job as Week, so it was folded in.)
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { Chip, ErrorNote, Sheet, Stepper, Top } from "../components/ui";
+import { Chip, ErrorNote, Sheet, Stepper } from "../components/ui";
 import { useCatalog, useFacts, useHomeDishes, type DishOption } from "../lib/data";
-import { addDays, dayLabel, isCookDay, ist, normalizeName, shortDay, weekStart, type HomeFacts, type Meal, type NoteKind, type Suggestion } from "../lib/engines";
-import { useSession } from "../lib/session";
-import { FamilyNav, cookOf, isNotAgain, useRun } from "./common";
+import { addDays, dayLabel, isCookDay, ist, normalizeName, shortDay, type HomeFacts, type Meal, type NoteKind, type Suggestion } from "../lib/engines";
+import { cookOf, isNotAgain, useRun } from "./common";
 
-export function Table() {
-  const { householdId } = useSession();
-  const f = useFacts(householdId).data;
-  const { run, error, toast, busy } = useRun();
+/** Suggested dishes: anyone suggests, anyone comments, anyone adds one to the plan. */
+export function Suggestions({ f }: { f: HomeFacts }) {
   const [suggesting, setSuggesting] = useState(false);
-  if (!f) return <div className="page" />;
   const today = ist(new Date()).date;
-  const thisWeek = weekStart(today);
-  const approvedThis = (f.approvals ?? []).some((a) => a.week_start === thisWeek);
-  const weekToApprove = approvedThis ? addDays(thisWeek, 7) : thisWeek;
-  const approval = (f.approvals ?? []).find((a) => a.week_start === weekToApprove);
   const open = (f.suggestions ?? []).filter((s) => s.status === "open");
   const decided = (f.suggestions ?? []).filter((s) => s.status === "added");
-  const cook = cookOf(f);
-
   return (
-    <div className="page">
-      <Top title="The Table" />
-      <p className="small muted">Suggest dishes, comment, and say who's eating. Anyone at home can approve; nobody waits on a vote.</p>
-
-      <div className="section-title">Out, late or guests? Tell the kitchen</div>
-      <KitchenNotes f={f} />
-
-      <div className="card">
-        <h3>
-          {weekToApprove === thisWeek ? "This week" : "Next week"}
-          {approval ? "" : " · ready to approve"}
-        </h3>
-        {approval ? (
-          <span className="line go">✓ {approval.by ?? "Someone"} approved it</span>
-        ) : (
-          <>
-            <span className="small muted">Any one of you can approve. The others can comment.</span>
-            <div className="row two">
-              <Link className="btn secondary" to={weekToApprove === thisWeek ? "/week" : "/week?w=next"}>
-                See the week
-              </Link>
-              <button className="btn" disabled={busy} onClick={() => run("approve_week", { p_household: f.household.id, p_week_start: weekToApprove }, "Week approved")}>
-                Approve
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-
+    <>
       <div className="row between">
-        <div className="section-title">Suggestions</div>
+        <div className="section-title">Suggestions from home</div>
         <button className="btn sm ghost" style={{ width: "auto" }} onClick={() => setSuggesting(true)}>
           + Suggest a dish
         </button>
       </div>
-      {!open.length && !decided.length && <p className="muted small">Nothing suggested yet. Suggest a dish for any meal in the next ten days.</p>}
+      {!open.length && !decided.length && <p className="muted small">Nothing suggested yet. Anyone at home can suggest a dish for the next ten days, and anyone can add it to the plan.</p>}
       {open.map((s) => (
         <SuggestionCard key={s.id} f={f} s={s} today={today} />
       ))}
@@ -72,23 +33,29 @@ export function Table() {
           </span>
         </div>
       ))}
-
-      <div className="card">
-        <h3>Thank {cook}</h3>
-        <span className="small muted">She sees how many thank-yous came from {f.household.name} this month, in her Hisaab. Never a message from Sorted.</span>
-        {f.thanks?.mine_today ? (
-          <span className="line go">✓ You thanked her today</span>
-        ) : (
-          <button className="btn secondary" disabled={busy || !f.cook} onClick={() => run("thank_cook", { p_household: f.household.id }, `Thank-you sent to ${cook}`)}>
-            Thank {cook}
-          </button>
-        )}
-        {f.thanks?.this_month ? <span className="small muted">{f.thanks.this_month} thank-you{f.thanks.this_month === 1 ? "" : "s"} from your home this month</span> : null}
-      </div>
-      <ErrorNote error={error} />
       {suggesting && <SuggestSheet f={f} onClose={() => setSuggesting(false)} />}
+    </>
+  );
+}
+
+/** A thank-you reaches the cook as a count in her Hisaab. Never a message from Sorted. */
+export function ThankCook({ f }: { f: HomeFacts }) {
+  const { run, error, toast, busy } = useRun();
+  const cook = cookOf(f);
+  return (
+    <div className="card">
+      <h3>Thank {cook}</h3>
+      <span className="small muted">She sees how many thank-yous came from {f.household.name} this month, in her Hisaab. Never a message from Sorted.</span>
+      {f.thanks?.mine_today ? (
+        <span className="line go">✓ You thanked her today</span>
+      ) : (
+        <button className="btn secondary" disabled={busy || !f.cook} onClick={() => run("thank_cook", { p_household: f.household.id }, `Thank-you sent to ${cook}`)}>
+          Thank {cook}
+        </button>
+      )}
+      {f.thanks?.this_month ? <span className="small muted">{f.thanks.this_month} thank-you{f.thanks.this_month === 1 ? "" : "s"} from your home this month</span> : null}
+      <ErrorNote error={error} />
       {toast.node}
-      <FamilyNav />
     </div>
   );
 }
@@ -123,7 +90,7 @@ function SuggestionCard({ f, s, today }: { f: HomeFacts; s: Suggestion; today: s
       </button>
       {(mine || f.me?.role === "admin") && (
         <button className="link" onClick={() => run("drop_suggestion", { p_suggestion: s.id })}>
-          Take it off the Table
+          Remove this suggestion
         </button>
       )}
       <ErrorNote error={error} />
@@ -147,7 +114,7 @@ function SuggestSheet({ f, onClose }: { f: HomeFacts; onClose: () => void }) {
     return (k ? all.filter((d) => normalizeName(`${d.name} ${d.hi ?? ""}`).includes(k)) : all.filter((d) => d.own || d.meals.includes(meal))).slice(0, 40);
   }, [all, q, meal]);
   const suggest = async (d: DishOption) => {
-    const ok = await run("suggest_dish", { p_household: f.household.id, p_date: date, p_meal: meal, p_dish: d.home_dish_id ? { home_dish_id: d.home_dish_id } : { dish_id: d.dish_id } }, `${d.name} is on the Table`);
+    const ok = await run("suggest_dish", { p_household: f.household.id, p_date: date, p_meal: meal, p_dish: d.home_dish_id ? { home_dish_id: d.home_dish_id } : { dish_id: d.dish_id } }, `${d.name} is suggested`);
     if (ok) onClose();
   };
   return (
@@ -190,7 +157,7 @@ function SuggestSheet({ f, onClose }: { f: HomeFacts; onClose: () => void }) {
 const NOTE_WORDS: Record<NoteKind, string> = { out: "I'm out", guest: "Guests", late: "Late, keep my food" };
 
 /** Out tonight, a guest, or late. They change how many eat, and the cook sees the number. */
-function KitchenNotes({ f }: { f: HomeFacts }) {
+export function KitchenNotes({ f }: { f: HomeFacts }) {
   const { run, error, busy } = useRun();
   const now = new Date();
   const today = ist(now).date;

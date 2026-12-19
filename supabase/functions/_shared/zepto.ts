@@ -295,6 +295,19 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
       return { products, always };
     }
 
+    // The Groceries tab: Zepto's own shelf for a search or an aisle, in Zepto's order, adverts left
+    // out. With nothing typed, what this home bought before. Looking never changes the cart.
+    case "shop": {
+      const q = str(body.q).trim().slice(0, 60);
+      const products = await withZepto(d, household, async (z) => {
+        const past = await z.pastItems();
+        const before = new Set(past.map((p) => p.variantId));
+        const found = q ? await z.search(q) : past;
+        return found.filter((p) => !p.isAd).slice(0, 60).map((p) => ({ ...p, bought: before.has(p.variantId) }));
+      });
+      return { products };
+    }
+
     // Add something, swap a line for another pack, or change how many.
     case "put": {
       const p = body.product as ZeptoProduct | undefined;

@@ -6,6 +6,8 @@ import { addDays, dayLabel, isCookDay, ist, mealCard, mealsOfDay, shortDay, week
 import { useSession } from "../lib/session";
 import { MealLine } from "./Home";
 import { FamilyNav, useRun } from "./common";
+import { KitchenNotes, Suggestions, ThankCook } from "./WeekTogether";
+import "./week.css";
 
 /** Sorted reads meals from yesterday to 10 days ahead, so the week view stops there. */
 const AHEAD = 10;
@@ -39,7 +41,7 @@ export function Week() {
       ) : (
         <>
           <h3>Does this week look good?</h3>
-          <span className="small muted">Anyone at home can say yes. The others can still comment on the Table.</span>
+          <span className="small muted">Anyone at home can say yes. The others can still comment on suggestions below.</span>
           <button className="btn" disabled={!planned} onClick={() => run("approve_week", { p_household: f.household.id, p_week_start: start }, "Week approved")}>
             Looks good
           </button>
@@ -82,11 +84,21 @@ export function Week() {
           Next week
         </button>
       </div>
+      {/* Out, late or guests: folded shut until someone needs it, so the meals stay first. */}
+      <details className="fold">
+        <summary>
+          Out, late or guests?
+          <span className="small muted">Tell the kitchen who's eating</span>
+        </summary>
+        <KitchenNotes f={f} />
+      </details>
       {days.map((d) => (
         <WeekDay key={d} f={f} date={d} today={today} />
       ))}
       {days.length < 7 && <p className="small muted center">Days further ahead open here as they come closer.</p>}
       {approvalCard}
+      <Suggestions f={f} />
+      <ThankCook f={f} />
       {toast.node}
       <FamilyNav />
     </div>
