@@ -92,6 +92,12 @@ await page.getByRole("group", { name: "How many Potato" }).getByRole("button", {
 await see("1 item · ₹32");
 await page.getByRole("button", { name: "Remove Potato" }).click();
 await see("Your cart is empty");
+// Sort and filter what is on the shelf.
+await page.getByLabel("Sort by").selectOption("low");
+await page.getByRole("button", { name: "In stock" }).click();
+await see("of ");
+await shot("groceries-sorted");
+await page.getByRole("button", { name: "In stock" }).click();
 await page.getByRole("navigation").getByRole("link", { name: /Groceries/ }).waitFor();
 
 await page.goto(`${APP}/zepto`);
@@ -180,12 +186,42 @@ await page.goto(`${APP}/list`);
 await see("Added by Rekha");
 await shot("list-added-by-cook");
 await page.goto(`${APP}/groceries`);
-await see("Rekha added 1 thing to buy.");
-await shot("groceries-cook-added");
-await click("Add to Zepto cart");
-await see("Added 1 to your Zepto cart.");
+// After 7 pm the evening fill may already have put it in the cart; before that, the family adds it in one tap.
+await page.getByLabel("Search Zepto").waitFor();
+await page.waitForTimeout(1500);
+if (await page.getByText("Rekha added 1 thing to buy.").count()) {
+  await shot("groceries-cook-added");
+  await click("Add to Zepto cart");
+  await see("Added 1 to your Zepto cart.");
+}
 await page.goto(`${APP}/zepto`);
 await see("added by Rekha");
 await shot("cart-added-by-cook");
+
+// An order left unpaid must not take over "View cart": new things open the cart, with a note.
+await click("See Zepto's bill");
+const hold2 = page.getByRole("button", { name: /Hold to pay/ });
+const box2 = await hold2.boundingBox();
+await page.mouse.move(box2.x + box2.width / 2, box2.y + box2.height / 2);
+await page.mouse.down();
+await page.waitForTimeout(1500);
+await page.mouse.up();
+await see("Waiting for your payment");
+await page.goto(`${APP}/groceries`);
+await see("is waiting for payment");
+await page.getByRole("tab", { name: "Vegetables" }).click();
+await page.getByRole("button", { name: "Add Potato" }).click();
+await page.getByRole("link", { name: /View cart/ }).click();
+await see("Order on Zepto");
+await see("is still waiting for payment");
+await see("Potato");
+await shot("cart-with-unpaid-order");
+await page.getByText("is still waiting for payment").click();
+await see("Waiting for your payment");
+await click("Not paying now");
+await see("Order on Zepto");
+await see("Cauliflower");
+await see("Potato");
+await shot("cart-after-drop");
 await browser.close();
 console.log(`Zepto ordering clicked through. ${n} screenshots in ${OUT}/`);

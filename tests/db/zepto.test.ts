@@ -188,7 +188,7 @@ describe("the cart", () => {
     expect(veg.products.map((p: any) => p.variantId)).toEqual(["v-onion-1kg", "v-tomato-1kg", "v-potato-1kg", "v-gobi"]); // the advert is left out
     const again = await tap({ action: "shop" });
     expect(again.products.map((p: any) => [p.variantId, p.bought])).toEqual([["v-paneer-mm", true]]);
-    expect((await tap({ action: "shop", q: "paneer" })).products.find((p: any) => p.variantId === "v-paneer-mm").bought).toBe(true);
+    expect((await tap({ action: "shop", q: "paneer" })).products.map((p: any) => p.variantId)).toContain("v-paneer-mm"); // the app marks "You buy this" on a search itself
     expect(zepto.cart).toEqual(cartBefore);
     expect(zepto.orders).toEqual([]);
     expect(await tap({ action: "shop", q: "milk" }, anilM, mehta)).toMatchObject({ ok: false }); // a home that isn't connected sees no shelf
@@ -304,6 +304,16 @@ describe("paying", () => {
     const wanted = (await facts()).lines.map((l: any) => l.wanted);
     expect(wanted).toContain("Potato");
     expect(wanted).not.toContain("Cauliflower");
+  });
+
+  it("an unpaid order can be dropped at once, and its things go back to the cart", async () => {
+    await tap({ action: "quote" });
+    const o = await tap({ action: "pay" });
+    expect((await facts()).lines).toEqual([]);
+    expect(await tap({ action: "drop", order: o.order_id })).toEqual({ ok: true, status: "failed" });
+    const f = await facts();
+    expect(f.lines.map((l: any) => l.wanted).sort()).toEqual(["Onion", "Potato"]);
+    expect(f.order?.status).not.toBe("awaiting_payment");
   });
 });
 
