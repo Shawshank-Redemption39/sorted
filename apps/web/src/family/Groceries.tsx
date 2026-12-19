@@ -3,20 +3,37 @@
 // three steps. Looking never orders: nothing is bought until someone holds Pay on Zepto's bill.
 //
 // Zepto's connection has a search and nothing else, so an "aisle" is a search Sorted runs for you.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ErrorNote, Top, useToast } from "../components/ui";
 import { useFacts } from "../lib/data";
 import { paiseText, type HomeFacts, type ZeptoFacts, type ZeptoLine, type ZeptoProduct } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
-import { useZepto, zeptoTap } from "../lib/zepto";
+import { useRefreshZepto, useZepto, zeptoTap } from "../lib/zepto";
 import { FamilyNav } from "./common";
 import { Address, Connect, IconSearch, Thumb, lineTotal, perUnit, useTap } from "./Zepto";
 import "./zepto.css";
 
-type ShopProduct = ZeptoProduct & { bought: boolean };
+// `rating` (0 to 5) and `ratingCount` are there only when Zepto sends them.
+type ShopProduct = ZeptoProduct & { bought: boolean; rating?: number | null; ratingCount?: number | null };
+
+type Sort = "zepto" | "rated" | "low" | "high" | "value" | "offer";
+const SORTS: [Sort, string][] = [
+  ["rated", "Top rated"],
+  ["zepto", "Zepto's order"],
+  ["low", "Price: low to high"],
+  ["high", "Price: high to low"],
+  ["value", "Best value per kg or litre"],
+  ["offer", "Biggest discount"],
+];
+const stars = (p: ShopProduct) => (typeof p.rating === "number" && p.rating > 0 ? p.rating : null);
+/** Enough people rated it for the stars to mean something, when Zepto says how many. */
+const trusted = (p: ShopProduct) => stars(p) !== null && (p.ratingCount == null || p.ratingCount >= 20);
+const byRating = (a: ShopProduct, b: ShopProduct) => Number(trusted(b)) - Number(trusted(a)) || (stars(b) ?? 0) - (stars(a) ?? 0) || (b.ratingCount ?? 0) - (a.ratingCount ?? 0);
+const off = (p: ShopProduct) => (p.mrpPaise && p.mrpPaise > p.pricePaise ? (p.mrpPaise - p.pricePaise) / p.mrpPaise : 0);
+const countText = (n: number) => (n >= 1000 ? `${Math.round(n / 100) / 10}k` : String(n));
 
 /** The aisles, and what Sorted types into Zepto's search for each. "" is what this home bought before. */
 const AISLES: [label: string, query: string][] = [
@@ -68,59 +85,123 @@ export function Groceries() {
 
 function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () => void }) {
   const household = f.household.id;
-  const { tap, error } = useTap(household);
+  const { tap, error: tapError } = useTap(household);
+  const refresh = useRefreshZepto();
+  const toast = useToast();
   const [typing, setTyping] = useState("");
   const [term, setTerm] = useState<{ label: string; q: string }>({ label: "Buy again", q: "" });
-  const [changing, setChanging] = useState<string | null>(null); // the one product being added or changed
-  const shelf = useQuery({
-    queryKey: ["zepto-shop", household, term.q],
-    staleTime: 120_000,
-    queryFn: async () => {
-      const r = await zeptoTap<{ products: ShopProduct[] }>(household, "shop", { q: term.q });
-      if (!r.ok) throw new Error(r.error);
-      return r.products;
-    },
-  });
+  const [sort, setSort] = useState<Sort | null>(null); // null: top rated when Zepto sends ratings, else Zepto's order
+  const [only, setOnly] = useState<{ stock: boolean; offer: boolean; four: boolean; mine: boolean; brand: string }>({ stock: false, offer: false, four: false, mine: false, brand: "" });
+  const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+
+  const ask = (q: string) => async () => {
+    const r = await zeptoTap<{ products: ShopProduct[] }>(household, "shop", { q });
+    if (!r.ok) throw new Error(r.error);
+    return r.products;
+  };
+  // What the home bought before: the first shelf, and what marks "You buy this" on every other one.
+  const past = useQuery({ queryKey: ["zepto-shop", household, ""], staleTime: 10 * 60_000, queryFn: ask("") });
+  // The shelf on screen stays while the next one loads, so nothing blanks between aisles.
+  const shelf = useQuery({ queryKey: ["zepto-shop", household, term.q], staleTime: 10 * 60_000, placeholderData: keepPreviousData, queryFn: ask(term.q) });
   // A home that has bought nothing through Zepto yet starts in the vegetable aisle.
   useEffect(() => {
-    if (term.q === "" && shelf.data && shelf.data.length === 0) setTerm({ label: AISLES[1]![0], q: AISLES[1]![1] });
-  }, [term.q, shelf.data]);
+    if (term.q === "" && past.data && past.data.length === 0) setTerm({ label: AISLES[1]![0], q: AISLES[1]![1] });
+  }, [term.q, past.data]);
+  useEffect(() => setOnly((o) => ({ ...o, brand: "" })), [term.q]);
 
-  const inCart = new Map(z.lines.map((l) => [l.variant_id, l]));
+  // ---- The cart: a tap shows at once; Zepto is told a moment later, once for however many taps. ----
+  const [want, setWant] = useState<Record<string, { n: number; p: ShopProduct }>>({}); // how many of a product the person has asked for, not yet confirmed
+  const wantRef = useRef(want);
+  wantRef.current = want;
+  const linesRef = useRef(z.lines);
+  linesRef.current = z.lines;
+  const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const sending = useRef<Promise<unknown>>(Promise.resolve());
+  const send = (id: string) => {
+    sending.current = sending.current.then(async () => {
+      const w = wantRef.current[id];
+      if (!w) return;
+      const line = linesRef.current.find((l) => l.variant_id === id);
+      const { bought: _b, ...product } = w.p;
+      const r = w.n > 0 ? await zeptoTap(household, "put", { product, quantity: w.n, wanted: line?.wanted ?? w.p.name }) : line ? await zeptoTap(household, "remove", { line: line.id }) : { ok: true as const };
+      if (!r.ok) setError(r.error);
+      await refresh();
+      // Nothing newer was tapped meanwhile: the cart Zepto confirmed is the one to show.
+      if (wantRef.current[id]?.n === w.n) {
+        delete timers.current[id];
+        setWant(({ [id]: _done, ...rest }) => rest);
+      }
+    });
+  };
+  const setQty = (p: ShopProduct, n: number) => {
+    setError(null);
+    setWant((w) => ({ ...w, [p.variantId]: { n, p } }));
+    clearTimeout(timers.current[p.variantId]);
+    timers.current[p.variantId] = setTimeout(() => send(p.variantId), 300);
+  };
+  // Leaving the page (View cart) sends whatever is still waiting, straight away.
+  useEffect(
+    () => () => {
+      for (const id of Object.keys(timers.current)) {
+        clearTimeout(timers.current[id]);
+        if (wantRef.current[id]) send(id);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const lineOf = new Map(z.lines.map((l) => [l.variant_id, l]));
+  const qty = (id: string) => want[id]?.n ?? lineOf.get(id)?.quantity ?? 0;
+  const changed = Object.entries(want);
+  const total = lineTotal(z.lines) + changed.reduce((sum, [id, w]) => sum + w.n * w.p.pricePaise - (lineOf.get(id) ? lineOf.get(id)!.quantity * lineOf.get(id)!.price_paise : 0), 0);
+  const count = z.lines.reduce((n, l) => n + l.quantity, 0) + changed.reduce((n, [id, w]) => n + w.n - (lineOf.get(id)?.quantity ?? 0), 0);
+
   const covered = new Set(z.lines.map((l) => l.list_row));
   const toBuy = f.list.filter((r) => !r.bought_at && !covered.has(r.id));
   const fromCook = toBuy.filter((r) => r.source === "cook");
   const cook = fromCook[0]?.added_by ?? "Your cook";
-  const toast = useToast();
-  const addHers = () =>
-    during("cook", async () => {
-      const r = await tap<{ added: number; not_found: string[] }>("build", { rows: fromCook.map((x) => x.id) });
-      if (!r) return;
-      const miss = r.not_found.length ? ` Couldn't find: ${r.not_found.map(plain).join(", ")}.` : "";
-      toast.show({ text: r.added ? `Added ${r.added} to your Zepto cart.${miss}` : `Nothing added.${miss}` });
-    });
+  const addHers = async () => {
+    setAdding(true);
+    const r = await tap<{ added: number; not_found: string[] }>("build", { rows: fromCook.map((x) => x.id) });
+    setAdding(false);
+    if (!r) return;
+    const miss = r.not_found.length ? ` Couldn't find: ${r.not_found.map(plain).join(", ")}.` : "";
+    toast.show({ text: r.added ? `Added ${r.added} to your Zepto cart.${miss}` : `Nothing added.${miss}` });
+  };
   const waiting = z.order?.status === "awaiting_payment" ? z.order : null;
-  const total = lineTotal(z.lines);
-  const count = z.lines.reduce((n, l) => n + l.quantity, 0);
 
   const search = () => {
     const q = typing.trim();
     if (q.length >= 2) setTerm({ label: q, q });
   };
-  const during = async (id: string, run: () => Promise<unknown>) => {
-    if (changing) return;
-    setChanging(id);
-    await run();
-    setChanging(null);
-  };
-  const add = (p: ShopProduct) =>
-    during(p.variantId, () => {
-      const { bought: _b, ...product } = p;
-      return tap("put", { product, quantity: 1, wanted: p.name });
-    });
-  const step = (l: ZeptoLine, by: number) => during(l.variant_id, () => (l.quantity + by < 1 ? tap("remove", { line: l.id }) : tap("qty", { line: l.id, quantity: l.quantity + by })));
 
-  const products = shelf.data ?? [];
+  // ---- What is on the shelf, as sorted and filtered ----
+  const boughtIds = useMemo(() => new Set((past.data ?? []).map((p) => p.variantId)), [past.data]);
+  const all = useMemo(() => (shelf.data ?? []).map((p) => ({ ...p, bought: p.bought || boughtIds.has(p.variantId) })), [shelf.data, boughtIds]);
+  const rated = all.some((p) => stars(p) !== null);
+  const brands = useMemo(() => [...new Set(all.map((p) => p.brand).filter((b): b is string => Boolean(b)))].sort(), [all]);
+  const sorting: Sort = sort === "rated" && !rated ? "zepto" : sort ?? (rated && term.q !== "" ? "rated" : "zepto");
+  const best = useMemo(() => (rated ? [...all].filter((p) => p.inStock && trusted(p)).sort(byRating)[0]?.variantId : undefined), [all, rated]);
+  const products = useMemo(() => {
+    const list = all.filter((p) => (!only.stock || p.inStock) && (!only.offer || off(p) > 0) && (!only.four || (stars(p) ?? 0) >= 4) && (!only.mine || p.bought) && (!only.brand || p.brand === only.brand));
+    const value = (p: ShopProduct) => perUnit(p)?.value ?? Infinity;
+    const sorts: Record<Sort, ((a: ShopProduct, b: ShopProduct) => number) | null> = {
+      zepto: null,
+      rated: byRating,
+      low: (a, b) => a.pricePaise - b.pricePaise,
+      high: (a, b) => b.pricePaise - a.pricePaise,
+      value: (a, b) => value(a) - value(b),
+      offer: (a, b) => off(b) - off(a),
+    };
+    const by = sorts[sorting];
+    // Out of stock always goes last, whatever the order.
+    return (by ? [...list].sort(by) : list).sort((a, b) => Number(b.inStock) - Number(a.inStock));
+  }, [all, only, sorting]);
+  const filtering = only.stock || only.offer || only.four || only.mine || only.brand !== "";
+  const loading = shelf.isPending || shelf.isPlaceholderData;
+  const toggle = (k: "stock" | "offer" | "four" | "mine") => setOnly((o) => ({ ...o, [k]: !o[k] }));
+
   return (
     <>
       <Top title="Groceries" />
@@ -131,7 +212,7 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
         </button>
       </span>
       {waiting && (
-        <Link className="zp-banner" to="/zepto" style={{ textDecoration: "none", color: "inherit" }}>
+        <Link className="zp-banner" to="/zepto?order=waiting" style={{ textDecoration: "none", color: "inherit" }}>
           <b>An order of {paiseText(waiting.total_paise)} is waiting for payment.</b> Tap to pay Zepto.
         </Link>
       )}
@@ -170,8 +251,8 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
             </b>{" "}
             {fromCook.map((r) => plain(r.name)).join(", ")}.
           </span>
-          <button className="zp-add" style={{ alignSelf: "flex-start" }} disabled={changing !== null} onClick={addHers}>
-            {changing === "cook" ? "Adding…" : "Add to Zepto cart"}
+          <button className="zp-add" style={{ alignSelf: "flex-start" }} disabled={adding} onClick={addHers}>
+            {adding ? "Adding…" : "Add to Zepto cart"}
           </button>
         </div>
       )}
@@ -194,29 +275,86 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
           </div>
         </div>
       )}
-      <span className="zp-lbl" aria-live="polite">
-        {shelf.isLoading ? `Asking Zepto for ${term.label.toLowerCase()}…` : term.q === "" ? "What you bought from Zepto before" : `${term.label} · ${products.length} on Zepto now`}
-      </span>
+      <div className="zp-shelfhead">
+        <span className="zp-lbl" aria-live="polite">
+          {loading
+            ? `Asking Zepto for ${term.label.toLowerCase()}…`
+            : term.q === ""
+              ? "What you bought from Zepto before"
+              : `${term.label} · ${filtering ? `${products.length} of ${all.length}` : all.length} on Zepto now`}
+        </span>
+        {all.length > 1 && (
+          <div className="zp-aisles zp-filters" aria-label="Sort and filter">
+            <select className="zp-chip" aria-label="Sort by" value={sorting} onChange={(e) => setSort(e.target.value as Sort)}>
+              {SORTS.filter(([k]) => k !== "rated" || rated).map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            {rated && (
+              <button className={`zp-chip${only.four ? " on" : ""}`} aria-pressed={only.four} onClick={() => toggle("four")}>
+                4★ and up
+              </button>
+            )}
+            <button className={`zp-chip${only.offer ? " on" : ""}`} aria-pressed={only.offer} onClick={() => toggle("offer")}>
+              On offer
+            </button>
+            <button className={`zp-chip${only.stock ? " on" : ""}`} aria-pressed={only.stock} onClick={() => toggle("stock")}>
+              In stock
+            </button>
+            {term.q !== "" && all.some((p) => p.bought) && (
+              <button className={`zp-chip${only.mine ? " on" : ""}`} aria-pressed={only.mine} onClick={() => toggle("mine")}>
+                You buy this
+              </button>
+            )}
+            {brands.length > 1 && (
+              <select className={`zp-chip${only.brand ? " on" : ""}`} aria-label="Brand" value={only.brand} onChange={(e) => setOnly((o) => ({ ...o, brand: e.target.value }))}>
+                <option value="">All brands</option>
+                {brands.map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        )}
+      </div>
       {shelf.error ? <div className="error">{friendlyError(shelf.error)}</div> : null}
-      {shelf.isLoading && (
+      {shelf.isPending && (
         <div className="zp-grid" aria-hidden="true">
           {[0, 1, 2, 3].map((n) => (
             <div key={n} className="zp-prod ghost" />
           ))}
         </div>
       )}
-      {!shelf.isLoading && !shelf.error && products.length === 0 && <div className="zp-card pad zp-sub">Zepto has nothing for "{term.label}" near you right now. Try another word or an aisle.</div>}
-      <div className="zp-grid">
+      {!loading && !shelf.error && all.length === 0 && <div className="zp-card pad zp-sub">Zepto has nothing for "{term.label}" near you right now. Try another word or an aisle.</div>}
+      {!loading && all.length > 0 && products.length === 0 && (
+        <div className="zp-card pad zp-sub">
+          Nothing here matches those filters.{" "}
+          <button className="zp-link" onClick={() => setOnly({ stock: false, offer: false, four: false, mine: false, brand: "" })}>
+            Clear filters
+          </button>
+        </div>
+      )}
+      <div className={`zp-grid${shelf.isPlaceholderData ? " stale" : ""}`}>
         {products.map((p, n) => {
-          const line = inCart.get(p.variantId);
+          const have = qty(p.variantId);
           const per = perUnit(p);
-          const busy = changing === p.variantId;
+          const star = stars(p);
           return (
-            <div key={p.variantId} className={`zp-prod${busy ? " busy" : ""}${p.inStock ? "" : " out"}`}>
+            <div key={p.variantId} className={`zp-prod${p.inStock ? "" : " out"}`}>
               <Thumb src={p.image} n={n} lg />
               <strong>{p.name}</strong>
               <span className="zp-sub">{[p.pack, per?.text].filter(Boolean).join(" · ")}</span>
-              {p.bought && <span className="zp-badge">You buy this</span>}
+              {star !== null && (
+                <span className="zp-stars" aria-label={`Rated ${star.toFixed(1)} out of 5`}>
+                  ★ {star.toFixed(1)}
+                  {p.ratingCount ? <i> ({countText(p.ratingCount)})</i> : null}
+                </span>
+              )}
+              {p.bought ? <span className="zp-badge">You buy this</span> : p.variantId === best ? <span className="zp-badge top">Top rated</span> : null}
               <div className="foot">
                 <span className="zp-price">
                   {paiseText(p.pricePaise)}
@@ -224,18 +362,18 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
                 </span>
                 {!p.inStock ? (
                   <span className="zp-sub">Out of stock</span>
-                ) : line ? (
+                ) : have > 0 ? (
                   <span className="zp-qty" role="group" aria-label={`How many ${p.name}`}>
-                    <button disabled={changing !== null} onClick={() => step(line, -1)} aria-label={line.quantity > 1 ? "One less" : `Remove ${p.name}`}>
+                    <button onClick={() => setQty(p, have - 1)} aria-label={have > 1 ? "One less" : `Remove ${p.name}`}>
                       −
                     </button>
-                    <b>{line.quantity}</b>
-                    <button disabled={changing !== null || line.quantity >= 20} onClick={() => step(line, 1)} aria-label="One more">
+                    <b>{have}</b>
+                    <button disabled={have >= 20} onClick={() => setQty(p, have + 1)} aria-label="One more">
                       +
                     </button>
                   </span>
                 ) : (
-                  <button className="zp-add" disabled={changing !== null} onClick={() => add(p)} aria-label={`Add ${p.name}`}>
+                  <button className="zp-add" onClick={() => setQty(p, 1)} aria-label={`Add ${p.name}`}>
                     Add
                   </button>
                 )}
@@ -244,8 +382,8 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
           );
         })}
       </div>
-      <ErrorNote error={error} />
-      {z.lines.length > 0 ? (
+      <ErrorNote error={error ?? tapError} />
+      {count > 0 ? (
         <Link className="zp-cartbar" to="/zepto">
           <span>
             <b>

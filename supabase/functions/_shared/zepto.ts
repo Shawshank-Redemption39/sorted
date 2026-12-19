@@ -153,7 +153,26 @@ async function open(d: ZeptoDeps, household: string): Promise<{ zepto: Zepto; ro
       throw e;
     }
   }
-  return { zepto: new Zepto(new McpSession(mcpUrl(d), conn.access_token, d.fetch), conn.device_id, row.address_id), row };
+  return { zepto: talk(d, household, conn, row.address_id), row };
+}
+
+/**
+ * The home's open conversation with Zepto, kept while this server instance is warm. Opening one
+ * costs three trips to Zepto (hello, hello again, which address); with it kept, a search is one.
+ * A new sign-in, a refreshed token or a new address starts a fresh one, and Zepto dropping it is
+ * handled where the question is asked.
+ */
+const TALKS = new Map<string, { zepto: Zepto; fetch: typeof fetch; at: number }>();
+const TALK_FOR = 10 * 60_000;
+function talk(d: ZeptoDeps, household: string, conn: Connection, address: string | null): Zepto {
+  const key = `${mcpUrl(d)}|${household}|${conn.access_token}|${conn.device_id}|${address ?? ""}`;
+  const t = Date.now();
+  const have = TALKS.get(key);
+  if (have && have.fetch === d.fetch && t - have.at < TALK_FOR) return have.zepto;
+  for (const [k, v] of TALKS) if (t - v.at >= TALK_FOR || k.startsWith(`${mcpUrl(d)}|${household}|`)) TALKS.delete(k);
+  const zepto = new Zepto(new McpSession(mcpUrl(d), conn.access_token, d.fetch), conn.device_id, address);
+  TALKS.set(key, { zepto, fetch: d.fetch, at: t });
+  return zepto;
 }
 
 async function lost(d: ZeptoDeps, household: string): Promise<never> {
@@ -302,10 +321,10 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
     case "shop": {
       const q = str(body.q).trim().slice(0, 60);
       const products = await withZepto(d, household, async (z) => {
-        const past = await z.pastItems();
-        const before = new Set(past.map((p) => p.variantId));
-        const found = q ? await z.search(q) : past;
-        return found.filter((p) => !p.isAd).slice(0, 60).map((p) => ({ ...p, bought: before.has(p.variantId) }));
+        // One trip to Zepto either way: a search, or what the home bought before. The app marks
+        // "bought before" on a search itself, from the Buy again shelf it already holds.
+        const found = q ? await z.search(q) : await z.pastItems();
+        return found.filter((p) => !p.isAd).slice(0, 60).map((p) => ({ ...p, bought: !q }));
       });
       return { products };
     }
@@ -392,6 +411,24 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
       const o = (await d.rpc<{ id: string; household_id: string; zepto_order_id: string }[]>("zepto_srv_orders_waiting", {})).find((x) => x.household_id === household && x.id === str(body.order));
       if (!o) return { status: "settled" };
       return { status: await checkOrder(d, o) };
+    }
+
+    // "Not paying now": the unpaid order is dropped at once and its things go back to the cart,
+    // the same as when nobody pays for 30 minutes. If Zepto already has the money, it is paid.
+    case "drop": {
+      const o = (await d.rpc<{ id: string; household_id: string; zepto_order_id: string }[]>("zepto_srv_orders_waiting", {})).find((x) => x.household_id === household && x.id === str(body.order));
+      if (!o) return { status: "settled" };
+      let status = "awaiting_payment";
+      try {
+        status = await checkOrder(d, o);
+      } catch {
+        /* Zepto didn't answer: the order is still dropped here */
+      }
+      if (status === "awaiting_payment") {
+        await d.rpc("zepto_srv_order_status", { p_order: o.id, p_status: "failed", p_zepto_status: `Dropped by ${member.name}` });
+        status = "failed";
+      }
+      return { status };
     }
 
     // For checking what Zepto offers after a change on its side. Admins only; no one's details.

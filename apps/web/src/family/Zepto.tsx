@@ -91,11 +91,28 @@ export function Zepto() {
   let body: ReactNode;
   if (!z.connected || z.needs_signin) body = <Connect f={f} z={z} failed={signin === "failed"} onBack={home} onDone={() => setParams({}, { replace: true })} />;
   else if (!z.has_address || view.at === "address") body = <Address f={f} first={!z.has_address} onBack={z.has_address ? cart : home} onClose={cart} />;
-  else if (waiting) body = <PayNow f={f} order={waiting} onBack={home} />;
+  // An unpaid order takes the screen only when the cart is empty or the person asked for it:
+  // "View cart" with new things in the cart must open the cart.
+  else if (waiting && (!z.lines.length || params.get("order") === "waiting")) body = <PayNow f={f} order={waiting} onBack={z.lines.length ? () => setParams({}, { replace: true }) : home} />;
   else if (paid && !z.lines.length && !orderMore) body = <Paid f={f} order={paid} onMore={() => setOrderMore(true)} />;
   else if (view.at === "brand" && z.lines.some((l) => l.id === view.line.id)) body = <Brand f={f} line={z.lines.find((l) => l.id === view.line.id)!} onBack={cart} />;
   else if (view.at === "pay" && z.lines.length) body = <Pay f={f} z={z} quote={view.quote} onBack={cart} />;
-  else body = <Cart f={f} z={z} onBack={home} go={setView} />;
+  else
+    body = (
+      <Cart
+        f={f}
+        z={z}
+        onBack={home}
+        go={setView}
+        note={
+          waiting && (
+            <button className="zp-banner" style={{ border: 0, textAlign: "left", font: "inherit", cursor: "pointer" }} onClick={() => setParams({ order: "waiting" }, { replace: true })}>
+              <b>An earlier order of {paiseText(waiting.total_paise)} is still waiting for payment.</b> Tap to pay it, or to drop it and put its things back in this cart.
+            </button>
+          )
+        }
+      />
+    );
   // The ordering screens have no bottom bar, as in the mockups: one job, and nothing moving under the thumb.
   const done = Boolean(z.connected && !z.needs_signin && z.has_address && !waiting && paid && !z.lines.length && !orderMore);
   return (
@@ -276,7 +293,7 @@ function reason(f: HomeFacts, l: ZeptoLine): string | null {
   return l.product_name.toLowerCase().includes(want) ? null : `for ${want}`;
 }
 
-function Cart({ f, z, onBack, go }: { f: HomeFacts; z: ZeptoFacts; onBack: () => void; go: (v: View) => void }) {
+function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack: () => void; go: (v: View) => void; note?: ReactNode }) {
   const { tap, busy, error, setError } = useTap(f.household.id);
   const toast = useToast();
   const refresh = useRefreshZepto();
@@ -343,6 +360,7 @@ function Cart({ f, z, onBack, go }: { f: HomeFacts; z: ZeptoFacts; onBack: () =>
   return (
     <>
       <ZTop title="Order on Zepto" onBack={onBack} />
+      {note}
       {z.lines.length > 0 && (
         <div className="zp-banner">
           {bySorted ? (
@@ -742,6 +760,13 @@ function Pay({ f, z, quote, onBack }: { f: HomeFacts; z: ZeptoFacts; quote: Zept
 function PayNow({ f, order, onBack }: { f: HomeFacts; order: ZeptoOrderFacts; onBack: () => void }) {
   const refresh = useRefreshZepto();
   const [qr, setQr] = useState<string | null>(null);
+  const [dropping, setDropping] = useState(false);
+  const drop = async () => {
+    setDropping(true);
+    await zeptoTap(f.household.id, "drop", { order: order.id });
+    await refresh();
+    setDropping(false);
+  };
   useEffect(() => {
     if (order.pay_link) void QRCode.toDataURL(order.pay_link, { margin: 1, width: 440, color: { dark: "#1c1a16", light: "#ffffff" } }).then(setQr);
   }, [order.pay_link]);
@@ -782,7 +807,10 @@ function PayNow({ f, order, onBack }: { f: HomeFacts; order: ZeptoOrderFacts; on
       ) : (
         <div className="zp-banner">Zepto placed the order but didn't send a payment link. Open the Zepto app to pay for it there.</div>
       )}
-      <p className="zp-cap">Money goes from you straight to Zepto. If nobody pays in 30 minutes, the order is dropped and the things go back to the cart.</p>
+      <button className="zp-btn ghost" disabled={dropping} onClick={drop}>
+        {dropping ? "Putting it back…" : "Not paying now · back to cart"}
+      </button>
+      <p className="zp-cap">Money goes from you straight to Zepto. If nobody pays in 30 minutes, the order is dropped and the things go back to the cart. Once you drop an order, don't pay its old link.</p>
     </>
   );
 }
