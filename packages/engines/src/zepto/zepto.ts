@@ -281,7 +281,7 @@ export function fillNotice(added: number, totalPaise: number, notFound: string[]
 export function reminderNotice(count: number, cook: string): { title: string; body: string } {
   return {
     title: `${things(count)} still in your Zepto cart, not paid`,
-    body: `${cook} comes within the hour. Pay now and Zepto usually reaches before she starts.`,
+    body: `${cook} comes within the hour. Pay now and Zepto usually reaches before cooking starts.`,
   };
 }
 

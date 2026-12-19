@@ -14,7 +14,7 @@ export function Welcome() {
       <div className="hero">
         <div className="logo">S</div>
         <h2>Your kitchen, sorted.</h2>
-        <p className="muted">You pick the food in the app. Your cook checks the ingredients on WhatsApp during her visit. You buy what's missing. No more last-minute phone call.</p>
+        <p className="muted">You pick the food in the app. Your cook checks the ingredients on WhatsApp during the visit. You buy what's missing. No more last-minute phone call.</p>
       </div>
       <div style={{ flex: 1 }} />
       <div className="stack">

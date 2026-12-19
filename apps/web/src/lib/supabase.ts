@@ -31,5 +31,9 @@ export function ensureSession(): Promise<string> {
 export function friendlyError(e: unknown): string {
   const msg = (e as { message?: string })?.message ?? String(e);
   if (/Failed to fetch|NetworkError|network/i.test(msg)) return "No internet right now. We'll try again when you're back online.";
-  return msg;
+  // A few older database messages say "her". The cook is gender neutral unless the home says otherwise.
+  return msg
+    .replace("Use her 10-digit mobile number", "Use the cook's 10-digit mobile number")
+    .replace("Add her name", "Add the cook's name")
+    .replace("Add how much you pay her first", "Add how much you pay your cook first");
 }

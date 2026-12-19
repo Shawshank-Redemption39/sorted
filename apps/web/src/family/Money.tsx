@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { Chip, ErrorNote, Sheet, Top } from "../components/ui";
 import { useFacts } from "../lib/data";
-import { ist, monthName, payDue, payNote, rupeesText, upiLink, type HomeFacts, type PayMonth } from "../lib/engines";
+import { ist, monthName, payDue, payNote, pronouns, rupeesText, upiLink, type HomeFacts, type PayMonth } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { FamilyNav, useRun } from "./common";
 import { GrocerySpend } from "./Zepto";
@@ -29,7 +29,7 @@ export function Money() {
       <Top title="Money" />
       <FoodWeek />
       {!f.cook ? (
-        <div className="note">Add your cook in Settings to keep her pay here.</div>
+        <div className="note">Add your cook in Settings to keep the cook's pay here.</div>
       ) : (
         <>
           <div className="section-title">{cook}'s pay</div>
@@ -130,6 +130,7 @@ function PayAmount({ value, onChange, onSave, busy }: { value: string; onChange:
 function PayPanel({ f, month }: { f: HomeFacts; month: PayMonth }) {
   const { run, error, busy, toast } = useRun();
   const cook = f.cook!.name;
+  const p = pronouns(f.cook?.gender);
   const upi = f.pay?.upi_id ?? null;
   const amount = month.amount_inr ?? f.pay?.monthly_inr ?? 0;
   const note = payNote(f.household.name, month.month);
@@ -152,7 +153,7 @@ function PayPanel({ f, month }: { f: HomeFacts; month: PayMonth }) {
   };
 
   const mark = async () => {
-    if (await run("mark_cook_paid", { p_household: f.household.id, p_month: month.month, p_method: method, p_amount_inr: amount }, `Marked as paid. ${cook} sees it in her Hisaab.`)) setAsking(false);
+    if (await run("mark_cook_paid", { p_household: f.household.id, p_month: month.month, p_method: method, p_amount_inr: amount }, `Marked as paid. ${cook} sees it in ${p.their} Hisaab.`)) setAsking(false);
   };
 
   return (
@@ -175,7 +176,7 @@ function PayPanel({ f, month }: { f: HomeFacts; month: PayMonth }) {
         </>
       ) : (
         <div className="note">
-          {cook} hasn't added her UPI ID yet. She can add it in her Hisaab tab. You can still pay in cash, or by UPI to her number, and mark it here.
+          {cook} hasn't added {p.their} UPI ID yet. {p.They} can add it in {p.their} Hisaab tab. You can still pay in cash, or by UPI to {p.their} number, and mark it here.
         </div>
       )}
       <button className="btn secondary" onClick={() => setAsking(true)}>
@@ -198,7 +199,7 @@ function PayPanel({ f, month }: { f: HomeFacts; month: PayMonth }) {
           <button className="btn" disabled={busy} onClick={mark}>
             Mark as paid
           </button>
-          <span className="small muted center">Sorted never touches the money. {cook} ticks “Mil gaya” when it reaches her.</span>
+          <span className="small muted center">Sorted never touches the money. {cook} ticks “Mil gaya” when it reaches {p.them}.</span>
         </Sheet>
       )}
       {toast.node}

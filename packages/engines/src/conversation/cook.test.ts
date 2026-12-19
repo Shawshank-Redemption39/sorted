@@ -115,7 +115,7 @@ describe("a visit", () => {
   it("nothing picked for tomorrow: she is told, and the family gets 30 minutes", () => {
     const d = say("Sharma", sharma(week().slice(0, 2)), at(16, "10:32"));
     expect(d.replies[1]!.body).toBe("*Sharma ghar*: Kal (Guruvaar) ka menu abhi tay nahi hua. Ghar wale tay karenge to yahin bata denge.");
-    expect(d.actions.at(-1)).toMatchObject({ type: "event", title: "Rekha is here now", body: "Pick Thursday's food in the next 30 minutes and she can check it before she leaves." });
+    expect(d.actions.at(-1)).toMatchObject({ type: "event", title: "Rekha is here now", body: "Pick Thursday's food in the next 30 minutes and they can check it before leaving." });
     expect(d.question).toBeNull();
   });
 

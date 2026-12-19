@@ -4,7 +4,7 @@
 import { useMemo, useState } from "react";
 import { Chip, ErrorNote, Sheet, Stepper } from "../components/ui";
 import { useCatalog, useFacts, useHomeDishes, type DishOption } from "../lib/data";
-import { addDays, dayLabel, isCookDay, ist, normalizeName, shortDay, type HomeFacts, type Meal, type NoteKind, type Suggestion } from "../lib/engines";
+import { addDays, dayLabel, isCookDay, ist, normalizeName, pronouns, shortDay, type HomeFacts, type Meal, type NoteKind, type Suggestion } from "../lib/engines";
 import { cookOf, isNotAgain, useRun } from "./common";
 
 /** Suggested dishes: anyone suggests, anyone comments, anyone adds one to the plan. */
@@ -45,9 +45,9 @@ export function ThankCook({ f }: { f: HomeFacts }) {
   return (
     <div className="card">
       <h3>Thank {cook}</h3>
-      <span className="small muted">She sees how many thank-yous came from {f.household.name} this month, in her Hisaab. Never a message from Sorted.</span>
+      <span className="small muted">{cook[0]!.toUpperCase() + cook.slice(1)} sees how many thank-yous came from {f.household.name} this month, in {pronouns(f.cook?.gender).their} Hisaab. Never a message from Sorted.</span>
       {f.thanks?.mine_today ? (
-        <span className="line go">✓ You thanked her today</span>
+        <span className="line go">✓ You thanked {pronouns(f.cook?.gender).them} today</span>
       ) : (
         <button className="btn secondary" disabled={busy || !f.cook} onClick={() => run("thank_cook", { p_household: f.household.id }, `Thank-you sent to ${cook}`)}>
           Thank {cook}

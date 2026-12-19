@@ -253,7 +253,7 @@ describe("her taps run the bot's own steps", () => {
     expect((await tap({ type: "leave", date: tomorrow, household_ids: [sharma] })).ok).toBe(true);
     const f = await homeFacts(priya, sharma);
     expect(f.schedule?.leave_dates).toEqual([tomorrow]);
-    expect(f.events[0]!.body).toContain("She said so in the app.");
+    expect(f.events[0]!.body).toContain("They said so in the app.");
     expect((await homeFacts(anil, mehta)).schedule?.leave_dates).toEqual([]);
   });
 
