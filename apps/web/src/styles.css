@@ -434,3 +434,7 @@ body:has(.nav) .page:has(.bottom-bar) { padding-bottom: calc(270px + env(safe-ar
 .mini-bars .bar-col span { font-size: 10px; font-weight: 700; color: var(--muted); }
 .mini-bars .bar { max-width: 14px; border-radius: 4px; }
 .plate-line { font-size: 12.5px; font-weight: 650; color: var(--muted); }
+
+/* Pick food: "not cooking" and staples come first, kept compact */
+.card.not-cooking, .card.staples { padding: 12px 14px; gap: 8px; }
+.card.staples .chips .chip { font-weight: 700; }

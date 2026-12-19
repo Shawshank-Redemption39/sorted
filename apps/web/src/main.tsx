@@ -6,6 +6,18 @@ import { App } from "./App";
 import { SessionProvider } from "./lib/session";
 import "./styles.css";
 
+// When a new version is published, the new service worker takes over and the
+// page reloads once, so nobody keeps seeing yesterday's app until they fully
+// close it. The first install (no old version yet) doesn't reload.
+if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (reloaded) return;
+    reloaded = true;
+    window.location.reload();
+  });
+}
+
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true, staleTime: 10_000 } },
 });
