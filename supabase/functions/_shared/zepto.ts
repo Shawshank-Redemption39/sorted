@@ -24,7 +24,7 @@ import {
 } from "../../../packages/engines/src/zepto/index.ts";
 import { authorizeUrl, challengeFor, discover, exchangeCode, randomText, refresh, register, resourceOf, SignInExpired, ZEPTO_MCP_URL, type AuthServer, type Tokens } from "../../../packages/connectors/src/zepto/oauth.ts";
 import { McpError, McpSession } from "../../../packages/connectors/src/zepto/mcp.ts";
-import { Zepto, type CartChange } from "../../../packages/connectors/src/zepto/client.ts";
+import { Zepto, type CartChange, type ZeptoCartRow } from "../../../packages/connectors/src/zepto/client.ts";
 import { seal, unseal } from "../../../packages/connectors/src/zepto/seal.ts";
 
 export interface ZeptoDeps {
@@ -295,7 +295,25 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
       const a = all.find((x) => x.id === str(body.id));
       if (!a) throw new Sorry("That address is no longer saved in Zepto. Pick another.");
       await d.rpc("zepto_srv_update", { p_household: household, p_address_id: a.id, p_address_label: a.label === "Address" && a.line ? a.line.slice(0, 40) : a.label, p_clear_quote: true });
-      return {};
+      // One Zepto account serves one home: any other home on this account is disconnected, and
+      // what it had put in the shared Zepto cart is taken out, so this home starts clean.
+      const claim = await d.rpc<{ homes: number; lines: Line[] }>("zepto_srv_claim", { p_household: household, p_addresses: all.map((x) => x.id) });
+      if (claim.lines.length) {
+        try {
+          await withZepto(d, household, (z) => z.setCart(claim.lines.map((l) => change(l, 0))));
+        } catch (e) {
+          d.log?.("zepto: could not clear the other home's lines", e instanceof Error ? e.message : e);
+        }
+      }
+      if (claim.homes > 0) {
+        await d.rpc("zepto_srv_tell", {
+          p_household: household,
+          p_title: "This Zepto account is now used only here",
+          p_body: "It was connected to another Sorted home before. That home has been disconnected, and what it had put in the Zepto cart was taken out.",
+          p_dedupe: null,
+        });
+      }
+      return { took_over: claim.homes > 0 };
     }
 
     case "build":
@@ -365,7 +383,8 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
     }
 
     case "remove": {
-      const old = (await lines()).find((l) => l.id === str(body.line));
+      // By its line, or by the product itself (the shelf knows the product before it knows the line).
+      const old = (await lines()).find((l) => l.id === str(body.line) || (body.variant && l.variant_id === str(body.variant)));
       if (!old) return {};
       await withZepto(d, household, (z) => z.setCart([change(old, 0)]));
       await d.rpc("zepto_srv_line_remove", { p_household: household, p_line: old.id });
@@ -376,10 +395,39 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
     case "quote": {
       const cart = await lines();
       if (!cart.length) throw new Sorry("The cart is empty.");
-      const bill = await withZepto(d, household, (z) => z.bill());
-      const quote = { cart_key: cartKey(asCart(cart)), total_paise: bill.totalPaise, at: now(d).toISOString(), bill: bill.lines, methods: bill.methods };
+      const { bill, others } = await withZepto(d, household, async (z) => {
+        // Look in the real Zepto cart first. Sorted's own things must be there in the same numbers
+        // (put right if not), and anything else in it is named on the bill, never hidden in the total.
+        const inZepto = await z.cart();
+        const mine = new Set(cart.map((l) => l.variant_id));
+        const fix = inZepto ? cart.filter((l) => (inZepto.find((r) => r.variantId === l.variant_id)?.quantity ?? 0) !== l.quantity) : [];
+        if (fix.length) await z.setCart(fix.map((l) => change(l, l.quantity)));
+        return { bill: await z.bill(), others: (inZepto ?? []).filter((r) => !mine.has(r.variantId)) };
+      });
+      const quote = { cart_key: cartKey(asCart(cart)), total_paise: bill.totalPaise, at: now(d).toISOString(), bill: bill.lines, methods: bill.methods, others };
       await d.rpc("zepto_srv_update", { p_household: household, p_quote: quote });
       return { quote, items_paise: cartTotalPaise(asCart(cart)) };
+    }
+
+    // The person taps "Remove" under the things on the bill that are not from this order:
+    // the ones the last bill named, and only those, leave the Zepto cart.
+    case "clear_others": {
+      await withZepto(d, household, async (z, row) => {
+        // One of them when the tap names it, otherwise all of them.
+        const others = ((row.quote as { others?: ZeptoCartRow[] } | null)?.others ?? []).filter((o) => !body.variant || o.variantId === str(body.variant)).slice(0, 40);
+        await z.setCart(others.map((o) => ({ variantId: o.variantId, storeProductId: o.storeProductId ?? o.variantId, pricePaise: o.pricePaise ?? 0, name: o.name, pack: o.pack, quantity: 0 })));
+      });
+      await d.rpc("zepto_srv_update", { p_household: household, p_clear_quote: true });
+      return {};
+    }
+
+    // Before disconnecting: what Sorted put in the Zepto cart comes out of it, so nothing is left
+    // there that Sorted no longer shows. The person's own things stay.
+    case "empty": {
+      const cart = await lines();
+      if (cart.length) await withZepto(d, household, (z) => z.setCart(cart.map((l) => change(l, 0))));
+      for (const l of cart) await d.rpc("zepto_srv_line_remove", { p_household: household, p_line: l.id });
+      return { removed: cart.length };
     }
 
     // A person tapped Pay. The only place an order is ever created.

@@ -132,6 +132,42 @@ export function readProducts(answer: unknown): ZeptoCartItem[] {
   return best.filter((p) => !seen.has(p.variantId) && seen.add(p.variantId));
 }
 
+/** One row of the person's real Zepto cart. Price and pack are there when Zepto sends them. */
+export interface ZeptoCartRow {
+  variantId: string;
+  storeProductId: string | null;
+  name: string;
+  pack: string | null;
+  quantity: number;
+  pricePaise: number | null;
+}
+
+/** What is in the Zepto cart: the longest list in the answer whose rows have a product and a count. */
+export function readCart(answer: unknown): ZeptoCartRow[] {
+  let best: ZeptoCartRow[] = [];
+  for (const l of lists(answer)) {
+    const got = l.flatMap((o): ZeptoCartRow[] => {
+      const f = fields(o);
+      const variantId = text(f, ...VARIANT) ?? text(f, /^(product.?)?id$/i);
+      const qty = pick(f, [/^quantity$/i, /^qty$/i, /^count$/i, /cart.?quantity/i, /quantity/i], isNum);
+      if (!variantId || !qty) return [];
+      return [
+        {
+          variantId,
+          storeProductId: text(f, ...STORE_PRODUCT) ?? null,
+          name: text(f, /^(product.?)?name$/i, /^title$/i, /name/i) ?? "Something",
+          pack: text(f, /pack.?size|^weight$|^size$|net.?(quantity|weight)|^unit$|^uom$/i) ?? null,
+          quantity: Number(qty[1]),
+          pricePaise: money(f, ...PRICE),
+        },
+      ];
+    });
+    if (got.length > best.length) best = got;
+  }
+  const seen = new Set<string>();
+  return best.filter((r) => r.quantity > 0 && !seen.has(r.variantId) && seen.add(r.variantId));
+}
+
 export function readAddresses(answer: unknown): ZeptoAddress[] {
   let best: ZeptoAddress[] = [];
   for (const l of lists(answer)) {
@@ -211,7 +247,10 @@ export function readBillText(text: string): ZeptoBill | null {
   for (const m of text.matchAll(/^[\s>*•-]*\**\s*([A-Za-z][A-Za-z &/]*?)\s*\**\s*:\s*\**\s*(.+?)\s*\**\s*$/gm)) {
     const name = m[1]!.trim();
     if (/amount to pay/i.test(name) || !FEE.test(name) || lines.some((l) => l.label.toLowerCase() === name.toLowerCase())) continue;
-    const paise = /^free\b/i.test(m[2]!) ? 0 : rupees(m[2]!);
+    // "Total savings on this order" and the like sum up rows already listed: counting them again doubles the discount.
+    if (/saving|saved|^total\b/i.test(name)) continue;
+    // "Free delivery: ₹99" names a charge Zepto waived, not one it takes.
+    const paise = /^free\b/i.test(m[2]!) || /^free\b/i.test(name) ? 0 : rupees(m[2]!);
     if (paise == null) continue;
     lines.push({ label: name[0]!.toUpperCase() + name.slice(1).toLowerCase(), paise: /discount|saving/i.test(name) ? -Math.abs(paise) : paise });
   }
@@ -282,6 +321,15 @@ export class Zepto {
 
   async addresses(): Promise<ZeptoAddress[]> {
     return readAddresses((await this.ask("list_saved_addresses", {}, false)).data);
+  }
+
+  /** What is in the person's Zepto cart right now. Null when Zepto doesn't say. */
+  async cart(): Promise<ZeptoCartRow[] | null> {
+    try {
+      return readCart((await this.ask("view_cart", {})).data);
+    } catch {
+      return null;
+    }
   }
 
   /** Zepto's list for each thing asked for, in the same order. Five at a time, as Zepto takes them. */

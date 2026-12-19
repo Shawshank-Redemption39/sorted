@@ -413,6 +413,8 @@ export interface ZeptoQuoteFacts {
   at: IsoDateTime;
   bill: { label: string; paise: number }[];
   methods: string[];
+  /** Things in the real Zepto cart that are not from this order, as Zepto names them. */
+  others?: { variantId: string; name: string; pack: string | null; quantity: number; pricePaise: number | null }[];
 }
 
 export interface ZeptoOrderFacts {

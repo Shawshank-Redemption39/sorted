@@ -124,7 +124,7 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
       if (!w) return;
       const line = linesRef.current.find((l) => l.variant_id === id);
       const { bought: _b, ...product } = w.p;
-      const r = w.n > 0 ? await zeptoTap(household, "put", { product, quantity: w.n, wanted: line?.wanted ?? w.p.name }) : line ? await zeptoTap(household, "remove", { line: line.id }) : { ok: true as const };
+      const r = w.n > 0 ? await zeptoTap(household, "put", { product, quantity: w.n, wanted: line?.wanted ?? w.p.name }) : await zeptoTap(household, "remove", { line: line?.id, variant: id });
       if (!r.ok) setError(r.error);
       await refresh();
       // Nothing newer was tapped meanwhile: the cart Zepto confirmed is the one to show.

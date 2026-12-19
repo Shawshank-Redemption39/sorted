@@ -153,3 +153,4 @@ select.zp-chip { appearance: none; -webkit-appearance: none; padding-right: 14px
 .zp-stars i { font-style: normal; font-weight: 600; color: var(--muted); }
 .zp-badge.top { color: var(--ink); background: var(--haldi-light); }
 .zp-grid.stale { opacity: 0.45; transition: opacity 0.15s; pointer-events: none; }
+.zp-others { display: flex; flex-direction: column; gap: 8px; background: var(--haldi-light); border-radius: 16px; padding: 12px 14px; margin: 4px 0; }

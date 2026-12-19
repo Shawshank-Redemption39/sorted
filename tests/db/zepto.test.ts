@@ -96,7 +96,7 @@ describe("connecting a home", () => {
     const a = await tap({ action: "addresses" });
     expect(a.addresses.map((x: any) => x.label)).toEqual(["Home", "Office"]);
     expect(await tap({ action: "set_address", id: "nope" })).toMatchObject({ ok: false });
-    expect(await tap({ action: "set_address", id: "addr-home" })).toEqual({ ok: true });
+    expect(await tap({ action: "set_address", id: "addr-home" })).toEqual({ ok: true, took_over: false });
     expect(await facts()).toMatchObject({ has_address: true, address_label: "Home" });
   });
 });
@@ -238,6 +238,8 @@ describe("paying", () => {
     expect(q.items_paise).toBe(3900 + 2 * 9500 + 4400);
     expect(q.quote.total_paise).toBe(q.items_paise + 2 * 2000 + 3000);
     expect(q.quote.bill).toContainEqual({ label: "Delivery fee", paise: 3000 });
+    // The chips are named on the bill, not hidden in the total.
+    expect(q.quote.others).toMatchObject([{ variantId: "v-own-chips", name: "Chips", quantity: 2 }]);
     expect((await facts()).quote.total_paise).toBe(q.quote.total_paise);
     // The cart changes: the bill no longer counts.
     const onion = (await facts()).lines.find((l: any) => l.wanted === "Onion");
@@ -279,6 +281,30 @@ describe("paying", () => {
     const e = (await events()).at(-1);
     expect(e.title).toBe("Paid: Zepto is bringing 3 items");
     expect(e.body).toContain("Priya paid ₹");
+  });
+
+  it("the bill puts right a Zepto cart that has drifted from Sorted's, and removes the extras only when asked", async () => {
+    await as(db, priya, `select public.add_to_list($1, '[{"item_id":"tomato"}]')`, [sharma]);
+    await tap({ action: "build" });
+    const mine = (await facts()).lines;
+    expect(mine.length).toBeGreaterThan(0);
+    // Zepto's cart loses one of Sorted's things and gains two that Sorted knows nothing about.
+    zepto.cart.delete(mine[0].variant_id);
+    zepto.cart.set("v-own-chips", 2);
+    zepto.cart.set("v-onion-5kg", 1);
+    const q = await tap({ action: "quote" });
+    expect(zepto.cart.get(mine[0].variant_id)).toBe(mine[0].quantity);
+    expect(q.quote.others.map((o: any) => o.variantId).sort()).toEqual(["v-onion-5kg", "v-own-chips"]);
+    expect(zepto.cart.get("v-onion-5kg")).toBe(1); // still there: only a tap removes it
+    expect(await tap({ action: "clear_others" })).toEqual({ ok: true });
+    expect(zepto.cart.has("v-onion-5kg")).toBe(false);
+    expect(zepto.cart.has("v-own-chips")).toBe(false);
+    expect((await facts()).quote).toBeNull();
+    expect((await tap({ action: "quote" })).quote.others).toEqual([]);
+    // Back to how the next test expects it.
+    for (const l of (await facts()).lines) await tap({ action: "remove", variant: l.variant_id });
+    expect((await facts()).lines).toEqual([]);
+    await db.query("update public.shopping_items set removed_at = now() where household_id = $1 and item_id = 'tomato' and bought_at is null", [sharma]);
   });
 
   it("an order nobody pays goes back to the cart", async () => {
@@ -336,6 +362,14 @@ describe("the sign-in over time", () => {
     expect(await facts()).toMatchObject({ connected: true, needs_signin: false, address_label: "Home" });
   });
 
+  it("before disconnecting, what Sorted added comes out of the Zepto cart", async () => {
+    const before = (await facts()).lines;
+    expect(before.length).toBeGreaterThan(0);
+    expect(await tap({ action: "empty" })).toEqual({ ok: true, removed: before.length });
+    for (const l of before) expect(zepto.cart.has(l.variant_id)).toBe(false);
+    expect((await facts()).lines).toEqual([]);
+  });
+
   it("one tap disconnects: the sign-in is deleted", async () => {
     await as(db, priya, "select public.disconnect_zepto($1)", [sharma]);
     expect((await db.query("select 1 from private.zepto_connections where household_id = $1", [sharma])).rowCount).toBe(0);
@@ -343,5 +377,37 @@ describe("the sign-in over time", () => {
     expect(await tap({ action: "build" })).toMatchObject({ ok: false, code: "not_connected" });
     expect(await tap({ action: "addresses" })).toMatchObject({ ok: false, code: "not_connected" });
     expect(await refused(db, anil, "select public.disconnect_zepto($1)", [sharma])).toBeTruthy();
+  });
+});
+
+describe("one Zepto account serves one home", () => {
+  it("the home that connects an account later keeps it; the earlier home is disconnected and its things leave the shared cart", async () => {
+    // Mehta ghar is on the Zepto account, with an address and something in the cart.
+    const first = await tap({ action: "start" }, anilM, mehta);
+    expect(await tap({ action: "finish", url: zepto.signIn(first.url) }, anilM, mehta)).toEqual({ ok: true });
+    expect(await tap({ action: "set_address", id: "addr-office" }, anilM, mehta)).toEqual({ ok: true, took_over: false });
+    const found = await tap({ action: "search", q: "onion" }, anilM, mehta);
+    const onion = found.products.find((p: any) => p.variantId === "v-onion-1kg");
+    await tap({ action: "put", product: onion, quantity: 1 }, anilM, mehta);
+    expect(zepto.cart.get("v-onion-1kg")).toBe(1);
+    // Sharma ghar signs in to the same Zepto account and picks an address.
+    const start = await tap({ action: "start" });
+    expect(await tap({ action: "finish", url: zepto.signIn(start.url) })).toEqual({ ok: true });
+    expect(await tap({ action: "set_address", id: "addr-home" })).toEqual({ ok: true, took_over: true });
+    // Mehta ghar is disconnected, told why without naming the other home, and its onion is out of the shared cart.
+    expect(await facts(anil, mehta)).toMatchObject({ connected: false, lines: [] });
+    expect(zepto.cart.has("v-onion-1kg")).toBe(false);
+    const told = (await db.query("select title, body from public.home_events where household_id = $1 order by created_at desc limit 1", [mehta])).rows[0];
+    expect(told.title).toBe("Zepto disconnected here");
+    expect(told.body).not.toContain("Sharma");
+    expect(await facts()).toMatchObject({ connected: true, has_address: true });
+    expect((await events()).at(-1).title).toBe("This Zepto account is now used only here");
+    // The evening fill has nothing to do for a home with no connection.
+    expect((await db.query("select household_id from public.zepto_srv_homes_due() where household_id = $1", [mehta])).rowCount).toBe(0);
+  });
+
+  it("only the server can claim or release an account", async () => {
+    expect(await refused(db, priya, "select public.zepto_srv_claim($1, array['addr-home'])", [sharma])).toBeTruthy();
+    expect(await refused(db, priya, "select public.zepto_srv_release($1)", [sharma])).toBeTruthy();
   });
 });

@@ -145,6 +145,13 @@ await page.goto(`${APP}/zepto`);
 await click("See Zepto's bill");
 await see("Zepto's bill");
 await see("Hold to pay");
+// Something in the real Zepto cart that isn't from this order is named, and comes out with one tap.
+await see("Also in your Zepto cart, not from this order");
+await see("Chips");
+await shot("bill-with-extras");
+await page.getByRole("button", { name: "Remove Chips" }).click();
+await page.getByText("Also in your Zepto cart").waitFor({ state: "detached", timeout: 8000 });
+await see("Hold to pay");
 await shot("bill");
 // A quick tap must not pay; only a held thumb does.
 const hold = page.getByRole("button", { name: /Hold to pay/ });

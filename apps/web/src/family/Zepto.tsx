@@ -348,7 +348,9 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
     if (r) go({ at: "pay", quote: r.quote });
   };
   const disconnect = async () => {
-    if (!confirm("Disconnect Zepto? Sorted deletes the sign-in. Whatever is in your Zepto cart stays there.")) return;
+    if (!confirm("Disconnect Zepto? Sorted takes what it added out of your Zepto cart, then deletes the sign-in.")) return;
+    // What Sorted added leaves the Zepto cart first, so nothing is left there that Sorted no longer shows.
+    await zeptoTap(f.household.id, "empty");
     try {
       await rpc("disconnect_zepto", { p_household: f.household.id });
       await refresh();
@@ -691,9 +693,16 @@ function Pay({ f, z, quote, onBack }: { f: HomeFacts; z: ZeptoFacts; quote: Zept
     const r = await tap<{ order_id: string }>("pay");
     if (!r) void again(); // on success the screen moves to the payment by itself
   };
+  const clearOthers = async (variant?: string) => {
+    if (await tap("clear_others", variant ? { variant } : {})) await again();
+  };
   const items = lineTotal(z.lines);
   const fees = q.bill.filter((b) => !/item|sub.?total/i.test(b.label));
-  const extra = q.total_paise - items - fees.reduce((s, b) => s + b.paise, 0);
+  // What is in the real Zepto cart besides this order, by name. Whatever part of Zepto's total is
+  // still unexplained after that is shown as a difference, never guessed at.
+  const others = q.others ?? [];
+  const othersPaise = others.reduce((s, o) => s + (o.pricePaise ?? 0) * o.quantity, 0);
+  const extra = q.total_paise - items - fees.reduce((s, b) => s + b.paise, 0) - othersPaise;
   const until = clockIst(new Date(Date.parse(q.at) + QUOTE_MINUTES * 60_000));
   return (
     <>
@@ -712,10 +721,35 @@ function Pay({ f, z, quote, onBack }: { f: HomeFacts; z: ZeptoFacts; quote: Zept
             <b>{b.paise === 0 ? "Free" : paiseText(b.paise)}</b>
           </div>
         ))}
-        {extra > 100 && (
+        {others.length > 0 && (
+          <div className="zp-others">
+            <span className="zp-lbl">Also in your Zepto cart, not from this order</span>
+            {others.map((o) => (
+              <div key={o.variantId} className="zp-line">
+                <span>
+                  {o.name}
+                  {o.quantity > 1 ? ` × ${o.quantity}` : ""}
+                  {o.pack ? ` · ${o.pack}` : ""}
+                </span>
+                <span style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                  <b>{o.pricePaise != null ? paiseText(o.pricePaise * o.quantity) : ""}</b>
+                  <button className="zp-remove" disabled={busy !== null} onClick={() => clearOthers(o.variantId)} aria-label={`Remove ${o.name}`}>
+                    Remove
+                  </button>
+                </span>
+              </div>
+            ))}
+            {others.length > 1 && (
+              <button className="zp-add" style={{ alignSelf: "flex-start" }} disabled={busy !== null} onClick={() => clearOthers()}>
+                {busy === "clear_others" ? "Removing…" : "Remove all of these"}
+              </button>
+            )}
+          </div>
+        )}
+        {Math.abs(extra) > 100 && (
           <div className="zp-line">
-            <span>Other things already in your Zepto cart</span>
-            <b>{paiseText(extra)}</b>
+            <span>{others.length ? "Zepto's price for those other things" : extra > 0 ? "Zepto's bill is higher than the prices above" : "Zepto's bill is lower than the prices above"}</span>
+            <b>{extra > 0 ? paiseText(extra) : `−${paiseText(-extra)}`}</b>
           </div>
         )}
         <div className="zp-rule" />

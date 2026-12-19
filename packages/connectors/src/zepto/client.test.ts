@@ -1,6 +1,6 @@
 // Reading what Zepto really sends: a bill written in words, an order with its UPI link, a payment's state.
 import { describe, expect, it } from "vitest";
-import { readAddresses, readBillText, readPaymentStatus, readPlacedOrder, readProducts } from "./client.ts";
+import { readAddresses, readBillText, readCart, readPaymentStatus, readPlacedOrder, readProducts } from "./client.ts";
 
 describe("Zepto's answers", () => {
   it("reads the bill Zepto writes out before an order", () => {
@@ -11,6 +11,20 @@ describe("Zepto's answers", () => {
       methods: [],
     });
     expect(readBillText("Your cart is empty")).toBeNull();
+  });
+
+  it("does not count a waived charge or a savings summary as money to pay", () => {
+    const bill = readBillText("Item Total: ₹705\nFree delivery: ₹99\nHandling Fee: ₹10\nDiscount: ₹241\nTotal savings on this order: ₹241\n**Amount To Pay: ₹464**");
+    expect(bill?.lines).toEqual([{ label: "Item total", paise: 70500 }, { label: "Free delivery", paise: 0 }, { label: "Handling fee", paise: 1000 }, { label: "Discount", paise: -24100 }]);
+    expect(bill?.totalPaise).toBe(46400);
+  });
+
+  it("reads what is in the Zepto cart, with or without prices", () => {
+    expect(readCart({ items: [{ productVariantId: "v1", name: "Chips", quantity: 2 }, { productVariantId: "v2", storeProductId: "s2", name: "Syrup", quantity: 1, price: 38800, packSize: "623 g" }, { productVariantId: "v3", name: "Gone", quantity: 0 }] })).toEqual([
+      { variantId: "v1", storeProductId: null, name: "Chips", pack: null, quantity: 2, pricePaise: null },
+      { variantId: "v2", storeProductId: "s2", name: "Syrup", pack: "623 g", quantity: 1, pricePaise: 38800 },
+    ]);
+    expect(readCart("Your cart is empty")).toEqual([]);
   });
 
   it("reads the order and prefers the UPI link", () => {
