@@ -628,7 +628,7 @@ function Brand({ f, line, onBack }: { f: HomeFacts; line: ZeptoLine; onBack: () 
           <span>
             <strong style={{ fontSize: 15, fontWeight: 800 }}>Always buy this brand</strong>
             <br />
-            <span className="zp-sub">{always && chosen ? `Sorted will pick ${chosen.name} every time` : `Sorted picks by pack and price each time`}</span>
+            <span className="zp-sub">{always && chosen ? `Sorted will pick ${chosen.name} every time` : `Sorted picks the top rated pack each time`}</span>
           </span>
           <button className={`zp-switch${always ? " on" : ""}`} role="switch" aria-checked={always} aria-label="Always buy this brand" onClick={() => setAlways(!always)} />
         </div>
