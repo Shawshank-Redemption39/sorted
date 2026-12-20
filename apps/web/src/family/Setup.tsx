@@ -355,7 +355,7 @@ function StepLink({ facts }: { facts: HomeFacts }) {
       {text ? <div className="script">{text}</div> : <div className="note">Sorted's WhatsApp number isn't set in this copy of the app yet.</div>}
       <div className="bottom-bar">
         {text && (
-          <a className="btn" href={`https://wa.me/${to}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" onClick={() => setTimeout(done, 400)}>
+          <a className="btn" href={`https://wa.me/${to}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" onClick={() => { localStorage.setItem(cookLinkSentKey(facts.household.id), "1"); setTimeout(done, 400); }}>
             Send on WhatsApp
           </a>
         )}
@@ -366,6 +366,9 @@ function StepLink({ facts }: { facts: HomeFacts }) {
     </div>
   );
 }
+
+/** Remembers on this phone that the cook was sent the link, so Today doesn't ask again. */
+export const cookLinkSentKey = (home: string) => `sorted-cook-link-sent-${home}`;
 
 /** The message a family sends its cook: polite, Hinglish, names the home, with the bot link. */
 export function cookInviteText(facts: HomeFacts): string | null {

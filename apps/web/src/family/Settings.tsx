@@ -7,36 +7,125 @@ import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
 import { CookForm } from "./Setup";
 import { openFeedback } from "./Feedback";
+import { useZepto } from "../lib/zepto";
 
 const DAY_NAMES: Record<Weekday, string> = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
+
+type Person = { id: string; username: string; role: string; status: string };
+
+/** The home's join link: the thing family members tap. One place builds it, for Profile and the Today prompt. */
+export const joinLinkFor = (houseCode: string) => `${location.origin}${import.meta.env.BASE_URL}join?code=${houseCode}`;
+export const joinShareText = (homeName: string, houseCode: string) => `Join ${homeName} on Sorted, so we plan the food together: ${joinLinkFor(houseCode)}`;
 
 export function Settings() {
   const { householdId, isAdmin, active, signOut } = useSession();
   const f = useFacts(householdId).data;
+  const z = useZepto(householdId).data;
   const people = usePeople(householdId);
   const refresh = useRefreshFacts();
   const toast = useToast();
   const [error, setError] = useState<string | null>(null);
-  const [leaving, setLeaving] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [menu, setMenu] = useState<Person | null>(null);
   if (!f) return <div className="page" />;
   const today = ist(new Date()).date;
   const cook = f.cook?.name ?? "Your cook";
   const run = async (fn: string, args: Record<string, unknown>, done?: string) => {
     setError(null);
+    setMenu(null);
     try {
       await rpc(fn, args);
       await Promise.all([refresh(), people.refetch()]);
       if (done) toast.show({ text: done });
+      return true;
     } catch (e) {
       setError(friendlyError(e));
+      return false;
     }
   };
-  const joinLink = `${location.origin}${import.meta.env.BASE_URL}join?code=${f.household.house_code}`;
+  const link = joinLinkFor(f.household.house_code);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      toast.show({ text: "Link copied" });
+    } catch {
+      setError("Couldn't copy. Press and hold the link to copy it.");
+    }
+  };
+  const list = (people.data ?? []) as Person[];
+  const waiting = list.filter((p) => p.status === "waiting");
+  const inHome = list.filter((p) => p.status === "active");
+  const otherAdmins = inHome.filter((p) => p.role === "admin" && p.id !== active?.id).length;
+  const others = inHome.filter((p) => p.id !== active?.id).length;
+  const mustHandOver = isAdmin && others > 0 && otherAdmins === 0;
 
   return (
     <div className="page no-nav">
       <Top back="/" title="Profile and home" />
       <ErrorNote error={error} />
+
+      <div className="card invite">
+        <h3>Your home's link</h3>
+        <span className="small muted">Anyone in your home taps it to join. {isAdmin ? "You let them in." : "An admin lets them in."}</span>
+        <div className="code-row">
+          <span className="code">{formatHouseCode(f.household.house_code)}</span>
+          <span className="small muted">house code</span>
+        </div>
+        <a className="btn" href={`https://wa.me/?text=${encodeURIComponent(joinShareText(f.household.name, f.household.house_code))}`} target="_blank" rel="noreferrer">
+          Share on WhatsApp
+        </a>
+        <button className="btn secondary" onClick={copy}>
+          Copy link
+        </button>
+        {isAdmin && (
+          <button className="link" onClick={() => run("reset_house_code", { p_household: f.household.id }, "New link made. The old one stops working.")}>
+            Make a new link
+          </button>
+        )}
+      </div>
+
+      {isAdmin &&
+        waiting.map((p) => (
+          <div key={p.id} className="card ask">
+            <h3>{p.username} wants to join</h3>
+            <div className="row">
+              <button className="btn sm" onClick={() => run("approve_member", { p_member_id: p.id }, `${p.username} is in`)}>
+                Let in
+              </button>
+              <button className="btn sm ghost" onClick={() => run("remove_member", { p_member_id: p.id }, `${p.username} declined`)}>
+                Decline
+              </button>
+            </div>
+          </div>
+        ))}
+
+      <div className="section-title">People in {f.household.name}</div>
+      <div className="card flat">
+        {inHome.map((p) => {
+          const me = p.id === active?.id;
+          const canAct = me || (isAdmin && p.role !== "admin");
+          return (
+            <div key={p.id} className="item">
+              <span className="avatar sm" aria-hidden="true">
+                {p.username.slice(0, 1).toUpperCase()}
+              </span>
+              <div className="grow stack tight">
+                <span className="name">
+                  {p.username}
+                  {me && " (you)"}
+                </span>
+                <span className="sub">{p.role === "admin" ? "Admin" : "Member"}</span>
+              </div>
+              {canAct && (
+                <button className="more-dots" aria-label={me ? "Your options" : `Options for ${p.username}`} onClick={() => setMenu(p)}>
+                  ⋯
+                </button>
+              )}
+            </div>
+          );
+        })}
+        {!waiting.length && !isAdmin && <span className="small muted">Ask an admin to let new people in.</span>}
+      </div>
 
       <div className="section-title">Your cook</div>
       <div className="card">
@@ -58,7 +147,7 @@ export function Settings() {
             </div>
             {f.cook.phone ? (
               <Link className="btn sm secondary" to="/start-cook">
-                Show {cook} how to start
+                Send {cook} the link
               </Link>
             ) : (
               isAdmin && (
@@ -91,6 +180,10 @@ export function Settings() {
 
       <div className="section-title">More</div>
       <div className="card flat">
+        <Link className="item" to="/zepto">
+          <span className="grow name">Zepto</span>
+          <span className="sub">{z?.connected && !z.needs_signin ? "Connected" : "Not connected · Connect"} ›</span>
+        </Link>
         <Link className="item" to="/setup/taste?edit">
           <span className="grow name">Taste and diet</span>
           <span className="sub">›</span>
@@ -105,43 +198,6 @@ export function Settings() {
         </Link>
       </div>
 
-      <div className="section-title">Family</div>
-      <div className="card">
-        {(people.data ?? []).map((p) => (
-          <div key={p.id} className="item">
-            <div className="grow stack tight">
-              <span className="name">
-                {p.username}
-                {p.id === active?.id && " (you)"}
-              </span>
-              <span className="sub">{p.status === "waiting" ? "Wants to join" : p.role === "admin" ? "Admin" : "Member"}</span>
-            </div>
-            {isAdmin && p.status === "waiting" && (
-              <button className="btn sm" onClick={() => run("approve_member", { p_member_id: p.id }, `${p.username} is in`)}>
-                Let in
-              </button>
-            )}
-            {isAdmin && p.id !== active?.id && (
-              <button className="link" onClick={() => run("remove_member", { p_member_id: p.id }, `${p.username} removed`)}>
-                Remove
-              </button>
-            )}
-          </div>
-        ))}
-        <div className="stack tight">
-          <span className="small muted">House code for family members</span>
-          <span style={{ fontWeight: 800, fontSize: 22, letterSpacing: 3 }}>{formatHouseCode(f.household.house_code)}</span>
-        </div>
-        <a className="btn sm secondary" href={`https://wa.me/?text=${encodeURIComponent(`Join our home on Sorted: ${joinLink}`)}`} target="_blank" rel="noreferrer">
-          Send the invite on WhatsApp
-        </a>
-        {isAdmin && (
-          <button className="link" onClick={() => run("reset_house_code", { p_household: f.household.id }, "New code made. The old one stops working.")}>
-            Make a new code
-          </button>
-        )}
-      </div>
-
       <div className="section-title">This phone</div>
       <div className="card">
         <Link className="link" to="/tour">
@@ -151,13 +207,51 @@ export function Settings() {
           Send feedback about the app
         </button>
         <span className="small muted">Or hold a blank part of any screen for three seconds.</span>
-        <button className="link" onClick={() => setLeaving(true)} style={{ textAlign: "left" }}>
+        <button className="link" onClick={() => setSigningOut(true)} style={{ textAlign: "left" }}>
           Sign out on this phone
         </button>
         <span className="small muted">Signed in as {active?.username}. Use the same name and the house code to come back.</span>
       </div>
-      {leaving && (
-        <Sheet onClose={() => setLeaving(false)}>
+
+      {menu && (
+        <Sheet onClose={() => setMenu(null)}>
+          {menu.id === active?.id ? (
+            <>
+              <h3>Leave {f.household.name}?</h3>
+              {mustHandOver ? (
+                <span className="small muted">You're the only admin. Make someone else an admin first, using the ⋯ next to their name.</span>
+              ) : (
+                <>
+                  <span className="small muted">You'll stop seeing this home's food. Someone here can let you back in with the link.</span>
+                  <button
+                    className="btn danger"
+                    onClick={async () => {
+                      if (await run("leave_home", { p_household: f.household.id })) await signOut();
+                    }}
+                  >
+                    Leave the home
+                  </button>
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              <h3>{menu.username}</h3>
+              <button className="btn secondary" onClick={() => run("make_admin", { p_member_id: menu.id }, `${menu.username} is now an admin`)}>
+                Make admin
+              </button>
+              <button className="btn danger" onClick={() => run("remove_member", { p_member_id: menu.id }, `${menu.username} removed`)}>
+                Remove from home
+              </button>
+            </>
+          )}
+          <button className="btn ghost" onClick={() => setMenu(null)}>
+            Cancel
+          </button>
+        </Sheet>
+      )}
+      {signingOut && (
+        <Sheet onClose={() => setSigningOut(false)}>
           <h3>Sign out on this phone?</h3>
           <span className="small muted">
             Your home and its food stay as they are. To come back, use the name {active?.username} and the house code.
@@ -165,7 +259,7 @@ export function Settings() {
           <button className="btn" onClick={signOut}>
             Sign out
           </button>
-          <button className="btn secondary" onClick={() => setLeaving(false)}>
+          <button className="btn secondary" onClick={() => setSigningOut(false)}>
             Stay signed in
           </button>
         </Sheet>

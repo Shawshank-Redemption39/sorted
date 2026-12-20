@@ -172,57 +172,57 @@ export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: Zep
   };
   if (paste) {
     const link = signInLink(paste);
+    // One step on the screen at a time: first open Zepto, then paste. The paste box shows only when the
+    // one-tap paste didn't work, so the screen never carries a box and two buttons nobody needs yet.
     return (
       <>
-        <ZTop title="Connect Zepto" onBack={() => setPaste(null)} />
-        <div className="zp-banner">
-          <b>Three steps, about a minute.</b> Zepto will end on a page that says it can't load. That page is the key: you copy its address and bring it back here.
-        </div>
-        <div className={`zp-step${opened ? " done" : " now"}`}>
-          <span className="num">{opened ? <IconCheck size={16} /> : 1}</span>
-          <div className="body">
-            <strong>Sign in on Zepto</strong>
-            <span className="zp-sub">{link.outside ? `Zepto's own page opens in ${link.browser}, outside Sorted.` : "Zepto's own page opens."} Enter your phone number and the OTP.</span>
-            <a className={`zp-btn${opened ? " ghost" : ""}`} href={link.href} {...(link.outside ? {} : { target: "_blank", rel: "noopener noreferrer" })} onClick={() => setOpened(true)}>
-              {opened ? "Open Zepto's sign-in again" : "Open Zepto's sign-in"}
-            </a>
-            {link.outside && opened && (
-              <a className="zp-link" href={paste} target="_blank" rel="noopener noreferrer">
-                {link.browser} didn't open? Open the sign-in here instead
+        <ZTop title="Connect Zepto" onBack={() => (opened ? setOpened(false) : setPaste(null))} />
+        <p className="zp-sub" style={{ margin: "0 4px" }}>
+          Step {opened ? 2 : 1} of 3
+        </p>
+        {!opened ? (
+          <div className="zp-step now">
+            <span className="num">1</span>
+            <div className="body">
+              <strong>Sign in on Zepto</strong>
+              <span className="zp-sub">
+                {link.outside ? `Zepto's own page opens in ${link.browser}, outside Sorted.` : "Zepto's own page opens in a new tab."} Enter your phone number and the OTP.
+              </span>
+              <a className="zp-btn" href={link.href} {...(link.outside ? {} : { target: "_blank", rel: "noopener noreferrer" })} onClick={() => setOpened(true)}>
+                Open Zepto sign-in
               </a>
-            )}
-          </div>
-        </div>
-        <div className={`zp-step${opened ? " now" : ""}`}>
-          <span className="num">2</span>
-          <div className="body">
-            <strong>Copy the address of the page that won't load</strong>
-            <span className="zp-sub">After the OTP you'll see "can't connect" or "localhost". Nothing is wrong. Tap the address at the top of the browser, then Copy.</span>
-            <div className="zp-addr" aria-hidden="true">
-              <span className="bar">localhost/callback?code=…</span>
-              <span className="copy">Copy</span>
             </div>
           </div>
-        </div>
-        <div className={`zp-step${opened ? " now" : ""}`}>
-          <span className="num">3</span>
-          <div className="body">
-            <strong>{link.outside ? "Come back to Sorted and paste" : "Come back to this tab and paste"}</strong>
-            <span className="zp-sub">One tap. If your phone asks, allow Paste.</span>
-            <button className="zp-btn" disabled={busy !== null} onClick={pasteNow}>
-              {busy === "finish" ? "Connecting…" : "Paste and connect"}
-            </button>
-            {pasteHelp && <span className="zp-sub" style={{ color: "var(--act)" }}>That wasn't Zepto's address. Copy the whole address from the page that won't load, or paste it in the box.</span>}
-            <input className="input" placeholder="Or paste the address here" value={pasted} onChange={(e) => setPasted(e.target.value)} aria-label="The address from Zepto's sign-in" autoCapitalize="off" autoCorrect="off" />
-            {pasted.trim().length >= 10 && (
-              <button className="zp-btn ghost" disabled={busy !== null} onClick={finish}>
-                Finish connecting
+        ) : (
+          <div className="zp-step now">
+            <span className="num">2</span>
+            <div className="body">
+              <strong>Copy the page address, then paste it here</strong>
+              <span className="zp-sub">After the OTP, Zepto ends on a page that says it can't load. That's expected. Copy that page's address from the top of the browser, come back, and tap below.</span>
+              <button className="zp-btn" disabled={busy !== null} onClick={pasteNow}>
+                {busy === "finish" ? "Connecting…" : "Paste and connect"}
               </button>
-            )}
+              {!pasteHelp ? (
+                <button className="zp-link" style={{ background: "none", border: 0, padding: 0, font: "inherit", cursor: "pointer", textAlign: "left" }} onClick={() => setPasteHelp(true)}>
+                  Paste didn't work?
+                </button>
+              ) : (
+                <>
+                  <span className="zp-sub">Long-press the box and choose Paste, then tap Connect.</span>
+                  <input className="input" placeholder="Paste the address here" value={pasted} onChange={(e) => setPasted(e.target.value)} aria-label="The address from Zepto's sign-in" autoCapitalize="off" autoCorrect="off" />
+                  <button className="zp-btn ghost" disabled={busy !== null || pasted.trim().length < 10} onClick={finish}>
+                    {busy === "finish" ? "Connecting…" : "Connect"}
+                  </button>
+                </>
+              )}
+              <a className="zp-link" href={link.href} {...(link.outside ? {} : { target: "_blank", rel: "noopener noreferrer" })}>
+                Open Zepto sign-in again
+              </a>
+            </div>
           </div>
-        </div>
+        )}
         <ErrorNote error={error} />
-        <p className="zp-cap">This copy and paste goes away once Zepto adds Sorted to its list of apps.</p>
+        <p className="zp-cap">Step 3 is choosing your delivery address. This copy and paste goes away once Zepto adds Sorted to its list of apps.</p>
       </>
     );
   }

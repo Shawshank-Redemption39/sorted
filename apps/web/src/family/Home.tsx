@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef } from "react";
+import { FirstPrompts } from "./FirstPrompts";
 import { Link } from "react-router-dom";
 import { Icon, useToast } from "../components/ui";
 import { Plates } from "../components/Plate";
@@ -72,6 +73,8 @@ export function Home() {
         <span className="kicker">{ist(now).date === s.next.date ? "Today" : "Next up"}</span>
         <h1 className="big">{marked(s.headline)}</h1>
       </div>
+
+      <FirstPrompts f={f} />
 
       {s.next.cards.some((c) => c.meal.suggested) && (
         <div className="card suggest">

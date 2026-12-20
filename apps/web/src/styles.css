@@ -554,3 +554,15 @@ a.item { text-decoration: none; color: inherit; }
 .tdish .name { font-weight: 750; }
 .card.suggest { box-shadow: inset 0 0 0 2px var(--haldi), var(--shadow); background: var(--haldi-light); }
 .item.off .name { color: var(--muted); text-decoration: line-through; }
+/* Profile and home: the house link, join requests, people with a ⋯ menu */
+.card.invite { gap: 10px; }
+.card.invite .code-row { display: flex; align-items: baseline; gap: 10px; }
+.card.invite .code { font-weight: 800; font-size: 22px; letter-spacing: 3px; }
+.card.ask { box-shadow: inset 0 0 0 2px var(--haldi), var(--shadow); background: var(--haldi-light); gap: 10px; }
+.item .avatar.sm { width: 32px; height: 32px; border-radius: 50%; background: var(--peach); color: var(--teal); display: grid; place-items: center; font-weight: 800; font-size: 13px; flex: none; }
+.more-dots { background: none; border: 0; font: inherit; font-size: 22px; line-height: 1; color: var(--muted); padding: 6px 10px; border-radius: 12px; cursor: pointer; }
+.more-dots:hover { background: var(--peach); }
+.btn.danger { background: var(--card); color: #b3261e; box-shadow: inset 0 0 0 1.5px #b3261e; }
+/* Today, first time: one quick prompt at a time */
+.card.first { gap: 10px; box-shadow: inset 0 0 0 2px var(--teal), var(--shadow); }
+.card.first .row { gap: 10px; }
