@@ -42,7 +42,7 @@ export function Tour() {
   async function finish() {
     await rpc("mark_tour_seen", { p_household: householdId });
     await refresh();
-    nav(facts?.cook?.phone ? "/start-cook" : "/", { replace: true });
+    nav("/", { replace: true }); // the cook's link was offered at the end of setup, and is always in Profile
   }
   const c = cards[i]!;
   return (

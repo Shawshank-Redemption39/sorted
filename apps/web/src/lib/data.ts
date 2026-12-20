@@ -35,6 +35,11 @@ export interface DishOption {
   cuisine: string;
   ingredients: Ingredient[];
   own: boolean;
+  /** Catalog dishes only: for Sorted's suggestions and the setup dish list. */
+  tags?: string[];
+  diet?: "veg" | "egg" | "nonveg";
+  jain_safe?: boolean;
+  has_onion_garlic?: boolean;
 }
 
 export interface CatalogItem {
@@ -45,7 +50,7 @@ export interface CatalogItem {
 }
 
 /** Sorted's dishes with their main ingredients, and every item (for typing your own dish or list). Loaded once. */
-const CATALOG_KEY = "sorted-catalog-v1";
+const CATALOG_KEY = "sorted-catalog-v2";
 type Catalog = { dishes: DishOption[]; items: CatalogItem[] };
 /** The copy saved on this phone last time, so Pick food opens with dishes at once. */
 function savedCatalog(): { data: Catalog; at: number } | undefined {
@@ -67,14 +72,16 @@ export function useCatalog() {
     initialDataUpdatedAt: saved?.at,
     queryFn: async (): Promise<Catalog> => {
       const [dishes, recipes, items] = await Promise.all([
-        supabase.from("dishes").select("id, name, name_hi, cuisine, meals").order("name"),
-        supabase.from("recipes").select("catalog_key, dish_id, recipe_ingredients(role, items(id, name, names, assumed_present, shelf))").eq("author_kind", "sorted"),
+        supabase.from("dishes").select("id, name, name_hi, cuisine, meals, tags").order("name"),
+        supabase.from("recipes").select("catalog_key, dish_id, diet, jain_safe, has_onion_garlic, recipe_ingredients(role, items(id, name, names, assumed_present, shelf))").eq("author_kind", "sorted"),
         supabase.from("items").select("id, name, names, shelf").order("name"),
       ]);
       for (const r of [dishes, recipes, items]) if (r.error) throw r.error;
       const ings = new Map<string, Ingredient[]>();
+      const flags = new Map<string, { diet: "veg" | "egg" | "nonveg"; jain_safe: boolean; has_onion_garlic: boolean }>();
       for (const r of (recipes.data ?? []) as any[]) {
         if (r.catalog_key !== r.dish_id) continue; // Sorted's main version only
+        flags.set(r.dish_id, { diet: r.diet, jain_safe: r.jain_safe, has_onion_garlic: r.has_onion_garlic });
         ings.set(
           r.dish_id,
           (r.recipe_ingredients ?? [])
@@ -92,6 +99,8 @@ export function useCatalog() {
         cuisine: d.cuisine,
         ingredients: ings.get(d.id) ?? [],
         own: false,
+        tags: d.tags ?? [],
+        ...(flags.get(d.id) ?? { diet: "veg", jain_safe: false, has_onion_garlic: true }),
       }));
       const catalog = { dishes: options, items: (items.data ?? []) as CatalogItem[] };
       try {

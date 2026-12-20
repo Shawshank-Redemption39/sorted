@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Chip, ErrorNote, Sheet, Stepper, Top } from "../components/ui";
-import { rpc, useFacts, useRefreshFacts } from "../lib/data";
-import { clock, pronouns, type CookGender, type HomeFacts, type Meal, type Weekday } from "../lib/engines";
+import { Plate } from "../components/Plate";
+import { rpc, useCatalog, useFacts, useRefreshFacts } from "../lib/data";
+import { clock, fitsDiet, pronouns, type CookGender, type HomeDiet, type HomeFacts, type Meal, type Weekday } from "../lib/engines";
+import { SORTED_WHATSAPP, shortHomeName } from "./Tour";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
 
@@ -11,18 +13,23 @@ export function Setup() {
   const { householdId } = useSession();
   const facts = useFacts(householdId);
   if (!facts.data) return null;
+  if (step === "taste") return <StepTaste facts={facts.data} />;
+  if (step === "dishes") return <StepDishes facts={facts.data} />;
+  if (step === "link") return <StepLink facts={facts.data} />;
   return step === "2" ? <StepCook facts={facts.data} /> : <StepHome facts={facts.data} />;
 }
+
+const STEPS = 4;
 
 function Progress({ step }: { step: number }) {
   return (
     <div className="stack tight">
       <div className="dots" style={{ justifyContent: "flex-start" }}>
-        {[1, 2].map((i) => (
+        {Array.from({ length: STEPS }, (_, i) => i + 1).map((i) => (
           <span key={i} className={i <= step ? "on" : ""} />
         ))}
       </div>
-      <span className="small muted">Step {step} of 2</span>
+      <span className="small muted">Step {step} of {STEPS}</span>
     </div>
   );
 }
@@ -40,7 +47,7 @@ function StepHome({ facts }: { facts: HomeFacts }) {
     try {
       await rpc("set_home_details", { p_household: facts.household.id, p_name: name, p_eaters: eaters });
       await refresh();
-      nav("/setup/2");
+      nav("/setup/taste");
     } catch (e) {
       setError(friendlyError(e));
     } finally {
@@ -64,7 +71,7 @@ function StepHome({ facts }: { facts: HomeFacts }) {
       <ErrorNote error={error} />
       <div className="bottom-bar">
         <button className="btn" disabled={busy || !name.trim()} onClick={save}>
-          Next: your cook
+          Next
         </button>
       </div>
     </div>
@@ -94,6 +101,8 @@ export function CookForm({ facts, submitLabel, onDone }: { facts: HomeFacts; sub
   const [arrives, setArrives] = useState(facts.schedule?.arrives_at ?? "10:30");
   const [off, setOff] = useState<Weekday[]>(facts.schedule?.days_off ?? ["sun"]);
   const [meals, setMeals] = useState<Meal[]>(facts.schedule?.meals ?? ["lunch", "dinner"]);
+  const [twice, setTwice] = useState(Boolean(facts.schedule?.second_arrives_at));
+  const [second, setSecond] = useState(facts.schedule?.second_arrives_at ?? "18:30");
   // Not said unless the family says: the app then calls the cook "they".
   const [gender, setGender] = useState<CookGender>(facts.cook?.gender ?? null);
   const p = pronouns(gender);
@@ -113,6 +122,7 @@ export function CookForm({ facts, submitLabel, onDone }: { facts: HomeFacts; sub
     try {
       await rpc("set_cook", { p_household: facts.household.id, p_name: name, p_phone: phone, p_arrives_at: arrives, p_days_off: off, p_meals: meals });
       await rpc("set_cook_gender", { p_household: facts.household.id, p_gender: gender });
+      await rpc("set_cook_second_visit", { p_household: facts.household.id, p_at: twice && meals.includes("dinner") ? second : null });
       await refresh();
       onDone();
     } catch (e) {
@@ -144,10 +154,19 @@ export function CookForm({ facts, submitLabel, onDone }: { facts: HomeFacts; sub
         <span className="small muted">Talk to {p.them} first. Leave this empty for now and add it later in Settings. Sorted only replies when {p.they} write{p.s} to it. It never messages {p.them} first.</span>
       </div>
       <div className="field">
-        <label htmlFor="carr">Usually arrives at</label>
+        <label htmlFor="carr">{twice ? "Comes for lunch at" : "Usually arrives at"}</label>
         <input id="carr" className="input" type="time" value={arrives} onChange={(e) => setArrives(e.target.value)} />
         <span className="small muted">This is your deadline to pick the next day's food, so {p.they} can check it on that visit: {clock(arrives)}.</span>
       </div>
+      {meals.includes("dinner") && (
+        <div className="field">
+          <label className="row toggle">
+            <input type="checkbox" checked={twice} onChange={(e) => setTwice(e.target.checked)} />
+            <span className="grow">Comes again for dinner</span>
+          </label>
+          {twice && <input aria-label="Dinner visit time" className="input" type="time" value={second} onChange={(e) => setSecond(e.target.value)} />}
+        </div>
+      )}
       <div className="field">
         <label>Day off</label>
         <div className="chips">
@@ -195,11 +214,161 @@ function StepCook({ facts }: { facts: HomeFacts }) {
   const nav = useNavigate();
   return (
     <div className="page no-nav">
-      <Top back="/setup/1" />
-      <Progress step={2} />
+      <Top back="/setup/dishes" />
+      <Progress step={4} />
       <h2>Your cook</h2>
       <p className="muted">Your cook uses WhatsApp. Nothing to install.</p>
-      <CookForm facts={facts} submitLabel="Finish setup" onDone={() => nav("/tour", { replace: true })} />
+      <CookForm facts={facts} submitLabel="Next" onDone={() => nav("/setup/link", { replace: true })} />
     </div>
   );
+}
+
+const DIETS: [HomeDiet, string][] = [
+  ["veg", "Veg"],
+  ["jain", "Jain"],
+  ["egg", "Veg + egg"],
+  ["nonveg", "Non-veg"],
+];
+
+/** Step 2: how the home eats. Sorted only ever suggests dishes that fit. */
+function StepTaste({ facts }: { facts: HomeFacts }) {
+  const nav = useNavigate();
+  const refresh = useRefreshFacts();
+  const [diet, setDiet] = useState<HomeDiet>(facts.household.diet ?? "veg");
+  const [noOg, setNoOg] = useState(Boolean(facts.household.no_onion_garlic));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      await rpc("set_home_taste", { p_household: facts.household.id, p_diet: diet, p_no_onion_garlic: diet === "jain" || noOg, p_regulars: facts.household.regulars ?? [] });
+      await refresh();
+      nav("/setup/dishes");
+    } catch (e) {
+      setError(friendlyError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="page no-nav">
+      <Top back="/setup/1" />
+      <Progress step={2} />
+      <h2>How does your home eat?</h2>
+      <p className="muted">Sorted only suggests dishes that fit.</p>
+      <div className="chips">
+        {DIETS.map(([d, l]) => (
+          <Chip key={d} on={diet === d} onClick={() => setDiet(d)}>
+            {l}
+          </Chip>
+        ))}
+      </div>
+      {diet !== "jain" && (
+        <label className="row toggle">
+          <input type="checkbox" checked={noOg} onChange={(e) => setNoOg(e.target.checked)} />
+          <span className="grow">No onion or garlic</span>
+        </label>
+      )}
+      <ErrorNote error={error} />
+      <div className="bottom-bar">
+        <button className="btn" disabled={busy} onClick={save}>
+          Next
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Step 3: the 3 to 5 dishes the cook makes often. Sorted suggests from these first. */
+function StepDishes({ facts }: { facts: HomeFacts }) {
+  const nav = useNavigate();
+  const refresh = useRefreshFacts();
+  const catalog = useCatalog();
+  const [picked, setPicked] = useState<string[]>(facts.household.regulars ?? []);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const home = { diet: facts.household.diet ?? "veg", no_onion_garlic: Boolean(facts.household.no_onion_garlic) };
+  const dishes = useMemo(
+    () =>
+      (catalog.data?.dishes ?? []).filter(
+        (d) => d.dish_id && d.diet && (d.meals.includes("lunch") || d.meals.includes("dinner")) && !(d.tags ?? []).includes("side") && fitsDiet({ diet: d.diet, jain_safe: Boolean(d.jain_safe), has_onion_garlic: Boolean(d.has_onion_garlic) }, home),
+      ),
+    [catalog.data, home.diet, home.no_onion_garlic],
+  );
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length >= 5 ? p : [...p, id]));
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      await rpc("set_home_taste", { p_household: facts.household.id, p_diet: home.diet, p_no_onion_garlic: home.no_onion_garlic, p_regulars: picked });
+      await refresh();
+      nav("/setup/2");
+    } catch (e) {
+      setError(friendlyError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="page no-nav">
+      <Top back="/setup/taste" />
+      <Progress step={3} />
+      <h2>Which dishes does your cook make often?</h2>
+      <p className="muted">Pick 3 to 5. Sorted suggests these, and sometimes something new.</p>
+      <div className="dish-grid">
+        {dishes.map((d) => {
+          const on = picked.includes(d.dish_id!);
+          return (
+            <button key={d.key} className={`dish-tile${on ? " on" : ""}`} aria-pressed={on} onClick={() => toggle(d.dish_id!)}>
+              <Plate name={d.name} size={64} />
+              <span className="n">{d.name}</span>
+              {on && <span className="tick" aria-hidden="true">✓</span>}
+            </button>
+          );
+        })}
+      </div>
+      <ErrorNote error={error} />
+      <div className="bottom-bar">
+        <span className="small muted center">{picked.length} of 5 picked</span>
+        <button className="btn" disabled={busy || picked.length < 3} onClick={save}>
+          Next
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** After the cook is saved: send the cook the link now, or later from Today or Profile. */
+function StepLink({ facts }: { facts: HomeFacts }) {
+  const nav = useNavigate();
+  const cook = facts.cook?.name ?? "your cook";
+  const text = cookInviteText(facts);
+  const to = facts.cook?.phone?.replace(/\D/g, "") ?? "";
+  const done = () => nav("/tour", { replace: true });
+  return (
+    <div className="page no-nav">
+      <h2>Send {cook} the link</h2>
+      <p className="muted">One tap opens WhatsApp with a short, polite message. {cook} taps the link inside and presses send. That's all.</p>
+      {text ? <div className="script">{text}</div> : <div className="note">Sorted's WhatsApp number isn't set in this copy of the app yet.</div>}
+      <div className="bottom-bar">
+        {text && (
+          <a className="btn" href={`https://wa.me/${to}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" onClick={() => setTimeout(done, 400)}>
+            Send on WhatsApp
+          </a>
+        )}
+        <button className="btn ghost" onClick={done}>
+          Send link later
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** The message a family sends its cook: polite, Hinglish, names the home, with the bot link. */
+export function cookInviteText(facts: HomeFacts): string | null {
+  if (!SORTED_WHATSAPP) return null;
+  const word = shortHomeName(facts.household.name);
+  const link = `https://wa.me/${SORTED_WHATSAPP}?text=${encodeURIComponent(word)}`;
+  return `Namaste ${facts.cook?.name ?? ""} ji! ${facts.household.name} ki taraf se. Hum khane ke liye Sorted use kar rahe hain. Ghar aane par yeh link dabaiye aur message bhej dijiye, aaj ka menu aa jayega: ${link}`.replace("Namaste  ji", "Namaste ji");
 }

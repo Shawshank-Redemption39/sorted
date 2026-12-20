@@ -10,12 +10,17 @@ export type Meal = "breakfast" | "lunch" | "dinner";
 
 // ---------- People ----------
 
+export type HomeDiet = "veg" | "jain" | "egg" | "nonveg";
+
 export interface Household {
   id: Uuid;
   name: string; // "Sharma ghar"
   house_code: string; // family members join with it
   eaters: number;
   setup_step: number; // 1 who eats, 2 the cook, 3 done
+  diet?: HomeDiet; // how the home eats; Sorted only suggests dishes that fit
+  no_onion_garlic?: boolean;
+  regulars?: string[]; // catalog dish ids the cook makes often
 }
 
 export type MemberRole = "admin" | "member";
@@ -95,6 +100,7 @@ export interface MealRow {
   dishes: DishInMeal[];
   picked_at: IsoDateTime | null; // last time the dishes changed
   picked_by: string | null; // username
+  suggested?: boolean; // filled in by Sorted, not yet checked by the home
   checked_at: IsoDateTime | null;
   checked_by: "cook" | "family" | null;
   check_sent_at: IsoDateTime | null; // the cook was sent these ingredients to check

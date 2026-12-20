@@ -9,6 +9,7 @@ import { checkMessage, todayMenu } from "../../../../packages/engines/src/conver
 import { useSession } from "../lib/session";
 import { Glance } from "./Glance";
 import { plateFor, rupees, useFood } from "../lib/food";
+import { useSuggestNextDay } from "../lib/suggest";
 
 export const TONE: Record<MealState, "go" | "wait" | "act" | "off"> = {
   not_picked: "act",
@@ -29,6 +30,7 @@ export function Home() {
   const f = q.data;
   const toast = useToast();
   useNewEvents(f, toast.show);
+  useSuggestNextDay(f);
   useEffect(() => {
     if (!householdId) return;
     const t = setTimeout(() => rpc("mark_events_seen", { p_household: householdId }).then(refresh), 4000);
@@ -70,6 +72,16 @@ export function Home() {
         <span className="kicker">{ist(now).date === s.next.date ? "Today" : "Next up"}</span>
         <h1 className="big">{marked(s.headline)}</h1>
       </div>
+
+      {s.next.cards.some((c) => c.meal.suggested) && (
+        <div className="card suggest">
+          <h3>{s.next.label === "Tomorrow" ? "Tomorrow's" : `${s.next.label}'s`} meals are suggested</h3>
+          <p className="small">Nothing is final until you check them. If nobody does, {cook} still gets these.</p>
+          <Link className="btn" to={`/tomorrow/${s.next.date}`}>
+            Check them
+          </Link>
+        </div>
+      )}
 
       <PayReminder facts={f} />
 

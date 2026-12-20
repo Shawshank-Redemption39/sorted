@@ -7,6 +7,7 @@ import { StartCook, Tour } from "./family/Tour";
 import { Home } from "./family/Home";
 import { Pick, PickStart } from "./family/Pick";
 import { CheckDay } from "./family/CheckDay";
+import { Tomorrow } from "./family/Tomorrow";
 import { List } from "./family/List";
 import { EditCook, Settings } from "./family/Settings";
 import { Week } from "./family/Week";
@@ -118,6 +119,7 @@ function Family() {
           <Route path="/pick" element={<PickStart />} />
           <Route path="/pick/:date/:meal" element={<Pick />} />
           <Route path="/check/:date" element={<CheckDay />} />
+          <Route path="/tomorrow/:date" element={<Tomorrow />} />
           <Route path="/list" element={<List />} />
           <Route path="/week" element={<Week />} />
           <Route path="/groceries" element={<Groceries />} />
