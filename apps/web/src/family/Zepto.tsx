@@ -126,6 +126,21 @@ export function Zepto() {
 
 // ---------- Connecting (mockup 09) ----------
 
+/**
+ * Where Zepto's sign-in should open. From a home-screen app, or from a page opened inside another app
+ * (WhatsApp, Instagram), a plain link opens a mini browser whose address is hard to copy and which has
+ * to be closed to get back. There the link asks the phone for its real browser instead.
+ */
+export function signInLink(url: string, nav: { userAgent: string; standalone?: boolean; maxTouchPoints?: number } = navigator, standaloneNow = typeof window !== "undefined" && window.matchMedia?.("(display-mode: standalone)").matches): { href: string; outside: boolean; browser: string } {
+  const ua = nav.userAgent.toLowerCase();
+  const inApp = /fban|fbav|fb_iab|fbios|instagram|whatsapp|linkedinapp|snapchat|twitter|micromessenger| line\/|; wv\)/.test(ua);
+  if (!standaloneNow && !nav.standalone && !inApp) return { href: url, outside: false, browser: "your browser" };
+  const ios = /iphone|ipad|ipod/.test(ua) || (ua.includes("macintosh") && (nav.maxTouchPoints ?? 0) > 1);
+  if (ios) return { href: `x-safari-${url}`, outside: true, browser: "Safari" };
+  if (ua.includes("android")) return { href: `intent://${url.replace(/^https?:\/\//, "")}#Intent;scheme=https;S.browser_fallback_url=${encodeURIComponent(url)};end`, outside: true, browser: "Chrome" };
+  return { href: url, outside: false, browser: "your browser" };
+}
+
 export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: ZeptoFacts; failed: boolean; onBack: () => void; onDone: () => void }) {
   const { tap, busy, error } = useTap(f.household.id);
   const [paste, setPaste] = useState<string | null>(null); // Zepto's sign-in page, when the address has to be pasted back
@@ -155,7 +170,8 @@ export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: Zep
       if (await tap("finish", { url: text })) onDone();
     } else setPasteHelp(true);
   };
-  if (paste)
+  if (paste) {
+    const link = signInLink(paste);
     return (
       <>
         <ZTop title="Connect Zepto" onBack={() => setPaste(null)} />
@@ -166,10 +182,15 @@ export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: Zep
           <span className="num">{opened ? <IconCheck size={16} /> : 1}</span>
           <div className="body">
             <strong>Sign in on Zepto</strong>
-            <span className="zp-sub">Zepto's own page opens. Enter your phone number and the OTP.</span>
-            <a className={`zp-btn${opened ? " ghost" : ""}`} href={paste} target="_blank" rel="noopener noreferrer" onClick={() => setOpened(true)}>
+            <span className="zp-sub">{link.outside ? `Zepto's own page opens in ${link.browser}, outside Sorted.` : "Zepto's own page opens."} Enter your phone number and the OTP.</span>
+            <a className={`zp-btn${opened ? " ghost" : ""}`} href={link.href} {...(link.outside ? {} : { target: "_blank", rel: "noopener noreferrer" })} onClick={() => setOpened(true)}>
               {opened ? "Open Zepto's sign-in again" : "Open Zepto's sign-in"}
             </a>
+            {link.outside && opened && (
+              <a className="zp-link" href={paste} target="_blank" rel="noopener noreferrer">
+                {link.browser} didn't open? Open the sign-in here instead
+              </a>
+            )}
           </div>
         </div>
         <div className={`zp-step${opened ? " now" : ""}`}>
@@ -186,7 +207,7 @@ export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: Zep
         <div className={`zp-step${opened ? " now" : ""}`}>
           <span className="num">3</span>
           <div className="body">
-            <strong>Come back to this tab and paste</strong>
+            <strong>{link.outside ? "Come back to Sorted and paste" : "Come back to this tab and paste"}</strong>
             <span className="zp-sub">One tap. If your phone asks, allow Paste.</span>
             <button className="zp-btn" disabled={busy !== null} onClick={pasteNow}>
               {busy === "finish" ? "Connecting…" : "Paste and connect"}
@@ -204,6 +225,7 @@ export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: Zep
         <p className="zp-cap">This copy and paste goes away once Zepto adds Sorted to its list of apps.</p>
       </>
     );
+  }
   const bullet = (text: string) => (
     <div className="zp-bullet">
       <span className="dot">
@@ -347,16 +369,31 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
     const miss = r.not_found.length ? ` Couldn't find: ${r.not_found.map(plain).join(", ")}.` : "";
     toast.show({ text: r.added ? `Added ${r.added} to your Zepto cart.${miss}` : `Nothing new to add.${miss}` });
   };
+  const latest = useRef("");
   const search = async () => {
     const term = q.trim();
-    if (term.length < 2) return;
+    if (term.length < 2 || term === latest.current) return;
+    latest.current = term;
     setAsked(term);
     setFound(null);
-    const r = await tap<{ products: Ranked[] }>("search", { q: term });
+    const r = await zeptoTap<{ products: Ranked[] }>(f.household.id, "search", { q: term });
+    if (latest.current !== term) return; // they typed on; a newer search is on its way
     // The person is choosing, so every pack is shown, cheapest first; things that aren't it go last.
-    const all = r?.products ?? [];
+    const all = r.ok ? r.products : [];
     setFound([...all.filter((p) => p.fits).sort((a, b) => a.pricePaise - b.pricePaise), ...all.filter((p) => !p.fits)]);
   };
+  // Results come as the person types; there is no Search to press.
+  useEffect(() => {
+    if (q.trim().length < 2) {
+      latest.current = "";
+      setAsked("");
+      setFound(null);
+      return;
+    }
+    const t = setTimeout(() => void search(), 400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q]);
   const add = async (p: Ranked) => {
     const { fits: _f, why: _w, ...product } = p;
     if (await tap("put", { product: { ...product, why: p.why }, quantity: 1, wanted: asked })) {
@@ -506,7 +543,7 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
           }}
         >
           <IconSearch />
-          <input placeholder="Search Zepto, e.g. paneer" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search Zepto" enterKeyHint="search" />
+          <input placeholder="Search Zepto" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search Zepto" enterKeyHint="search" />
           <span className="zp-tag">Zepto</span>
         </form>
         {asked && <span className="zp-lbl">{found === null ? `Looking for ${asked} on Zepto…` : found.length ? `${asked} on Zepto now · cheapest first · tap one to add` : `Zepto has no ${asked} near you right now`}</span>}

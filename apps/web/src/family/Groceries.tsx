@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ErrorNote, Top, useToast } from "../components/ui";
-import { useFacts } from "../lib/data";
+import { useCatalog, useFacts } from "../lib/data";
 import { paiseText, type HomeFacts, type ZeptoFacts, type ZeptoLine, type ZeptoProduct } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
@@ -90,6 +90,23 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
   const toast = useToast();
   const [typing, setTyping] = useState("");
   const [term, setTerm] = useState<{ label: string; q: string }>({ label: "Buy again", q: "" });
+  // Suggestions drop down while the person types; the one they tap goes first on the shelf.
+  const [hint, setHint] = useState("");
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
+  const box = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const t = setTimeout(() => setHint(typing.trim()), 300);
+    return () => clearTimeout(t);
+  }, [typing]);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
   const [sort, setSort] = useState<Sort | null>(null); // null: top rated when Zepto sends ratings, else Zepto's order
   const [only, setOnly] = useState<{ stock: boolean; offer: boolean; four: boolean; mine: boolean; brand: string }>({ stock: false, offer: false, four: false, mine: false, brand: "" });
   const [error, setError] = useState<string | null>(null);
@@ -104,6 +121,8 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
   const past = useQuery({ queryKey: ["zepto-shop", household, ""], staleTime: 10 * 60_000, queryFn: ask("") });
   // The shelf on screen stays while the next one loads, so nothing blanks between aisles.
   const shelf = useQuery({ queryKey: ["zepto-shop", household, term.q], staleTime: 10 * 60_000, placeholderData: keepPreviousData, queryFn: ask(term.q) });
+  // The same search the shelf runs, so tapping a suggestion shows its shelf at once.
+  const suggest = useQuery({ queryKey: ["zepto-shop", household, hint], staleTime: 10 * 60_000, enabled: open && hint.length >= 2, queryFn: ask(hint) });
   // A home that has bought nothing through Zepto yet starts in the vegetable aisle.
   useEffect(() => {
     if (term.q === "" && past.data && past.data.length === 0) setTerm({ label: AISLES[1]![0], q: AISLES[1]![1] });
@@ -174,8 +193,35 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
 
   const search = () => {
     const q = typing.trim();
+    setOpen(false);
+    setPicked(null);
     if (q.length >= 2) setTerm({ label: q, q });
   };
+  const pick = (p: ShopProduct) => {
+    setOpen(false);
+    setPicked(p.variantId);
+    setTerm({ label: p.name, q: hint });
+    (document.activeElement as HTMLElement | null)?.blur();
+  };
+  // Words Sorted already knows ("milk", "tomato") show the instant a letter is typed; tapping one is the search.
+  const catalog = useCatalog();
+  const words = useMemo(() => {
+    const t = typing.trim().toLowerCase();
+    if (t.length < 2) return [];
+    const names = (catalog.data?.items ?? []).map((i) => i.name);
+    const starts = names.filter((n) => n.toLowerCase().startsWith(t));
+    const inside = names.filter((n) => !n.toLowerCase().startsWith(t) && n.toLowerCase().split(/[\s(,]+/).some((w) => w.startsWith(t)));
+    return [...starts, ...inside].slice(0, 3);
+  }, [typing, catalog.data]);
+  const pickWord = (name: string) => {
+    setOpen(false);
+    setPicked(null);
+    setTyping(name);
+    setTerm({ label: name, q: name.toLowerCase() });
+    (document.activeElement as HTMLElement | null)?.blur();
+  };
+  const waitingHint = typing.trim() !== hint || suggest.isPending;
+  const hints = (suggest.data ?? []).filter((p) => p.inStock).slice(0, 6);
 
   // ---- What is on the shelf, as sorted and filtered ----
   const boughtIds = useMemo(() => new Set((past.data ?? []).map((p) => p.variantId)), [past.data]);
@@ -197,8 +243,9 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
     };
     const by = sorts[sorting];
     // Out of stock always goes last, whatever the order.
-    return (by ? [...list].sort(by) : list).sort((a, b) => Number(b.inStock) - Number(a.inStock));
-  }, [all, only, sorting]);
+    // The one the person tapped in the dropdown goes first.
+    return (by ? [...list].sort(by) : list).sort((a, b) => Number(b.inStock) - Number(a.inStock)).sort((a, b) => Number(b.variantId === picked) - Number(a.variantId === picked));
+  }, [all, only, sorting, picked]);
   const filtering = only.stock || only.offer || only.four || only.mine || only.brand !== "";
   const loading = shelf.isPending || shelf.isPlaceholderData;
   const toggle = (k: "stock" | "offer" | "four" | "mine") => setOnly((o) => ({ ...o, [k]: !o[k] }));
@@ -217,16 +264,83 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
           <b>An order of {paiseText(waiting.total_paise)} is waiting for payment.</b> Tap to pay Zepto.
         </Link>
       )}
+      {open && typing.trim().length >= 2 && <div className="zp-veil" aria-hidden="true" />}
       <form
+        ref={box}
         className="zp-search big"
         onSubmit={(e) => {
           e.preventDefault();
           search();
+          (document.activeElement as HTMLElement | null)?.blur();
         }}
       >
         <IconSearch />
-        <input placeholder="Search Zepto: milk, atta, Maggi…" value={typing} onChange={(e) => setTyping(e.target.value)} aria-label="Search Zepto" enterKeyHint="search" />
-        {typing.trim().length >= 2 && <button className="zp-go">Search</button>}
+        <input
+          placeholder="Search Zepto: milk, atta, Maggi…"
+          value={typing}
+          onChange={(e) => {
+            setTyping(e.target.value);
+            setOpen(true);
+          }}
+          onFocus={() => setOpen(true)}
+          onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
+          aria-label="Search Zepto"
+          enterKeyHint="search"
+          role="combobox"
+          aria-expanded={open && typing.trim().length >= 2}
+          aria-controls="zp-hints"
+          autoComplete="off"
+        />
+        {typing !== "" && (
+          <button
+            type="button"
+            className="zp-clear"
+            aria-label="Clear search"
+            onClick={() => {
+              setTyping("");
+              setOpen(false);
+            }}
+          >
+            ×
+          </button>
+        )}
+        {open && typing.trim().length >= 2 && (
+          <div className="zp-hints" id="zp-hints" role="listbox" aria-label="Suggestions from Zepto">
+            {words.map((w) => (
+              <button type="button" key={w} role="option" aria-selected={false} className="zp-hint word" onClick={() => pickWord(w)}>
+                <span className="glass">
+                  <IconSearch />
+                </span>
+                <span className="what">
+                  <strong>{w}</strong>
+                </span>
+              </button>
+            ))}
+            {waitingHint ? (
+              <span className="zp-hint none">Looking on Zepto…</span>
+            ) : suggest.error ? (
+              <span className="zp-hint none">{friendlyError(suggest.error)}</span>
+            ) : hints.length === 0 ? (
+              <span className="zp-hint none">Zepto has nothing for "{hint}" near you.</span>
+            ) : (
+              <>
+                {hints.slice(0, 6 - words.length).map((p, n) => (
+                  <button type="button" key={p.variantId} role="option" aria-selected={false} className="zp-hint" onClick={() => pick(p)}>
+                    <Thumb src={p.image} n={n} />
+                    <span className="what">
+                      <strong>{p.name}</strong>
+                      <i>{p.pack}</i>
+                    </span>
+                    <b>{paiseText(p.pricePaise)}</b>
+                  </button>
+                ))}
+                <button type="submit" className="zp-hint all">
+                  See everything for "{hint}"
+                </button>
+              </>
+            )}
+          </div>
+        )}
       </form>
       <div className="zp-aisles" role="tablist" aria-label="Aisles">
         {AISLES.map(([label, q]) => (
@@ -237,6 +351,7 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
             className={`zp-chip${term.q === q ? " on" : ""}`}
             onClick={() => {
               setTyping("");
+              setPicked(null);
               setTerm({ label, q });
             }}
           >

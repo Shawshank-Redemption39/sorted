@@ -121,7 +121,23 @@ select.zp-chip { appearance: none; -webkit-appearance: none; padding-right: 14px
    always in reach above the bottom bar. */
 .zp-search.big { height: 54px; border-radius: 27px; background: var(--card); box-shadow: var(--shadow), inset 0 0 0 1.5px var(--line); }
 .zp-search.big input { font-size: 16px; }
-.zp-go { border: 0; background: var(--kesar); color: #fff; font-weight: 800; font-size: 13.5px; border-radius: 16px; height: 34px; padding: 0 14px; cursor: pointer; }
+/* Suggestions under the search box. They float over the page, so nothing below moves or resizes. */
+.zp-search.big { position: relative; z-index: 6; }
+.zp-clear { border: 0; background: var(--line); color: var(--ink); width: 28px; height: 28px; border-radius: 50%; font-size: 18px; line-height: 1; flex: none; cursor: pointer; display: grid; place-items: center; padding: 0; }
+/* A soft veil behind the suggestions, so the aisle chips and shelf do not peek around them. */
+.zp-veil { position: fixed; inset: 0; background: rgba(250, 244, 236, 0.78); z-index: 5; }
+.zp-hints { position: absolute; left: 0; right: 0; top: calc(100% + 8px); background: var(--card); border-radius: 20px; box-shadow: 0 14px 36px rgba(28, 22, 12, 0.18), inset 0 0 0 1px var(--line); overflow: hidden auto; max-height: min(60vh, 440px); display: flex; flex-direction: column; }
+.zp-hint { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 14px; border: 0; background: none; text-align: left; width: 100%; cursor: pointer; color: var(--ink); font: inherit; }
+.zp-hint + .zp-hint { box-shadow: inset 0 1px 0 var(--line); }
+.zp-hint:active { background: rgba(0, 0, 0, 0.04); }
+.zp-hint .what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.zp-hint .what strong { font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zp-hint .what i { font-style: normal; font-size: 13px; color: var(--muted); }
+.zp-hint b { flex: none; font-size: 15px; }
+.zp-hint.word { min-height: 52px; }
+.zp-hint .glass { width: 44px; height: 36px; flex: none; display: grid; place-items: center; color: var(--muted); }
+.zp-hint.none { color: var(--muted); font-size: 14.5px; cursor: default; }
+.zp-hint.all { justify-content: center; font-weight: 800; font-size: 14.5px; color: var(--teal, #1f5f5b); min-height: 52px; }
 .zp-aisles { display: flex; gap: 8px; overflow-x: auto; margin: 0 -18px; padding: 2px 18px 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .zp-aisles::-webkit-scrollbar { display: none; }
 .zp-aisles .zp-chip { flex: none; }

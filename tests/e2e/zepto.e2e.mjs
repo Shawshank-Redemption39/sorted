@@ -12,8 +12,10 @@ const APP = process.env.APP_URL ?? "http://localhost:5173";
 const OUT = process.env.SHOTS ?? "build/e2e-shots/zepto";
 mkdirSync(OUT, { recursive: true });
 
+// SCREEN="320x568" runs the same clicks on another screen size, to check nothing stretches or squashes.
+const [W, H] = (process.env.SCREEN ?? "390x844").split("x").map(Number);
 const browser = await chromium.launch();
-const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: "en-IN", timezoneId: "Asia/Kolkata" });
+const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2, locale: "en-IN", timezoneId: "Asia/Kolkata" });
 const page = await ctx.newPage();
 page.on("pageerror", (e) => console.error("page error:", e.message));
 page.on("dialog", (d) => d.accept());
@@ -22,9 +24,9 @@ const shot = async (name) => {
   await page.waitForTimeout(600);
   // Grow the window to the page's height first, so the floating bottom bar is drawn at the bottom.
   const h = await page.evaluate(() => document.documentElement.scrollHeight);
-  await page.setViewportSize({ width: 390, height: Math.max(844, h) });
+  await page.setViewportSize({ width: W, height: Math.max(H, h) });
   await page.screenshot({ path: `${OUT}/${String(++n).padStart(2, "0")}-${name}.png` });
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: W, height: H });
 };
 const click = (text) => page.getByRole("button", { name: text, exact: false }).first().click();
 const see = (text) => page.getByText(text, { exact: false }).first().waitFor({ timeout: 8000 });
@@ -87,6 +89,19 @@ await shot("groceries-from-list");
 await page.getByLabel("Search Zepto").fill("ketchup");
 await page.getByLabel("Search Zepto").press("Enter");
 await see("Kissan Tomato Ketchup");
+// Typing drops suggestions down with no Search to press; tapping one puts that item first on the shelf.
+await page.getByLabel("Search Zepto").fill("pan");
+await page.getByRole("option", { name: "Paneer", exact: true }).click();
+await see("Amul Fresh Paneer");
+if (await page.getByRole("listbox").count()) throw new Error("the suggestions stayed open after a word was tapped");
+await page.getByLabel("Search Zepto").fill("paneer");
+await page.getByRole("option", { name: /Amul Fresh Paneer/ }).waitFor({ timeout: 8000 });
+await page.screenshot({ path: `${OUT}/${String(++n).padStart(2, "0")}-groceries-suggestions.png` });
+await page.getByRole("option", { name: /Amul Fresh Paneer/ }).click();
+if (await page.getByRole("listbox").count()) throw new Error("the suggestions stayed open after a pick");
+const firstOnShelf = await page.locator(".zp-prod strong").first().innerText();
+if (!/Amul Fresh Paneer/.test(firstOnShelf)) throw new Error(`the picked item is not first on the shelf: ${firstOnShelf}`);
+await shot("groceries-picked");
 await page.getByRole("tab", { name: "Vegetables" }).click();
 await page.getByRole("group", { name: "How many Potato" }).getByRole("button", { name: "One less" }).click();
 await see("1 item · ₹32");
@@ -141,7 +156,6 @@ await see("Amul Fresh Paneer");
 await shot("cart-swapped");
 // Searching shows every pack, cheapest first, and adds nothing until one is tapped.
 await page.getByLabel("Search Zepto").fill("paneer");
-await page.getByLabel("Search Zepto").press("Enter");
 await see("cheapest first");
 await see("Cheapest");
 await shot("cart-search");

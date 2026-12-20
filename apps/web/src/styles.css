@@ -503,3 +503,9 @@ textarea.input { resize: none; line-height: 1.45; }
 @media (max-width: 350px) { .spice { font-size: 13px; gap: 4px; } }
 .spice { font-size: 13.5px; gap: 5px; padding: 0 4px; }
 .chillies { gap: 0; }
+
+/* Small phones (320 to 350 wide): five labels must still fit inside their pills. */
+@media (max-width: 350px) {
+  .nav, .nav.five { left: 8px; right: 8px; padding: 5px; gap: 0; }
+  .nav a, .nav.five a { font-size: 10.5px; letter-spacing: -0.01em; }
+}
