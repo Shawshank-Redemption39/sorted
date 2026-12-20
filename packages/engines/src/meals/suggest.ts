@@ -32,7 +32,7 @@ export function fitsDiet(d: Pick<SuggestDish, "diet" | "jain_safe" | "has_onion_
 
 const BASES = new Set(["roti", "plain_rice"]);
 /** A main that is a meal on its own: rice dishes, one-pot dishes, breads. */
-const complete = (d: SuggestDish) => d.tags.some((t) => t === "rice" || t === "one_pot" || t === "bread");
+const complete = (d: SuggestDish) => d.tags.some((t) => t === "rice" || t === "one_pot" || t === "bread") || /bhature|paratha|puri|biryani|pulao|khichdi|rice|bhakri|thepla|kulcha|naan/.test(d.dish_id);
 const isSide = (d: SuggestDish) => d.tags.includes("side") || BASES.has(d.dish_id);
 
 /** A small, steady hash so a day's suggestion doesn't change every time the app opens. */
@@ -62,7 +62,8 @@ export function suggestMeal(x: SuggestInput): string[] {
   const byId = new Map(x.dishes.map((d) => [d.dish_id, d]));
   const mains = x.dishes.filter((d) => ok(d) && !isSide(d));
   const regulars = x.home.regulars.map((id) => byId.get(id)).filter((d): d is SuggestDish => Boolean(d && ok(d) && !isSide(d)));
-  const others = mains.filter((d) => !x.home.regulars.includes(d.dish_id));
+  // Something new is an everyday dish: festive ones come only if the home picked them.
+  const others = mains.filter((d) => !x.home.regulars.includes(d.dish_id) && !d.tags.includes("festive"));
   const h = hash(`${x.date}|${x.meal}`);
   // About one meal in three is something new; otherwise a regular, if one fits.
   const tryNew = regulars.length === 0 || h % 3 === 0;

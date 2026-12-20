@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Chip, ErrorNote, Sheet, Stepper, Top } from "../components/ui";
 import { Plate } from "../components/Plate";
 import { rpc, useCatalog, useFacts, useRefreshFacts } from "../lib/data";
@@ -233,6 +233,7 @@ const DIETS: [HomeDiet, string][] = [
 /** Step 2: how the home eats. Sorted only ever suggests dishes that fit. */
 function StepTaste({ facts }: { facts: HomeFacts }) {
   const nav = useNavigate();
+  const edit = useLocation().search.includes("edit");
   const refresh = useRefreshFacts();
   const [diet, setDiet] = useState<HomeDiet>(facts.household.diet ?? "veg");
   const [noOg, setNoOg] = useState(Boolean(facts.household.no_onion_garlic));
@@ -244,7 +245,7 @@ function StepTaste({ facts }: { facts: HomeFacts }) {
     try {
       await rpc("set_home_taste", { p_household: facts.household.id, p_diet: diet, p_no_onion_garlic: diet === "jain" || noOg, p_regulars: facts.household.regulars ?? [] });
       await refresh();
-      nav("/setup/dishes");
+      nav(edit ? "/setup/dishes?edit" : "/setup/dishes");
     } catch (e) {
       setError(friendlyError(e));
     } finally {
@@ -253,8 +254,8 @@ function StepTaste({ facts }: { facts: HomeFacts }) {
   }
   return (
     <div className="page no-nav">
-      <Top back="/setup/1" />
-      <Progress step={2} />
+      <Top back={edit ? "/settings" : "/setup/1"} />
+      {!edit && <Progress step={2} />}
       <h2>How does your home eat?</h2>
       <p className="muted">Sorted only suggests dishes that fit.</p>
       <div className="chips">
@@ -283,6 +284,7 @@ function StepTaste({ facts }: { facts: HomeFacts }) {
 /** Step 3: the 3 to 5 dishes the cook makes often. Sorted suggests from these first. */
 function StepDishes({ facts }: { facts: HomeFacts }) {
   const nav = useNavigate();
+  const edit = useLocation().search.includes("edit");
   const refresh = useRefreshFacts();
   const catalog = useCatalog();
   const [picked, setPicked] = useState<string[]>(facts.household.regulars ?? []);
@@ -303,7 +305,7 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
     try {
       await rpc("set_home_taste", { p_household: facts.household.id, p_diet: home.diet, p_no_onion_garlic: home.no_onion_garlic, p_regulars: picked });
       await refresh();
-      nav("/setup/2");
+      nav(edit ? "/settings" : "/setup/2");
     } catch (e) {
       setError(friendlyError(e));
     } finally {
@@ -312,8 +314,8 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
   }
   return (
     <div className="page no-nav">
-      <Top back="/setup/taste" />
-      <Progress step={3} />
+      <Top back={edit ? "/setup/taste?edit" : "/setup/taste"} />
+      {!edit && <Progress step={3} />}
       <h2>Which dishes does your cook make often?</h2>
       <p className="muted">Pick 3 to 5. Sorted suggests these, and sometimes something new.</p>
       <div className="dish-grid">

@@ -83,6 +83,16 @@ export function Home() {
         </div>
       )}
 
+      {!(f.household.regulars ?? []).length && (
+        <div className="card tip">
+          <h3>Tell Sorted how your home eats</h3>
+          <p className="small">Your diet and the dishes {cook} makes often, so suggestions fit. Takes a minute.</p>
+          <Link className="btn sm" to="/setup/taste?edit">
+            Set it up
+          </Link>
+        </div>
+      )}
+
       <PayReminder facts={f} />
 
       {days.map((d, i) => (

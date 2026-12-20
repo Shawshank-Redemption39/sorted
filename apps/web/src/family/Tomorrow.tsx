@@ -1,11 +1,12 @@
 // Checking the next day's meals: what Sorted suggested, with roughly how much to make for the
 // number eating. Change a dish or the whole meal, or tap Looks good. Nothing is final until then
 // (if nobody checks in time, the cook still gets the suggestion so the day is never empty).
+import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ErrorNote, Top } from "../components/ui";
 import { Plate } from "../components/Plate";
 import { useFacts } from "../lib/data";
-import { dayLabel, dishWithAmounts, ist, mealsOfDay, pronouns, type Ingredient, type MealRow } from "../lib/engines";
+import { dayLabel, dishWithAmounts, ingredientAmount, isCookDay, ist, mealsOfDay, neededBy, pronouns, type Ingredient, type Meal, type MealRow } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { capital, useRun } from "./common";
 
@@ -74,7 +75,7 @@ export function Tomorrow() {
       <ErrorNote error={error} />
       <div className="bottom-bar">
         {suggested ? (
-          <button className="btn" disabled={busy} onClick={async () => (await run("confirm_day", { p_household: f.household.id, p_date: date }, `${label} is set. ${capital(cook)} gets it when ${p.they} message${p.s}.`)) && nav("/", { replace: true })}>
+          <button className="btn" disabled={busy} onClick={async () => (await run("confirm_day", { p_household: f.household.id, p_date: date }, `${label} is set. ${capital(cook)} gets it when ${p.they} message${p.s}.`)) && nav(`/tomorrow/${date}/needs`, { replace: true })}>
             Looks good
           </button>
         ) : (
@@ -91,4 +92,71 @@ function addOne(d: string): string {
   const x = new Date(`${d}T00:00:00Z`);
   x.setUTCDate(x.getUTCDate() + 1);
   return x.toISOString().slice(0, 10);
+}
+
+/** After Looks good: what the day's dishes need, going in the cart. "We have it" takes a thing out. */
+export function TomorrowNeeds() {
+  const { date } = useParams() as { date: string };
+  const { householdId } = useSession();
+  const f = useFacts(householdId).data;
+  const nav = useNavigate();
+  const { run, error, busy } = useRun();
+  const [have, setHave] = useState<string[]>([]);
+  if (!f) return <div className="page" />;
+  const cook = f.cook?.name ?? "your cook";
+  const meals = mealsOfDay(f, date).filter((m) => m.dishes.length && !m.no_cooking);
+  const onList = new Set(f.list.filter((r) => !r.bought_at).map((r) => (r.item_id ?? r.name).toLowerCase()));
+  const key = (i: Ingredient) => (i.item_id ?? i.name).toLowerCase();
+  const rows = new Map<string, { i: Ingredient; meals: Meal[]; amount: string | null }>();
+  for (const m of meals)
+    for (const d of m.dishes)
+      for (const i of d.ingredients) {
+        if (onList.has(key(i))) continue;
+        const r = rows.get(key(i));
+        if (r) {
+          if (!r.meals.includes(m.meal)) r.meals.push(m.meal);
+        } else rows.set(key(i), { i, meals: [m.meal], amount: ingredientAmount(i, m.people ?? f.household.eaters, say, d.dish_id) });
+      }
+  const items = [...rows.values()];
+  const keep = items.filter((r) => !have.includes(key(r.i)));
+  const by = f.schedule && isCookDay(date, f.schedule) ? neededBy(date, f.schedule).toISOString() : null;
+  const done = async () => {
+    if (keep.length) {
+      const ok = await run("add_for_day", { p_household: f.household.id, p_date: date, p_items: keep.map((r) => ({ item_id: r.i.item_id, name: r.i.name, for_meals: r.meals })), p_needed_by: by }, `${keep.length} added for ${date === addOne(ist(new Date()).date) ? "tomorrow" : "that day"}`);
+      if (!ok) return;
+    }
+    nav(keep.length ? "/groceries" : "/", { replace: true });
+  };
+  return (
+    <div className="page no-nav">
+      <Top back={`/tomorrow/${date}`} title="Going in your cart" />
+      <p className="muted">What these dishes need. Tap We have it on anything already in the kitchen. {capital(cook)} still checks on the next visit.</p>
+      {items.length ? (
+        <div className="card list">
+          {items.map((r) => {
+            const h = have.includes(key(r.i));
+            return (
+              <div key={key(r.i)} className={`item${h ? " off" : ""}`}>
+                <span className="grow stack tight">
+                  <span className="name">{capital(r.i.name)}</span>
+                  {r.amount && <span className="sub">about {r.amount}</span>}
+                </span>
+                <button className={`btn sm ${h ? "secondary" : "ghost"}`} aria-pressed={h} onClick={() => setHave((x) => (h ? x.filter((k) => k !== key(r.i)) : [...x, key(r.i)]))}>
+                  {h ? "Have it ✓" : "We have it"}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="muted">Everything these dishes need is already on your list.</p>
+      )}
+      <ErrorNote error={error} />
+      <div className="bottom-bar">
+        <button className="btn" disabled={busy} onClick={done}>
+          {keep.length ? `Done: add ${keep.length} to the cart` : "Done"}
+        </button>
+      </div>
+    </div>
+  );
 }

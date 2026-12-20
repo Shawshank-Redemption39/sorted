@@ -94,3 +94,18 @@ describe("Sorted's suggestions", () => {
     expect((await facts(anil, mehta)).meals).toEqual([]);
   });
 });
+
+describe("what the day needs, after Looks good", () => {
+  it("adds what's left after 'We have it' to the list for that day, without counting as the cook's check", async () => {
+    const n = await as(db, priya, `select public.add_for_day($1, $2, '[{"item_id":"rajma","name":"Rajma","for_meals":["lunch"]},{"item_id":"onion","name":"Onion","for_meals":["lunch","dinner"]}]', null) as n`, [sharma, tomorrow]);
+    expect(n[0].n).toBe(2);
+    const f = await facts();
+    expect(f.list.map((r) => [r.name, r.for_date, r.source]).sort()).toEqual([["Onion", tomorrow, "family"], ["Rajma", tomorrow, "family"]]);
+    expect(meal(f, "lunch")!.checked_at).toBeNull();
+  });
+
+  it("another home and signed-out visitors can't add", async () => {
+    expect(await refused(db, anil, `select public.add_for_day($1, $2, '[]', null)`, [sharma, tomorrow])).toBeTruthy();
+    expect(await refused(db, anon, `select public.add_for_day($1, $2, '[]', null)`, [sharma, tomorrow])).toMatch(/permission denied/);
+  });
+});

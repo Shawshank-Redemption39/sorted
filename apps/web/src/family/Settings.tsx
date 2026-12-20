@@ -91,6 +91,10 @@ export function Settings() {
 
       <div className="section-title">More</div>
       <div className="card flat">
+        <Link className="item" to="/setup/taste?edit">
+          <span className="grow name">Taste and diet</span>
+          <span className="sub">›</span>
+        </Link>
         <Link className="item" to="/kitchen">
           <span className="grow name">Kitchen</span>
           <span className="sub">›</span>
