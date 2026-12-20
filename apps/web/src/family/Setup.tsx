@@ -6,6 +6,7 @@ import { rpc, useCatalog, useFacts, useRefreshFacts } from "../lib/data";
 import { clock, fitsDiet, pronouns, type CookGender, type HomeDiet, type HomeFacts, type Meal, type Weekday } from "../lib/engines";
 import { SORTED_WHATSAPP, shortHomeName } from "./Tour";
 import { useSession } from "../lib/session";
+import { dishMatches } from "./Pick";
 import { friendlyError } from "../lib/supabase";
 
 export function Setup() {
@@ -319,6 +320,7 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
   const refresh = useRefreshFacts();
   const catalog = useCatalog();
   const [picked, setPicked] = useState<string[]>(facts.household.regulars ?? []);
+  const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const home = { diet: facts.household.diet ?? "veg", no_onion_garlic: Boolean(facts.household.no_onion_garlic) };
@@ -329,6 +331,8 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
       ),
     [catalog.data, home.diet, home.no_onion_garlic],
   );
+  // While searching, dishes already picked stay in the list, so a tick is never hidden.
+  const shown = search.trim() ? dishes.filter((d) => picked.includes(d.dish_id!) || dishMatches(d, search)) : dishes;
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length >= 5 ? p : [...p, id]));
   async function save() {
     setBusy(true);
@@ -349,8 +353,10 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
       {!edit && <Progress step={3} />}
       <h2>Which dishes does your cook make often?</h2>
       <p className="muted">Pick 3 to 5. Sorted suggests these, and sometimes something new.</p>
+      <input className="input search" type="search" placeholder="Search dishes (rajma, paneer, chawal…)" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search dishes" />
+      {search && !shown.length && <p className="small muted">No dish matches "{search}". Try another word, like paneer or aloo.</p>}
       <div className="dish-grid">
-        {dishes.map((d) => {
+        {shown.map((d) => {
           const on = picked.includes(d.dish_id!);
           return (
             <button key={d.key} className={`dish-tile${on ? " on" : ""}`} aria-pressed={on} onClick={() => toggle(d.dish_id!)}>

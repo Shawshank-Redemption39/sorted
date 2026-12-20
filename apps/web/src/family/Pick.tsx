@@ -15,6 +15,13 @@ const STAPLE_LABEL: Record<string, string> = { roti: "Roti", plain_rice: "Rice",
 /** Everyday words people type for the staples. */
 const ALIASES: Record<string, string> = { chawal: "steamed rice", chaawal: "steamed rice", rice: "rice", chapati: "roti", chapatti: "roti", phulka: "roti", fulka: "roti", daal: "dal", dahi: "raita" };
 
+/** Does a dish match what someone typed? Everyday words count (chawal, phulka, daal), and so do ingredients (paneer, aloo). */
+export function dishMatches(d: DishOption, search: string): boolean {
+  const q = normalizeName(ALIASES[normalizeName(search)] ?? search);
+  if (!q) return true;
+  return normalizeName(`${d.name} ${d.hi ?? ""} ${d.ingredients.map((i) => [i.name, ...i.names].join(" ")).join(" ")}`).includes(q);
+}
+
 /** /pick with no day: open the day the family should pick for now. */
 export function PickStart() {
   const { householdId } = useSession();
@@ -60,7 +67,7 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
   const byKey = useMemo(() => new Map(all.map((d) => [d.key, d])), [all]);
   const shown = useMemo(() => {
     const q = normalizeName(ALIASES[normalizeName(search)] ?? search);
-    const list = q ? all.filter((d) => normalizeName(`${d.name} ${d.hi ?? ""} ${d.ingredients.map((i) => [i.name, ...i.names].join(" ")).join(" ")}`).includes(q)) : all.filter((d) => d.own || d.meals.includes(meal));
+    const list = q ? all.filter((d) => dishMatches(d, search)) : all.filter((d) => d.own || d.meals.includes(meal));
     return list.slice(0, q ? 60 : 200);
   }, [all, search, meal]);
 
