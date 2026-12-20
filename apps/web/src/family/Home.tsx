@@ -9,7 +9,6 @@ import { DishLinks, FamilyNav, RateDish, SettingsGear, capital, useRun } from ".
 import { checkMessage, todayMenu } from "../../../../packages/engines/src/conversation/cook.ts";
 import { useSession } from "../lib/session";
 import { Glance } from "./Glance";
-import { plateFor, rupees, useFood } from "../lib/food";
 import { useSuggestNextDay } from "../lib/suggest";
 
 export const TONE: Record<MealState, "go" | "wait" | "act" | "off"> = {
@@ -195,7 +194,6 @@ export function MealLine({ c, f }: { c: MealCard; f: HomeFacts }) {
         <DishLinks m={c.meal} />
         <span className={`line${tone === "act" ? " act" : tone === "go" ? " go" : ""}`}>{c.line}</span>
         {notes && c.state !== "no_cooking" && <span className="line">{capital(notes)}</span>}
-        <PlateLine c={c} f={f} />
       </div>
     </div>
   );
@@ -306,18 +304,3 @@ function peopleLine(f: HomeFacts, day: DayCards) {
 }
 
 /** "About 640 kcal · ₹45 a plate": the meal's dishes added up, one plate each. */
-function PlateLine({ c, f }: { c: MealCard; f: HomeFacts }) {
-  const food = useFood(f.household.id).data;
-  if (!food || !c.meal.dishes.length || c.state === "no_cooking") return null;
-  const people = peopleFor(f, c.meal);
-  const plates = c.meal.dishes.map((d) => plateFor(food, d, people));
-  const kcal = plates.reduce((s, p) => s + p.kcal, 0);
-  const protein = plates.reduce((s, p) => s + p.protein, 0);
-  const cost = plates.every((p) => p.cost != null) ? plates.reduce((s, p) => s + p.cost!, 0) : null;
-  if (!kcal) return null;
-  return (
-    <span className="plate-line">
-      About {kcal} kcal · {Math.round(protein)} g protein{cost != null ? ` · ${rupees(cost)}` : ""} a plate
-    </span>
-  );
-}

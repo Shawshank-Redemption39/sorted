@@ -1,4 +1,5 @@
 // Week: every meal of a Monday-to-Sunday week, and "Looks good" that anyone at home can tap.
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ErrorNote, Top } from "../components/ui";
 import { useFacts } from "../lib/data";
@@ -17,7 +18,12 @@ export function Week() {
   const f = useFacts(householdId).data;
   const [params, setParams] = useSearchParams();
   const { run, error, toast } = useRun();
+  const [notesFor, setNotesFor] = useState<string | null>(null);
   if (!f) return <div className="page" />;
+  const openNotes = (d: string) => {
+    setNotesFor(d);
+    requestAnimationFrame(() => document.getElementById("kitchen-notes")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
   const now = new Date();
   const today = ist(now).date;
   const thisWeek = weekStart(today);
@@ -86,15 +92,15 @@ export function Week() {
         </button>
       </div>
       {/* Out, late or guests: folded shut until someone needs it, so the meals stay first. */}
-      <details className="fold">
+      <details className="fold" id="kitchen-notes" open={notesFor !== null || undefined}>
         <summary>
           Out, late or guests?
           <span className="small muted">Tell the kitchen who's eating</span>
         </summary>
-        <KitchenNotes f={f} />
+        <KitchenNotes key={notesFor ?? "today"} f={f} initialDate={notesFor ?? undefined} />
       </details>
       {days.map((d) => (
-        <WeekDay key={d} f={f} date={d} today={today} />
+        <WeekDay key={d} f={f} date={d} today={today} onNotes={() => openNotes(d)} />
       ))}
       {days.length < 7 && <p className="small muted center">Days further ahead open here as they come closer.</p>}
       {approvalCard}
@@ -106,14 +112,21 @@ export function Week() {
   );
 }
 
-function WeekDay({ f, date, today }: { f: HomeFacts; date: string; today: string }) {
+function WeekDay({ f, date, today, onNotes }: { f: HomeFacts; date: string; today: string; onNotes: () => void }) {
   const now = new Date();
   const off = f.schedule && !isCookDay(date, f.schedule);
   const cards = mealsOfDay(f, date).map((m) => mealCard(f, m, now));
   return (
     <div className="week-day" id={`day-${date}`}>
       <div className={`card${date === today ? " today" : ""}`}>
-        <h3 className="day-title">{date === today ? "Today" : dayLabel(date, today)}</h3>
+        <div className="row between">
+          <h3 className="day-title">{date === today ? "Today" : dayLabel(date, today)}</h3>
+          {cards.some((c) => c.meal.suggested) && (
+            <Link className="tag suggested" to={`/tomorrow/${date}`}>
+              Suggested · Check
+            </Link>
+          )}
+        </div>
         {off && cards.every((c) => !c.meal.dishes.length) ? (
           <p className="muted">{cards[0]?.line ?? "No cooking"}.</p>
         ) : (
@@ -123,6 +136,11 @@ function WeekDay({ f, date, today }: { f: HomeFacts; date: string; today: string
           <Link className="btn sm" to={`/pick/${date}/${cards.find((c) => c.state === "not_picked")!.meal.meal}`}>
             Pick {date === today ? "today's" : `${dayLabel(date, today)}'s`} food
           </Link>
+        )}
+        {!off && (
+          <button className="link" style={{ textAlign: "left" }} onClick={onNotes}>
+            Guests or someone out?
+          </button>
         )}
       </div>
     </div>

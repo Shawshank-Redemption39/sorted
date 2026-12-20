@@ -157,13 +157,13 @@ function SuggestSheet({ f, onClose }: { f: HomeFacts; onClose: () => void }) {
 const NOTE_WORDS: Record<NoteKind, string> = { out: "I'm out", guest: "Guests", late: "Late, keep my food" };
 
 /** Out tonight, a guest, or late. They change how many eat, and the cook sees the number. */
-export function KitchenNotes({ f }: { f: HomeFacts }) {
+export function KitchenNotes({ f, initialDate }: { f: HomeFacts; initialDate?: string }) {
   const { run, error, busy } = useRun();
   const now = new Date();
   const today = ist(now).date;
   const meals: Meal[] = f.schedule?.meals.length ? f.schedule.meals : ["lunch", "dinner"];
   const days = Array.from({ length: 7 }, (_, i) => addDays(today, i));
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState(initialDate && initialDate >= today ? initialDate : today);
   const [meal, setMeal] = useState<Meal>(meals[meals.length - 1]!);
   const notes = (f.notes ?? []).filter((n) => n.date === date && n.meal === meal);
   const mine = (k: NoteKind) => notes.find((n) => n.kind === k && n.member_id === f.me?.id);

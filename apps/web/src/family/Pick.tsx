@@ -50,6 +50,7 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
   const [search, setSearch] = useState("");
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [tellCook, setTellCook] = useState<string | null>(null); // where to go after the "let the cook know" reminder
   const [error, setError] = useState<string | null>(null);
   const cook = f.cook?.name ?? "Your cook";
   const p = pronouns(f.cook?.gender);
@@ -110,7 +111,10 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
       await refresh();
       const next = mealsOfDay(f, date).find((m) => m.meal !== meal && !m.dishes.length && !m.no_cooking && meals.indexOf(m.meal) > meals.indexOf(meal));
       const picked = noCooking === undefined && chosen.length > 0;
-      nav(next ? `/pick/${date}/${next.meal}` : picked && (late || !cookComes) ? `/check/${date}` : "/", { replace: true });
+      const to = next ? `/pick/${date}/${next.meal}` : picked && (late || !cookComes) ? `/check/${date}` : "/";
+      // Sorted never messages the cook first, so a meal turned off is the family's to pass on.
+      if (noCooking && f.cook) setTellCook(to);
+      else nav(to, { replace: true });
     } catch (e) {
       setError(friendlyError(e));
     } finally {
@@ -225,6 +229,17 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
             setChosen((c) => [...c, `h:${id}`]);
           }}
         />
+      )}
+      {tellCook && (
+        <Sheet onClose={() => nav(tellCook, { replace: true })}>
+          <h3>Let {cook} know, if needed</h3>
+          <span className="small muted">
+            Sorted won't message {cook} about this. {p.They} find{p.s} out when {p.they} message{p.s} on arriving. If {p.they} also clean{p.s}, {p.they} may still come.
+          </span>
+          <button className="btn" onClick={() => nav(tellCook, { replace: true })}>
+            OK
+          </button>
+        </Sheet>
       )}
     </div>
   );
