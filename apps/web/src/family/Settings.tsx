@@ -35,7 +35,7 @@ export function Settings() {
 
   return (
     <div className="page no-nav">
-      <Top back="/" title="Settings" />
+      <Top back="/" title="Profile and home" />
       <ErrorNote error={error} />
 
       <div className="section-title">Your cook</div>
@@ -87,6 +87,18 @@ export function Settings() {
             Add your cook
           </Link>
         )}
+      </div>
+
+      <div className="section-title">More</div>
+      <div className="card flat">
+        <Link className="item" to="/kitchen">
+          <span className="grow name">Kitchen</span>
+          <span className="sub">›</span>
+        </Link>
+        <Link className="item" to="/money">
+          <span className="grow name">{cook}'s salary</span>
+          <span className="sub">›</span>
+        </Link>
       </div>
 
       <div className="section-title">Family</div>

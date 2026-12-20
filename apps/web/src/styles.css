@@ -509,3 +509,36 @@ textarea.input { resize: none; line-height: 1.45; }
   .nav, .nav.five { left: 8px; right: 8px; padding: 5px; gap: 0; }
   .nav a, .nav.five a { font-size: 10.5px; letter-spacing: -0.01em; }
 }
+
+/* ---------- The redesign look (21 Dec): Clay + saffron ----------
+   Terracotta clay with saffron highlights on warm sand, Plus Jakarta Sans. Replaces the teal
+   look; every screen picks it up through the same variable names. No black on the screen:
+   the profile circle is soft peach with a terracotta letter. */
+:root {
+  --bg: #f6ede3;
+  --card: #fffbf6;
+  --ink: #3a1f14;
+  --muted: #76584a;
+  --faint: #a88c7c;
+  --line: #e8d8c6;
+  --dash: #dcc6b0;
+  --teal: #b5532f;
+  --teal-dark: #93401f;
+  --teal-light: #f2dccb;
+  --haldi: #e9a23b;
+  --haldi-light: #fcebd0;
+  --marker: #f5cf8a;
+  --peach: #f2dccb;
+  font-family: "Plus Jakarta Sans", "Noto Sans Devanagari", system-ui, sans-serif;
+}
+h1, h2, h3, .headline .big { letter-spacing: -0.025em; }
+body:has(.nav)::after { background: linear-gradient(to top, var(--bg) 62%, rgba(246, 237, 227, 0)); }
+.nav, .nav.five, .nav.three { background: var(--teal); }
+.nav.three { grid-template-columns: repeat(3, 1fr); }
+.nav a.active { background: var(--card); color: var(--teal); }
+.nav .badge { background: var(--haldi); color: var(--ink); top: 4px; }
+.btn.secondary { border-color: var(--teal); }
+/* The home's name sits small at the top; the headline below is the big line. */
+.greeting .home { font-size: 15px; font-weight: 600; }
+.top .avatar { margin-left: auto; width: 32px; height: 32px; border-radius: 50%; background: var(--peach); color: var(--teal); box-shadow: inset 0 0 0 1.5px var(--teal); display: grid; place-items: center; font-weight: 800; font-size: 13px; text-decoration: none; flex: none; }
+a.item { text-decoration: none; color: inherit; }

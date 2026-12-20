@@ -1,11 +1,11 @@
 /* The Zepto screens (Connect, cart, choose a brand, pay, paid), drawn to the approved mockups
-   09, 26, 27, 28 and 29. Colours are the mockups' (teal on cream). Class names start with "zp-" and nothing outside these screens uses them. */
+   09, 26, 27, 28 and 29. Colours follow the app's look. Class names start with "zp-" and nothing outside these screens uses them. */
 /* The mockups' own colours, set here so these screens match them exactly. */
 .zp, .zp-two, .zp-scope {
   --zp-purple: #5a1e9a; --zp-purple-light: #f1e7fb;
-  --kesar: #1f5f5b; --kesar-dark: #174a47; --kesar-light: #dcebe7;
-  --card: #fffdf8; --line: #e8e1d3; --muted: #6e675b; --ink: #1c1a16;
-  --haldi: #e3a21a; --haldi-light: #fff3df; --go: #3f7d3a; --go-light: #eaf3e6;
+  /* Since the redesign (21 Dec) these follow the app's Clay + saffron colours. */
+  --kesar: var(--teal); --kesar-dark: var(--teal-dark); --kesar-light: var(--teal-light);
+  --go: #3f7d3a; --go-light: #eaf3e6;
   --shadow: 0 1px 2px rgba(28, 26, 22, 0.05), 0 8px 24px -12px rgba(28, 26, 22, 0.14);
   color: var(--ink);
 }

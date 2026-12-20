@@ -15,6 +15,8 @@ export function Glance({ f }: { f: HomeFacts }) {
   const people = f.household.eaters;
   const n = nutritionSummary(food, meals, people, today);
   const s = weekSpend(food, meals.filter((m) => m.date >= start), people, today);
+  // Nothing real to show in the first week: no "about ₹0" cards. They appear once meals are cooked.
+  if (!s.cooked) return null;
   const top = Math.max(n.need.kcal * 1.25, ...n.days.map((d) => d.kcal));
   const pct = budget ? Math.min(100, (s.done.rupees / budget) * 100) : 0;
   const plannedPct = budget ? Math.min(100 - pct, (s.planned.rupees / budget) * 100) : 0;

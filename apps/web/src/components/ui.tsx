@@ -38,32 +38,25 @@ export function Stepper({ value, onChange, min = 1, max = 20 }: { value: number;
   );
 }
 
-/** The family's five tabs. The shopping list lives in Kitchen; Settings is behind the gear on Today. */
+/** The family's three tabs: Today, Week and Groceries. Settings and the home's people live behind
+ *  the profile circle on Today. Screens inside a tab keep it lit. The number on Groceries is what
+ *  is still to buy. */
 export function BottomNav({ listCount }: { listCount?: number }) {
-  // Screens that live inside a tab keep that tab lit, so the bar always says where you are.
   const { pathname } = useLocation();
-  const inside = (paths: string[]) => (paths.includes(pathname) ? "active" : undefined);
+  const inside = (paths: string[]) => (paths.some((p) => pathname === p || pathname.startsWith(p + "/")) ? "active" : undefined);
   return (
-    <nav className="nav five" aria-label="Main">
+    <nav className="nav three" aria-label="Main">
       <NavLink to="/" end className={inside(["/eat"])}>
         <Icon name="home" />
         Today
       </NavLink>
-      <NavLink to="/week">
+      <NavLink to="/week" className={inside(["/pick", "/check"])}>
         <Icon name="calendar" />
         Week
       </NavLink>
-      <NavLink to="/groceries">
+      <NavLink to="/groceries" className={inside(["/list", "/kitchen", "/zepto"])}>
         <Icon name="basket" />
-        Groceries
-      </NavLink>
-      <NavLink to="/kitchen" className={inside(["/list"])}>
-        <Icon name="kitchen" />
-        Kitchen{listCount ? <span className="badge">{listCount}</span> : null}
-      </NavLink>
-      <NavLink to="/money">
-        <Icon name="rupee" />
-        Money
+        Groceries{listCount ? <span className="badge">{listCount}</span> : null}
       </NavLink>
     </nav>
   );

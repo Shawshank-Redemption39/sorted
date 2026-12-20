@@ -38,10 +38,13 @@ export function useRun() {
   return { run, error, setError, busy, toast };
 }
 
+/** The profile circle: your first letter. Opens Profile and home (people, house link, settings). */
 export function SettingsGear() {
+  const { active } = useSession();
+  const letter = (active?.username ?? "").trim().charAt(0).toUpperCase() || "•";
   return (
-    <Link className="gear" to="/settings" aria-label="Settings">
-      <Icon name="settings" />
+    <Link className="avatar" to="/settings" aria-label="Profile and home">
+      {letter}
     </Link>
   );
 }
