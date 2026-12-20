@@ -16,6 +16,7 @@ const row = async (name: string) => (await db.query("select role, status from pu
 beforeAll(async () => {
   db = await freshDatabase("sorted_admins");
   sharma = (await as(db, priya, "select public.create_household('Sharma ghar', 'Priya') as r"))[0].r.household_id;
+  await db.query("update public.households set setup_step = 3 where id = $1", [sharma]);
   await as(db, anil, "select public.create_household('Mehta ghar', 'Anil')");
   const code = (await as(db, priya, "select house_code from public.households where id = $1", [sharma]))[0].house_code;
   await as(db, rohan, "select public.request_join($1, 'Rohan')", [code]);
@@ -68,5 +69,18 @@ describe("leaving", () => {
     expect(await row("Sam")).toEqual({ role: "member", status: "removed" });
     await as(db, rohan, "select public.leave_home($1)", [sharma]);
     expect(await row("Rohan")).toEqual({ role: "member", status: "removed" });
+  });
+});
+
+describe("starting over in setup", () => {
+  it("going back from the first setup screen deletes a home still in setup with nobody else in it", async () => {
+    const kiran = newPhone();
+    const home = (await as(db, kiran, "select public.create_household('Kiran ghar', 'Kiran') as r"))[0].r.household_id;
+    await as(db, kiran, "select public.leave_home($1)", [home]);
+    expect((await db.query("select count(*)::int as n from public.households where id = $1", [home])).rows[0].n).toBe(0);
+  });
+
+  it("a home that finished setup stays when its last person leaves", async () => {
+    expect((await db.query("select count(*)::int as n from public.households where id = $1", [sharma])).rows[0].n).toBe(1);
   });
 });

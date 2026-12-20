@@ -41,6 +41,20 @@ function StepHome({ facts }: { facts: HomeFacts }) {
   const [eaters, setEaters] = useState(facts.household.eaters);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [startOver, setStartOver] = useState(false);
+  const { signOut } = useSession();
+  async function goBackToStart() {
+    setBusy(true);
+    setError(null);
+    try {
+      await rpc("leave_home", { p_household: facts.household.id });
+      await signOut();
+      nav("/", { replace: true });
+    } catch (e) {
+      setError(friendlyError(e));
+      setBusy(false);
+    }
+  }
   async function save() {
     setBusy(true);
     setError(null);
@@ -56,6 +70,11 @@ function StepHome({ facts }: { facts: HomeFacts }) {
   }
   return (
     <div className="page no-nav">
+      <div className="top">
+        <button className="back" aria-label="Back" onClick={() => setStartOver(true)}>
+          ‹
+        </button>
+      </div>
       <Progress step={1} />
       <h2>Who eats at home?</h2>
       <p className="muted">Your cook sees this with every menu: "Lunch, {eaters} log".</p>
@@ -74,6 +93,18 @@ function StepHome({ facts }: { facts: HomeFacts }) {
           Next
         </button>
       </div>
+      {startOver && (
+        <Sheet onClose={() => setStartOver(false)}>
+          <h3>Go back to the start?</h3>
+          <span className="small muted">This clears {facts.household.name} so you can type your name and the home's name again. You can also just change the home's name on this screen.</span>
+          <button className="btn" disabled={busy} onClick={goBackToStart}>
+            Go back to the start
+          </button>
+          <button className="btn secondary" onClick={() => setStartOver(false)}>
+            Stay here
+          </button>
+        </Sheet>
+      )}
     </div>
   );
 }
@@ -350,6 +381,7 @@ function StepLink({ facts }: { facts: HomeFacts }) {
   const done = () => nav("/tour", { replace: true });
   return (
     <div className="page no-nav">
+      <Top back="/setup/2" />
       <h2>Send {cook} the link</h2>
       <p className="muted">One tap opens WhatsApp with a short, polite message. {cook} taps the link inside and presses send. That's all.</p>
       {text ? <div className="script">{text}</div> : <div className="note">Sorted's WhatsApp number isn't set in this copy of the app yet.</div>}
