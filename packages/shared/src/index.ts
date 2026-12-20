@@ -45,7 +45,8 @@ export interface CookInfo {
 }
 
 export interface CookSchedule {
-  arrives_at: string; // "10:30", India time
+  arrives_at: string; // "10:30", India time: her first visit
+  second_arrives_at?: string | null; // "18:30": a cook who comes twice a day, for dinner
   days_off: Weekday[];
   leave_dates: IsoDate[]; // days she said she will not come
   meals: Meal[]; // meals she cooks
@@ -57,6 +58,11 @@ export interface Ingredient {
   item_id: string | null; // null for something typed by the family that is not in the catalog
   name: string; // English, for the family: "Paneer"
   names: string[]; // other names, to pick the cook's word: "paneer", "tamatar"
+  // For "how much to make" (catalog dishes only; a family's own dish has none of these):
+  shelf?: string | null; // "dals", "grains", "vegetables", "dairy"...
+  grams4?: number | null; // grams of it in Sorted's recipe for 4 people
+  piece_g?: number | null; // grams of one piece (one gobi, one potato)
+  counted?: boolean; // bought and used in pieces, not by weight
 }
 
 export interface DishInMeal {

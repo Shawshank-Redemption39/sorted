@@ -2,7 +2,7 @@
 #
 # Used only for ESTIMATES shown to the family: grams for the number of people eating,
 # calories, protein, carbs and fat a plate, and what a plate costs. The app labels them
-# as estimates. The cook never sees any of it.
+# as estimates. The cook sees only rough amounts made from the weights ("1½ cup rajma"), never food values or money.
 #
 # Sources: Indian Food Composition Tables 2017 (IFCT, ICMR-National Institute of Nutrition),
 # raw edible portion, rounded. Packaged items (instant noodles, bread, ketchup) use typical

@@ -3,14 +3,18 @@
 import type { DishInMeal, HomeFacts, Ingredient, ListRow, MealRow } from "../../../shared/src/index.ts";
 import { atIst } from "../days/days.ts";
 
-export const ing = (item_id: string, name: string, names: string[] = []): Ingredient => ({ item_id, name, names });
+export const ing = (item_id: string, name: string, names: string[] = [], amount: Partial<Ingredient> = {}): Ingredient => ({ item_id, name, names, ...amount });
+// How much of each, from catalog/nutrition.yaml: grams in Sorted's recipe for 4 people.
+const dal = (g: number) => ({ shelf: "dals", grams4: g });
+const grain = (g: number) => ({ shelf: "grains", grams4: g });
+const veg = (g: number, piece_g?: number) => ({ shelf: "vegetables", grams4: g, ...(piece_g ? { piece_g, counted: true } : {}) });
 
 export const DISHES: Record<string, DishInMeal> = {
-  matar_paneer: { position: 0, dish_id: "matar_paneer", home_dish_id: null, name: "Matar paneer", ingredients: [ing("paneer", "Paneer", ["पनीर", "cottage cheese", "panir"]), ing("green_peas", "Green peas", ["matar", "mattar", "मटर"]), ing("tomato", "Tomato", ["tamatar", "टमाटर"])] },
-  roti: { position: 1, dish_id: "roti", home_dish_id: null, name: "Roti", ingredients: [ing("atta", "Wheat flour (atta)", ["gehu ka atta", "आटा"])] },
-  rajma: { position: 0, dish_id: "rajma", home_dish_id: null, name: "Rajma", ingredients: [ing("rajma", "Rajma", ["राजमा", "kidney beans"]), ing("onion", "Onion", ["pyaz", "pyaaz"]), ing("tomato", "Tomato", ["tamatar", "टमाटर"])] },
-  jeera_rice: { position: 1, dish_id: "jeera_rice", home_dish_id: null, name: "Jeera rice", ingredients: [ing("rice", "Rice", ["chawal", "चावल"])] },
-  aloo_gobi: { position: 0, dish_id: "aloo_gobi", home_dish_id: null, name: "Aloo gobi", ingredients: [ing("potato", "Potato", ["aloo", "alu"]), ing("cauliflower", "Cauliflower", ["gobi", "phool gobi"])] },
+  matar_paneer: { position: 0, dish_id: "matar_paneer", home_dish_id: null, name: "Matar paneer", ingredients: [ing("paneer", "Paneer", ["पनीर", "cottage cheese", "panir"], { shelf: "dairy", grams4: 250 }), ing("green_peas", "Green peas", ["matar", "mattar", "मटर"], veg(250)), ing("tomato", "Tomato", ["tamatar", "टमाटर"], veg(180, 90))] },
+  roti: { position: 1, dish_id: "roti", home_dish_id: null, name: "Roti", ingredients: [ing("atta", "Wheat flour (atta)", ["gehu ka atta", "आटा"], grain(400))] },
+  rajma: { position: 0, dish_id: "rajma", home_dish_id: null, name: "Rajma", ingredients: [ing("rajma", "Rajma", ["राजमा", "kidney beans"], dal(200)), ing("onion", "Onion", ["pyaz", "pyaaz"], veg(200, 100)), ing("tomato", "Tomato", ["tamatar", "टमाटर"], veg(180, 90))] },
+  jeera_rice: { position: 1, dish_id: "jeera_rice", home_dish_id: null, name: "Jeera rice", ingredients: [ing("rice", "Rice", ["chawal", "चावल"], grain(300))] },
+  aloo_gobi: { position: 0, dish_id: "aloo_gobi", home_dish_id: null, name: "Aloo gobi", ingredients: [ing("potato", "Potato", ["aloo", "alu"], veg(450, 150)), ing("cauliflower", "Cauliflower", ["gobi", "phool gobi"], veg(500, 500))] },
   kadhi: { position: 0, dish_id: null, home_dish_id: "hd1", name: "Nani's kadhi", ingredients: [] },
 };
 
