@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Chip, Top, useToast } from "../components/ui";
 import "./zepto.css";
 import { rpc, useCatalog, useFacts, useRefreshFacts } from "../lib/data";
-import { dayLabel, ist, normalizeName, whenLabel, type ListRow } from "../lib/engines";
+import { dayLabel, ist, kindsFor, nameWithKind, normalizeName, whenLabel, type ListRow } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { FamilyNav } from "./common";
 import { friendlyError } from "../lib/supabase";
@@ -15,6 +15,8 @@ export function List() {
   const catalog = useCatalog();
   const toast = useToast();
   const [q, setQ] = useState("");
+  // Things where the kind matters (chicken: boneless or curry cut…) ask which, in a dropdown, before going on the list.
+  const [which, setWhich] = useState<{ id: string; name: string; kind: string } | null>(null);
   const items = catalog.data?.items ?? [];
   const matches = useMemo(() => {
     const k = normalizeName(q);
@@ -45,6 +47,7 @@ export function List() {
   const add = async (x: { item_id?: string; name: string }) => {
     await rpc("add_to_list", { p_household: f.household.id, p_items: [x] });
     setQ("");
+    setWhich(null);
     await refresh();
   };
   const text = open.map((r) => `• ${r.name}${r.status === "low" ? " (running low)" : ""}`).join("\n");
@@ -111,11 +114,40 @@ export function List() {
       {q.trim() && (
         <div className="chips">
           {matches.map((i) => (
-            <Chip key={i.id} onClick={() => add({ item_id: i.id, name: i.name })}>
+            <Chip key={i.id} onClick={() => (kindsFor(i.id) ? setWhich({ id: i.id, name: i.name, kind: kindsFor(i.id)!.kinds[0]!.key }) : add({ item_id: i.id, name: i.name }))}>
               + {i.name}
             </Chip>
           ))}
           {!matches.some((m) => normalizeName(m.name) === normalizeName(q)) && <Chip onClick={() => add({ name: q.trim() })}>+ "{q.trim()}"</Chip>}
+        </div>
+      )}
+      {which && (
+        <div className="card flat zp-scope" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <label htmlFor="which-kind">
+            <b>{kindsFor(which.id)!.ask}</b>
+          </label>
+          <select id="which-kind" className="input" value={which.kind} onChange={(e) => setWhich({ ...which, kind: e.target.value })}>
+            {kindsFor(which.id)!.kinds.map((k) => (
+              <option key={k.key} value={k.key}>
+                {k.label}
+              </option>
+            ))}
+            <option value="">Any kind</option>
+          </select>
+          <div style={{ display: "flex", gap: 10 }}>
+            <button
+              className="btn"
+              onClick={() => {
+                const k = kindsFor(which.id)!.kinds.find((x) => x.key === which.kind);
+                void add({ item_id: which.id, name: k ? nameWithKind(which.name, k) : which.name });
+              }}
+            >
+              Add to list
+            </button>
+            <button className="btn ghost" onClick={() => setWhich(null)}>
+              Cancel
+            </button>
+          </div>
         </div>
       )}
 

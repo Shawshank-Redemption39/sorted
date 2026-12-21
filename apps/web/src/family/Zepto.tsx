@@ -13,11 +13,12 @@ import QRCode from "qrcode";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ErrorNote, Sheet, Stepper, useToast } from "../components/ui";
 import { rpc, useFacts, useRefreshFacts } from "../lib/data";
-import { cartTotalPaise, dayLabel, ist, paiseText, parsePack, QUOTE_MINUTES, type HomeFacts, type Ranked, type ZeptoFacts, type ZeptoLine, type ZeptoOrderFacts, type ZeptoQuoteFacts } from "../lib/engines";
+import { cartTotalPaise, dayLabel, ist, kindOf, kindsFor, paiseText, parsePack, QUOTE_MINUTES, type HomeFacts, type Ranked, type ZeptoFacts, type ZeptoLine, type ZeptoOrderFacts, type ZeptoQuoteFacts } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
 import { useRefreshZepto, useZepto, zeptoTap } from "../lib/zepto";
 import { FamilyNav } from "./common";
+import { ProductCard, type CardProduct } from "./ProductCard";
 import "./zepto.css";
 
 export const lineTotal = (lines: ZeptoLine[]) => cartTotalPaise(lines.map((l) => ({ variantId: l.variant_id, quantity: l.quantity, pricePaise: l.price_paise })));
@@ -47,9 +48,35 @@ function ZTop({ title, onBack }: { title: string; onBack: () => void }) {
 }
 
 /** The picture of a product, on the mockup's tinted square. */
-export function Thumb({ src, n = 0, lg }: { src: string | null; n?: number; lg?: boolean }) {
-  const [broken, setBroken] = useState(false);
-  return <span className={`zp-thumb t${n % 5}${lg ? " lg" : ""}`}>{src && !broken ? <img src={src} alt="" loading="lazy" onError={() => setBroken(true)} /> : <i />}</span>;
+/**
+ * A smaller copy of a Zepto photo, from Zepto's own picture server, so a shelf of 60 doesn't pull
+ * 60 full-size photos. Any other address is left as it is.
+ */
+export function sized(src: string, w: number): string {
+  const m = /^(https:\/\/cdn\.zeptonow\.com\/production\/)(?!tr:)(.+)$/.exec(src);
+  return m ? `${m[1]}tr:w-${w},ar-1-1,pr-true,f-auto,q-80/${m[2]}` : src;
+}
+
+/** A product's photo. With `onOpen`, tapping it opens the product's card. If the smaller copy fails, the full photo is tried. */
+export function Thumb({ src, n = 0, lg, onOpen, label }: { src: string | null; n?: number; lg?: boolean; onOpen?: () => void; label?: string }) {
+  const [tries, setTries] = useState(0); // 0: the small copy, 1: the full photo, 2: none
+  const img = src && tries < 2 ? <img src={tries === 0 ? sized(src, lg ? 240 : 120) : src} alt="" loading="lazy" decoding="async" onError={() => setTries((t) => t + 1)} /> : <i />;
+  const cls = `zp-thumb t${n % 5}${lg ? " lg" : ""}`;
+  if (!onOpen) return <span className={cls}>{img}</span>;
+  return (
+    <button
+      type="button"
+      className={`${cls} tap`}
+      aria-label={label ? `${label}: photo and details` : "Photo and details"}
+      onClick={(e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        onOpen();
+      }}
+    >
+      {img}
+    </button>
+  );
 }
 
 /** Runs one tap on the server, then refreshes; keeps the error line and the busy state. */
@@ -335,6 +362,7 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
   const toast = useToast();
   const refresh = useRefreshZepto();
   const [q, setQ] = useState("");
+  const [card, setCard] = useState<(CardProduct & { add?: Ranked }) | null>(null);
   const [asked, setAsked] = useState("");
   const [found, setFound] = useState<Ranked[] | null>(null);
   const covered = new Set(z.lines.map((l) => l.list_row));
@@ -500,8 +528,9 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
         )}
         {z.lines.map((l, n) => (
           <div key={l.id} className={`zp-item${changing === l.id ? " busy" : ""}`}>
+            <div className="zp-rowwrap">
+            <Thumb src={l.image} n={n} label={l.product_name} onOpen={() => setCard({ name: l.product_name, brand: l.brand, pack: l.pack, pricePaise: l.price_paise, image: l.image })} />
             <button className="zp-row" disabled={busy !== null} onClick={() => go({ at: "brand", line: l })} aria-label={`${l.product_name}. Swap the brand or pack`}>
-              <Thumb src={l.image} n={n} />
               <span className="grow">
                 <strong>{l.product_name}</strong> {l.usual && <span className="zp-badge">You buy this</span>}
                 <br />
@@ -512,6 +541,7 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
                 <span className="zp-swap">Swap</span>
               </span>
             </button>
+            </div>
             <div className="zp-ctl">
               <button className="zp-remove" disabled={busy !== null} onClick={() => remove(l)}>
                 <IconBin /> Remove
@@ -548,8 +578,9 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
         </form>
         {asked && <span className="zp-lbl">{found === null ? `Looking for ${asked} on Zepto…` : found.length ? `${asked} on Zepto now · cheapest first · tap one to add` : `Zepto has no ${asked} near you right now`}</span>}
         {found?.map((p, n) => (
-          <button key={p.variantId} className="zp-opt" disabled={busy !== null || !p.inStock} onClick={() => add(p)}>
-            <Thumb src={p.image} n={n} />
+          <div key={p.variantId} className="zp-optwrap">
+          <Thumb src={p.image} n={n} label={p.name} onOpen={() => setCard({ ...p, add: p })} />
+          <button className="zp-opt" disabled={busy !== null || !p.inStock} onClick={() => add(p)}>
             <span style={{ flex: 1, minWidth: 0 }}>
               <strong>{p.name}</strong> {n === 0 && p.fits && found.filter((x) => x.fits).length > 1 && <span className="zp-badge">Cheapest</span>}
               {p.why === "Bought before" && <span className="zp-badge">You buy this</span>}
@@ -558,6 +589,7 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
             </span>
             <span className="zp-price">{paiseText(p.pricePaise)}</span>
           </button>
+          </div>
         ))}
       </div>
       <ErrorNote error={error} />
@@ -587,6 +619,27 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
           Disconnect Zepto
         </button>
       </p>
+      {card && (
+        <ProductCard
+          p={card}
+          onClose={() => setCard(null)}
+          action={
+            card.add ? (
+              <button
+                className="zp-add"
+                disabled={busy !== null}
+                onClick={() => {
+                  const p = card.add!;
+                  setCard(null);
+                  void add(p);
+                }}
+              >
+                Add to cart
+              </button>
+            ) : undefined
+          }
+        />
+      )}
       {toast.node}
     </>
   );
@@ -617,13 +670,22 @@ function Brand({ f, line, onBack }: { f: HomeFacts; line: ZeptoLine; onBack: () 
   const [stock, setStock] = useState(true);
   const [brand, setBrand] = useState("");
   const [pack, setPack] = useState("");
+  const [card, setCard] = useState<Ranked | null>(null);
   const want = plain(line.wanted);
-  useEffect(() => {
-    void tap<{ products: Ranked[]; always: string | null }>("search", { line: line.id }).then((r) => {
+  // Chicken, milk, rice…: which kind, in a dropdown. Changing it asks Zepto for that kind instead.
+  const kinds = kindsFor(line.item_id);
+  const [kind, setKind] = useState(kindOf({ item_id: line.item_id, name: line.wanted })?.key ?? "");
+  const lookFor = (k: string) => {
+    const chosen = kinds?.kinds.find((x) => x.key === k);
+    setProducts(null);
+    void tap<{ products: Ranked[]; always: string | null }>("search", chosen && chosen.key !== kindOf({ item_id: line.item_id, name: line.wanted })?.key ? { q: chosen.q } : { line: line.id }).then((r) => {
       setProducts(r?.products ?? []);
       setAlways(r?.always === line.variant_id);
       setWasAlways(r?.always === line.variant_id);
     });
+  };
+  useEffect(() => {
+    lookFor(kind);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const all = useMemo(() => (products ?? []).filter((p) => p.fits || !p.inStock || p.variantId === line.variant_id).filter((p) => !/looks like|different/i.test(p.why) || p.variantId === line.variant_id), [products, line.variant_id]);
@@ -666,6 +728,26 @@ function Brand({ f, line, onBack }: { f: HomeFacts; line: ZeptoLine; onBack: () 
         </select>
       </label>
       <div className="zp-chips">
+        {kinds && (
+          <select
+            className={`zp-chip${kind ? " on" : ""}`}
+            value={kind}
+            aria-label={kinds.ask}
+            onChange={(e) => {
+              setKind(e.target.value);
+              setBrand("");
+              setPack("");
+              lookFor(e.target.value);
+            }}
+          >
+            <option value="">Kind ▾</option>
+            {kinds.kinds.map((k) => (
+              <option key={k.key} value={k.key}>
+                {k.label}
+              </option>
+            ))}
+          </select>
+        )}
         <button className={`zp-chip${under ? " on" : ""}`} aria-pressed={under} onClick={() => setUnder(!under)}>
           Under ₹100
         </button>
@@ -693,8 +775,9 @@ function Brand({ f, line, onBack }: { f: HomeFacts; line: ZeptoLine; onBack: () 
         const per = perUnit(p);
         const on = p.variantId === sel;
         return (
-          <button key={p.variantId} className={`zp-pick${on ? " on" : ""}`} disabled={!p.inStock} aria-pressed={on} onClick={() => setSel(p.variantId)}>
-            <Thumb src={p.image} n={n} lg />
+          <div key={p.variantId} className={`zp-pickwrap${on ? " on" : ""}${p.inStock ? "" : " out"}`}>
+          <Thumb src={p.image} n={n} lg label={p.name} onOpen={() => setCard(p)} />
+          <button className={`zp-pick${on ? " on" : ""}`} disabled={!p.inStock} aria-pressed={on} onClick={() => setSel(p.variantId)}>
             <span style={{ flex: 1, minWidth: 0 }}>
               <strong style={{ fontSize: 15, fontWeight: 800 }}>{p.name}</strong>
               {p.why === "Bought before" && (
@@ -709,6 +792,7 @@ function Brand({ f, line, onBack }: { f: HomeFacts; line: ZeptoLine; onBack: () 
             <span className="zp-price">{paiseText(p.pricePaise)}</span>
             <span className={`zp-radio zp-rt${on ? " on" : ""}`}>{on && <IconCheck size={14} />}</span>
           </button>
+          </div>
         );
       })}
       {products !== null && (
@@ -735,6 +819,23 @@ function Brand({ f, line, onBack }: { f: HomeFacts; line: ZeptoLine; onBack: () 
       <button className="zp-btn" disabled={busy !== null || !chosen || !chosen.inStock} onClick={use}>
         {busy === "put" ? "Changing your cart…" : chosen ? `Use ${chosen.name} · ${paiseText(chosen.pricePaise * qty)}` : "Pick one"}
       </button>
+      {card && (
+        <ProductCard
+          p={card}
+          onClose={() => setCard(null)}
+          action={
+            <button
+              className="zp-add"
+              onClick={() => {
+                setSel(card.variantId);
+                setCard(null);
+              }}
+            >
+              {card.variantId === sel ? "Chosen ✓" : "Choose this"}
+            </button>
+          }
+        />
+      )}
       <p className="zp-cap">
         Search Zepto for anything else from the cart's search bar.{" "}
         <button className="zp-link" disabled={busy !== null} onClick={remove}>

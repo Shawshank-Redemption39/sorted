@@ -95,6 +95,70 @@ const VARIANT = [/^(product)?variant.?id$/i, /variant.?id/i, /^pvid$/i];
 const STORE_PRODUCT = [/^store.?product.?id$/i, /store.?product/i];
 const PRICE = [/^price.?in.?paise$/i, /discounted.?selling.?price/i, /^selling.?price/i, /^offer.?price/i, /^(final.?)?price/i, /price/i];
 
+/** Zepto's pictures live on its own CDN; an answer may give the whole address or only the path on it. */
+export const ZEPTO_CDN = "https://cdn.zeptonow.com/production/";
+const IMAGE_KEY = /image|thumbnail|img|photo|picture|media|asset/i;
+function asImage(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const s = v.trim();
+  if (/^https?:\/\//i.test(s)) return /\.(svg)(\?|$)/i.test(s) ? null : s;
+  if (/^\/\//.test(s)) return `https:${s}`;
+  // A path on Zepto's CDN: "cms/product_variant/….jpeg"
+  if (/^\/?[\w./-]+\.(jpe?g|png|webp|gif|avif)(\?.*)?$/i.test(s)) return ZEPTO_CDN + s.replace(/^\/+/, "");
+  return null;
+}
+/** Every picture of a product, the main one first: single fields, lists of addresses, lists of {url} objects. */
+function imagesOf(o: Obj, depth = 2, out: string[] = []): string[] {
+  const add = (u: string | null) => u && !out.includes(u) && out.push(u);
+  for (const [k, v] of Object.entries(o)) {
+    if (!IMAGE_KEY.test(k)) continue;
+    if (typeof v === "string") add(asImage(v));
+    else if (Array.isArray(v))
+      for (const x of v) {
+        if (typeof x === "string") add(asImage(x));
+        else if (isObj(x)) for (const [kk, vv] of Object.entries(x)) if (/url|path|src|image|link/i.test(kk)) add(asImage(vv));
+      }
+    else if (isObj(v)) for (const [kk, vv] of Object.entries(v)) if (/url|path|src|image|link/i.test(kk)) add(asImage(vv));
+  }
+  if (depth > 0) for (const [k, v] of Object.entries(o)) if (isObj(v) && !IMAGE_KEY.test(k)) imagesOf(v, depth - 1, out);
+  return out;
+}
+
+/** The words Zepto shows on a product's page: description, shelf life, origin, maker and so on. */
+const INFO_KEY = /desc|about|detail|ingredient|shelf.?life|expir|best.?before|origin|country|manufactur|marketed|seller|storage|benefit|usage|how.?to|nutrition|feature|highlight|allergen|fssai|disclaimer|variety|cuisine|flavou?r|cut|type|category|veg/i;
+const NOT_INFO = /id$|url|image|thumbnail|img|price|mrp|^name$|^title$|brand|pack|quantity|qty|stock|available|rating|count|status|currency|slug|sku|^is|tag|position|rank|score|ad$|sponsor|discount|offer|weight|size|unit|uom/i;
+const pretty = (k: string) => {
+  const s = k.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim().toLowerCase();
+  return s ? s[0]!.toUpperCase() + s.slice(1) : k;
+};
+function infoOf(o: Obj): { label: string; text: string }[] {
+  const out: { label: string; text: string }[] = [];
+  const add = (label: string, text: string) => {
+    const t = text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    if (t.length < 2 || t.length > 1200 || /^https?:/.test(t) || out.some((x) => x.label.toLowerCase() === label.toLowerCase())) return;
+    out.push({ label, text: t });
+  };
+  const walk = (x: Obj, depth: number) => {
+    for (const [k, v] of Object.entries(x)) {
+      if (Array.isArray(v)) {
+        // [{name: "Shelf Life", value: "3 days"}]
+        for (const r of v.filter(isObj)) {
+          const g = fields(r, 0);
+          const label = text(g, /^(name|key|title|label|attribute)$/i);
+          const value = text(g, /^(value|text|description|content)$/i);
+          if (label && value) add(pretty(label), value);
+        }
+        const strings = v.filter((s): s is string => typeof s === "string");
+        if (strings.length && INFO_KEY.test(k) && !NOT_INFO.test(k)) add(pretty(k), strings.join(" · "));
+      } else if (isObj(v)) {
+        if (depth > 0) walk(v, depth - 1);
+      } else if (typeof v === "string" && INFO_KEY.test(k) && !NOT_INFO.test(k) && !/^[0-9a-f-]{20,}$/i.test(v)) add(pretty(k), v);
+    }
+  };
+  walk(o, 2);
+  return out.slice(0, 14);
+}
+
 function readProduct(o: Obj): ZeptoCartItem | null {
   const f = fields(o);
   const variantId = text(f, ...VARIANT) ?? text(f, /^(product.?)?id$/i);
@@ -105,7 +169,10 @@ function readProduct(o: Obj): ZeptoCartItem | null {
   const avail = pick(f, [/in.?stock|is.?available|^available$/i], (v) => typeof v === "boolean");
   const left = pick(f, [/available.?quantity|stock.?count|inventory/i], isNum);
   const qty = pick(f, [/^quantity$/i, /^qty$/i, /^count$/i, /cart.?quantity/i], isNum);
-  const image = pick(f, [/image|thumbnail|img/i], (v) => typeof v === "string" && /^https?:/.test(v));
+  const images = imagesOf(o);
+  const rating = pick(f, [/^(average.?|avg.?)?rating(.?value)?$/i, /avg.?rating|average.?rating/i], isNum);
+  const rated = pick(f, [/rating.?count|ratings.?count|total.?ratings|review.?count|num.?ratings/i], isNum);
+  const info = infoOf(o);
   return {
     variantId,
     storeProductId: text(f, ...STORE_PRODUCT) ?? variantId,
@@ -115,7 +182,10 @@ function readProduct(o: Obj): ZeptoCartItem | null {
     pricePaise: price,
     mrpPaise: money(f, /^mrp/i, /mrp/i),
     inStock: stock ? !stock[1] : avail ? Boolean(avail[1]) : left ? Number(left[1]) > 0 : true,
-    image: image ? String(image[1]) : null,
+    image: images[0] ?? null,
+    ...(images.length > 1 ? { images: images.slice(0, 8) } : {}),
+    ...(info.length ? { info } : {}),
+    ...(rating && Number(rating[1]) > 0 && Number(rating[1]) <= 5 ? { rating: Math.round(Number(rating[1]) * 10) / 10, ratingCount: rated ? Number(rated[1]) : null } : {}),
     isAd: Boolean(pick(f, [/^is.?ad$/i, /sponsored|^is.?promoted$/i], (v) => v === true)),
     quantity: qty ? Number(qty[1]) : 1,
   };

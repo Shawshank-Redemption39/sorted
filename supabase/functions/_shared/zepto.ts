@@ -11,6 +11,7 @@ import {
   cartKey,
   cartTotalPaise,
   fillNotice,
+  kindOf,
   pickProduct,
   quoteGood,
   rankProducts,
@@ -197,7 +198,11 @@ const change = (l: Line, quantity: number): CartChange => ({ variantId: l.varian
 const changeTo = (p: ZeptoProduct, quantity: number): CartChange => ({ variantId: p.variantId, storeProductId: p.storeProductId, pricePaise: p.pricePaise, name: p.name, mrpPaise: p.mrpPaise, image: p.image, pack: p.pack, quantity });
 
 /** What a home's "always buy this brand" choices are filed under: the catalog item, or the thing's name. */
-const usualKey = (w: { item_id?: string | null; name: string }) => w.item_id ?? w.name.replace(/ \(.*\)$/, "").trim().toLowerCase();
+const usualKey = (w: { item_id?: string | null; name: string }) => {
+  // "Always buy this brand" is per kind: boneless chicken and curry cut each keep their own.
+  const kind = kindOf(w);
+  return w.item_id ? (kind ? `${w.item_id}:${kind.key}` : w.item_id) : w.name.replace(/ \(.*\)$/, "").trim().toLowerCase();
+};
 const usuals = (d: ZeptoDeps, household: string) => d.rpc<Record<string, string>>("zepto_srv_usuals", { p_household: household });
 
 const lineRow = (p: ZeptoProduct, extra: Record<string, unknown>) => ({
@@ -337,14 +342,19 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
     // The Groceries tab: Zepto's own shelf for a search or an aisle, in Zepto's order, adverts left
     // out. With nothing typed, what this home bought before. Looking never changes the cart.
     case "shop": {
+      // Several shelves in one go (`qs`, up to five: the aisles the app fetches ahead), or one (`q`).
+      const many = Array.isArray(body.qs) ? body.qs.map((x) => str(x).trim().slice(0, 60)).filter(Boolean).slice(0, 5) : null;
       const q = str(body.q).trim().slice(0, 60);
-      const products = await withZepto(d, household, async (z) => {
-        // One trip to Zepto either way: a search, or what the home bought before. The app marks
-        // "bought before" on a search itself, from the Buy again shelf it already holds.
-        const found = q ? await z.search(q) : await z.pastItems();
-        return found.filter((p) => !p.isAd).slice(0, 60).map((p) => ({ ...p, bought: !q }));
+      const t0 = Date.now();
+      const clean = (found: ZeptoProduct[], bought: boolean) => found.filter((p) => !p.isAd).slice(0, 60).map((p) => ({ ...p, bought }));
+      const out = await withZepto(d, household, async (z) => {
+        // One trip to Zepto either way: a search (five at a time), or what the home bought before.
+        // The app marks "bought before" on a search itself, from the Buy again shelf it already holds.
+        if (many) return { shelves: (await z.searchMany(many)).map((found, i) => ({ q: many[i]!, products: clean(found, false) })) };
+        return { products: clean(q ? await z.search(q) : await z.pastItems(), !q) };
       });
-      return { products };
+      d.log?.("zepto shop", many ? `${many.length} shelves` : q ? "search" : "buy again", `${Date.now() - t0} ms`);
+      return out;
     }
 
     // Add something, swap a line for another pack, or change how many.

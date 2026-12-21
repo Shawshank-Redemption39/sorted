@@ -188,6 +188,12 @@ describe("the cart", () => {
     const again = await tap({ action: "shop" });
     expect(again.products.map((p: any) => [p.variantId, p.bought])).toEqual([["v-paneer-mm", true]]);
     expect((await tap({ action: "shop", q: "paneer" })).products.map((p: any) => p.variantId)).toContain("v-paneer-mm"); // the app marks "You buy this" on a search itself
+    // Aisles fetched ahead: several shelves in one trip to Zepto, each with its own search words.
+    const calls = zepto.calls.length;
+    const many = await tap({ action: "shop", qs: ["vegetables", "paneer", "milk"] });
+    expect(many.shelves.map((s: any) => [s.q, s.products.length > 0])).toEqual([["vegetables", true], ["paneer", true], ["milk", true]]);
+    expect(many.shelves[0].products.map((p: any) => p.variantId)).not.toContain("v-onion-ad");
+    expect(zepto.calls.slice(calls).filter((c) => c === "search_multiple_products")).toHaveLength(1);
     expect(zepto.cart).toEqual(cartBefore);
     expect(zepto.orders).toEqual([]);
     expect(await tap({ action: "shop", q: "milk" }, anilM, mehta)).toMatchObject({ ok: false }); // a home that isn't connected sees no shelf
