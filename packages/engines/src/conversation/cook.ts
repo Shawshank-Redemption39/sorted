@@ -461,7 +461,9 @@ function consentStep(input: CookInput, agreed: HomeFacts[], pending: HomeFacts[]
     const lastHome = input.last_home && now.getTime() - Date.parse(input.last_home.at) < QUESTION_LIFETIME_MS ? input.last_home.household_id : null;
     const which = whichHome({ message: input.text, homes: cookHomes(nowAgreed), openConversationLinkId: lastHome, now: ist(now).time });
     const resolved = which.kind === "home" ? byId.get(which.link_id) ?? null : null;
-    const home = resolved ?? (nowAgreed.length === 1 ? nowAgreed[0]! : null);
+    // Her Haan for one home she just named: that home's visit, never the one she talked about before.
+    const named = open?.type === "consent" && open.household_ids?.length === 1 ? byId.get(open.household_ids[0]!) ?? null : null;
+    const home = named ?? resolved ?? (nowAgreed.length === 1 ? nowAgreed[0]! : null);
     // She tapped "WhatsApp se login" before saying Haan: after her Haan, the link she asked for.
     if (open?.type === "consent" && open.then_login) {
       return out(
@@ -537,7 +539,10 @@ function decideForHomes(input: CookInput): CookDecision {
   // She names a home, or says hello: the visit reply for that home.
   if (named && (intent.kind === "free" || intent.kind === "menu")) {
     const v = visitReply(named, now);
-    return out(v.replies, v.actions, v.question ?? null, named.household.id);
+    // One home at a time: naming another home closes the one she was talking about.
+    const before = lastHome && lastHome !== named.household.id ? byId.get(lastHome) ?? null : null;
+    const replies = before ? [{ household_id: null, body: W(named).switchedHome(shortName(before), shortName(named)) }, ...v.replies] : v.replies;
+    return out(replies, v.actions, v.question ?? null, named.household.id);
   }
 
   // Buttons and short commands work at any time.
@@ -1091,7 +1096,10 @@ function neededByFor(f: HomeFacts, date: IsoDate, mealIds: string[]): Date {
  * the family picked the next day while she is still in the kitchen, or changed
  * today's menu after she had it. Both are replies inside her 24-hour window.
  */
-export function sweepHome(f: HomeFacts, open: OpenQuestion | null, now: Date): Piece & { question: OpenQuestion | null | "keep" } {
+export function sweepHome(f: HomeFacts, open: OpenQuestion | null, now: Date, talkingAbout: { household_id: string; at: string } | null = null): Piece & { question: OpenQuestion | null | "keep" } {
+  // One home at a time: while she is talking about another home (or answering its question), this home waits.
+  const other = (talkingAbout && talkingAbout.household_id !== f.household.id && now.getTime() - Date.parse(talkingAbout.at) < 45 * 60_000) || (open && Date.parse(open.expires_at) > now.getTime() && questionHome(open) && questionHome(open) !== f.household.id);
+  if (other) return { replies: [], actions: [], question: "keep" };
   const replies: Out[] = [];
   const actions: CookAction[] = [];
   let question: OpenQuestion | null | "keep" = "keep";

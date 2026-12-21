@@ -317,8 +317,12 @@ describe("first time and strangers", () => {
     expect(ask.replies[0]!.body).toContain("*Mehta ghar* ne bhi aapko Sorted par joda hai");
     expect(ask.actions).toEqual([]);
     expect(ask.question).toMatchObject({ type: "consent", household_ids: ["H2"] });
-    const yes = say("Haan", homes, at(16, "16:02"), ask.question as OpenQuestion);
+    // She was talking about Sharma a minute ago: her Haan for Mehta still gets Mehta's visit, not Sharma's.
+    const yes = say("Haan", homes, at(16, "16:02"), ask.question as OpenQuestion, { last_home: { household_id: "H1", at: at(16, "16:00").toISOString() } });
     expect(yes.actions[0]).toEqual({ type: "consent", household_ids: ["H2"] });
+    expect(yes.household_id).toBe("H2");
+    expect(yes.replies.slice(1).map((r) => r.body).join(" ")).toContain("*Mehta ghar*");
+    expect(yes.replies.slice(1).map((r) => r.body).join(" ")).not.toContain("Sharma");
     const no = say("Nahi", homes, at(16, "16:02"), ask.question as OpenQuestion);
     expect(no.replies[0]!.body).toBe("Theek hai ji. Mehta ghar ko kuch nahi bataya jayega.");
     expect(no.actions).toEqual([]);
@@ -332,6 +336,18 @@ describe("first time and strangers", () => {
     expect(ask.replies[0]!.body).toBe("Namaste ji! Aaj kaun sa ghar? Number bhej dijiye:\n1. Sharma ghar\n2. Mehta ghar");
     const pick = say("1", [sharma(week()), mehta], at(16, "14:01"), ask.question as OpenQuestion);
     expect(pick.household_id).toBe("H1");
+  });
+
+  it("one home at a time: naming the other home closes the first, and the other home waits meanwhile", () => {
+    const mehta: HomeFacts = { ...sharma([meal(D(17), "dinner", ["rajma"], { picked_at: at(16, "16:05").toISOString() })]), household: { id: "H2", name: "Mehta ghar", house_code: "AAAAAAAA", eaters: 3, setup_step: 3 }, schedule: { arrives_at: "16:00", days_off: [], leave_dates: [], meals: ["dinner"] }, last_cook_message_at: at(16, "16:00").toISOString() };
+    const homes = [sharma(week()), mehta];
+    const d = say("Mehta", homes, at(16, "16:01"), null, { last_home: { household_id: "H1", at: at(16, "15:58").toISOString() } });
+    expect(d.replies[0]!.body).toBe("*Sharma* ki baat band. Ab sirf *Mehta* ki baat:");
+    expect(d.household_id).toBe("H2");
+    // While she is talking about Sharma, a new pick in Mehta is not sent to her.
+    const quiet = sweepHome(mehta, null, at(16, "16:06"), { household_id: "H1", at: at(16, "16:04").toISOString() });
+    expect(quiet.replies).toEqual([]);
+    expect(sweepHome(mehta, null, at(16, "16:06"), { household_id: "H2", at: at(16, "16:04").toISOString() }).replies.length).toBeGreaterThan(0);
   });
 });
 

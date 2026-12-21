@@ -34,6 +34,7 @@ export interface WaWords {
   consentNoLater(names: string): string;
   consentFirst(homes: string, short: string): string;
   consentLater(tag: string): string;
+  switchedHome(before: string, now: string): string;
   whatRanOut: string;
   leaveAsk(day: string, names: string): string;
   leaveNo(names: string): string;
@@ -106,6 +107,7 @@ const hinglish: WaWords = {
     `Namaste ji! Main Sorted hoon. ${homes} ne aapko yahan joda hai.\n` +
     `Har roz ghar pahunch kar bas *${short}* likh dijiye. Aaj kya banana hai aur kitna, yahin mil jayega. Agle din ka saamaan bhi ek baar dekh lijiye. Jo kam ho bata dijiye, ghar wale mangwa lenge. Phone karne ki zaroorat nahi padegi.\n\n` +
     `Aapka number aur voice note sirf khane ke kaam ke liye rakhe jaate hain. Theek hai?\n\n_English chahiye to *English* likh dijiye._`,
+  switchedHome: (before, now) => `*${before}* ki baat band. Ab sirf *${now}* ki baat:`,
   consentLater: (tag) =>
     `${tag} ne bhi aapko Sorted par joda hai. Wahan ka menu aur saamaan bhi yahin milega.\n` +
     `Aapka number aur voice note sirf khane ke kaam ke liye rakhe jaate hain. ${tag} ke liye theek hai?`,
@@ -186,6 +188,7 @@ const en: WaWords = {
     `Namaste! I'm Sorted. ${homes} added you here.\n` +
     `Every day when you reach the home, just send *${short}*. You'll get what to cook today and how much. Please also check the things for the next day. Tell me what's missing and the family will order it. No need to phone anyone.\n\n` +
     `Your number and voice notes are kept only for the cooking. Is that okay?`,
+  switchedHome: (before, now) => `Done with *${before}*. Now only *${now}*:`,
   consentLater: (tag) =>
     `${tag} has also added you on Sorted. You'll get their menu and shopping here too.\n` +
     `Your number and voice notes are kept only for the cooking. Is that okay for ${tag}?`,
