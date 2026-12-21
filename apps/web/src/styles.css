@@ -612,3 +612,16 @@ a.item { text-decoration: none; color: inherit; }
 .rule { display: grid; gap: 34px; margin-top: 18px; }
 .rule-h { font-size: 30px; font-weight: 800; letter-spacing: -0.02em; margin: 2px 0 12px; }
 .chat-hd .avatar { width: 30px; height: 30px; border-radius: 50%; background: var(--peach); color: var(--teal); display: grid; place-items: center; font-weight: 800; font-size: 13px; flex: none; }
+
+/* ---------- A clear Approve for the food (21 Dec mockup) ---------- */
+.card.ask.approve-card { background: var(--haldi-light); box-shadow: inset 0 0 0 2px var(--haldi); gap: 8px; }
+.approve-meal { background: var(--card); border-radius: 14px; padding: 10px 12px; display: grid; gap: 4px; }
+.approve-meal .mk { font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--teal-dark); }
+.approve-meal .name { font-weight: 750; }
+.approve-next { opacity: 0.65; gap: 4px; }
+.approve-next .pill, .approve-card .pill { display: inline-block; font-size: 11px; font-weight: 800; border-radius: 999px; padding: 3px 9px; background: var(--card); color: var(--teal-dark); }
+.card.approved { flex-direction: row; align-items: center; gap: 12px; }
+.card.approved .tick { width: 34px; height: 34px; border-radius: 50%; background: var(--go); color: #fff; display: grid; place-items: center; font-weight: 800; flex: none; }
+.card.approved .link { align-self: flex-start; padding: 0; }
+
+.approve-card .link.center { display: block; text-align: center; margin-top: 2px; font-size: 14px; }

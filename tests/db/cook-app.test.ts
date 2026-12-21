@@ -214,7 +214,7 @@ describe("her taps run the bot's own steps", () => {
 
   it("a menu the family changed while she was looking is not marked checked", async () => {
     const before = (await cookFacts())!.homes[0]!.meals.find((m) => m.date === tomorrow)!;
-    await as(db, rohan, `select public.plan_meal($1, $2, 'lunch', '[{"dish_id":"rajma"}]')`, [sharma, tomorrow]);
+    await as(db, priya, `select public.plan_meal($1, $2, 'lunch', '[{"dish_id":"rajma"}]')`, [sharma, tomorrow]);
     const r = await tap({ type: "check", household_id: sharma, date: tomorrow, picked: { [before.id]: before.picked_at }, missing: [] });
     expect(r).toEqual({ ok: false, error: "menu_changed" });
     const after = (await cookFacts())!.homes[0]!.meals.find((m) => m.date === tomorrow)!;

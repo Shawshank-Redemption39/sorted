@@ -87,10 +87,18 @@ describe("planning two days ahead", () => {
   });
 
   it("from the second day only the day after is new", () => {
-    const wed = [meal(D(16), "lunch", ["rajma"]), meal(D(16), "dinner", ["aloo_gobi"])];
+    const ok = { approved_by_id: "m1", approved_by: "Priya" };
+    const wed = [meal(D(16), "lunch", ["rajma"], ok), meal(D(16), "dinner", ["aloo_gobi"], ok)];
     const s = homeSummary(sharma(wed), at(15, "08:00"));
     expect(s.next.date).toBe(D(17));
     expect(s.headline).toBe("Pick Thursday's food by Wed 10:30 AM");
+  });
+
+  it("picked food still waits for an Approve; picking alone never approves", () => {
+    const wed = [meal(D(16), "lunch", ["rajma"]), meal(D(16), "dinner", ["aloo_gobi"])];
+    expect(homeSummary(sharma(wed), at(15, "08:00")).headline).toBe("Approve Wednesday's food");
+    const idea = wed.map((m) => ({ ...m, suggested: true }));
+    expect(homeSummary(sharma(idea), at(15, "08:00")).headline).toBe("Pick Wednesday's food");
   });
 
   it("a cook who is not on WhatsApp can't check, so the family does", () => {

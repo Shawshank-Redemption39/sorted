@@ -1,11 +1,12 @@
 import { Fragment, useEffect, useRef } from "react";
 import { FirstPrompts } from "./FirstPrompts";
 import { CookAsks } from "./CookAsks";
+import { ApproveFood } from "./ApproveFood";
 import { Link } from "react-router-dom";
 import { Icon, useToast } from "../components/ui";
 import { Plates } from "../components/Plate";
 import { rpc, useFacts } from "../lib/data";
-import { addDays, checkDeadline, cookCanCheck, homeSummary, ist, whenLabel, mealsToRate, notesFor, notesLine, payDue, peopleFor, pronouns, rupeesText, monthName, type DayCards, type HomeFacts, type MealCard, type MealState } from "../lib/engines";
+import { homeSummary, ist, mealsToRate, notesFor, notesLine, payDue, peopleFor, pronouns, rupeesText, monthName, type DayCards, type HomeFacts, type MealCard, type MealState } from "../lib/engines";
 import { DishLinks, FamilyNav, RateDish, SettingsGear, capital, useRun } from "./common";
 import { checkMessage, todayMenu } from "../../../../packages/engines/src/conversation/cook.ts";
 import { useSession } from "../lib/session";
@@ -79,7 +80,7 @@ export function Home() {
 
       <CookAsks f={f} />
 
-      <PlanAhead f={f} days={[...s.soon, s.next]} cook={cook} />
+      <ApproveFood f={f} days={[...s.soon, s.next]} />
 
       {!(f.household.regulars ?? []).length && (
         <div className="card tip">
@@ -301,51 +302,4 @@ function peopleLine(f: HomeFacts, day: DayCards) {
 
 /** "About 640 kcal · ₹45 a plate": the meal's dishes added up, one plate each. */
 
-/**
- * The days Sorted suggested and nobody has checked yet. On the first day that is tomorrow and
- * the day after; from then on only the day after, so the cook can check it on her visit the
- * day before and say what's missing.
- */
-function PlanAhead({ f, days, cook }: { f: HomeFacts; days: DayCards[]; cook: string }) {
-  const open = days.filter((d) => d.cards.some((c) => c.meal.suggested));
-  if (!open.length) return null;
-  const now = new Date();
-  const first = open[0]!;
-  const name = (d: DayCards) => (d.label === "Tomorrow" || d.date === addDays(ist(now).date, 1) ? "tomorrow" : d.label);
-  const deadline = (d: DayCards) => (f.schedule ? checkDeadline(d.date, f.schedule) : null);
-  return (
-    <div className="card suggest">
-      {open.length > 1 ? (
-        <>
-          <h3>Plan your first two days</h3>
-          <p className="small">
-            Sorted suggested meals for {name(open[0]!)} and {name(open[1]!)}. Check each and change anything you like.
-          </p>
-          <ol className="plan-steps small">
-            {open.map((d) => (
-              <li key={d.date}>
-                <b>{capital(name(d))}</b>:{" "}
-                {cookCanCheck(f, d.date, now) ? `${capital(cook)} checks what's needed on ${whenLabel(deadline(d)!)} and tells Sorted.` : `${capital(cook)} has no visit before it, so you tick what's at home and the rest goes in the cart.`}
-              </li>
-            ))}
-          </ol>
-          <p className="small muted">After today you only plan one day at a time: the day after tomorrow.</p>
-        </>
-      ) : (
-        <>
-          <h3>{capital(name(first))}'s meals are suggested</h3>
-          <p className="small">
-            {cookCanCheck(f, first.date, now)
-              ? `Check them by ${whenLabel(deadline(first)!)}, so ${cook} can check what's needed on that visit. If nobody does, ${cook} still gets these.`
-              : `${capital(cook)} has no visit before ${name(first)}, so you check what's at home after this. If nobody does, ${cook} still gets these.`}
-          </p>
-        </>
-      )}
-      <Link className="btn" to={`/tomorrow/${first.date}`}>
-        Check {name(first)}
-        {open.length > 1 ? ` (1 of ${open.length})` : ""}
-      </Link>
-    </div>
-  );
-}
 

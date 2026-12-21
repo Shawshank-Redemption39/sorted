@@ -229,7 +229,7 @@ await app.getByRole("button", { name: "Continue" }).click();
 for (let i = 0; i < 20; i++) {
   await wait(800);
   const url = f().url();
-  if (url === APP + "/" || url.includes("/tomorrow/")) break; // "You're set" opens planning
+  if (url === APP + "/") break;
   if (await app.getByRole("button", { name: "Yes, that's right" }).isVisible().catch(() => false)) {
     await app.getByRole("button", { name: "Yes, that's right" }).click();
     continue;

@@ -292,6 +292,11 @@ export interface HomeSummary {
   headline: string;
 }
 
+/** Food planned but not yet approved: picking alone never approves, only the Approve tap does. */
+export function needsApproval(m: MealRow): boolean {
+  return m.dishes.length > 0 && !m.no_cooking && !m.approved_by_id && !m.checked_at && !m.cooked_at;
+}
+
 export function homeSummary(f: HomeFacts, now: Date): HomeSummary {
   const today = ist(now).date;
   const nd = pickDay(f, now);
@@ -318,8 +323,11 @@ export function homeSummary(f: HomeFacts, now: Date): HomeSummary {
   const yours = [...soon.flatMap((s) => s.cards), ...next.cards].filter((c) => c.state === "check_yourself" || (soonUnpicked.includes(c) && !cookCanCheck(f, c.meal.date, now)));
   const early = soonUnpicked.find((c) => cookCanCheck(f, c.meal.date, now));
   const unpicked = next.cards.filter((c) => c.state === "not_picked");
+  // The food waits for someone in the home to pick it and tap Approve (if nobody does, the cook still gets it).
+  const waiting = [...soon.flatMap((s) => s.cards), ...next.cards].find((c) => !c.locked && needsApproval(c.meal));
   let headline: string;
   if (toBuy.length) headline = `Buy ${listWords([...new Set(toBuy.flatMap((c) => c.missing.map((r) => r.name)))])}`;
+  else if (waiting) headline = `${waiting.meal.suggested ? "Pick" : "Approve"} ${dayLabel(waiting.meal.date, today)}'s food`;
   else if (yours.length) headline = yours[0]!.state === "not_picked" ? `Pick ${dayLabel(yours[0]!.meal.date, today)}'s food and check it yourself` : `Check ${dayLabel(yours[0]!.meal.date, today)}'s ingredients yourself`;
   else if (early) headline = `Pick ${dayLabel(early.meal.date, today)}'s food by ${whenLabel(checkDeadline(early.meal.date, f.schedule!)!)}`;
   else if (unpicked.length && next.deadline && now < next.deadline) headline = `Pick ${next.label}'s food by ${whenLabel(next.deadline)}`;

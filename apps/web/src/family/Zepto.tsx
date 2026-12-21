@@ -547,7 +547,8 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
                 <IconBin /> Remove
               </button>
               <span className="zp-qty" role="group" aria-label={`How many ${l.product_name}`}>
-                <button disabled={busy !== null || l.quantity <= 1} onClick={() => setQty(l, l.quantity - 1)} aria-label="One less">
+                {/* At 1, minus takes it out of the cart, as in any shopping app. */}
+                <button disabled={busy !== null} onClick={() => (l.quantity <= 1 ? remove(l) : setQty(l, l.quantity - 1))} aria-label={l.quantity <= 1 ? `Remove ${l.product_name}` : "One less"}>
                   −
                 </button>
                 <b>{l.quantity}</b>
@@ -602,9 +603,12 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
             </div>
             <span className="zp-sub">Before Zepto's delivery and handling fees</span>
           </div>
-          <button className="zp-btn" disabled={busy !== null} onClick={seeBill}>
-            {busy === "quote" ? "Asking Zepto for the bill…" : "See Zepto's bill"}
-          </button>
+          {/* Floats over the page, so the bill is one tap away however far down you are. */}
+          <div className="zp-float">
+            <button className="zp-btn" disabled={busy !== null} onClick={seeBill}>
+              {busy === "quote" ? "Asking Zepto for the bill…" : `See Zepto's bill · ${paiseText(total)}`}
+            </button>
+          </div>
           <p className="zp-cap">Nothing is ordered until you hold the Pay button on the bill.</p>
         </>
       )}
@@ -988,13 +992,16 @@ function Pay({ f, z, quote, onBack }: { f: HomeFacts; z: ZeptoFacts; quote: Zept
         </div>
       </div>
       <ErrorNote error={error} />
-      {left > 0 ? (
-        <HoldButton label={`Hold to pay ${paiseText(q.total_paise)}`} busyLabel={busy === "pay" ? "Placing the order…" : "Asking Zepto…"} busy={busy !== null} onHeld={pay} />
-      ) : (
-        <button className="zp-btn ghost" disabled={busy !== null} onClick={again}>
-          {busy ? "Asking Zepto…" : "Get Zepto's bill again"}
-        </button>
-      )}
+      {/* Pay floats over the page: no scrolling down to reach it. */}
+      <div className="zp-float">
+        {left > 0 ? (
+          <HoldButton label={`Hold to pay ${paiseText(q.total_paise)}`} busyLabel={busy === "pay" ? "Placing the order…" : "Asking Zepto…"} busy={busy !== null} onHeld={pay} />
+        ) : (
+          <button className="zp-btn" disabled={busy !== null} onClick={again}>
+            {busy ? "Asking Zepto…" : "Get Zepto's bill again"}
+          </button>
+        )}
+      </div>
       <p className="zp-cap">Money goes from you straight to Zepto.</p>
     </>
   );

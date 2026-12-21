@@ -101,7 +101,11 @@ export interface MealRow {
   dishes: DishInMeal[];
   picked_at: IsoDateTime | null; // last time the dishes changed
   picked_by: string | null; // username
+  picked_by_id?: Uuid | null; // who approved or picked it; anyone else asks them to change it
   suggested?: boolean; // filled in by Sorted, not yet checked by the home
+  approved_by_id?: Uuid | null; // who tapped Approve for its day; picking alone never sets it
+  approved_by?: string | null; // their name
+  approved_at?: string | null;
   checked_at: IsoDateTime | null;
   checked_by: "cook" | "family" | null;
   check_sent_at: IsoDateTime | null; // the cook was sent these ingredients to check
@@ -162,10 +166,27 @@ export interface HomeFacts {
   dish_changes?: DishChange[]; // this home's usual way with a dish
   suggestions?: Suggestion[]; // the Table
   approvals?: WeekApproval[];
+  change_requests?: ChangeRequest[]; // asks to change food someone else approved
   thanks?: { this_month: number; mine_today: boolean | null } | null;
 }
 
 // ---------- The family's side, part 2 ----------
+
+/** Someone asks the member who approved a meal to change it. */
+export interface ChangeRequest {
+  id: Uuid;
+  date: IsoDate;
+  meal: Meal;
+  names: string[]; // the new dishes
+  no_cooking: NoCooking | null;
+  asked_by: string | null;
+  asked_by_id: Uuid | null;
+  ask_to: string | null;
+  ask_to_id: Uuid | null;
+  status: "open" | "allowed" | "kept" | "dropped";
+  decided_at: IsoDateTime | null;
+  created_at: IsoDateTime;
+}
 
 export type NoteKind = "out" | "guest" | "late";
 

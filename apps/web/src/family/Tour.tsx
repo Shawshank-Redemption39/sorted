@@ -14,7 +14,7 @@ export const SORTED_WHATSAPP = ((import.meta.env.VITE_SORTED_WHATSAPP as string 
 export const shortHomeName = (name: string) => name.replace(/\s+(ghar|home|house|family)$/i, "");
 
 /** Once after setup (and from Settings): today pick 2 days, from tomorrow pick 1. The button
- *  opens planning the first day; Sorted fills in suggestions while this screen is up. */
+ *  opens Today, where the first day waits to be approved; Sorted fills in suggestions while this screen is up. */
 export function Tour() {
   const nav = useNavigate();
   const { householdId, refresh } = useSession();
@@ -43,7 +43,7 @@ export function Tour() {
       <DaysRule first={days} second={second} later={addDays(days[days.length - 1] ?? today, 1)} />
       <p className="muted center">So {cook} can check the kitchen a day early.</p>
       <div className="bottom-bar">
-        <button className="btn" disabled={busy} onClick={() => finish(first ? `/tomorrow/${first}` : "/")}>
+        <button className="btn" disabled={busy} onClick={() => finish("/")}>
           {first ? `Plan ${days.map(shortDay).join(" and ")}` : "Go to Today"}
         </button>
       </div>

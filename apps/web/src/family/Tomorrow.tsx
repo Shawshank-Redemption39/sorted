@@ -1,33 +1,27 @@
-// Checking the next day's meals: what Sorted suggested, with roughly how much to make for the
-// number eating. Change a dish or the whole meal, or tap Looks good. Nothing is final until then
-// (if nobody checks in time, the cook still gets the suggestion so the day is never empty).
+// "Approve {Day}?": the last step after picking (or the short way, approving Sorted's idea as it
+// is). The day's meals with roughly how much to make, and one Approve. Picking never approves;
+// nothing is final until this tap (if nobody approves in time, the cook still gets the food).
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ErrorNote, Top } from "../components/ui";
 import { Plate } from "../components/Plate";
 import { useFacts } from "../lib/data";
-import { checkDeadline, cookCanCheck, dayLabel, dishWithAmounts, ingredientAmount, isCookDay, ist, mealsOfDay, neededBy, planDays, pronouns, whenLabel, type HomeFacts, type Ingredient, type Meal, type MealRow } from "../lib/engines";
+import { checkDeadline, cookCanCheck, dayLabel, dayName, needsApproval, dishWithAmounts, ingredientAmount, isCookDay, ist, mealsOfDay, neededBy, planDays, pronouns, whenLabel, type HomeFacts, type Ingredient, type Meal, type MealRow } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { capital, useRun } from "./common";
 
 const say = (i: Ingredient) => i.name.toLowerCase();
 
 /** "Rajma: 1 cup rajma" becomes the amount part only: "1 cup rajma". */
-function amountOf(m: MealRow, d: MealRow["dishes"][number], people: number): string | null {
+export function amountOf(m: MealRow, d: MealRow["dishes"][number], people: number): string | null {
   const line = dishWithAmounts(d, people, say);
   const i = line.indexOf(": ");
   return i > 0 ? line.slice(i + 2) : null;
 }
 
-/** The days still waiting for Looks good, in order (two on the first day, then one). */
+/** The days still waiting for an Approve, in order (two on the first day, then one). */
 function openDays(f: HomeFacts, now = new Date()): string[] {
-  return planDays(f, now).filter((d) => f.meals.some((m) => m.date === d && m.suggested));
-}
-
-/** Where to go after a day is done: the next day still to check, or Home. */
-function after(f: HomeFacts, date: string, fallback: string): string {
-  const next = openDays(f).find((d) => d > date);
-  return next ? `/tomorrow/${next}` : fallback;
+  return planDays(f, now).filter((d) => f.meals.some((m) => m.date === d && needsApproval(m)));
 }
 
 export function Tomorrow() {
@@ -41,7 +35,8 @@ export function Tomorrow() {
   const cook = f.cook?.name ?? "your cook";
   const p = pronouns(f.cook?.gender);
   const meals = mealsOfDay(f, date).filter((m) => (f.schedule?.meals ?? ["lunch", "dinner"]).includes(m.meal));
-  const suggested = meals.some((m) => m.suggested);
+  const suggested = meals.some(needsApproval);
+  const day = dayName(date);
   const label = date === addOne(today) ? "Tomorrow" : dayLabel(date, today);
   const open = openDays(f);
   const step = open.length > 1 && open.includes(date) ? `Day ${open.indexOf(date) + 1} of ${open.length} · ` : "";
@@ -50,10 +45,10 @@ export function Tomorrow() {
 
   return (
     <div className="page no-nav">
-      <Top back="/" title={`${label}'s meals`} />
+      <Top back="/" title={suggested ? `Approve ${day}?` : `${label}'s meals`} />
       <p className="muted">
         {step}
-        {suggested ? `Suggested by Sorted. Nothing is final until you check them.` : `You've checked these. ${capital(cook)} gets them on WhatsApp.`}
+        {suggested ? `Nothing is final until someone approves. After that, only the person who approved can change it; others ask them.` : `Approved. ${capital(cook)} gets these on WhatsApp.`}
       </p>
       {suggested && (
         <p className="small note">
@@ -69,7 +64,7 @@ export function Tomorrow() {
             <div className="card-head">
               <span className="label">
                 {capital(m.meal)} · for {people}
-                {m.suggested ? " · Suggested" : ""}
+                {m.approved_by ? ` · approved by ${capital(m.approved_by)}` : m.suggested ? " · Sorted's idea" : m.picked_by && m.dishes.length ? ` · picked by ${capital(m.picked_by)}` : ""}
               </span>
               <Link to={`/pick/${date}/${m.meal}`}>Change</Link>
             </div>
@@ -104,14 +99,19 @@ export function Tomorrow() {
             className="btn"
             disabled={busy}
             onClick={async () => {
-              const toast = hers && deadline ? `${label} is set. ${capital(cook)} checks it on ${whenLabel(deadline)}.` : `${label} is set. ${capital(cook)} gets it when ${p.they} message${p.s}.`;
+              const toast = hers && deadline ? `${day} approved. ${capital(cook)} checks it on ${whenLabel(deadline)}.` : `${day} approved. ${capital(cook)} gets it when ${p.they} message${p.s}.`;
               if (!(await run("confirm_day", { p_household: f.household.id, p_date: date }, toast))) return;
-              // A day the cook checks needs nothing more now: what she says is missing comes to Home.
-              nav(hers ? after(f, date, "/") : `/tomorrow/${date}/needs`, { replace: true });
+              // A day the cook checks needs nothing more now: what the cook says is missing comes to Today.
+              nav(hers ? "/" : `/tomorrow/${date}/needs`, { replace: true });
             }}
           >
-            Looks good
+            Approve {day}
           </button>
+        ) : null}
+        {suggested ? (
+          <Link className="btn ghost" to={`/pick/${date}/${meals[0]?.meal ?? "lunch"}?flow=1`}>
+            {meals.some((m) => m.suggested) ? "Pick instead" : "Change a meal"}
+          </Link>
         ) : (
           <Link className="btn" to="/">
             Done
@@ -164,7 +164,8 @@ export function TomorrowNeeds() {
     } else if (keep.length) {
       if (!(await run("add_for_day", { p_household: f.household.id, p_date: date, p_items: items, p_needed_by: by }, added))) return;
     }
-    nav(after(f, date, keep.length ? "/groceries" : "/"), { replace: true });
+    // On day 1 the second day is still to pick: back to Today, which shows it next.
+    nav(openDays(f).some((d) => d > date) || !keep.length ? "/" : "/groceries", { replace: true });
   };
   return (
     <div className="page no-nav">

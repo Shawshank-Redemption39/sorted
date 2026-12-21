@@ -50,7 +50,7 @@ afterAll(async () => {
 describe("changing a dish", () => {
   it("this meal only: the onion leaves the list and the cook is told to leave it out", async () => {
     const before = mealOf(await facts(), tomorrow, "lunch");
-    await as(db, rohan, "select public.save_dish_change($1, $2, 0, 'rajma', null, '{onion}', '[]', false)", [sharma, before.id]);
+    await as(db, priya, "select public.save_dish_change($1, $2, 0, 'rajma', null, '{onion}', '[]', false)", [sharma, before.id]);
     const m = mealOf(await facts(), tomorrow, "lunch");
     const rajma = m.dishes[0] as FamilyDish;
     expect(rajma.ingredients.map((i) => i.item_id)).not.toContain("onion");
