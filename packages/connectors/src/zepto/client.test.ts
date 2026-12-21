@@ -47,4 +47,38 @@ describe("Zepto's answers", () => {
     expect(p).toMatchObject({ variantId: "v1", storeProductId: "s1", name: "Onion", pack: "1 kg", pricePaise: 3900, mrpPaise: 4500, inStock: false, isAd: true, image: "https://cdn.example/o.png" });
     expect(readAddresses({ addresses: [{ id: "a1", label: "Home", addressLine: "12 Lake Road", addressLocality: "Pune", postalCode: "411001" }] })).toEqual([{ id: "a1", label: "Home", line: "12 Lake Road, Pune, 411001" }]);
   });
+
+  it("finds every photo, the words of the product page and the rating, wherever Zepto puts them", () => {
+    const [p] = readProducts({
+      products: [
+        {
+          productVariantId: "v9",
+          name: "Chicken Boneless",
+          price: 25900,
+          packSize: "450 g",
+          images: [{ path: "cms/product_variant/a.jpeg" }, "https://cdn.zeptonow.com/production/cms/b.jpeg"],
+          description: "<p>Fresh, antibiotic free.</p>",
+          shelfLife: "2 days",
+          attributes: [{ name: "Country of origin", value: "India" }],
+          rating: 4.3,
+          ratingCount: 1520,
+          status: "ACTIVE",
+        },
+      ],
+    });
+    expect(p).toMatchObject({
+      image: "https://cdn.zeptonow.com/production/cms/product_variant/a.jpeg",
+      images: ["https://cdn.zeptonow.com/production/cms/product_variant/a.jpeg", "https://cdn.zeptonow.com/production/cms/b.jpeg"],
+      rating: 4.3,
+      ratingCount: 1520,
+    });
+    expect(p!.info).toEqual([
+      { label: "Description", text: "Fresh, antibiotic free." },
+      { label: "Shelf life", text: "2 days" },
+      { label: "Country of origin", text: "India" },
+    ]);
+    const [q] = readProducts({ items: [{ productVariantId: "v1", name: "Onion", price: 3900, imageUrl: "//cdn.example/o.png" }] });
+    expect(q).toMatchObject({ image: "https://cdn.example/o.png" });
+    expect(q).not.toHaveProperty("info");
+  });
 });

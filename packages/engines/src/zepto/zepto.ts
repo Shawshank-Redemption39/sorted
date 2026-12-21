@@ -9,6 +9,7 @@
 
 import type { IsoDate } from "../../../shared/src/index.ts";
 import { addDays, atIst, ist } from "../days/days.ts";
+import { kindOf } from "./kinds.ts";
 
 /** One thing Zepto sells, as Sorted keeps it. Prices are in paise, the way Zepto sends them. */
 export interface ZeptoProduct {
@@ -21,6 +22,10 @@ export interface ZeptoProduct {
   mrpPaise: number | null;
   inStock: boolean;
   image: string | null;
+  images?: string[]; // every picture, the main one first, when Zepto sends more than one
+  info?: { label: string; text: string }[]; // what Zepto's product page says: description, shelf life, origin…
+  rating?: number | null; // 0 to 5, only when Zepto sends it
+  ratingCount?: number | null;
   isAd?: boolean; // a paid placement in Zepto's list: never picked by Sorted
 }
 
@@ -129,7 +134,10 @@ const words = (s: string) => s.toLowerCase().replace(/['\u2018\u2019]/g, "").rep
 const clean = (name: string) => name.replace(/ \(.*\)$/, "").trim();
 
 function tuning(w: Wanted): Tuning {
-  const t = (w.item_id && TUNED[w.item_id]) || {};
+  // A kind the home chose ("Chicken, boneless") is searched and matched its own way; the usual pack stays.
+  const kind = kindOf(w);
+  const base = (w.item_id && TUNED[w.item_id]) || {};
+  const t: Tuning = kind ? { ...base, q: kind.q, must: kind.must ?? base.must, avoid: kind.avoid ?? base.avoid } : base;
   if (t.grams || t.ml || t.count) return t;
   // The general rule: the catalog says how the thing is usually priced.
   const per = (w.price_per ?? "").toLowerCase();
@@ -144,7 +152,7 @@ function tuning(w: Wanted): Tuning {
 
 /** What to type into Zepto's search for something on the list. */
 export function zeptoQuery(w: Wanted): string {
-  return (w.item_id && TUNED[w.item_id]?.q) || clean(w.name).toLowerCase();
+  return kindOf(w)?.q || (w.item_id && TUNED[w.item_id]?.q) || clean(w.name).toLowerCase();
 }
 
 export interface Ranked extends ZeptoProduct {
@@ -160,7 +168,7 @@ export interface Ranked extends ZeptoProduct {
 export function rankProducts(w: Wanted, products: ZeptoProduct[], boughtBefore: ReadonlySet<string> = new Set()): Ranked[] {
   const t = tuning(w);
   const own = new Set(words(clean(w.name)));
-  const tuned = Boolean(w.item_id && TUNED[w.item_id]);
+  const tuned = Boolean((w.item_id && TUNED[w.item_id]) || kindOf(w));
   // Tuned things: the words as given, anywhere in the name. Everything else: the thing's own name, and the general avoid list.
   const must: (string | string[])[] = t.must ?? [...own].map((o) => [o]);
   const avoid = tuned ? t.avoid ?? [] : NOT_THE_THING.filter((a) => !own.has(a));
