@@ -144,7 +144,7 @@ describe("a visit", () => {
     const f = sharma(week());
     const q = say("Sharma", f, at(16, "10:32")).question as OpenQuestion;
     const ask = say("Kuch kam hai", f, at(16, "10:33"), q);
-    expect(ask.replies[0]!.body).toBe("*Sharma ghar*: koi baat nahi. Kya kam hai? *Saamaan chuniye* dabakar chun lijiye, ya likh kar / bol kar bata dijiye.");
+    expect(ask.replies[0]!.body).toBe("*Sharma ghar*: koi baat nahi. Kya kam hai? *Saamaan chuniye* dabakar ek-ek karke chuniye, ya sab ek saath likh / bol dijiye (jaise: paneer, tamatar, pyaz).");
     const read = say("paneer aur matar", f, at(16, "10:34"), ask.question as OpenQuestion);
     expect(read.replies[0]!.body).toBe("*Sharma ghar*: Kal ke liye: paneer nahi, matar nahi. Sahi hai ji?");
     const done = haan(read, f, at(16, "10:35"));
@@ -435,11 +435,11 @@ describe("picking what's missing from a list", () => {
       "Kal: Jeera rice: Chawal",
     ]);
     const one = say("sorted:miss:paneer", f, at(16, "10:34"), ask.question as OpenQuestion);
-    expect(one.replies[0]!.body).toBe("*Sharma ghar*: paneer likh liya. Aur kuch kam hai?");
+    expect(one.replies[0]!.body).toBe("*Sharma ghar*: paneer likh liya. Aur kuch kam hai? Phir se chuniye, ya sabse upar *Bas, itna hi* dabaiye.");
     expect(one.actions).toEqual([]);
     const again = one.replies[0]!.list!;
     expect(again.sections.flatMap((x) => x.rows.map((r) => r.title))).not.toContain("Paneer");
-    expect(again.sections.at(-1)).toEqual({ title: "Ho gaya", rows: [{ id: "sorted:done", title: "Bas, itna hi" }] });
+    expect(again.sections[0]).toEqual({ title: "Ho gaya", rows: [{ id: "sorted:done", title: "Bas, itna hi" }] });
     const two = say("sorted:miss:tomato", f, at(16, "10:35"), one.question as OpenQuestion);
     expect(two.actions).toEqual([]);
     const read = say("sorted:done", f, at(16, "10:36"), two.question as OpenQuestion);
@@ -449,6 +449,14 @@ describe("picking what's missing from a list", () => {
     expect(done.actions[0]).toMatchObject({ type: "report_missing", date: D(16) });
     expect(done.actions.find((a) => a.type === "check_answer")).toMatchObject({ date: D(17), missing: [{ item_id: "paneer", for_meals: ["lunch"] }] });
     expect(done.question).toBeNull();
+  });
+
+  it("several things typed at once after 'Kuch kam hai' are read back together", () => {
+    const f = sharma(week());
+    const q = say("Sharma", f, at(16, "10:32")).question as OpenQuestion;
+    const ask = say("Kuch kam hai", f, at(16, "10:33"), q);
+    const read = say("paneer, tamatar, pyaz", f, at(16, "10:34"), ask.question as OpenQuestion);
+    expect(read.replies[0]!.body).toBe("*Sharma ghar*: Aaj: tamatar nahi, pyaz nahi. Kal ke liye: paneer nahi. Sahi hai ji?");
   });
 
   it("typing or a voice note still works after 'Kuch kam hai'", () => {

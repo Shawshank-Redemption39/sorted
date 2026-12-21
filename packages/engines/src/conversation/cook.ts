@@ -774,7 +774,8 @@ function pickList(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[]; t
     if (sec) sec.rows.push(row);
     else sections.push({ title: p.section, rows: [row] });
   }
-  if (done) sections.push({ title: W(f).lang === "en" ? "Done" : "Ho gaya", rows: [{ id: PICK_DONE, title: W(f).pickDoneRow }] });
+  // Once she has picked something, "Bas, itna hi" comes first, so finishing never means scrolling to the end.
+  if (done) sections.unshift({ title: W(f).lang === "en" ? "Done" : "Ho gaya", rows: [{ id: PICK_DONE, title: W(f).pickDoneRow }] });
   return { button: W(f).pickButton, sections };
 }
 
