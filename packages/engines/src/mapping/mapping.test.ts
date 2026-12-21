@@ -63,6 +63,13 @@ describe("which home is this message about", () => {
     expect(whichHome({ message: "sharmila", homes: [mehta, sharma], openConversationLinkId: null, now: "15:00" }).kind).toBe("ask");
   });
 
+  it("when two names match, the fuller one wins: 'Test 3397' is not 'Test home'", () => {
+    const test: CookHome = { link_id: "L4", household_id: "H4", name: "Test home", slot_start: null, slot_end: null };
+    const t3397: CookHome = { link_id: "L5", household_id: "H5", name: "Test 3397", slot_start: null, slot_end: null };
+    expect(whichHome({ message: "Test 3397", homes: [test, t3397], openConversationLinkId: "L4", now: "15:00" })).toEqual({ kind: "home", link_id: "L5", because: "named" });
+    expect(whichHome({ message: "test", homes: [test, t3397], openConversationLinkId: null, now: "15:00" })).toEqual({ kind: "home", link_id: "L4", because: "named" });
+  });
+
   it("uses a home named in the message first", () => {
     expect(whichHome({ message: "Sharma ghar mein tamatar khatam", homes: [mehta, sharma], openConversationLinkId: "L1", now: "10:15" }))
       .toEqual({ kind: "home", link_id: "L2", because: "named" });

@@ -77,12 +77,15 @@ export function whichHome(f: WhichHomeFacts): WhichHomeDecision {
   const words = new Set(list);
   const hindi = /[\u0900-\u097f]/.test(f.message);
   const skeletons = new Set(hindi ? list.map(nameSkeleton).filter((k) => k.length >= 2) : []);
-  const named = f.homes.filter((h) => {
+  const matched = f.homes.filter((h) => {
     const tokens = nameTokens(h.name);
     if (!tokens.length) return false;
     if (tokens.every((t) => words.has(t))) return true;
     return hindi && tokens.every((t) => skeletons.has(nameSkeleton(t)));
   });
+  // "Test 3397" names both "Test home" (one word) and "Test 3397" (two): the fuller name wins.
+  const most = Math.max(0, ...matched.map((h) => nameTokens(h.name).length));
+  const named = matched.filter((h) => nameTokens(h.name).length === most);
   if (named.length === 1) return { kind: "home", link_id: named[0]!.link_id, because: "named" };
 
   // 2. The conversation already open.
