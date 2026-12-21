@@ -54,6 +54,15 @@ describe("which home is this message about", () => {
   const sharma: CookHome = { link_id: "L2", household_id: "H2", name: "Sharma ghar", slot_start: "08:00", slot_end: "09:30" };
   const iyer: CookHome = { link_id: "L3", household_id: "H3", name: "Iyer home", slot_start: null, slot_end: null };
 
+  it("knows a home's name written in Hindi letters", () => {
+    expect(whichHome({ message: "शर्मा घर", homes: [mehta, sharma], openConversationLinkId: "L1", now: "10:15" }))
+      .toEqual({ kind: "home", link_id: "L2", because: "named" });
+    expect(whichHome({ message: "मेहता", homes: [mehta, sharma], openConversationLinkId: null, now: "15:00" }))
+      .toEqual({ kind: "home", link_id: "L1", because: "named" });
+    // Roman names still match word for word: "sharmila" is not Sharma.
+    expect(whichHome({ message: "sharmila", homes: [mehta, sharma], openConversationLinkId: null, now: "15:00" }).kind).toBe("ask");
+  });
+
   it("uses a home named in the message first", () => {
     expect(whichHome({ message: "Sharma ghar mein tamatar khatam", homes: [mehta, sharma], openConversationLinkId: "L1", now: "10:15" }))
       .toEqual({ kind: "home", link_id: "L2", because: "named" });

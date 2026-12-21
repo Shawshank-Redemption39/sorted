@@ -45,14 +45,43 @@ function inSlot(home: CookHome, now: string): boolean {
   return t >= toMinutes(home.slot_start) - 30 && t <= toMinutes(home.slot_end) + 30;
 }
 
+// Hindi letters, as the consonants a Roman spelling of the same name would have.
+const DEVANAGARI: Record<string, string> = {
+  क: "k", ख: "k", ग: "g", घ: "g", ङ: "n", च: "c", छ: "c", ज: "j", झ: "j", ञ: "n",
+  ट: "t", ठ: "t", ड: "d", ढ: "d", ण: "n", त: "t", थ: "t", द: "d", ध: "d", न: "n",
+  प: "p", फ: "p", ब: "b", भ: "b", म: "m", य: "y", र: "r", ल: "l", व: "v",
+  श: "s", ष: "s", स: "s", ह: "h", ळ: "l", "ं": "n", "ँ": "n", "़": "",
+};
+
+/**
+ * A name's consonants, so "शर्मा" and "Sharma" both read "srm", and "गुप्ता" and "Gupta" both "gpt".
+ * Only used when she writes in Hindi letters; Roman names still have to match word for word.
+ */
+export function nameSkeleton(word: string): string {
+  const roman = [...word.toLowerCase()].map((c) => (c in DEVANAGARI ? DEVANAGARI[c] : /[\u0900-\u097f]/.test(c) ? "" : c)).join("");
+  return roman
+    .replace(/f/g, "p")
+    .replace(/w/g, "v")
+    .replace(/z/g, "j")
+    .replace(/q/g, "k")
+    .replace(/[aeiouyh]/g, "")
+    .replace(/(.)\1+/g, "$1")
+    .replace(/ng$/, "n");
+}
+
 export function whichHome(f: WhichHomeFacts): WhichHomeDecision {
   if (f.homes.length === 0) return { kind: "no_homes" };
 
-  // 1. A home named in the message ("Mehta ghar mein tamatar khatam").
-  const words = new Set(f.message.toLowerCase().split(/[\s,.:;!?'"()-]+/));
+  // 1. A home named in the message ("Mehta ghar mein tamatar khatam", or "मेहता").
+  const list = f.message.toLowerCase().split(/[\s,.:;!?'"()-]+/).filter(Boolean);
+  const words = new Set(list);
+  const hindi = /[\u0900-\u097f]/.test(f.message);
+  const skeletons = new Set(hindi ? list.map(nameSkeleton).filter((k) => k.length >= 2) : []);
   const named = f.homes.filter((h) => {
     const tokens = nameTokens(h.name);
-    return tokens.length > 0 && tokens.every((t) => words.has(t));
+    if (!tokens.length) return false;
+    if (tokens.every((t) => words.has(t))) return true;
+    return hindi && tokens.every((t) => skeletons.has(nameSkeleton(t)));
   });
   if (named.length === 1) return { kind: "home", link_id: named[0]!.link_id, because: "named" };
 

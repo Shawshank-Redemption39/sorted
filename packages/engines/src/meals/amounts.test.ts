@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dishWithAmounts, gramsText, halves, ingredientAmount } from "./amounts.ts";
+import { dishWithIngredients, dishWithAmounts, gramsText, halves, ingredientAmount } from "./amounts.ts";
 import { DISHES, ing } from "./fixtures.ts";
 import { spokenName } from "../conversation/cook.ts";
 
@@ -30,5 +30,19 @@ describe("how much to make", () => {
     expect(dishWithAmounts(DISHES.kadhi!, 4, spokenName)).toBe("Nani's kadhi");
     expect(ingredientAmount(ing("salt", "Salt"), 4, spokenName)).toBeNull();
     expect(ingredientAmount(ing("atta", "Atta", [], { shelf: "grains", grams4: 400 }), 4, spokenName, "aloo_paratha")).toBe("400 g atta");
+  });
+});
+
+describe("every ingredient, for the cook's check", () => {
+  it("names each ingredient, with how much when known", () => {
+    expect(dishWithIngredients(DISHES.matar_paneer!, 4, spokenName)).toBe("Matar paneer: 250 g paneer, 250 g matar, 2 tamatar");
+    expect(dishWithIngredients(DISHES.rajma!, 4, spokenName)).toBe("Rajma: 1 cup rajma, 2 pyaz, 2 tamatar");
+    expect(dishWithIngredients(DISHES.roti!, 4, spokenName)).toBe("Roti: 12");
+    expect(dishWithIngredients({ ...DISHES.rajma!, ingredients: [...DISHES.rajma!.ingredients, ing("ginger", "Ginger", ["adrak"])] }, 4, spokenName)).toBe("Rajma: 1 cup rajma, 2 pyaz, 2 tamatar, adrak");
+    expect(dishWithIngredients(DISHES.kadhi!, 4, spokenName)).toBe("Nani's kadhi");
+  });
+
+  it("leaves out what the home asked to leave out", () => {
+    expect(dishWithIngredients({ ...DISHES.rajma!, left_out: [DISHES.rajma!.ingredients[1]!] }, 4, spokenName)).toBe("Rajma: 1 cup rajma, 2 tamatar");
   });
 });

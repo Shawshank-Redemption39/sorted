@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createHmac } from "node:crypto";
-import { parseWebhook, sendButtons, sendText, verifySignature } from "./whatsapp/cloudApi.ts";
+import { parseWebhook, sendButtons, sendList, sendText, verifySignature } from "./whatsapp/cloudApi.ts";
 
 describe("WhatsApp connector", () => {
   it("accepts only bodies signed with the app secret", async () => {
@@ -52,5 +52,20 @@ describe("WhatsApp connector", () => {
     expect(r).toEqual({ ok: true, wa_id: "wamid.1" });
     expect(sent.to).toBe("919800000001");
     expect(sent.interactive.action.buttons.map((b: any) => b.reply.title)).toEqual(["Shuru", "Ho gaya", "Kuch khatam"]);
+  });
+
+  it("sends a list, cut to WhatsApp's 10 rows, and reads a tapped row by its id", async () => {
+    let sent: any = null;
+    const fake = (async (_u: string, init: RequestInit) => {
+      sent = JSON.parse(String(init.body));
+      return new Response(JSON.stringify({ messages: [{ id: "wamid.2" }] }));
+    }) as unknown as typeof fetch;
+    const rows = Array.from({ length: 8 }, (_, i) => ({ id: `sorted:miss:item${i}`, title: `Item ${i}` }));
+    const r = await sendList({ token: "t", phoneNumberId: "1", appSecret: "s", fetch: fake }, "+919800000001", "Kya kam hai?", { button: "Saamaan chuniye", sections: [{ title: "Aaj: Aloo gobi", rows }, { title: "Kal: Matar paneer", rows }] });
+    expect(r).toEqual({ ok: true, wa_id: "wamid.2" });
+    expect(sent.interactive.type).toBe("list");
+    expect(sent.interactive.action.sections.flatMap((x: any) => x.rows).length).toBe(10);
+    const tap = { entry: [{ changes: [{ value: { messages: [{ from: "919800000001", id: "wamid.in", timestamp: "1", type: "interactive", interactive: { type: "list_reply", list_reply: { id: "sorted:miss:paneer", title: "Paneer" } } }] } }] }] };
+    expect(parseWebhook(tap).messages[0]).toMatchObject({ type: "button", text: "sorted:miss:paneer" });
   });
 });

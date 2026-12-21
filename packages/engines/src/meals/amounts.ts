@@ -68,3 +68,21 @@ export function dishWithAmounts(d: DishInMeal, people: number, speak: Speak): st
   const amounts = main.map((i) => ingredientAmount(i, people, speak, d.dish_id)).filter((x): x is string => !!x).slice(0, 2);
   return amounts.length ? `${name}: ${amounts.join(", ")}` : name;
 }
+
+/**
+ * A dish with every ingredient she needs, for the cook's check: "Matar paneer: 250 g paneer,
+ * 250 g matar, 2 tamatar". Each with how much when we know it, otherwise just its name.
+ * Rotis stay a count ("Roti: 12"). Salt, oil and everyday masalas are never in a dish's list.
+ */
+export function dishWithIngredients(d: DishInMeal, people: number, speak: Speak): string {
+  const name = d.name.charAt(0).toUpperCase() + d.name.slice(1);
+  if (d.dish_id && ROTI_DISHES.has(d.dish_id)) return dishWithAmounts(d, people, speak);
+  const left = new Set((d.left_out ?? []).map((i) => i.item_id ?? i.name.toLowerCase()));
+  const all = d.ingredients
+    .filter((i) => !left.has(i.item_id ?? i.name.toLowerCase()))
+    .map((i, n) => ({ i, n }))
+    .sort((a, b) => (SHELF_ORDER[a.i.shelf ?? ""] ?? 9) - (SHELF_ORDER[b.i.shelf ?? ""] ?? 9) || a.n - b.n)
+    .map(({ i }) => ingredientAmount(i, people, speak, d.dish_id) ?? speak(i));
+  const words = [...new Set(all)];
+  return words.length ? `${name}: ${words.join(", ")}` : name;
+}

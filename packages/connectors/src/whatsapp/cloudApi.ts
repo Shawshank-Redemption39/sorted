@@ -64,7 +64,9 @@ export function parseWebhook(body: unknown): { messages: IncomingMessage[]; stat
           text = m.button?.text ?? m.button?.payload ?? "";
         } else if (m.type === "interactive") {
           type = "button";
-          text = m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? "";
+          // A row Sorted put in a list carries its own id ("sorted:miss:paneer"), so the tap is read exactly.
+          const row = m.interactive?.list_reply;
+          text = m.interactive?.button_reply?.title ?? (typeof row?.id === "string" && row.id.startsWith("sorted:") ? row.id : row?.title) ?? "";
         }
         messages.push({
           wa_id: m.id,
@@ -112,6 +114,45 @@ export async function sendButtons(c: WhatsAppConfig, toPhone: string, body: stri
       to: toPhone.replace(/^\+/, ""),
       type: "interactive",
       interactive: { type: "button", body: { text: body }, action: { buttons: titles.map((title, i) => ({ type: "reply", reply: { id: `b${i}`, title } })) } },
+    }),
+  });
+  const json = (await res.json().catch(() => ({}))) as { messages?: { id: string }[]; error?: { message?: string; code?: number } };
+  if (res.ok && json.messages?.[0]?.id) return { ok: true, wa_id: json.messages[0].id };
+  return { ok: false, error: json.error?.message ?? `HTTP ${res.status}`, outside_window: json.error?.code === 131047 };
+}
+
+/** A list: a button that opens sections of rows; she taps one row. Up to 10 rows in all. */
+export interface WhatsAppList {
+  button: string; // up to 20 characters: "Saamaan chuniye"
+  sections: { title: string; rows: { id: string; title: string; description?: string }[] }[];
+}
+
+/**
+ * A message whose button opens a list ("Kuch kam hai" → each dish's ingredients). Allowed without a
+ * template inside the 24 hours after she last wrote. Falls back to plain text when it can't carry it.
+ */
+export async function sendList(c: WhatsAppConfig, toPhone: string, body: string, list: WhatsAppList): Promise<{ ok: true; wa_id: string } | { ok: false; error: string; outside_window: boolean }> {
+  // WhatsApp's limits: 10 rows in all, 10 sections, a section title 24 characters, a row title 24, a row id 200.
+  let left = 10;
+  const sections = list.sections
+    .slice(0, 10)
+    .map((sec) => {
+      const rows = sec.rows.slice(0, Math.max(0, left)).map((r) => ({ id: r.id.slice(0, 200), title: r.title.slice(0, 24), ...(r.description ? { description: r.description.slice(0, 72) } : {}) }));
+      left -= rows.length;
+      return { title: sec.title.slice(0, 24), rows };
+    })
+    .filter((sec) => sec.rows.length);
+  if (!sections.length || body.length > 1024) return sendText(c, toPhone, body);
+  const f = c.fetch ?? fetch;
+  const res = await f(`${graph(c)}/${c.phoneNumberId}/messages`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${c.token}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      to: toPhone.replace(/^\+/, ""),
+      type: "interactive",
+      interactive: { type: "list", body: { text: body }, action: { button: list.button.slice(0, 20), sections } },
     }),
   });
   const json = (await res.json().catch(() => ({}))) as { messages?: { id: string }[]; error?: { message?: string; code?: number } };

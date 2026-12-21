@@ -4,7 +4,7 @@
 
 import { CONSENT_VERSION, LOGIN_LINK_SLOT, decideCook, spokenName, sweepHome, type CookAction, type CookDecision, type OpenQuestion, type Out } from "../../../packages/engines/src/conversation/index.ts";
 import { readNote, type ReadChange, type Reading } from "../../../packages/engines/src/voice/index.ts";
-import { parseWebhook } from "../../../packages/connectors/src/whatsapp/cloudApi.ts";
+import { parseWebhook, type WhatsAppList } from "../../../packages/connectors/src/whatsapp/cloudApi.ts";
 import type { HomeFacts } from "../../../packages/shared/src/index.ts";
 
 export interface CatalogItem {
@@ -16,7 +16,7 @@ export interface CatalogItem {
 export interface BotDeps {
   rpc<T = unknown>(fn: string, args: Record<string, unknown>): Promise<T>;
   items(): Promise<CatalogItem[]>;
-  send(phone: string, body: string, buttons: string[] | null): Promise<{ ok: boolean; wa_id?: string; error?: string }>;
+  send(phone: string, body: string, buttons: string[] | null, list?: WhatsAppList | null): Promise<{ ok: boolean; wa_id?: string; error?: string }>;
   downloadAudio?(mediaId: string): Promise<{ bytes: Uint8Array; mime: string }>;
   transcribe?(audio: Uint8Array, mime: string, hints: string[]): Promise<string>;
   readWithAi?(note: string, items: { id: string; names: string[] }[]): Promise<ReadChange[]>;
@@ -97,7 +97,8 @@ export async function processQueue(deps: BotDeps): Promise<number> {
         deps.log?.("message failed", m.id, e);
         await deps.rpc("bot_finish_incoming", { p_message: m.id, p_status: "failed", p_error: String((e as Error)?.message ?? e).slice(0, 500) });
         if (m.attempts === 1 && m.type === "voice") {
-          await deps.rpc("bot_queue_out", { p_phone: m.phone, p_body: "Aapka voice note mil gaya. Thodi der mein samajh kar batate hain." });
+          const home = await homeNameFor(deps, m.phone);
+          await deps.rpc("bot_queue_out", { p_phone: m.phone, p_body: `${home ? `*${home}*: aapka` : "Aapka"} voice note mil gaya. Thodi der mein samajh kar batate hain.` });
         }
       }
     }
@@ -106,6 +107,19 @@ export async function processQueue(deps: BotDeps): Promise<number> {
     await flushOutgoing(deps);
   }
   return total;
+}
+
+/** The home she last wrote about, or her only home, for a message that has to go out before her note is read. */
+async function homeNameFor(deps: BotDeps, phone: string): Promise<string | null> {
+  try {
+    const who = await deps.rpc<CookRow>("bot_cook", { p_phone: phone });
+    const id = who.last_home?.household_id ?? (who.household_ids.length === 1 ? who.household_ids[0] : null);
+    if (!id) return null;
+    const [f] = await loadHomes(deps, [id]);
+    return f?.household.name ?? null;
+  } catch {
+    return null;
+  }
 }
 
 async function processOne(deps: BotDeps, m: Incoming, items: CatalogItem[]) {
@@ -135,6 +149,7 @@ async function processOne(deps: BotDeps, m: Incoming, items: CatalogItem[]) {
     reading,
     ai_reading: null as Reading | null,
     ai_available: Boolean(deps.readWithAi),
+    voice: isVoice,
   };
   let d: CookDecision = decideCook(input);
   let readBy: "rules" | "ai" = "rules";
@@ -152,7 +167,9 @@ async function processOne(deps: BotDeps, m: Incoming, items: CatalogItem[]) {
     .map((r) => (done.login_url ? { ...r, body: r.body.replace(LOGIN_LINK_SLOT, done.login_url) } : r));
   await queueReplies(deps, m.phone, replies);
 
-  const understood = d.question !== "keep" && d.question?.type === "confirm_missing" ? d.question.missing : null;
+  // What was read as missing, saved on the message for checking how well her notes are understood.
+  const found = d.actions.flatMap((a) => (a.type === "check_answer" || a.type === "report_missing" ? a.missing.map(({ item_id, name, status }) => ({ item_id, name, status })) : []));
+  const understood = found.length ? found : null;
   await deps.rpc("bot_finish_incoming", {
     p_message: m.id,
     p_status: "done",
@@ -165,7 +182,7 @@ async function processOne(deps: BotDeps, m: Incoming, items: CatalogItem[]) {
 
 async function queueReplies(deps: BotDeps, phone: string, replies: Out[]) {
   for (const r of replies) {
-    await deps.rpc("bot_queue_out", { p_phone: phone, p_body: r.body, p_household: r.household_id, p_buttons: r.buttons ?? null });
+    await deps.rpc("bot_queue_out", { p_phone: phone, p_body: r.body, p_household: r.household_id, p_buttons: r.buttons ?? null, p_list: r.list ?? null });
   }
 }
 
@@ -253,13 +270,13 @@ export async function flushOutgoing(deps: BotDeps): Promise<number> {
 }
 
 async function flushRound(deps: BotDeps): Promise<number> {
-  const rows = await deps.rpc<{ id: string; phone: string; body: string; buttons: string[] | null }[]>("bot_take_outgoing", { p_limit: 30 });
+  const rows = await deps.rpc<{ id: string; phone: string; body: string; buttons: string[] | null; list: WhatsAppList | null }[]>("bot_take_outgoing", { p_limit: 30 });
   for (const r of rows) {
     let ok = false;
     let wa: string | undefined;
     let error: string | undefined;
     try {
-      const res = await deps.send(r.phone, r.body, r.buttons);
+      const res = await deps.send(r.phone, r.body, r.buttons, r.list);
       ok = res.ok;
       wa = res.wa_id;
       error = res.error;

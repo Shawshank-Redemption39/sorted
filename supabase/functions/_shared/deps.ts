@@ -2,7 +2,7 @@
 // Deno only. Nothing here is ever sent to the app.
 import { createClient } from "@supabase/supabase-js";
 import Anthropic from "@anthropic-ai/sdk";
-import { downloadMedia, sendButtons, sendText, type WhatsAppConfig } from "../../../packages/connectors/src/whatsapp/cloudApi.ts";
+import { downloadMedia, sendButtons, sendList, sendText, type WhatsAppConfig } from "../../../packages/connectors/src/whatsapp/cloudApi.ts";
 import { transcribe } from "../../../packages/connectors/src/speech/sarvam.ts";
 import { transcribeWithGroq } from "../../../packages/connectors/src/speech/groq.ts";
 import { readNoteWithAi, readNoteWithGroq, readNoteWithSarvam } from "../../../packages/connectors/src/ai/readNote.ts";
@@ -49,7 +49,7 @@ export function botDeps(): BotDeps {
       }
       return itemsCache;
     },
-    send: (phone, body, buttons) => (buttons?.length ? sendButtons(wa, phone, body, buttons) : sendText(wa, phone, body)),
+    send: (phone, body, buttons, list) => (list ? sendList(wa, phone, body, list) : buttons?.length ? sendButtons(wa, phone, body, buttons) : sendText(wa, phone, body)),
     downloadAudio: (id) => downloadMedia(wa, id),
     // Voice notes: Sarvam if SARVAM_API_KEY is set (best at Hinglish), otherwise Groq's free Whisper.
     transcribe: sarvamKey
