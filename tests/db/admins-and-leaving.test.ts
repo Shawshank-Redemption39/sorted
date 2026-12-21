@@ -1,5 +1,6 @@
-// Profile and home on a real database: admins let people in and make admins, never remove another
-// admin, and anyone can leave; the only admin hands over first, so a home always has an admin.
+// Profile and home on a real database: admins let people in and make admins; only the super admin
+// (who set up the home) removes an admin, and nobody removes them (tests/db/super-admin.test.ts);
+// anyone can leave; the only admin hands over first, so a home always has an admin.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type pg from "pg";
 import { anon, as, freshDatabase, newPhone, refused } from "./helpers.ts";
@@ -35,10 +36,10 @@ describe("admins", () => {
     expect(await refused(db, priya, "select public.remove_member($1)", [await id("Priya")])).toMatch(/leave the home/);
   });
 
-  it("an admin can't remove another admin", async () => {
+  it("another admin can't remove the person who set up the home", async () => {
     await as(db, priya, "select public.make_admin($1)", [await id("Rohan")]);
-    expect(await refused(db, priya, "select public.remove_member($1)", [await id("Rohan")])).toMatch(/can't remove another admin/);
-    expect(await row("Rohan")).toEqual({ role: "admin", status: "active" });
+    expect(await refused(db, rohan, "select public.remove_member($1)", [await id("Priya")])).toMatch(/Priya set up this home/);
+    expect(await row("Priya")).toEqual({ role: "admin", status: "active" });
   });
 
   it("an admin removes a member", async () => {

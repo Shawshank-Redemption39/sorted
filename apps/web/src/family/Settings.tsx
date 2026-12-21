@@ -11,7 +11,7 @@ import { useZepto } from "../lib/zepto";
 
 const DAY_NAMES: Record<Weekday, string> = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
 
-type Person = { id: string; username: string; role: string; status: string };
+type Person = { id: string; username: string; role: string; status: string; created_at?: string };
 
 /** The home's join link: the thing family members tap. One place builds it, for Profile and the Today prompt. */
 export const joinLinkFor = (houseCode: string) => `${location.origin}${import.meta.env.BASE_URL}join?code=${houseCode}`;
@@ -56,6 +56,11 @@ export function Settings() {
   const waiting = list.filter((p) => p.status === "waiting");
   const inHome = list.filter((p) => p.status === "active");
   const otherAdmins = inHome.filter((p) => p.role === "admin" && p.id !== active?.id).length;
+  // The super admin set up the home: the earliest admin still in it (the database uses the same rule).
+  // They can remove anyone, admins too; other admins remove plain members; nobody removes them.
+  const superId = [...inHome].sort((a, b) => Number(b.role === "admin") - Number(a.role === "admin") || (a.created_at ?? "").localeCompare(b.created_at ?? ""))[0]?.id;
+  const amSuper = superId === active?.id;
+  const canRemove = (p: Person) => p.id !== superId && p.id !== active?.id && (amSuper || (isAdmin && p.role !== "admin"));
   const others = inHome.filter((p) => p.id !== active?.id).length;
   const mustHandOver = isAdmin && others > 0 && otherAdmins === 0;
 
@@ -103,7 +108,7 @@ export function Settings() {
       <div className="card flat">
         {inHome.map((p) => {
           const me = p.id === active?.id;
-          const canAct = me || (isAdmin && p.role !== "admin");
+          const canAct = me || canRemove(p) || (isAdmin && p.role !== "admin");
           return (
             <div key={p.id} className="item">
               <span className="avatar sm" aria-hidden="true">
@@ -114,7 +119,7 @@ export function Settings() {
                   {p.username}
                   {me && " (you)"}
                 </span>
-                <span className="sub">{p.role === "admin" ? "Admin" : "Member"}</span>
+                <span className="sub">{p.id === superId ? "Super admin · set up the home" : p.role === "admin" ? "Admin" : "Member"}</span>
               </div>
               {canAct && (
                 <button className="more-dots" aria-label={me ? "Your options" : `Options for ${p.username}`} onClick={() => setMenu(p)}>
@@ -251,12 +256,16 @@ export function Settings() {
           ) : (
             <>
               <h3>{menu.username}</h3>
-              <button className="btn secondary" onClick={() => run("make_admin", { p_member_id: menu.id }, `${menu.username} is now an admin`)}>
-                Make admin
-              </button>
-              <button className="btn danger" onClick={() => run("remove_member", { p_member_id: menu.id }, `${menu.username} removed`)}>
-                Remove from home
-              </button>
+              {isAdmin && menu.role !== "admin" && (
+                <button className="btn secondary" onClick={() => run("make_admin", { p_member_id: menu.id }, `${menu.username} is now an admin`)}>
+                  Make admin
+                </button>
+              )}
+              {canRemove(menu) && (
+                <button className="btn danger" onClick={() => run("remove_member", { p_member_id: menu.id }, `${menu.username} removed`)}>
+                  Remove from home
+                </button>
+              )}
             </>
           )}
           <button className="btn ghost" onClick={() => setMenu(null)}>

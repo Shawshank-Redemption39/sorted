@@ -153,7 +153,7 @@ export function usePeople(householdId: string | null | undefined) {
     enabled: Boolean(householdId),
     refetchInterval: 20_000,
     queryFn: async (): Promise<PersonRow[]> => {
-      const { data, error } = await supabase.from("members").select("id, username, role, status").eq("household_id", householdId!).neq("status", "removed").order("created_at");
+      const { data, error } = await supabase.from("members").select("id, username, role, status, created_at").eq("household_id", householdId!).neq("status", "removed").order("created_at");
       if (error) throw error;
       return data as PersonRow[];
     },
