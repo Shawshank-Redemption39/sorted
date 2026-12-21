@@ -6,7 +6,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ErrorNote, Top } from "../components/ui";
 import { Plate } from "../components/Plate";
 import { useFacts } from "../lib/data";
-import { dayLabel, dishWithAmounts, ingredientAmount, isCookDay, ist, mealsOfDay, neededBy, pronouns, type Ingredient, type Meal, type MealRow } from "../lib/engines";
+import { checkDeadline, cookCanCheck, dayLabel, dishWithAmounts, ingredientAmount, isCookDay, ist, mealsOfDay, neededBy, planDays, pronouns, whenLabel, type HomeFacts, type Ingredient, type Meal, type MealRow } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { capital, useRun } from "./common";
 
@@ -17,6 +17,17 @@ function amountOf(m: MealRow, d: MealRow["dishes"][number], people: number): str
   const line = dishWithAmounts(d, people, say);
   const i = line.indexOf(": ");
   return i > 0 ? line.slice(i + 2) : null;
+}
+
+/** The days still waiting for Looks good, in order (two on the first day, then one). */
+function openDays(f: HomeFacts, now = new Date()): string[] {
+  return planDays(f, now).filter((d) => f.meals.some((m) => m.date === d && m.suggested));
+}
+
+/** Where to go after a day is done: the next day still to check, or Home. */
+function after(f: HomeFacts, date: string, fallback: string): string {
+  const next = openDays(f).find((d) => d > date);
+  return next ? `/tomorrow/${next}` : fallback;
 }
 
 export function Tomorrow() {
@@ -32,11 +43,25 @@ export function Tomorrow() {
   const meals = mealsOfDay(f, date).filter((m) => (f.schedule?.meals ?? ["lunch", "dinner"]).includes(m.meal));
   const suggested = meals.some((m) => m.suggested);
   const label = date === addOne(today) ? "Tomorrow" : dayLabel(date, today);
+  const open = openDays(f);
+  const step = open.length > 1 && open.includes(date) ? `Day ${open.indexOf(date) + 1} of ${open.length} · ` : "";
+  const hers = cookCanCheck(f, date, new Date());
+  const deadline = f.schedule ? checkDeadline(date, f.schedule) : null;
 
   return (
     <div className="page no-nav">
       <Top back="/" title={`${label}'s meals`} />
-      <p className="muted">{suggested ? `Suggested by Sorted. Nothing is final until you check them.` : `You've checked these. ${capital(cook)} gets them on WhatsApp.`}</p>
+      <p className="muted">
+        {step}
+        {suggested ? `Suggested by Sorted. Nothing is final until you check them.` : `You've checked these. ${capital(cook)} gets them on WhatsApp.`}
+      </p>
+      {suggested && (
+        <p className="small note">
+          {hers && deadline
+            ? `${capital(cook)} checks what these need on ${whenLabel(deadline)} and tells Sorted what's missing. You OK it and it goes in your Zepto cart.`
+            : `${capital(cook)} has no visit before ${label === "Tomorrow" ? "tomorrow" : label}, so after this you tick what's already at home and the rest goes in your cart.`}
+        </p>
+      )}
       {meals.map((m) => {
         const people = m.people ?? f.household.eaters;
         return (
@@ -75,7 +100,16 @@ export function Tomorrow() {
       <ErrorNote error={error} />
       <div className="bottom-bar">
         {suggested ? (
-          <button className="btn" disabled={busy} onClick={async () => (await run("confirm_day", { p_household: f.household.id, p_date: date }, `${label} is set. ${capital(cook)} gets it when ${p.they} message${p.s}.`)) && nav(`/tomorrow/${date}/needs`, { replace: true })}>
+          <button
+            className="btn"
+            disabled={busy}
+            onClick={async () => {
+              const toast = hers && deadline ? `${label} is set. ${capital(cook)} checks it on ${whenLabel(deadline)}.` : `${label} is set. ${capital(cook)} gets it when ${p.they} message${p.s}.`;
+              if (!(await run("confirm_day", { p_household: f.household.id, p_date: date }, toast))) return;
+              // A day the cook checks needs nothing more now: what she says is missing comes to Home.
+              nav(hers ? after(f, date, "/") : `/tomorrow/${date}/needs`, { replace: true });
+            }}
+          >
             Looks good
           </button>
         ) : (
@@ -120,17 +154,25 @@ export function TomorrowNeeds() {
   const items = [...rows.values()];
   const keep = items.filter((r) => !have.includes(key(r.i)));
   const by = f.schedule && isCookDay(date, f.schedule) ? neededBy(date, f.schedule).toISOString() : null;
+  const yoursToCheck = !cookCanCheck(f, date, new Date());
   const done = async () => {
-    if (keep.length) {
-      const ok = await run("add_for_day", { p_household: f.household.id, p_date: date, p_items: keep.map((r) => ({ item_id: r.i.item_id, name: r.i.name, for_meals: r.meals })), p_needed_by: by }, `${keep.length} added for ${date === addOne(ist(new Date()).date) ? "tomorrow" : "that day"}`);
-      if (!ok) return;
+    const items = keep.map((r) => ({ item_id: r.i.item_id, name: r.i.name, for_meals: r.meals }));
+    const added = `${keep.length} added for ${date === addOne(ist(new Date()).date) ? "tomorrow" : "that day"}`;
+    // With no visit before the day, this list is the day's check: the meals count as checked by the family.
+    if (yoursToCheck) {
+      if (!(await run("family_check", { p_household: f.household.id, p_date: date, p_missing: items.map((x) => ({ ...x, status: "out" })), p_needed_by: by }, keep.length ? added : "Everything is at home"))) return;
+    } else if (keep.length) {
+      if (!(await run("add_for_day", { p_household: f.household.id, p_date: date, p_items: items, p_needed_by: by }, added))) return;
     }
-    nav(keep.length ? "/groceries" : "/", { replace: true });
+    nav(after(f, date, keep.length ? "/groceries" : "/"), { replace: true });
   };
   return (
     <div className="page no-nav">
       <Top back={`/tomorrow/${date}`} title="Going in your cart" />
-      <p className="muted">What these dishes need. Tap We have it on anything already in the kitchen. {capital(cook)} still checks on the next visit.</p>
+      <p className="muted">
+        What these dishes need. Tap We have it on anything already in the kitchen.{" "}
+        {yoursToCheck ? `${capital(cook)} has no visit before then, so this is the check.` : `${capital(cook)} still checks on the next visit.`}
+      </p>
       {items.length ? (
         <div className="card list">
           {items.map((r) => {

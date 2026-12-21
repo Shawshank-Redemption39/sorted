@@ -11,6 +11,7 @@ import {
   cartKey,
   cartTotalPaise,
   fillNotice,
+  topUpNotice,
   kindOf,
   pickProduct,
   quoteGood,
@@ -222,6 +223,8 @@ export interface FillResult {
   added: number;
   total_paise: number;
   not_found: string[];
+  /** What went in, by Zepto's product name. */
+  names?: string[];
 }
 
 /**
@@ -238,7 +241,7 @@ export async function fillCart(d: ZeptoDeps, household: string, by: string, all:
     const before = await z.boughtBefore();
     const always = await usuals(d, household);
     const have = new Set((await d.rpc<Line[]>("zepto_srv_lines", { p_household: household })).map((l) => l.variant_id));
-    const out: FillResult = { added: 0, total_paise: 0, not_found: [] };
+    const out: FillResult = { added: 0, total_paise: 0, not_found: [], names: [] };
     const wanted = due.slice(0, 30);
     const found = await z.searchMany(wanted.map(zeptoQuery));
     const picks: { w: Wanted & { id: string }; p: Ranked }[] = [];
@@ -258,6 +261,7 @@ export async function fillCart(d: ZeptoDeps, household: string, by: string, all:
       await d.rpc("zepto_srv_line_put", { p_household: household, p_line: null, p_row: lineRow(p, { list_row: w.id, item_id: w.item_id, wanted: w.name, quantity: 1, usual: p.why === "Bought before" }), p_added_by: by });
       out.added++;
       out.total_paise += p.pricePaise;
+      out.names!.push(p.name);
     }
     return out;
   });
@@ -528,12 +532,28 @@ async function checkOrder(d: ZeptoDeps, o: { id: string; household_id: string; z
 
 // ---------- The every-minute worker ----------
 
-/** The 7 pm fill, the reminder before the cook comes, and watching orders that wait for payment. */
-export async function zeptoSweep(d: ZeptoDeps): Promise<{ filled: number; reminded: number; checked: number }> {
-  const out = { filled: 0, reminded: 0, checked: 0 };
-  const due = await d.rpc<{ household_id: string; kind: "fill" | "reminder"; cook: string | null }[]>("zepto_srv_homes_due", {});
+/**
+ * The 7 pm fill, topping it up through the evening (what the home approves later, such as the
+ * cook's voice note, goes in within a minute), the reminder before the cook comes, and watching
+ * orders that wait for payment.
+ */
+export async function zeptoSweep(d: ZeptoDeps): Promise<{ filled: number; topped: number; reminded: number; checked: number }> {
+  const out = { filled: 0, topped: 0, reminded: 0, checked: 0 };
+  const due = await d.rpc<{ household_id: string; kind: "fill" | "topup" | "reminder"; cook: string | null }[]>("zepto_srv_homes_due", {});
   for (const h of due.slice(0, 10)) {
     try {
+      if (h.kind === "topup") {
+        // Taken first too, so a row Zepto can't find is not tried again every minute.
+        if (!(await d.rpc<boolean>("zepto_srv_topup_take", { p_household: h.household_id }))) continue;
+        const r = await fillCart(d, h.household_id, "Sorted", false);
+        if (r.added || r.not_found.length) {
+          const cart = await d.rpc<Line[]>("zepto_srv_lines", { p_household: h.household_id });
+          const n = topUpNotice(r.names ?? [], cart.length, cartTotalPaise(asCart(cart)), r.not_found);
+          await d.rpc("zepto_srv_tell", { p_household: h.household_id, p_title: n.title, p_body: n.body, p_dedupe: `zepto-topup-${new Date().toISOString().slice(0, 16)}` });
+        }
+        out.topped++;
+        continue;
+      }
       // Once a day each: taken before the work, so a failure is not repeated every minute.
       if (!(await d.rpc<boolean>("zepto_srv_daily_take", { p_household: h.household_id, p_kind: h.kind }))) continue;
       if (h.kind === "fill") {

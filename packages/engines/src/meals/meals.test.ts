@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { homeSummary, isLocked, mealCard, mealState, missingForDay } from "./meals.ts";
+import { cookCanCheck, homeSummary, isLocked, mealCard, mealState, missingForDay, pickDay, planDays } from "./meals.ts";
 import { at, D, meal, row, sharma } from "./fixtures.ts";
 
 const ctx = (now: Date, f = sharma()) => ({ now, schedule: f.schedule, list: f.list, cookPresent: false });
@@ -66,6 +66,40 @@ describe("what the family sees first", () => {
     const m = meal(D(17), "lunch", ["matar_paneer"], { checked_at: at(16, "10:40").toISOString() });
     const s = homeSummary(sharma([m], [row("Paneer", "paneer", D(17), ["lunch"])]), at(16, "12:00"));
     expect(s.headline).toBe("Buy Paneer");
+  });
+});
+
+describe("planning two days ahead", () => {
+  it("on the first day plans tomorrow and the day after; tomorrow is the family's to check once she has been", () => {
+    // Tuesday 8 PM, nothing planned yet
+    expect(planDays(sharma(), at(15, "20:00"))).toEqual([D(16), D(17)]);
+    expect(cookCanCheck(sharma(), D(16), at(15, "20:00"))).toBe(false);
+    expect(cookCanCheck(sharma(), D(17), at(15, "20:00"))).toBe(true);
+  });
+
+  it("in the morning, before she comes, the day to pick is still the day after tomorrow", () => {
+    expect(pickDay(sharma(), at(15, "08:00"))).toBe(D(17));
+    // she checks Wednesday this morning, so Wednesday picked now still goes to her
+    expect(cookCanCheck(sharma(), D(16), at(15, "08:00"))).toBe(true);
+    const s = homeSummary(sharma(), at(15, "08:00"));
+    expect(s.soon.map((d) => d.date)).toEqual([D(16)]);
+    expect(s.headline).toBe("Pick Wednesday's food by Tue 10:30 AM");
+  });
+
+  it("from the second day only the day after is new", () => {
+    const wed = [meal(D(16), "lunch", ["rajma"]), meal(D(16), "dinner", ["aloo_gobi"])];
+    const s = homeSummary(sharma(wed), at(15, "08:00"));
+    expect(s.next.date).toBe(D(17));
+    expect(s.headline).toBe("Pick Thursday's food by Wed 10:30 AM");
+  });
+
+  it("a cook who is not on WhatsApp can't check, so the family does", () => {
+    const f = sharma([], [], { cook: { id: "C1", name: "Rekha", phone: null, consent_at: null } });
+    expect(cookCanCheck(f, D(17), at(15, "20:00"))).toBe(false);
+  });
+
+  it("Saturday's visit checks Monday, so on Friday the days are Saturday and Monday", () => {
+    expect(planDays(sharma(), at(18, "20:00"))).toEqual([D(19), D(21)]);
   });
 });
 

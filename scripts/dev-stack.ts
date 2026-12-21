@@ -39,6 +39,9 @@ function verify(token: string): Record<string, unknown> | null {
 
 const ANON_KEY = jwt({ role: "anon", iss: "sorted-dev", iat: 1765700000, exp: 2081000000 });
 const refreshTokens = new Map<string, string>(); // refresh token -> user id
+// How long a sign-in lasts. The journey video moves the clock days ahead, so it asks for longer.
+// (Sign-ins carry no "issued at" time: under a moved clock it would be in PostgREST's future.)
+const TOKEN_SECONDS = Number(process.env.SORTED_TOKEN_HOURS ?? 1) * 3600;
 
 function session(uid: string) {
   const now = Math.floor(Date.now() / 1000);
@@ -46,10 +49,10 @@ function session(uid: string) {
   refreshTokens.set(refresh, uid);
   const user = { id: uid, aud: "authenticated", role: "authenticated", is_anonymous: true, app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
   return {
-    access_token: jwt({ sub: uid, role: "authenticated", aud: "authenticated", is_anonymous: true, iat: now, exp: now + 3600 }),
+    access_token: jwt({ sub: uid, role: "authenticated", aud: "authenticated", is_anonymous: true, exp: now + TOKEN_SECONDS }),
     token_type: "bearer",
-    expires_in: 3600,
-    expires_at: now + 3600,
+    expires_in: TOKEN_SECONDS,
+    expires_at: now + TOKEN_SECONDS,
     refresh_token: refresh,
     user,
   };

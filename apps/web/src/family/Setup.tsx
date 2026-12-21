@@ -8,12 +8,16 @@ import { SORTED_WHATSAPP, shortHomeName } from "./Tour";
 import { useSession } from "../lib/session";
 import { dishMatches } from "./Pick";
 import { friendlyError } from "../lib/supabase";
+import { CookSees, CookVisit, DishesPlan, SetupStory, WhyTwoDays, storySeen } from "./Story";
 
 export function Setup() {
   const { step } = useParams();
   const { householdId } = useSession();
   const facts = useFacts(householdId);
+  const [story, setStory] = useState(() => !storySeen());
   if (!facts.data) return null;
+  // The story comes once, before the first step, for the person setting the home up.
+  if (story && (!step || step === "1") && facts.data.household.setup_step <= 1) return <SetupStory onDone={() => setStory(false)} />;
   if (step === "taste") return <StepTaste facts={facts.data} />;
   if (step === "dishes") return <StepDishes facts={facts.data} />;
   if (step === "link") return <StepLink facts={facts.data} />;
@@ -88,6 +92,7 @@ function StepHome({ facts }: { facts: HomeFacts }) {
         <label>People eating, usually</label>
         <Stepper value={eaters} onChange={setEaters} />
       </div>
+      <CookSees word={shortHomeName(name)} eaters={eaters} />
       <ErrorNote error={error} />
       <div className="bottom-bar">
         <button className="btn" disabled={busy || !name.trim()} onClick={save}>
@@ -130,7 +135,7 @@ const GENDERS: [CookGender, string][] = [
   ["male", "Man"],
 ];
 
-export function CookForm({ facts, submitLabel, onDone }: { facts: HomeFacts; submitLabel: string; onDone: () => void }) {
+export function CookForm({ facts, submitLabel, onDone, why }: { facts: HomeFacts; submitLabel: string; onDone: () => void; why?: boolean }) {
   const refresh = useRefreshFacts();
   const [name, setName] = useState(facts.cook?.name ?? "");
   const [phone, setPhone] = useState(facts.cook?.phone?.replace(/^\+91/, "") ?? "");
@@ -221,7 +226,7 @@ export function CookForm({ facts, submitLabel, onDone }: { facts: HomeFacts; sub
       <div className="field">
         <label htmlFor="carr">{firstVisit}</label>
         <input id="carr" className="input" type="time" value={arrives} onChange={(e) => setArrives(e.target.value)} />
-        <span className="small muted">This is your deadline to pick the next day's food, so {p.they} can check it on that visit: {clock(arrives)}.</span>
+        <span className="small muted">On each visit at {clock(arrives)}, {p.they} check{p.s} the kitchen for the next day's food.</span>
       </div>
       {both && (
         <div className="field">
@@ -242,6 +247,7 @@ export function CookForm({ facts, submitLabel, onDone }: { facts: HomeFacts; sub
           ))}
         </div>
       </div>
+      {why && <WhyTwoDays cook={name} arrives={arrives} off={off} />}
       <ErrorNote error={error} />
       <div className="bottom-bar">
         <button className="btn" disabled={busy || !name.trim() || (phone.trim() !== "" && phone.replace(/\D/g, "").length < 10) || !meals.length} onClick={submit}>
@@ -273,7 +279,7 @@ function StepCook({ facts }: { facts: HomeFacts }) {
       <Progress step={4} />
       <h2>Your cook</h2>
       <p className="muted">Your cook uses WhatsApp. Nothing to install.</p>
-      <CookForm facts={facts} submitLabel="Next" onDone={() => nav("/setup/link", { replace: true })} />
+      <CookForm facts={facts} submitLabel="Next" why onDone={() => nav("/setup/link", { replace: true })} />
     </div>
   );
 }
@@ -390,6 +396,7 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
           );
         })}
       </div>
+      {!edit && picked.length > 0 && <DishesPlan names={picked.map((id) => dishes.find((d) => d.dish_id === id)?.name ?? "").filter(Boolean)} />}
       <ErrorNote error={error} />
       <div className="bottom-bar">
         <span className="small muted center">{picked.length} of 5 picked</span>
@@ -413,6 +420,7 @@ function StepLink({ facts }: { facts: HomeFacts }) {
       <Top back="/setup/2" />
       <h2>Send {cook} the link</h2>
       <p className="muted">One tap opens WhatsApp with a short, polite message. {cook} taps the link inside and presses send. That's all.</p>
+      <CookVisit cook={cook === "your cook" ? "Your cook" : cook} word={shortHomeName(facts.household.name)} />
       {text ? <div className="script">{text}</div> : <div className="note">Sorted's WhatsApp number isn't set in this copy of the app yet.</div>}
       <div className="bottom-bar">
         {text && (

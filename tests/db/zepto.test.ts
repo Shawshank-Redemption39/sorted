@@ -105,7 +105,7 @@ describe("the cart", () => {
   it("the 7 pm fill adds what tomorrow needs, tells the home once, and orders nothing", async () => {
     // Only tomorrow's rows and rows with no day: onion, paneer, dragon fruit. Tomato is for later.
     const r = await fillCart(deps, sharma, "Sorted", false);
-    expect(r).toEqual({ added: 2, total_paise: 3900 + 9900, not_found: ["Dragon fruit"] });
+    expect(r).toEqual({ added: 2, total_paise: 3900 + 9900, not_found: ["Dragon fruit"], names: ["Onion", "Milky Mist Paneer"] });
     const f = await facts();
     expect(f.lines.map((l: any) => [l.wanted, l.variant_id, l.added_by])).toEqual([["Onion", "v-onion-1kg", "Sorted"], ["Paneer", "v-paneer-mm", "Sorted"]]); // Milky Mist: bought before
     expect(zepto.cart.get("v-onion-1kg")).toBe(1);
@@ -124,7 +124,7 @@ describe("the cart", () => {
     // Make it evening for the database, then let the worker run. Mehta ghar has nothing on its list.
     const sql = (await db.query("select pg_get_functiondef('public.zepto_srv_homes_due()'::regprocedure) as d")).rows[0].d as string;
     expect(sql).toContain("t.clock >= time '19:00'");
-    await db.query(sql.replace("t.clock >= time '19:00'", "true"));
+    await db.query(sql.replaceAll("t.clock >= time '19:00'", "true"));
     expect(await due()).toEqual([sharma]);
     const s = await zeptoSweep(deps);
     expect(s.filled).toBe(1);
@@ -136,6 +136,27 @@ describe("the cart", () => {
     expect(told[0].body).toContain("Couldn't find on Zepto: Dragon fruit.");
     expect(told[0].body).toContain("Sorted added: Onion, Milky Mist Paneer."); // the notice names what was added
     expect(zepto.orders).toEqual([]);
+  });
+
+  it("after the fill, what the home approves later that evening goes in within a minute, once", async () => {
+    const tomorrow = addDays(ist(new Date()).date, 1);
+    const kinds = async () => (await as(db, service, "select * from public.zepto_srv_homes_due()")).filter((h: any) => h.household_id === sharma).map((h: any) => h.kind);
+    // The cook says curd is out for tomorrow: nothing happens until someone OKs it.
+    await db.query("insert into public.shopping_items (household_id, item_id, name, for_date, source, status) values ($1, 'curd', 'Curd', $2, 'cook', 'out')", [sharma, tomorrow]);
+    expect(await kinds()).toEqual([]);
+    await as(db, priya, "select public.approve_cook_items($1, null)", [sharma]);
+    expect(await kinds()).toEqual(["topup"]);
+    const s = await zeptoSweep(deps);
+    expect(s.topped).toBe(1);
+    expect((await facts()).lines.map((l: any) => l.wanted)).toContain("Curd");
+    expect((await events()).at(-1).title).toBe("Added to your Zepto cart: Milky Mist Curd");
+    expect(await kinds()).toEqual([]);
+    expect((await zeptoSweep(deps)).topped).toBe(0);
+    expect(zepto.orders).toEqual([]);
+    // Leave the cart as it was for the tests after this one.
+    const curd = (await facts()).lines.find((l: any) => l.wanted === "Curd");
+    expect(await tap({ action: "remove", line: curd.id })).toEqual({ ok: true });
+    await db.query("delete from public.shopping_items where household_id = $1 and item_id = 'curd'", [sharma]);
   });
 
   it("anyone at home can build the cart for the whole list", async () => {

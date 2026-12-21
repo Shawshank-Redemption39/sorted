@@ -553,6 +553,7 @@ a.item { text-decoration: none; color: inherit; }
 .tdish { gap: 12px; padding: 4px 0; }
 .tdish .name { font-weight: 750; }
 .card.suggest { box-shadow: inset 0 0 0 2px var(--haldi), var(--shadow); background: var(--haldi-light); }
+.plan-steps { margin: 4px 0 6px; padding-left: 20px; display: grid; gap: 6px; }
 .item.off .name { color: var(--muted); text-decoration: line-through; }
 /* Profile and home: the house link, join requests, people with a ⋯ menu */
 .card.invite { gap: 10px; }
@@ -567,3 +568,47 @@ a.item { text-decoration: none; color: inherit; }
 .card.first { gap: 10px; box-shadow: inset 0 0 0 2px var(--teal), var(--shadow); }
 .card.first .row { gap: 10px; }
 .tag.suggested { background: var(--haldi-light); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--haldi); border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 750; text-decoration: none; white-space: nowrap; }
+
+/* ---------- The setup story (21 Dec mockup) ---------- */
+.brand-mark { font-family: "Fraunces", Georgia, serif; font-style: italic; font-weight: 700; color: var(--teal); font-size: 40px; line-height: 1.1; margin-top: 18px; }
+.brand-mark.big { font-size: 56px; margin-top: 8px; }
+.eyebrow { font-size: 12.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--teal-dark); }
+.story-head { font-size: 31px; line-height: 1.05; margin: -6px 0 0; }
+.chat { background: #efe3d4; border-radius: 22px; padding: 12px 10px 6px; }
+.chat-hd { display: flex; align-items: center; gap: 8px; padding: 0 4px 10px; margin-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.chat-in { animation: chat-in 0.35s ease-out both; }
+@keyframes chat-in { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .chat-in { animation: none; } }
+.bubble { max-width: 84%; border-radius: 14px; padding: 7px 10px 5px; font-size: 14.5px; line-height: 1.3; margin-bottom: 6px; background: var(--card); font-weight: 600; width: fit-content; }
+.bubble.me { margin-left: auto; background: #f8d9c4; }
+.bubble .tm { display: block; text-align: right; font-size: 10.5px; color: var(--faint); margin-top: 1px; }
+.chat-sep { text-align: center; margin: 4px 0 8px; }
+.chat-sep span { background: var(--card); border-radius: 8px; padding: 3px 9px; font-size: 11px; font-weight: 700; color: var(--muted); }
+.promise { list-style: none; padding: 0; margin: 4px 0 0; display: grid; gap: 14px; counter-reset: p; }
+.promise li { display: grid; grid-template-columns: 34px 1fr; column-gap: 12px; counter-increment: p; }
+.promise li::before { content: counter(p); grid-row: span 2; width: 34px; height: 34px; border-radius: 50%; background: var(--teal-light); color: var(--teal); display: grid; place-items: center; font-weight: 800; }
+.promise b { font-size: 16.5px; }
+.promise span { font-size: 14.5px; color: var(--muted); line-height: 1.35; }
+.story .bottom-bar .dots { margin-bottom: 4px; }
+.why-card { border-radius: 18px; background: var(--haldi-light); border: 1.5px dashed var(--haldi); padding: 12px 14px; display: grid; gap: 8px; }
+.why-k { font-size: 11.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--teal-dark); }
+.why-card mark, .wa mark { background: var(--marker); border-radius: 4px; padding: 0 3px; color: inherit; }
+.wa { background: #e9e1d4; border-radius: 14px; padding: 10px; display: grid; gap: 6px; }
+.wa-b { background: #fff; border-radius: 10px; padding: 8px 10px; font-size: 13.5px; line-height: 1.4; max-width: 92%; width: fit-content; }
+.wa-b.me { background: #d9f5c9; margin-left: auto; }
+.wave { display: inline-flex; gap: 2px; align-items: center; vertical-align: middle; margin-right: 6px; }
+.wave i { width: 3px; border-radius: 2px; background: var(--teal); }
+.daystrip { display: flex; gap: 6px; }
+.daystrip .d { flex: 1; min-width: 0; border-radius: 12px; background: var(--card); box-shadow: inset 0 0 0 1.5px var(--line); padding: 7px 8px; min-height: 56px; display: flex; flex-direction: column; gap: 2px; }
+.daystrip .d b { font-size: 14px; }
+.daystrip .d span { font-size: 11.5px; font-weight: 700; color: var(--muted); line-height: 1.2; }
+.daystrip .d.pick { background: var(--haldi); box-shadow: none; }
+.daystrip .d.pick span { color: var(--ink); }
+.daystrip .d.check { background: var(--teal); box-shadow: none; color: #fff; }
+.daystrip .d.check span { color: #fbe3d6; }
+.daystrip .d.dim { opacity: 0.5; box-shadow: none; background: var(--line); }
+.daystrip.big .d { min-height: 70px; border-radius: 16px; padding: 10px 12px; }
+.daystrip.big .d b { font-size: 20px; }
+.rule { display: grid; gap: 34px; margin-top: 18px; }
+.rule-h { font-size: 30px; font-weight: 800; letter-spacing: -0.02em; margin: 2px 0 12px; }
+.chat-hd .avatar { width: 30px; height: 30px; border-radius: 50%; background: var(--peach); color: var(--teal); display: grid; place-items: center; font-weight: 800; font-size: 13px; flex: none; }

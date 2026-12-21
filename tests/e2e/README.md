@@ -33,3 +33,14 @@ node tests/e2e/zepto.e2e.mjs
 ```
 
 Screenshots are saved in `build/e2e-shots/zepto/`.
+
+## The journey video
+
+`journey.e2e.mjs` films what a home does after setup, with the family's app and the cook's WhatsApp side
+by side over two days: plan Tuesday and Wednesday on day 1, the 7 PM Zepto cart, paying, the cook's
+voice note on day 2, approving it, the next 7 PM cart, and from then on one day at a time. It moves the
+clock, so the database and `dev:stack` run under libfaketime; the steps are at the top of the file.
+
+```
+node tests/e2e/journey.e2e.mjs      # -> build/e2e-shots/journey/journey.mp4 and stills
+```

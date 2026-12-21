@@ -288,6 +288,15 @@ export function fillNotice(added: number, totalPaise: number, notFound: string[]
   };
 }
 
+/** After the 7 pm fill: what the home approved later went in too. */
+export function topUpNotice(names: string[], count: number, totalPaise: number, notFound: string[]): { title: string; body: string } {
+  const miss = notFound.length ? ` Couldn't find on Zepto: ${notFound.map(clean).join(", ")}.` : "";
+  return {
+    title: names.length ? `Added to your Zepto cart: ${names.slice(0, 3).join(", ")}${names.length > 3 ? ` and ${names.length - 3} more` : ""}` : "Couldn't add to your Zepto cart",
+    body: `${names.length ? `Now ${things(count)}, about ${paiseText(totalPaise)}. Nothing is ordered until someone taps Pay.` : "Add it yourself in Groceries."}${miss}`,
+  };
+}
+
 export function reminderNotice(count: number, cook: string): { title: string; body: string } {
   return {
     title: `${things(count)} still in your Zepto cart, not paid`,

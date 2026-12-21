@@ -42,6 +42,12 @@ export const SHELF: FakeProduct[] = [
   { id: "v-chicken-curry", sp: "sp-15", name: "Licious Chicken Curry Cut", brand: "Licious", pack: "500 g", price: 19900, about: "Bone-in pieces from the whole bird, cleaned and cut for curry.", life: "2 days" },
   { id: "v-chicken-boneless", sp: "sp-16", name: "Licious Chicken Boneless Cubes", brand: "Licious", pack: "450 g", price: 25900, about: "Boneless cubes from leg and breast, ready to cook.", life: "2 days" },
   { id: "v-chicken-breast", sp: "sp-17", name: "FreshToHome Chicken Breast Boneless", brand: "FreshToHome", pack: "450 g", price: 27900 },
+  // Staples for the journey video: things a week of Indian meals needs.
+  { id: "v-atta-5kg", sp: "sp-18", name: "Aashirvaad Shudh Chakki Whole Wheat Atta", brand: "Aashirvaad", pack: "5 kg", price: 26900 },
+  { id: "v-peas", sp: "sp-19", name: "Fresh Green Peas", pack: "500 g", price: 6900 },
+  { id: "v-methi", sp: "sp-20", name: "Methi Leaves (Fenugreek)", pack: "1 bunch", price: 1900 },
+  { id: "v-kabuli", sp: "sp-21", name: "Tata Sampann Kabuli Chana", brand: "Tata Sampann", pack: "500 g", price: 9900 },
+  { id: "v-rice", sp: "sp-22", name: "Daawat Sona Masoori Rice", brand: "Daawat", pack: "1 kg", price: 8900 },
 ];
 
 export class FakeZepto {

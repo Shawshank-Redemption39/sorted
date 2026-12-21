@@ -3,7 +3,9 @@ import { useNavigate } from "react-router-dom";
 import QRCode from "qrcode";
 import { Top } from "../components/ui";
 import { rpc, useFacts } from "../lib/data";
-import { clock, pronouns, type HomeFacts } from "../lib/engines";
+import { addDays, ist, planDays, pronouns, shortDay, type HomeFacts } from "../lib/engines";
+import { useSuggestDays } from "../lib/suggest";
+import { DaysRule } from "./Story";
 import { useSession } from "../lib/session";
 
 /** Sorted's WhatsApp number, digits only (Meta's test number in the pilot). */
@@ -11,56 +13,38 @@ export const SORTED_WHATSAPP = ((import.meta.env.VITE_SORTED_WHATSAPP as string 
 
 export const shortHomeName = (name: string) => name.replace(/\s+(ghar|home|house|family)$/i, "");
 
-/** Four cards, once after setup. Replay from Settings. */
+/** Once after setup (and from Settings): today pick 2 days, from tomorrow pick 1. The button
+ *  opens planning the first day; Sorted fills in suggestions while this screen is up. */
 export function Tour() {
   const nav = useNavigate();
   const { householdId, refresh } = useSession();
   const facts = useFacts(householdId).data;
-  const [i, setI] = useState(0);
+  useSuggestDays(facts);
+  const [busy, setBusy] = useState(false);
   if (!facts) return null;
-  const cook = facts.cook?.name ?? "Your cook";
-  const p = pronouns(facts.cook?.gender);
-  const at = clock(facts.schedule?.arrives_at ?? "10:30");
-  const cards = [
-    {
-      art: (
-        <div className="loop" style={{ width: "86%" }}>
-          <div><b>1</b>You pick</div>
-          <div><b>2</b>{cook} checks</div>
-          <div><b>4</b>{p.They} cook{p.s}</div>
-          <div><b>3</b>You buy</div>
-        </div>
-      ),
-      title: `You pick. ${cook} checks. You buy. ${p.They} cook${p.s}.`,
-      body: "That's the whole thing. No phone call about food.",
-    },
-    { art: "🕥", title: `Pick before ${cook} comes`, body: `${cook} comes at ${at}. Pick the next day's food before that. ${p.They} check${p.s} the kitchen for it while ${p.theyre} there, and you get the rest of the day to buy what's missing.` },
-    { art: "📝", title: "Picked late? You check", body: `If you pick after ${p.they} ${p.has} left, Sorted shows you the ingredients. Tap what you don't have and it goes on your list.` },
-    { art: "🛒", title: "Bought it? One tap", body: `When ${p.they} say${p.s} something is missing, it shows up here and on your list the same minute. Tap Bought when it's in the kitchen.` },
-  ];
-  const last = i === cards.length - 1;
-  async function finish() {
+  const now = new Date();
+  const today = ist(now).date;
+  const days = planDays(facts, now);
+  const open = days.filter((d) => facts.meals.some((m) => m.date === d && m.suggested) || !facts.meals.some((m) => m.date === d && (m.dishes.length || m.no_cooking)));
+  // From tomorrow: the next two days are already planned, the day after is the one to pick.
+  const tomorrow = addDays(today, 1);
+  const second = [tomorrow, addDays(tomorrow, 1), addDays(tomorrow, 2)];
+  const cook = facts.cook?.name ?? "your cook";
+  async function finish(to: string) {
+    setBusy(true);
     await rpc("mark_tour_seen", { p_household: householdId });
     await refresh();
-    nav("/", { replace: true }); // the cook's link was offered at the end of setup, and is always in Profile
+    nav(to, { replace: true });
   }
-  const c = cards[i]!;
+  const first = open[0];
   return (
-    <div className="page no-nav">
-      <Top right={<button className="link" onClick={finish}>Skip</button>} />
-      <div className="tour">
-        <div className="art">{c.art}</div>
-        <h2>{c.title}</h2>
-        <p className="muted">{c.body}</p>
-        <div className="dots">
-          {cards.map((_, k) => (
-            <span key={k} className={k === i ? "on" : ""} />
-          ))}
-        </div>
-      </div>
+    <div className="page no-nav story">
+      <div className="brand-mark">You're set :)</div>
+      <DaysRule first={days} second={second} later={addDays(days[days.length - 1] ?? today, 1)} />
+      <p className="muted center">So {cook} can check the kitchen a day early.</p>
       <div className="bottom-bar">
-        <button className="btn" onClick={() => (last ? finish() : setI(i + 1))}>
-          {last ? (facts?.cook?.phone ? "Next: show " + cook : "Start using Sorted") : "Next"}
+        <button className="btn" disabled={busy} onClick={() => finish(first ? `/tomorrow/${first}` : "/")}>
+          {first ? `Plan ${days.map(shortDay).join(" and ")}` : "Go to Today"}
         </button>
       </div>
     </div>

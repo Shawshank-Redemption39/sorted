@@ -242,23 +242,39 @@ export function missingForDay(meals: MealRow[], missing: Missing[]): (Missing & 
 }
 
 /**
- * The day the family should pick for now: the first cooking day whose check is still ahead
- * (or the next one, while the cook is here). On Monday evening that is Wednesday; Tuesday,
- * already checked on Monday, is offered second as "check it yourself".
+ * The day the family should pick for now: always two cooking days ahead, so the cook checks it
+ * on her visit the day before. On the first day that means two days to plan (tomorrow, which
+ * the family checks itself if she has already been, and the day after); from then on only the
+ * day after. On Monday that is Wednesday, morning or evening; Saturday's visit checks Monday
+ * when she is off on Sunday, so on Friday it is Monday.
  */
 export function pickDay(f: HomeFacts, now: Date): IsoDate {
   const today = ist(now).date;
   if (!f.schedule) return today;
   const first = nextCookingDay(today, f.schedule);
   if (!first) return today;
-  if (cookPresent(f, now)) return first;
-  let d: IsoDate | null = first;
-  for (let i = 0; i < 7 && d; i++) {
-    const deadline = checkDeadline(d, f.schedule);
-    if (deadline && deadline > now) return d;
+  return nextCookingDay(first, f.schedule) ?? first;
+}
+
+/** The cooking days to have planned by now, in order: the next one up to the pick day. */
+export function planDays(f: HomeFacts, now: Date): IsoDate[] {
+  const today = ist(now).date;
+  if (!f.schedule) return [today];
+  const last = pickDay(f, now);
+  const out: IsoDate[] = [];
+  let d = nextCookingDay(today, f.schedule);
+  while (d && d <= last) {
+    out.push(d);
     d = nextCookingDay(d, f.schedule);
   }
-  return first;
+  return out.length ? out : [last];
+}
+
+/** Can the cook still check this day's ingredients on a visit before it? */
+export function cookCanCheck(f: HomeFacts, date: IsoDate, now: Date): boolean {
+  if (!f.schedule || !f.cook?.phone) return false;
+  const deadline = checkDeadline(date, f.schedule);
+  return Boolean(deadline && (deadline > now || (cookPresent(f, now) && ist(deadline).date === ist(now).date)));
 }
 
 /** Home's first line: is today sorted, and is the next cooking day picked and checked? */
@@ -271,7 +287,7 @@ export interface DayCards {
 
 export interface HomeSummary {
   today: MealCard[];
-  soon: DayCards[]; // cooking days already past their check, before the pick day
+  soon: DayCards[]; // cooking days before the pick day (tomorrow, usually)
   next: DayCards; // the day to pick for now
   headline: string;
 }
@@ -298,11 +314,14 @@ export function homeSummary(f: HomeFacts, now: Date): HomeSummary {
   const cook = f.cook?.name ?? "your cook";
   const all = [...todayCards, ...soon.flatMap((s) => s.cards), ...next.cards];
   const toBuy = all.filter((c) => c.state === "needs_buying");
-  const yours = [...soon.flatMap((s) => s.cards), ...next.cards].filter((c) => c.state === "check_yourself" || (c.state === "not_picked" && soon.some((s) => s.cards.includes(c))));
+  const soonUnpicked = soon.flatMap((s) => s.cards).filter((c) => c.state === "not_picked" && isCookDay(c.meal.date, f.schedule!));
+  const yours = [...soon.flatMap((s) => s.cards), ...next.cards].filter((c) => c.state === "check_yourself" || (soonUnpicked.includes(c) && !cookCanCheck(f, c.meal.date, now)));
+  const early = soonUnpicked.find((c) => cookCanCheck(f, c.meal.date, now));
   const unpicked = next.cards.filter((c) => c.state === "not_picked");
   let headline: string;
   if (toBuy.length) headline = `Buy ${listWords([...new Set(toBuy.flatMap((c) => c.missing.map((r) => r.name)))])}`;
   else if (yours.length) headline = yours[0]!.state === "not_picked" ? `Pick ${dayLabel(yours[0]!.meal.date, today)}'s food and check it yourself` : `Check ${dayLabel(yours[0]!.meal.date, today)}'s ingredients yourself`;
+  else if (early) headline = `Pick ${dayLabel(early.meal.date, today)}'s food by ${whenLabel(checkDeadline(early.meal.date, f.schedule!)!)}`;
   else if (unpicked.length && next.deadline && now < next.deadline) headline = `Pick ${next.label}'s food by ${whenLabel(next.deadline)}`;
   else if (unpicked.length) headline = `Pick ${next.label}'s food`;
   else if (next.cards.every((c) => ["all_there", "ready", "no_cooking"].includes(c.state))) headline = `${next.label} is sorted`;
