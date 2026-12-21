@@ -135,7 +135,7 @@ export function Settings() {
               <div className="stack tight">
                 <h3>{f.cook.name}</h3>
                 <span className="small muted">
-                  {f.cook.phone ?? "No WhatsApp number yet"} · comes at {clock(f.schedule.arrives_at)} · off {f.schedule.days_off.map((d) => DAY_NAMES[d]).join(", ") || "never"}
+                  {f.cook.phone ?? "No WhatsApp number yet"} · cooks {f.schedule.meals.join(" and ") || "lunch and dinner"} · comes at {clock(f.schedule.arrives_at)} · off {f.schedule.days_off.map((d) => DAY_NAMES[d]).join(", ") || "never"}
                 </span>
                 <span className="small muted">{f.cook.consent_at ? "Has started using Sorted on WhatsApp" : "Hasn't messaged Sorted yet"}</span>
               </div>

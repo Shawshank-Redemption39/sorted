@@ -81,3 +81,16 @@ describe("missing items belong to the meals that use them", () => {
     expect(r.map((x) => x.for_meals)).toEqual([["lunch"], ["dinner"], ["lunch", "dinner"], ["lunch", "dinner"]]);
   });
 });
+
+describe("a home whose cook makes only some meals", () => {
+  it("shows only those meals, even when a row exists for another meal", async () => {
+    const { mealsOfDay, cooksMeal } = await import("./meals.ts");
+    const lunch = meal(D(15), "lunch", ["matar_paneer", "roti"]);
+    const dinner = meal(D(15), "dinner", ["roti"]);
+    const base = sharma();
+    const f = sharma([lunch, dinner], [], { schedule: { ...base.schedule!, meals: ["dinner"], arrives_at: "18:30" } });
+    expect(mealsOfDay(f, D(15)).map((m) => m.meal)).toEqual(["dinner"]);
+    expect(cooksMeal(f, "lunch")).toBe(false);
+    expect(cooksMeal(f, "dinner")).toBe(true);
+  });
+});

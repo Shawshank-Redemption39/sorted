@@ -288,3 +288,16 @@ describe("between her messages", () => {
     expect(sweepHome(f, null, at(16, "10:42")).replies[0]!.body).toBe("*Sharma ghar*: maaf kijiye, aaj ka menu badla hai.\n\n*Aaj lunch* (4 log):\nRajma: 1 cup rajma");
   });
 });
+
+describe("a dinner-only home", () => {
+  it("never puts lunch in the cook's visit message", async () => {
+    const { visitReply } = await import("./cook.ts");
+    const base = sharma();
+    const f = sharma([meal(D(15), "lunch", ["matar_paneer"]), meal(D(15), "dinner", ["roti"]), meal(D(16), "lunch", ["matar_paneer"]), meal(D(16), "dinner", ["roti"])], [], {
+      schedule: { ...base.schedule!, meals: ["dinner"], arrives_at: "18:30" },
+    });
+    const text = JSON.stringify(visitReply(f, at(15, "18:35")).replies);
+    expect(text).toContain("dinner");
+    expect(text.toLowerCase()).not.toContain("lunch");
+  });
+});

@@ -120,6 +120,10 @@ const DAYS: [Weekday, string][] = [
   ["sun", "Sun"],
 ];
 const MEALS: Meal[] = ["breakfast", "lunch", "dinner"];
+const listMeals = (ms: Meal[]) => {
+  const xs = MEALS.filter((m) => ms.includes(m));
+  return xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+};
 const GENDERS: [CookGender, string][] = [
   [null, "Not said"],
   ["female", "Woman"],
@@ -132,7 +136,9 @@ export function CookForm({ facts, submitLabel, onDone }: { facts: HomeFacts; sub
   const [phone, setPhone] = useState(facts.cook?.phone?.replace(/^\+91/, "") ?? "");
   const [arrives, setArrives] = useState(facts.schedule?.arrives_at ?? "10:30");
   const [off, setOff] = useState<Weekday[]>(facts.schedule?.days_off ?? ["sun"]);
-  const [meals, setMeals] = useState<Meal[]>(facts.schedule?.meals ?? ["lunch", "dinner"]);
+  // Asked, never assumed: a new cook starts with no meals picked, so a dinner-only home
+  // never ends up with lunch it didn't ask for.
+  const [meals, setMeals] = useState<Meal[]>(facts.schedule?.meals ?? []);
   const [twice, setTwice] = useState(Boolean(facts.schedule?.second_arrives_at));
   const [second, setSecond] = useState(facts.schedule?.second_arrives_at ?? "18:30");
   // Not said unless the family says: the app then calls the cook "they".
@@ -147,6 +153,22 @@ export function CookForm({ facts, submitLabel, onDone }: { facts: HomeFacts; sub
   // A new or changed number is shown back once, big, before it's saved.
   const submit = () => (digits && digits !== saved.replace(/\D/g, "") ? setConfirming(true) : save());
   const toggle = <T,>(xs: T[], x: T) => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x]);
+  const both = meals.includes("lunch") && meals.includes("dinner");
+  const [movedFrom, setMovedFrom] = useState<string | null>(null);
+  function pickMeals(next: Meal[]) {
+    setMeals(next);
+    // A cook who only makes dinner comes in the evening: a morning time moves to 6:30 PM
+    // (and back, if the family changes their mind). The family can still set any time.
+    const onlyDinner = next.length === 1 && next[0] === "dinner";
+    if (onlyDinner && arrives < "15:00") {
+      setMovedFrom(arrives);
+      setArrives("18:30");
+    } else if (!onlyDinner && movedFrom && arrives === "18:30") {
+      setArrives(movedFrom);
+      setMovedFrom(null);
+    }
+  }
+  const firstVisit = meals.length === 1 ? `Comes for ${meals[0]} at` : both && twice ? "Comes for lunch at" : "Usually arrives at";
   async function save() {
     setConfirming(false);
     setBusy(true);
@@ -154,7 +176,7 @@ export function CookForm({ facts, submitLabel, onDone }: { facts: HomeFacts; sub
     try {
       await rpc("set_cook", { p_household: facts.household.id, p_name: name, p_phone: phone, p_arrives_at: arrives, p_days_off: off, p_meals: meals });
       await rpc("set_cook_gender", { p_household: facts.household.id, p_gender: gender });
-      await rpc("set_cook_second_visit", { p_household: facts.household.id, p_at: twice && meals.includes("dinner") ? second : null });
+      await rpc("set_cook_second_visit", { p_household: facts.household.id, p_at: twice && both ? second : null });
       await refresh();
       onDone();
     } catch (e) {
@@ -186,11 +208,22 @@ export function CookForm({ facts, submitLabel, onDone }: { facts: HomeFacts; sub
         <span className="small muted">Talk to {p.them} first. Leave this empty for now and add it later in Settings. Sorted only replies when {p.they} write{p.s} to it. It never messages {p.them} first.</span>
       </div>
       <div className="field">
-        <label htmlFor="carr">{twice ? "Comes for lunch at" : "Usually arrives at"}</label>
+        <label>Which meals does {name.trim() || "your cook"} make?</label>
+        <div className="chips">
+          {MEALS.map((m) => (
+            <Chip key={m} on={meals.includes(m)} onClick={() => pickMeals(toggle(meals, m))}>
+              {m[0]!.toUpperCase() + m.slice(1)}
+            </Chip>
+          ))}
+        </div>
+        <span className="small muted">{meals.length ? `Sorted plans only ${listMeals(meals)}. Other meals stay off the plan and out of the cook's WhatsApp messages.` : "Tap every meal your cook makes."}</span>
+      </div>
+      <div className="field">
+        <label htmlFor="carr">{firstVisit}</label>
         <input id="carr" className="input" type="time" value={arrives} onChange={(e) => setArrives(e.target.value)} />
         <span className="small muted">This is your deadline to pick the next day's food, so {p.they} can check it on that visit: {clock(arrives)}.</span>
       </div>
-      {meals.includes("dinner") && (
+      {both && (
         <div className="field">
           <label className="row toggle">
             <input type="checkbox" checked={twice} onChange={(e) => setTwice(e.target.checked)} />
@@ -205,16 +238,6 @@ export function CookForm({ facts, submitLabel, onDone }: { facts: HomeFacts; sub
           {DAYS.map(([d, l]) => (
             <Chip key={d} on={off.includes(d)} onClick={() => setOff(toggle(off, d))}>
               {l}
-            </Chip>
-          ))}
-        </div>
-      </div>
-      <div className="field">
-        <label>Meals to cook</label>
-        <div className="chips">
-          {MEALS.map((m) => (
-            <Chip key={m} on={meals.includes(m)} onClick={() => setMeals(toggle(meals, m))}>
-              {m[0]!.toUpperCase() + m.slice(1)}
             </Chip>
           ))}
         </div>

@@ -7,7 +7,7 @@
 
 import type { HomeFacts, IsoDate } from "../../../shared/src/index.ts";
 import { addDays, dayName, ist } from "../days/days.ts";
-import { sortMeals } from "../meals/meals.ts";
+import { cooksMeal, sortMeals } from "../meals/meals.ts";
 
 export type KitchenStatus = "out" | "low" | "have" | "needed";
 
@@ -57,7 +57,7 @@ export function kitchenLines(f: HomeFacts, now: Date): KitchenLine[] {
 
   // Upcoming meals: anything nobody has said a word about yet.
   for (const m of sortMeals(f.meals)) {
-    if (m.cooked_at || m.no_cooking || m.date < today) continue;
+    if (m.cooked_at || m.no_cooking || m.date < today || !cooksMeal(f, m.meal)) continue;
     for (const d of m.dishes)
       for (const i of d.ingredients) {
         const key = keyOf(i);

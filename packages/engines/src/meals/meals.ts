@@ -98,11 +98,21 @@ export function sortMeals<T extends Pick<MealRow, "date" | "meal">>(meals: T[]):
   return [...meals].sort((a, b) => a.date.localeCompare(b.date) || (MEAL_ORDER[a.meal] ?? 0) - (MEAL_ORDER[b.meal] ?? 0));
 }
 
-/** The meal slots of a day: every meal the cook makes, filled from the rows that exist. */
+/** Whether the cook makes this meal in this home (lunch and dinner when nothing is set). */
+export function cooksMeal(f: Pick<HomeFacts, "schedule">, meal: Meal): boolean {
+  const wanted: Meal[] = f.schedule?.meals.length ? f.schedule.meals : ["lunch", "dinner"];
+  return wanted.includes(meal);
+}
+
+/**
+ * The meal slots of a day: only the meals the cook makes, filled from the rows that exist.
+ * A row for a meal the cook doesn't make (say lunch, in a dinner-only home) is never shown
+ * to the family or sent to the cook.
+ */
 export function mealsOfDay(f: HomeFacts, date: IsoDate): MealRow[] {
   const wanted: Meal[] = f.schedule?.meals.length ? f.schedule.meals : ["lunch", "dinner"];
   const rows = f.meals.filter((m) => m.date === date);
-  const slots = new Set<Meal>([...wanted, ...rows.map((r) => r.meal)]);
+  const slots = new Set<Meal>(wanted);
   return sortMeals(
     [...slots].map(
       (meal) =>
