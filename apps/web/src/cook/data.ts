@@ -8,6 +8,11 @@ import { supabase } from "../lib/supabase";
 import { useSession } from "../lib/session";
 import type { CookFacts, CookHomeFacts, CookTap, HomeFacts, TapResult } from "../lib/engines";
 
+// Her one-time WhatsApp login link lands on the app with this in the address. Kept here, not in
+// CookSide, so the family's side can check for it without loading the cook's screens.
+export const LOGIN_HASH = "#cook-login=";
+export const isCookLoginLink = (hash: string) => hash.startsWith(LOGIN_HASH);
+
 export function useCookFacts() {
   const { userId } = useSession();
   return useQuery({

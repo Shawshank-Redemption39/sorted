@@ -6,7 +6,7 @@ import { Icon, Spinner } from "../components/ui";
 import { rpc } from "../lib/data";
 import { ensureSession } from "../lib/supabase";
 import { LANGUAGE_NAMES, COOK_LANGUAGES, type CookLanguage } from "../lib/engines";
-import { useCookFacts, useRefreshCook } from "./data";
+import { LOGIN_HASH, isCookLoginLink, useCookFacts, useRefreshCook } from "./data";
 import { storedLanguage, useWords, WordsProvider } from "./words";
 import { Aaj } from "./Aaj";
 import { Kal } from "./Kal";
@@ -17,8 +17,6 @@ import { MereGhar } from "./MereGhar";
 import { Hisaab } from "./Hisaab";
 import { CookSettings } from "./CookSettings";
 
-const LOGIN_HASH = "#cook-login=";
-export const isCookLoginLink = (hash: string) => hash.startsWith(LOGIN_HASH);
 
 type LinkState = "none" | "working" | "old" | "locked";
 

@@ -9,14 +9,19 @@ export async function rpc<T = unknown>(fn: string, args: Record<string, unknown>
   return data as T;
 }
 
+/** The read behind useFacts, also started early by the session (lib/session.tsx). */
+export const factsQuery = (householdId: string | null | undefined) => ({
+  queryKey: ["facts", householdId],
+  queryFn: () => rpc<HomeFacts>("home_facts", { p_household: householdId }),
+});
+
 /** Everything about the home in one read, refreshed every 15 seconds so the cook's answers show up the same minute. */
 export function useFacts(householdId: string | null | undefined) {
   return useQuery({
-    queryKey: ["facts", householdId],
+    ...factsQuery(householdId),
     enabled: Boolean(householdId),
     refetchInterval: 15_000,
     refetchIntervalInBackground: false,
-    queryFn: () => rpc<HomeFacts>("home_facts", { p_household: householdId }),
   });
 }
 

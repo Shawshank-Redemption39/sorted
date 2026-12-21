@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
+import { useIsRestoring } from "@tanstack/react-query";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { Spinner } from "./components/ui";
 import { CreateHome, JoinHome, Waiting, Welcome } from "./family/Welcome";
@@ -11,26 +12,56 @@ import { Tomorrow, TomorrowNeeds } from "./family/Tomorrow";
 import { List } from "./family/List";
 import { EditCook, Settings } from "./family/Settings";
 import { Week } from "./family/Week";
-import { Kitchen } from "./family/Kitchen";
-import { Money } from "./family/Money";
 import { Eaten } from "./family/Eaten";
 import { Dish } from "./family/Dish";
-import { Zepto } from "./family/Zepto";
 import { HoldForFeedback } from "./family/Feedback";
 import { useCatalog } from "./lib/data";
-import { Groceries } from "./family/Groceries";
 import { useFacts } from "./lib/data";
 import { useSession } from "./lib/session";
 import { isConfigured } from "./lib/supabase";
-import { CookSide, isCookLoginLink } from "./cook/CookSide";
-import { useCookFacts } from "./cook/data";
+import { isCookLoginLink, useCookFacts } from "./cook/data";
+
+// The biggest parts that most opens don't need: the cook's side, and Zepto's screens (Groceries,
+// Kitchen and Money share Zepto's code). They load on their own, and are fetched quietly right
+// after the first screen shows (and kept by the app's offline copy), so a tap never waits on them.
+const loadCook = () => import("./cook/CookSide");
+const loadZepto = () => import("./family/Zepto");
+const loadGroceries = () => import("./family/Groceries");
+const loadKitchen = () => import("./family/Kitchen");
+const loadMoney = () => import("./family/Money");
+const CookSide = lazy(() => loadCook().then((m) => ({ default: m.CookSide })));
+const Zepto = lazy(() => loadZepto().then((m) => ({ default: m.Zepto })));
+const Groceries = lazy(() => loadGroceries().then((m) => ({ default: m.Groceries })));
+const Kitchen = lazy(() => loadKitchen().then((m) => ({ default: m.Kitchen })));
+const Money = lazy(() => loadMoney().then((m) => ({ default: m.Money })));
+
+function useLoadTheRestSoon(cook: boolean) {
+  useEffect(() => {
+    const go = () => {
+      if (cook) return void loadCook();
+      for (const load of [loadGroceries, loadZepto, loadKitchen, loadMoney]) void load();
+    };
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+    if (w.requestIdleCallback) w.requestIdleCallback(go, { timeout: 2500 });
+    else setTimeout(go, 1500);
+  }, [cook]);
+}
 
 export function App() {
   const loc = useLocation();
+  useLoadTheRestSoon(loc.pathname === "/cook" || loc.pathname.startsWith("/cook/") || isCookLoginLink(loc.hash));
+  // Reading the phone's saved copy of the screens (lib/keep.ts) takes a moment; nothing decides
+  // where to go until it is in, so a link to Week still lands on Week.
+  const restoring = useIsRestoring();
   if (!isConfigured) return <NotConnected />;
+  if (restoring) return <div className="app"><Spinner /></div>;
   // One app, two sides. The cook's side lives under /cook, and her WhatsApp login link lands there.
   const cook = isCookLoginLink(loc.hash) || loc.pathname === "/cook" || loc.pathname.startsWith("/cook/");
-  return <div className="app">{cook ? <CookSide /> : <Family />}</div>;
+  return (
+    <div className="app">
+      <Suspense fallback={<Spinner />}>{cook ? <CookSide /> : <Family />}</Suspense>
+    </div>
+  );
 }
 
 // A link to a page inside the app, opened on a phone that is not in a home yet: the person first
@@ -74,7 +105,7 @@ function Family() {
         </button>
       </div>
     );
-  if (loading || (!active && cook.isLoading)) return <Spinner />;
+  if (loading || (!active && cook.isPending)) return <Spinner />;
 
   if (!active) {
     // A phone signed in as a cook, and in no family, opens on the cook's side.
