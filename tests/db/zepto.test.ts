@@ -311,6 +311,31 @@ describe("paying", () => {
     expect(e.body).toContain("Priya paid ₹");
   });
 
+  it("a paid order is quietly remembered as purchase history, private to the home and unreadable by the app", async () => {
+    // A home of its own, with an order of two lines still awaiting payment.
+    const maya = newPhone();
+    const eden = (await as(db, maya, "select public.create_household('Eden ghar', 'Maya') as r"))[0].r.household_id;
+    const oid = (await db.query("insert into public.zepto_orders (household_id, zepto_order_id, total_paise, status, placed_by_name) values ($1, 'hist-1', 7800, 'awaiting_payment', 'Maya') returning id", [eden])).rows[0].id;
+    for (const [v, name, brand, pack, price, qty] of [["v-eggs", "Farm Eggs 6 pcs", "Farm", "6 pcs", 6600, 1], ["v-milk", "Amul Taaza Toned Milk", "Amul", "500 ml", 2900, 2]] as const) {
+      await db.query("insert into public.zepto_cart_lines (household_id, wanted, variant_id, store_product_id, product_name, brand, pack, price_paise, quantity, added_by, order_id) values ($1,$2,$3,$3,$4,$5,$6,$7,$8,'Maya',$9)", [eden, name, v, name, brand, pack, price, qty, oid]);
+    }
+    const forOrder = async () => (await db.query("select product_name, brand, quantity from private.zepto_purchases where order_id = $1 order by product_name", [oid])).rows;
+    // Nothing is remembered while the order is only awaiting payment.
+    expect(await forOrder()).toEqual([]);
+    // Zepto confirms payment: the lines are copied into the history, once.
+    await db.query("select public.zepto_srv_order_status($1, 'paid', 'SUCCESS')", [oid]);
+    expect(await forOrder()).toEqual([
+      { product_name: "Amul Taaza Toned Milk", brand: "Amul", quantity: 2 },
+      { product_name: "Farm Eggs 6 pcs", brand: "Farm", quantity: 1 },
+    ]);
+    // A second confirmation does not record the same order twice.
+    await db.query("select public.zepto_srv_order_status($1, 'paid', 'SUCCESS')", [oid]);
+    expect(await forOrder()).toHaveLength(2);
+    // Every row belongs to this home, and a signed-in person cannot read the table at all.
+    expect((await db.query("select count(*)::int as n from private.zepto_purchases where order_id = $1 and household_id <> $2", [oid, eden])).rows[0].n).toBe(0);
+    expect(await refused(db, priya, "select * from private.zepto_purchases")).toMatch(/permission denied/);
+  });
+
   it("the bill puts right a Zepto cart that has drifted from Sorted's, and removes the extras only when asked", async () => {
     await as(db, priya, `select public.add_to_list($1, '[{"item_id":"tomato"}]')`, [sharma]);
     await fillCart(deps, sharma, "Sorted", true);
