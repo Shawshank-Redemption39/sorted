@@ -12,7 +12,7 @@ import { kindOf, kindsFor, kindsForWord, nameWithKind, paiseText, type HomeFacts
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
 import { savedShelf, saveShelf, useRefreshZepto, useZepto, zeptoTap } from "../lib/zepto";
-import { FamilyNav } from "./common";
+import { FamilyNav, useRun } from "./common";
 import { Address, Connect, IconSearch, Thumb, lineTotal, perUnit, useTap } from "./Zepto";
 import { ProductCard } from "./ProductCard";
 import "./zepto.css";
@@ -93,6 +93,7 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
   const { tap, error: tapError } = useTap(household);
   const refresh = useRefreshZepto();
   const toast = useToast();
+  const { run, busy, error: runError } = useRun();
   const [typing, setTyping] = useState("");
   // `base`: the thing a kind belongs to ("Chicken"), so "Which chicken?" stays while its kinds are tried.
   const [term, setTerm] = useState<{ label: string; q: string; base?: { itemId: string; name: string } }>({ label: "Buy again", q: "" });
@@ -190,16 +191,20 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
   const count = z.lines.reduce((n, l) => n + l.quantity, 0) + changed.reduce((n, [id, w]) => n + w.n - (lineOf.get(id)?.quantity ?? 0), 0);
 
   const covered = new Set(z.lines.map((l) => l.list_row));
-  const toBuy = f.list.filter((r) => !r.bought_at && !covered.has(r.id));
-  const fromCook = toBuy.filter((r) => r.source === "cook");
-  const cook = fromCook[0]?.added_by ?? "Your cook";
-  const addHers = async () => {
+  const notInCart = f.list.filter((r) => !r.bought_at && !covered.has(r.id));
+  // What the cook asked for on WhatsApp waits for a family member's OK, in its own box. The rest is the list.
+  const asked = notInCart.filter((r) => r.waiting);
+  const toBuy = notInCart.filter((r) => !r.waiting);
+  const cook = f.cook?.name ?? asked[0]?.added_by ?? "Your cook";
+  // Approve here is the OK and the tap on "add" at once: approved, then straight into the Zepto cart.
+  const approve = async (rows: typeof asked) => {
     setAdding(true);
-    const r = await tap<{ added: number; not_found: string[] }>("build", { rows: fromCook.map((x) => x.id) });
+    const ok = await run("approve_cook_items", { p_household: f.household.id, p_rows: rows.map((x) => x.id) });
+    const r = ok ? await tap<{ added: number; not_found: string[] }>("build", { rows: rows.map((x) => x.id) }) : null;
     setAdding(false);
     if (!r) return;
-    const miss = r.not_found.length ? ` Couldn't find: ${r.not_found.map(plain).join(", ")}.` : "";
-    toast.show({ text: r.added ? `Added ${r.added} to your Zepto cart.${miss}` : `Nothing added.${miss}` });
+    const miss = r.not_found.length ? ` Zepto doesn't have: ${r.not_found.map(plain).join(", ")}. It stays on your list.` : "";
+    toast.show({ text: r.added ? `Approved. Added ${r.added === 1 ? "1 thing" : `${r.added} things`} to your Zepto cart.${miss}` : `Approved.${miss || " It was already in your cart."}` });
   };
   const waiting = z.order?.status === "awaiting_payment" ? z.order : null;
   const auto = z.lines.filter((l) => l.added_by === "Sorted");
@@ -446,17 +451,33 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
           {auto.map((l) => l.product_name).join(", ")}. Tap to review or undo.
         </Link>
       )}
-      {fromCook.length > 0 && (
-        <div className="zp-banner" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <span>
-            <b>
-              {cook} added {fromCook.length === 1 ? "1 thing" : `${fromCook.length} things`} to buy.
-            </b>{" "}
-            {fromCook.map((r) => plain(r.name)).join(", ")}.
-          </span>
-          <button className="zp-add" style={{ alignSelf: "flex-start" }} disabled={adding} onClick={addHers}>
-            {adding ? "Adding…" : "Add to Zepto cart"}
-          </button>
+      {asked.length > 0 && (
+        <div className="zp-banner zp-asked">
+          <span className="zp-lbl">Waiting for your OK</span>
+          <b>
+            {cook} asked for {asked.length === 1 ? "1 thing" : `${asked.length} things`} on WhatsApp
+          </b>
+          {asked.map((r) => (
+            <div key={r.id} className="zp-askrow">
+              <span className="grow">
+                {plain(r.name)}
+                {r.status === "low" && <span className="zp-cap"> · running low</span>}
+              </span>
+              <button className="zp-link" disabled={adding || busy} onClick={() => run("remove_from_list", { p_row: r.id }, `Removed ${plain(r.name)}`)} aria-label={`Remove ${plain(r.name)}`}>
+                Remove
+              </button>
+              <button className="zp-add" disabled={adding || busy} onClick={() => approve([r])} aria-label={`Approve ${plain(r.name)}`}>
+                Approve
+              </button>
+            </div>
+          ))}
+          {asked.length > 1 && (
+            <button className="zp-add wide" disabled={adding || busy} onClick={() => approve(asked)}>
+              {adding ? "Adding…" : `Approve all ${asked.length} and add to cart`}
+            </button>
+          )}
+          <span className="zp-cap">Approve puts it straight into your Zepto cart.</span>
+          <ErrorNote error={runError} />
         </div>
       )}
       {toBuy.length > 0 && (
@@ -614,7 +635,9 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
       </div>
       <ErrorNote error={error ?? tapError} />
       {count > 0 ? (
-        <Link className="zp-cartbar" to="/zepto">
+        <>
+          <div className="zp-cartspace" aria-hidden />
+          <Link className="zp-cartbar" to="/zepto">
           <span>
             <b>
               {count} item{count === 1 ? "" : "s"} · {paiseText(total)}
@@ -623,7 +646,8 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
             <span>Nothing is ordered until you hold Pay</span>
           </span>
           <span className="go">View cart</span>
-        </Link>
+          </Link>
+        </>
       ) : (
         <p className="zp-cap">Your cart is empty. Every evening at 7, Sorted also adds what tomorrow's food is short of.</p>
       )}
