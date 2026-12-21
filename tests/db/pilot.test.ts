@@ -132,7 +132,10 @@ describe("the cook's visit on WhatsApp", () => {
   });
 
   it("'paneer nahi hai': on the list and in the family's updates the same minute, and she is told what was added", async () => {
-    expect(await cookSays("paneer nahi hai, tamatar thoda hai")).toEqual(["*Sharma ghar*: paneer aur tamatar (kam) ghar walon ko bhej diya. Woh dekh kar mangwa lenge, shukriya ji!"]);
+    expect(await cookSays("paneer nahi hai, tamatar thoda hai")).toEqual(["*Sharma ghar*: Aaj: tamatar kam. Kal ke liye: paneer nahi. Sahi hai ji?"]);
+    expect(outbox.at(-1)!.buttons).toEqual(["Haan ji", "Nahi"]);
+    expect((await facts()).list).toEqual([]); // nothing goes to the family before her Haan
+    expect(await cookSays("Haan ji")).toEqual(["*Sharma ghar*: paneer aur tamatar (kam) ghar walon ko bhej diya. Woh dekh kar mangwa lenge, shukriya ji!"]);
     const f = await facts();
     expect(f.list.map((r) => [r.name, r.status, r.for_date, r.for_meals, r.source])).toEqual([
       // Tomato is in today's aloo gobi, so it is needed today; paneer only tomorrow.
@@ -176,7 +179,8 @@ describe("the cook's visit on WhatsApp", () => {
     await flushOutgoing(deps);
     expect(outbox.slice(before)).toMatchObject([{ body: "*Sharma ghar*: kya kam hai?", list }]);
     // and her tap comes back as the row's id
-    expect(await cookSays("sorted:miss:rajma")).toEqual(["*Sharma ghar*: rajma ghar walon ko bhej diya. Woh dekh kar mangwa lenge, shukriya ji!"]);
+    expect(await cookSays("sorted:miss:rajma")).toEqual(["*Sharma ghar*: Kal ke liye: rajma nahi. Sahi hai ji?"]);
+    expect(await cookSays("Haan ji")).toEqual(["*Sharma ghar*: rajma ghar walon ko bhej diya. Woh dekh kar mangwa lenge, shukriya ji!"]);
   });
 
   it("Shuru locks today's food for the family", async () => {

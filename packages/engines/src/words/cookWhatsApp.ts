@@ -48,6 +48,7 @@ export interface WaWords {
   passedOn: string;
   pickNotFound: string;
   pickAdded(name: string): string;
+  pickNoted(name: string): string;
   anythingElse: string;
   toldThanks: string;
   whichHome(options: string): string;
@@ -120,6 +121,7 @@ const hinglish: WaWords = {
   passedOn: "ghar walon ko bata diya hai.",
   pickNotFound: "maaf kijiye, yeh nahi mila. Likh kar bata dijiye kya kam hai.",
   pickAdded: (name) => `${name} ghar walon ko bhej diya.`,
+  pickNoted: (name) => `${name} likh liya.`,
   anythingElse: "Aur kuch kam hai?",
   toldThanks: "Woh dekh kar mangwa lenge, shukriya ji!",
   whichHome: (options) => `Aaj kaun sa ghar? Number bhej dijiye:\n${options}`,
@@ -197,6 +199,7 @@ const en: WaWords = {
   passedOn: "I've told the family.",
   pickNotFound: "sorry, I couldn't find that. Please type what's missing.",
   pickAdded: (name) => `I've sent ${name} to the family.`,
+  pickNoted: (name) => `Noted ${name}.`,
   anythingElse: "Anything else missing?",
   toldThanks: "They'll check and order it, thank you!",
   whichHome: (options) => `Which home today? Please send the number:\n${options}`,

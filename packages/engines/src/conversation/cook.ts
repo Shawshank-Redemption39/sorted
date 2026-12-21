@@ -36,7 +36,7 @@ export type OpenQuestion =
   | { type: "check"; household_id: string; date: IsoDate | null; meal_ids: string[]; today?: TodayCheck | null; expires_at: string }
   // picked: what she has already tapped in the list, so it isn't offered again.
   | { type: "what_missing"; household_id: string; date: IsoDate | null; meal_ids: string[]; today?: TodayCheck | null; tries: number; picked?: string[]; expires_at: string }
-  // No longer asked (what she says is missing is saved at once); still answered for questions sent before.
+  // Her missing things read back once ("Sahi hai ji?"); only her Haan sends them to the family.
   | { type: "confirm_missing"; household_id: string; date: IsoDate | null; meal_ids: string[]; today?: TodayCheck | null; missing: Missing[]; expires_at: string }
   | { type: "confirm_leave"; date: IsoDate; household_ids: string[]; expires_at: string };
 
@@ -598,6 +598,12 @@ function decideForHomes(input: CookInput): CookDecision {
         if (!f) break;
         const checked = (open.date || open.today) ? open : null;
         if (open.type === "confirm_missing" && intent.kind === "yes") return checked ? applyCheck(f, open, open.missing, now) : applyMissing(f, open, now);
+        if (open.type === "confirm_missing" && (intent.kind === "free" || intent.kind === "something_missing")) {
+          // More things while the read-back waits: added, and the whole list read back again.
+          const more = missingFrom(input, f, true);
+          if (more === "ask_ai") return { ...out([], [], "keep", f.household.id), needs_ai: true };
+          if (more.length) return confirmFirst(f, open, [...open.missing, ...more], now, expiry);
+        }
         if (open.type === "confirm_missing" && intent.kind === "no") {
           return out([{ household_id: f.household.id, body: `${homeTag(f)}: ${W(f).tellAgain}` }], [], { type: "what_missing", household_id: f.household.id, date: open.date, meal_ids: open.meal_ids, today: open.today ?? null, tries: 0, expires_at: expiry }, f.household.id);
         }
@@ -612,13 +618,15 @@ function decideForHomes(input: CookInput): CookDecision {
         // A row tapped in the list: that one thing goes on the list now, and the list comes back for the next.
         if (intent.kind === "pick" && open.type === "what_missing") return pickOne(f, open, intent.key, now, expiry);
         if (intent.kind === "pick_done" && open.type === "what_missing") {
+          const picked = pickedThings(f, open, now);
+          if (picked.length) return confirmFirst(f, open, picked, now, expiry);
           return out([{ household_id: f.household.id, body: `${homeTag(f)}: ${W(f).pickDone}` }], [], null, f.household.id);
         }
         if (intent.kind === "free" || intent.kind === "something_missing") {
           const missing = missingFrom(input, f, open.type === "what_missing" || open.type === "check");
           if (missing === "ask_ai") return { ...out([], [], "keep", f.household.id), needs_ai: true };
-          // What she says is missing goes on the list at once; her reply names each thing.
-          if (missing.length) return checked ? applyCheck(f, checked, missing, now) : applyMissing(f, { ...open, missing }, now);
+          // What she says is missing is read back once; her Haan sends it to the family.
+          if (missing.length) return confirmFirst(f, open, [...(open.type === "what_missing" ? pickedThings(f, open, now) : []), ...missing], now, expiry);
           if (open.type === "what_missing") {
             // A sentence goes to the family as she wrote it, so nothing she says is lost. A single word is asked again.
             if (worthPassingOn(input)) return { ...passOn(input, f, null, now, `${cookName(f)} says something is missing${checkedDays(open, now)}`), question: null };
@@ -634,7 +642,7 @@ function decideForHomes(input: CookInput): CookDecision {
   if (home && intent.kind === "free") {
     const missing = missingFrom(input, home, false);
     if (missing === "ask_ai") return { ...out([], [], "keep", home.household.id), needs_ai: true };
-    if (missing.length) return applyMissing(home, { date: null, meal_ids: [], missing }, now);
+    if (missing.length) return confirmFirst(home, { date: null, meal_ids: [], today: null }, missing, now, expiry);
   }
 
   // A question still waiting for her answer, other than her Haan.
@@ -643,7 +651,7 @@ function decideForHomes(input: CookInput): CookDecision {
   // A row tapped in a list sent earlier, after its question closed: still put on the list.
   if (intent.kind === "pick" && home) {
     const i = home.meals.flatMap((m) => m.dishes.flatMap((d) => d.ingredients)).find((x) => (x.item_id ?? x.name.toLowerCase()) === intent.key);
-    if (i) return applyMissing(home, { date: null, meal_ids: [], missing: [{ item_id: i.item_id, name: i.name, status: "out" }] }, now);
+    if (i) return confirmFirst(home, { date: null, meal_ids: [], today: null }, [{ item_id: i.item_id, name: i.name, status: "out" }], now, expiry);
   }
   if (intent.kind === "pick_done") return out([{ household_id: home?.household.id ?? null, body: tagged(home, W(home ?? homes[0]).thanksBack) }], [], null, home?.household.id ?? null);
 
@@ -742,23 +750,40 @@ function pickList(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[]; t
   return { button: W(f).pickButton, sections };
 }
 
-/** One row tapped: that thing goes on the list for the day that needs it first, and the list comes back. */
+/** One row tapped: that thing is noted and the list comes back. "Bas, itna hi" (or the last row) reads them all back once. */
 function pickOne(f: HomeFacts, q: Extract<OpenQuestion, { type: "what_missing" }>, key: string, now: Date, expiry: string): CookDecision {
   const found = pickables(f, q, now).find((p) => p.key === key);
   const i = found?.ingredient ?? f.meals.flatMap((m) => m.dishes.flatMap((d) => d.ingredients)).find((x) => (x.item_id ?? x.name.toLowerCase()) === key);
   if (!i) return { replies: [{ household_id: f.household.id, body: `${homeTag(f)}: ${W(f).pickNotFound}` }], actions: [], question: "keep", household_id: f.household.id, needs_ai: false };
-  const missing: Missing = { item_id: i.item_id, name: i.name, status: "out" };
-  const saved = applyCheck(f, q, [missing], now, `${cookName(f)} says ${i.name} is missing`);
-  const next: OpenQuestion = { ...q, picked: [...new Set([...(q.picked ?? []), key])], expires_at: expiry };
+  const next: Extract<OpenQuestion, { type: "what_missing" }> = { ...q, picked: [...new Set([...(q.picked ?? []), key])], expires_at: expiry };
   const list = pickList(f, next, now);
-  const said = `${homeTag(f)}: ${W(f).pickAdded(spokenIn(f, i))}`;
+  if (!list) return confirmFirst(f, next, pickedThings(f, next, now), now, expiry);
   return {
-    replies: [{ household_id: f.household.id, body: list ? `${said} ${W(f).anythingElse}` : `${said} ${W(f).toldThanks}`, ...(list ? { list } : {}) }],
-    actions: saved.actions,
-    question: list ? next : null,
+    replies: [{ household_id: f.household.id, body: `${homeTag(f)}: ${W(f).pickNoted(spokenIn(f, i))} ${W(f).anythingElse}`, list }],
+    actions: [],
+    question: next,
     household_id: f.household.id,
     needs_ai: false,
   };
+}
+
+/** The rows she has tapped so far, as missing things. */
+function pickedThings(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[]; today?: TodayCheck | null; picked?: string[] }, now: Date): Missing[] {
+  const all = pickables(f, q, now);
+  return (q.picked ?? []).flatMap((key) => {
+    const i = all.find((p) => p.key === key)?.ingredient ?? f.meals.flatMap((m) => m.dishes.flatMap((d) => d.ingredients)).find((x) => (x.item_id ?? x.name.toLowerCase()) === key);
+    return i ? [{ item_id: i.item_id, name: i.name, status: "out" as const }] : [];
+  });
+}
+
+/** Her missing things read back once, with Haan ji / Nahi. Nothing is sent to the family until she says Haan. */
+function confirmFirst(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[]; today?: TodayCheck | null }, missing: Missing[], now: Date, expiry: string): CookDecision {
+  const keyOf = (x: Missing) => x.item_id ?? x.name.toLowerCase();
+  const seen = new Map<string, Missing>();
+  for (const m of missing) seen.set(keyOf(m), m); // the last word on a thing wins ("paneer nahi" then "paneer kam")
+  const list = [...seen.values()];
+  const ask: OpenQuestion = { type: "confirm_missing", household_id: f.household.id, date: q.date, meal_ids: q.meal_ids, today: q.today ?? null, missing: list, expires_at: expiry };
+  return { replies: [{ household_id: f.household.id, body: `${homeTag(f)}: ${readBackLine(f, ask, now)}`, buttons: W(f).yesNo }], actions: [], question: ask, household_id: f.household.id, needs_ai: false };
 }
 
 /** The open question again, in the same words and with the same buttons, without the home's name in front. */
@@ -789,7 +814,7 @@ function askAgain(q: OpenQuestion, byId: Map<string, HomeFacts>, now: Date): { h
     }
     case "confirm_missing": {
       const f = byId.get(q.household_id);
-      return f ? { home: f, line: readBackLine(f, q.date, q.missing, now), buttons: W(f).yesNo } : null;
+      return f ? { home: f, line: readBackLine(f, q, now), buttons: W(f).yesNo } : null;
     }
   }
 }
@@ -905,11 +930,30 @@ function missingFrom(input: CookInput, f: HomeFacts, listing: boolean): Missing[
   return found;
 }
 
-/** "Kal ke liye: paneer nahi, tamatar kam. Sahi hai ji?" */
-function readBackLine(f: HomeFacts, date: IsoDate | null, missing: Missing[], now: Date): string {
+/** "Kal ke liye: paneer nahi, tamatar kam. Sahi hai ji?" With today's meals in the check too, each thing under the day that needs it first. */
+function readBackLine(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[]; today?: TodayCheck | null; missing: Missing[] }, now: Date): string {
   const w = W(f);
-  const spoken = missing.map((m) => `${spokenOf(f, m)} ${w.missingWord(m.status === "low")}`).join(", ");
-  return w.readBack(w.readBackLead(date ? w.day(date, ist(now).date) : null), spoken);
+  const today = ist(now).date;
+  const said = (xs: Missing[]) => xs.map((m) => `${spokenOf(f, m)} ${w.missingWord(m.status === "low")}`).join(", ");
+  const keyOf = (x: { item_id: string | null; name: string }) => x.item_id ?? x.name.toLowerCase();
+  const todayMeals = q.today ? mealsOfDay(f, q.today.date).filter((m) => q.today!.meal_ids.includes(m.id)) : [];
+  const forToday = q.today && q.date ? q.missing.filter((x) => todayMeals.some((m) => m.dishes.some((d) => d.ingredients.some((i) => keyOf(i) === keyOf(x))))) : [];
+  const forNext = q.missing.filter((x) => !forToday.includes(x));
+  const lead = (d: IsoDate | null) => w.readBackLead(d && d !== today ? w.day(d, today) : null);
+  if (!q.date && !q.today && f.schedule) {
+    // Something ran out, with no check open: under the day it will go to (as applyMissing decides).
+    const next = nextDay(f, now);
+    const nowMeals = mealsOfDay(f, today).filter((m) => m.dishes.length && !m.no_cooking);
+    const nextMeals = mealsOfDay(f, next).filter((m) => m.dishes.length && !m.no_cooking);
+    const uses = (ms: MealRow[], x: Missing) => ms.some((m) => m.dishes.some((d) => d.ingredients.some((i) => keyOf(i) === keyOf(x))));
+    const later = q.missing.filter((x) => !uses(nowMeals, x) && uses(nextMeals, x));
+    const soon = q.missing.filter((x) => !later.includes(x));
+    if (soon.length && later.length) return w.readBack(`${lead(null)}: ${said(soon)}. ${lead(next)}`, said(later));
+    if (later.length) return w.readBack(lead(next), said(later));
+  }
+  if (forToday.length && forNext.length) return w.readBack(`${lead(null)}: ${said(forToday)}. ${lead(q.date)}`, said(forNext));
+  const only = forToday.length ? null : q.date ?? (q.today ? q.today.date : null);
+  return w.readBack(lead(only), said(q.missing));
 }
 
 function spokenOf(f: HomeFacts, m: Missing): string {
