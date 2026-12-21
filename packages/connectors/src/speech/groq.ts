@@ -13,7 +13,7 @@ export async function transcribeWithGroq(
   const ext = mime.includes("ogg") ? "ogg" : mime.includes("mpeg") ? "mp3" : mime.includes("mp4") ? "m4a" : "ogg";
   const words = [...new Set(hints.filter((h) => h && h.length <= 40))].slice(0, 40).join(", ");
   // Whisper reads at most ~224 tokens of prompt; keep it short.
-  const prompt = `Hinglish, Roman script. Sab hai. Paneer nahi hai, tamatar thoda hai, kal chhutti. ${words}`.slice(0, 600);
+  const prompt = `Hinglish or English, Roman script. Sab hai. Paneer nahi hai, tamatar thoda hai, egg is less, kal chhutti. ${words}`.slice(0, 600);
   const form = new FormData();
   form.append("file", new Blob([new Uint8Array(audio)], { type: mime }), `voice.${ext}`);
   form.append("model", opts.model ?? "whisper-large-v3");

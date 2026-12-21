@@ -46,6 +46,8 @@ export interface WaWords {
   sorry: string;
   help(short: string): string;
   passedOn: string;
+  confirmNote(words: string): string;
+  noteNo: string;
   pickNotFound: string;
   pickAdded(name: string): string;
   pickNoted(name: string): string;
@@ -119,6 +121,8 @@ const hinglish: WaWords = {
   sorry: "maaf kijiye, samajh nahi aaya.",
   help: (short) => `maaf kijiye, samajh nahi aaya. Ghar pahunch kar bas *${short}* likh dijiye, menu mil jayega. Kuch kam ho to aise likh dijiye: *paneer nahi hai, tamatar kam hai*.`,
   passedOn: "ghar walon ko bata diya hai.",
+  confirmNote: (words) => `maine yeh suna: "${words}". Yeh ghar walon ko bhej doon?`,
+  noteNo: "koi baat nahi. Phir se bol dijiye, ya likh kar bata dijiye.",
   pickNotFound: "maaf kijiye, yeh nahi mila. Likh kar bata dijiye kya kam hai.",
   pickAdded: (name) => `${name} ghar walon ko bhej diya.`,
   pickNoted: (name) => `${name} likh liya.`,
@@ -197,6 +201,8 @@ const en: WaWords = {
   sorry: "sorry, I didn't understand.",
   help: (short) => `sorry, I didn't understand. When you reach the home, just send *${short}* to get the menu. If something's missing, write it like this: *no paneer, tomatoes low*.`,
   passedOn: "I've told the family.",
+  confirmNote: (words) => `I heard: "${words}". Shall I send this to the family?`,
+  noteNo: "no problem. Please say it again, or type it.",
   pickNotFound: "sorry, I couldn't find that. Please type what's missing.",
   pickAdded: (name) => `I've sent ${name} to the family.`,
   pickNoted: (name) => `Noted ${name}.`,

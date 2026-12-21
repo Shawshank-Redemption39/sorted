@@ -165,6 +165,23 @@ describe("a visit", () => {
     expect(more.actions).toEqual([]);
   });
 
+  it("a voice note the bot can't match is read back first; Haan sends her words to the family, Nahi asks again", () => {
+    const f = sharma(week());
+    const q = say("Sharma", f, at(16, "10:32")).question as OpenQuestion;
+    const ask = say("Kuch kam hai", f, at(16, "10:33"), q);
+    const heard = say("Eben, khaay, nu. Eben, nu.", f, at(16, "10:34"), ask.question as OpenQuestion, { voice: true });
+    expect(heard.replies[0]!.body).toBe('*Sharma ghar*: maine yeh suna: "Eben, khaay, nu. Eben, nu.". Yeh ghar walon ko bhej doon?');
+    expect(heard.replies[0]!.buttons).toEqual(["Haan ji", "Nahi"]);
+    expect(heard.actions).toEqual([]);
+    const no = say("Nahi", f, at(16, "10:35"), heard.question as OpenQuestion);
+    expect(no.replies[0]!.body).toBe("*Sharma ghar*: koi baat nahi. Phir se bol dijiye, ya likh kar bata dijiye.");
+    expect(no.actions).toEqual([]);
+    expect(no.question).toMatchObject({ type: "what_missing" });
+    const yes = say("Haan ji", f, at(16, "10:35"), heard.question as OpenQuestion);
+    expect(yes.replies[0]!.body).toBe("*Sharma ghar*: ghar walon ko bata diya hai.");
+    expect(yes.actions[0]).toMatchObject({ type: "event", kind: "cook_note", body: "“Eben, khaay, nu. Eben, nu.”" });
+  });
+
   it("an answer to a read-back still works", () => {
     const f = sharma(week());
     const old: OpenQuestion = { type: "confirm_missing", household_id: "H1", date: D(17), meal_ids: [], missing: [{ item_id: "paneer", name: "Paneer", status: "out" }], expires_at: at(16, "13:00").toISOString() };
@@ -367,8 +384,12 @@ describe("small replies, and words Sorted can't read", () => {
     expect(d.question).toBe("keep");
   });
 
-  it("a voice note Sorted can't read is passed on as a voice note", () => {
-    const d = say("kal main do baje aaungi", sharma(week()), at(16, "12:00"), null, { voice: true, last_home: { household_id: "H1", at: at(16, "10:32").toISOString() } });
+  it("a voice note Sorted can't read is read back, then passed on as a voice note", () => {
+    const f = sharma(week());
+    const heard = say("kal main do baje aaungi", f, at(16, "12:00"), null, { voice: true, last_home: { household_id: "H1", at: at(16, "10:32").toISOString() } });
+    expect(heard.replies[0]!.body).toBe('*Sharma ghar*: maine yeh suna: "kal main do baje aaungi". Yeh ghar walon ko bhej doon?');
+    expect(heard.actions).toEqual([]);
+    const d = say("Haan ji", f, at(16, "12:01"), heard.question as OpenQuestion);
     expect(d.replies[0]!.body).toBe("*Sharma ghar*: ghar walon ko bata diya hai.");
     expect(d.actions[0]).toMatchObject({ kind: "cook_note", title: "Rekha sent a voice note", body: "“kal main do baje aaungi”" });
   });

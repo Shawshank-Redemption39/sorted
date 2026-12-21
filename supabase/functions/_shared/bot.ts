@@ -123,6 +123,9 @@ async function homeNameFor(deps: BotDeps, phone: string): Promise<{ name: string
   }
 }
 
+/** Things a cook often says are low that may not be in today's dishes, so speech to text hears "anda" or "egg". */
+const EVERYDAY_WORDS = ["anda", "egg", "doodh", "milk", "dahi", "bread", "atta", "chawal", "dal", "pyaz", "tamatar", "aloo", "tel", "namak", "chini", "chai patti", "less", "khatam"];
+
 async function processOne(deps: BotDeps, m: Incoming, items: CatalogItem[]) {
   const now = deps.now?.() ?? new Date();
   const who = await deps.rpc<CookRow>("bot_cook", { p_phone: m.phone });
@@ -134,7 +137,7 @@ async function processOne(deps: BotDeps, m: Incoming, items: CatalogItem[]) {
     if (!deps.downloadAudio || !deps.transcribe) throw new Error("voice notes are not set up yet (SARVAM_API_KEY)");
     const audio = await deps.downloadAudio(m.audio_path.slice("wa-media:".length));
     // Her homes' names and the ingredients she was asked about help it hear "Sharma" and "tamatar".
-    const hints = [...homes.map((h) => h.household.name), ...homes.flatMap((h) => h.meals.flatMap((x) => x.dishes.flatMap((d) => d.ingredients.map(spokenName))))];
+    const hints = [...homes.map((h) => h.household.name), ...homes.flatMap((h) => h.meals.flatMap((x) => x.dishes.flatMap((d) => d.ingredients.map(spokenName)))), ...EVERYDAY_WORDS];
     text = await deps.transcribe(audio.bytes, audio.mime, hints);
   }
 

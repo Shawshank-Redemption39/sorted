@@ -38,7 +38,9 @@ export type OpenQuestion =
   | { type: "what_missing"; household_id: string; date: IsoDate | null; meal_ids: string[]; today?: TodayCheck | null; tries: number; picked?: string[]; expires_at: string }
   // Her missing things read back once ("Sahi hai ji?"); only her Haan sends them to the family.
   | { type: "confirm_missing"; household_id: string; date: IsoDate | null; meal_ids: string[]; today?: TodayCheck | null; missing: Missing[]; expires_at: string }
-  | { type: "confirm_leave"; date: IsoDate; household_ids: string[]; expires_at: string };
+  | { type: "confirm_leave"; date: IsoDate; household_ids: string[]; expires_at: string }
+  // A voice note the bot couldn't match to items: what it heard is read back before it goes to the family. back: the question it interrupted.
+  | { type: "confirm_note"; household_id: string; words: string; title: string; back: OpenQuestion | null; expires_at: string };
 
 /** Today's meals in a check: what she has to cook now. */
 export interface TodayCheck {
@@ -566,6 +568,17 @@ function decideForHomes(input: CookInput): CookDecision {
   // Answers to the question we asked.
   if (open) {
     switch (open.type) {
+      case "confirm_note": {
+        const f = byId.get(open.household_id);
+        if (!f) break;
+        if (intent.kind === "yes") {
+          // After "Kuch kam hai" her words were the answer; any other waiting question is asked again.
+          const back = open.back && open.back.type !== "what_missing" ? ({ ...open.back, expires_at: expiry } as OpenQuestion) : null;
+          return { ...passOnWords(open.words, true, f, back, now, open.title), question: back };
+        }
+        if (intent.kind === "no") return out([{ household_id: f.household.id, body: `${homeTag(f)}: ${W(f).noteNo}` }], [], open.back ? ({ ...open.back, expires_at: expiry } as OpenQuestion) : null, f.household.id);
+        break;
+      }
       case "consent":
         break;
       case "which_home": {
@@ -629,7 +642,9 @@ function decideForHomes(input: CookInput): CookDecision {
           if (missing.length) return confirmFirst(f, open, [...(open.type === "what_missing" ? pickedThings(f, open, now) : []), ...missing], now, expiry);
           if (open.type === "what_missing") {
             // A sentence goes to the family as she wrote it, so nothing she says is lost. A single word is asked again.
-            if (worthPassingOn(input)) return { ...passOn(input, f, null, now, `${cookName(f)} says something is missing${checkedDays(open, now)}`), question: null };
+            const title = `${cookName(f)} says something is missing${checkedDays(open, now)}`;
+            if (input.voice && worthPassingOn(input)) return confirmNote(input, f, open, title, expiry);
+            if (worthPassingOn(input)) return { ...passOn(input, f, null, now, title), question: null };
             return out([{ household_id: f.household.id, body: `${homeTag(f)}: ${W(f).notUnderstoodExample}` }], [], { ...open, tries: open.tries + 1 }, f.household.id);
           }
         }
@@ -673,6 +688,7 @@ function decideForHomes(input: CookInput): CookDecision {
   }
 
   // Words Sorted can't read go to the family as she wrote them, and a question still waiting is asked again.
+  if (home && intent.kind === "free" && input.voice && worthPassingOn(input)) return confirmNote(input, home, asking, `${cookName(home)} sent a voice note`, expiry);
   if (home && intent.kind === "free" && worthPassingOn(input)) return passOn(input, home, asking, now);
   const again = asking ? askAgain(asking, byId, now) : null;
   const w = W(home ?? homes[0]);
@@ -697,6 +713,18 @@ function worthPassingOn(input: CookInput): boolean {
 
 /** Her words, as she wrote or said them, go to the family; she is told, and any open question is asked again. */
 function passOn(input: CookInput, f: HomeFacts, asking: OpenQuestion | null, now: Date, title?: string): CookDecision {
+  return passOnWords(input.text, Boolean(input.voice), f, asking, now, title);
+}
+
+/** A voice note the rules couldn't read: what was heard goes back to her first ("Maine yeh suna: …"), since speech to text can mishear. */
+function confirmNote(input: CookInput, f: HomeFacts, back: OpenQuestion | null, title: string, expiry: string): CookDecision {
+  const words = input.text.trim().replace(/\s+/g, " ").slice(0, 300);
+  const q: OpenQuestion = { type: "confirm_note", household_id: f.household.id, words, title, back: back && back.type !== "confirm_note" ? back : null, expires_at: expiry };
+  return { replies: [{ household_id: f.household.id, body: `${homeTag(f)}: ${W(f).confirmNote(words)}`, buttons: W(f).yesNo }], actions: [], question: q, household_id: f.household.id, needs_ai: false };
+}
+
+function passOnWords(text: string, voice: boolean, f: HomeFacts, asking: OpenQuestion | null, now: Date, title?: string): CookDecision {
+  const input = { text, voice };
   const again = asking ? askAgain(asking, new Map([[f.household.id, f]]), now) : null;
   const sameHome = again && (!again.home || again.home.household.id === f.household.id);
   const words = input.text.trim().replace(/\s+/g, " ").slice(0, 500);
@@ -815,6 +843,10 @@ function askAgain(q: OpenQuestion, byId: Map<string, HomeFacts>, now: Date): { h
     case "confirm_missing": {
       const f = byId.get(q.household_id);
       return f ? { home: f, line: readBackLine(f, q, now), buttons: W(f).yesNo } : null;
+    }
+    case "confirm_note": {
+      const f = byId.get(q.household_id);
+      return f ? { home: f, line: W(f).confirmNote(q.words), buttons: W(f).yesNo } : null;
     }
   }
 }
@@ -1068,7 +1100,7 @@ export function sweepHome(f: HomeFacts, open: OpenQuestion | null, now: Date): P
     const ids = mealsOfDay(f, ist(now).date).filter((m) => m.with_cook_at).map((m) => m.id).filter(Boolean);
     actions.push({ type: "menu_given", household_id: f.household.id, meal_ids: ids });
   }
-  const busy = open && Date.parse(open.expires_at) > now.getTime() && (open.type === "what_missing" || open.type === "confirm_missing" || open.type === "confirm_leave");
+  const busy = open && Date.parse(open.expires_at) > now.getTime() && (open.type === "what_missing" || open.type === "confirm_missing" || open.type === "confirm_note" || open.type === "confirm_leave");
   if (cookPresent(f, now) && !busy) {
     const c = checkMessage(f, now, { onlyIfPicked: true });
     if (c.replies.length) {
