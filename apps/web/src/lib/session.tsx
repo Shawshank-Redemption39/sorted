@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ensureSession, supabase } from "./supabase";
+import { ensureSession, savedUserId, supabase } from "./supabase";
+import { factsQuery } from "./data";
 import type { Member } from "./engines";
 
 export interface MyMembership extends Member {
@@ -25,13 +26,21 @@ const ACTIVE_KEY = "sorted-active-home";
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
-  const [userId, setUserId] = useState<string | null>(null);
+  // Who is signed in is known from the saved session at once; ensureSession confirms it (and
+  // refreshes an old sign-in) without holding up the first screen.
+  const [userId, setUserId] = useState<string | null>(savedUserId);
   const [error, setError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(() => localStorage.getItem(ACTIVE_KEY));
 
   useEffect(() => {
     ensureSession().then(setUserId).catch((e) => setError(String(e?.message ?? e)));
   }, []);
+
+  // The home this phone looked at last is known before the list of homes comes back, so its
+  // facts are asked for at the same time instead of one trip later.
+  useEffect(() => {
+    if (userId && activeId) void qc.prefetchQuery({ ...factsQuery(activeId), staleTime: 10_000 });
+  }, [qc, userId, activeId]);
 
   const memberships = useQuery({
     queryKey: ["my-memberships", userId],
@@ -54,6 +63,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const list = memberships.data ?? [];
   const active = list.find((m) => m.household_id === activeId && m.status === "active") ?? list.find((m) => m.status === "active") ?? list[0] ?? null;
 
+  // Remember the home being looked at, so the next open can ask for it straight away.
+  const activeHome = active?.status === "active" ? active.household_id : null;
+  useEffect(() => {
+    if (activeHome && localStorage.getItem(ACTIVE_KEY) !== activeHome) localStorage.setItem(ACTIVE_KEY, activeHome);
+  }, [activeHome]);
+
   const chooseHome = useCallback((id: string) => {
     localStorage.setItem(ACTIVE_KEY, id);
     setActiveId(id);
@@ -74,7 +89,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const value = useMemo<SessionValue>(
     () => ({
       userId,
-      loading: !userId || memberships.isLoading,
+      loading: !userId || memberships.isPending,
       error: error ?? (memberships.error ? String((memberships.error as Error).message) : null),
       memberships: list,
       active,
@@ -84,7 +99,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       refresh,
       signOut,
     }),
-    [userId, memberships.isLoading, memberships.error, error, list, active, chooseHome, refresh, signOut],
+    [userId, memberships.isPending, memberships.error, error, list, active, chooseHome, refresh, signOut],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

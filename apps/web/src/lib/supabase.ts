@@ -10,6 +10,17 @@ export const supabase = createClient(url ?? "http://localhost:54321", key ?? "no
   auth: { persistSession: true, autoRefreshToken: true, storageKey: "sorted-session" },
 });
 
+/** The person signed in on this phone, read from the saved session without waiting on the network. */
+export function savedUserId(): string | null {
+  try {
+    const raw = localStorage.getItem("sorted-session");
+    const id = raw ? (JSON.parse(raw) as { user?: { id?: string } }).user?.id : null;
+    return typeof id === "string" ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Make sure this phone has a session. In the PoC every phone starts anonymous;
  *  the username and house code then tie it to a person in a home. */
 let starting: Promise<string> | null = null;
