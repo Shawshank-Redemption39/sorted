@@ -13,6 +13,12 @@ declare const Deno: { env: { get(k: string): string | undefined }; serve(h: (r: 
 Deno.serve(async (req) => {
   if (req.headers.get("x-worker-secret") !== Deno.env.get("WORKER_SECRET")) return new Response("Forbidden", { status: 403 });
   const deps = botDeps();
+  // A new WhatsApp message, handed over by the webhook: only her messages and the replies, fast.
+  if (new URL(req.url).searchParams.get("only") === "messages") {
+    const incoming = await processQueue(deps);
+    const outgoing = await flushOutgoing(deps);
+    return Response.json({ incoming, outgoing, region: Deno.env.get("SB_REGION") ?? null });
+  }
   const incoming = await processQueue(deps);
   const swept = await sweep(deps);
   const outgoing = await flushOutgoing(deps);

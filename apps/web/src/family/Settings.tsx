@@ -170,6 +170,20 @@ export function Settings() {
               </div>
               <span className="small muted">{cook} can also tell Sorted directly: "kal chhutti".</span>
             </div>
+            <div className="field">
+              <label>Language {cook} reads on WhatsApp</label>
+              <div className="chips">
+                {([["hinglish", "Hinglish"], ["en", "English"]] as const).map(([code, name]) => {
+                  const on = (f.cook!.language === "en" ? "en" : "hinglish") === code;
+                  return (
+                    <Chip key={code} on={on} onClick={() => !on && run("set_cook_language", { p_household: f.household.id, p_language: code }, `${cook} will get WhatsApp in ${name}`)}>
+                      {name}
+                    </Chip>
+                  );
+                })}
+              </div>
+              <span className="small muted">{cook} can also change it by sending "English" or "Hinglish". More languages are coming.</span>
+            </div>
           </>
         ) : (
           <Link className="btn" to="/settings/cook">

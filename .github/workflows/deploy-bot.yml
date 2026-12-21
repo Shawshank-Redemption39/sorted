@@ -148,7 +148,7 @@ jobs:
           sql=$(cat <<SQL
           create extension if not exists pg_cron;
           create extension if not exists pg_net;
-          select cron.schedule('bot-worker', '* * * * *', \$job\$select net.http_post('https://${REF}.supabase.co/functions/v1/bot-worker', '{}'::jsonb, headers => '{"x-worker-secret":"${WORKER_SECRET}","content-type":"application/json"}'::jsonb)\$job\$);
+          select cron.schedule('bot-worker', '* * * * *', \$job\$select net.http_post('https://${REF}.supabase.co/functions/v1/bot-worker', '{}'::jsonb, headers => '{"x-worker-secret":"${WORKER_SECRET}","x-region":"ap-southeast-1","content-type":"application/json"}'::jsonb)\$job\$);
           SQL
           )
           code=$(jq -n --arg q "$sql" '{query: $q}' | curl -s -o /tmp/out.json -w '%{http_code}' \

@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef } from "react";
 import { FirstPrompts } from "./FirstPrompts";
+import { CookAsks } from "./CookAsks";
 import { Link } from "react-router-dom";
 import { Icon, useToast } from "../components/ui";
 import { Plates } from "../components/Plate";
@@ -74,6 +75,8 @@ export function Home() {
       </div>
 
       <FirstPrompts f={f} />
+
+      <CookAsks f={f} />
 
       {s.next.cards.some((c) => c.meal.suggested) && (
         <div className="card suggest">

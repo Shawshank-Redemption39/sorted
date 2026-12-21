@@ -40,6 +40,7 @@ Deno.serve(async (req) => {
   }
 
   if (req.method !== "POST") return json({ ok: false, error: "bad_request" }, 405);
+  const started = Date.now();
   const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
   const { data, error } = await serverClient().auth.getUser(token);
   if (error || !data.user) return json({ ok: false, error: "Please open Sorted again." }, 401);
@@ -55,7 +56,11 @@ Deno.serve(async (req) => {
     // Who she or he is comes only from the session; the home must be one they belong to.
     const member = await deps.rpc<Member | null>("zepto_srv_member", { p_user: data.user.id, p_household: household });
     if (!member) return json({ ok: false, error: "This is not your home." }, 403);
-    return json(await handleZepto(deps, household, member, body));
+    const checked = Date.now();
+    const answer = await handleZepto(deps, household, member, body);
+    // How long each tap took, in the function's logs: checking who it is, then the work (mostly Zepto).
+    console.log("zepto timing", String(body.action), `check ${checked - started} ms`, `work ${Date.now() - checked} ms`);
+    return json(answer);
   } catch (e) {
     console.error("zepto", e);
     return json({ ok: false, error: "Something went wrong. Try again in a minute." }, 500);
