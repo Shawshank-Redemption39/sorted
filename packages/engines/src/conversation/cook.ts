@@ -460,7 +460,7 @@ function consentStep(input: CookInput, agreed: HomeFacts[], pending: HomeFacts[]
     const byId = new Map(nowAgreed.map((h) => [h.household.id, h]));
     const lastHome = input.last_home && now.getTime() - Date.parse(input.last_home.at) < QUESTION_LIFETIME_MS ? input.last_home.household_id : null;
     const which = whichHome({ message: input.text, homes: cookHomes(nowAgreed), openConversationLinkId: lastHome, now: ist(now).time });
-    const resolved = which.kind === "home" ? byId.get(which.link_id) ?? null : null;
+    const resolved = which.kind === "home" && (which.because !== "time_slot" || nowAgreed.length === 1) ? byId.get(which.link_id) ?? null : null;
     // Her Haan for one home she just named: that home's visit, never the one she talked about before.
     const named = open?.type === "consent" && open.household_ids?.length === 1 ? byId.get(open.household_ids[0]!) ?? null : null;
     const home = named ?? resolved ?? (nowAgreed.length === 1 ? nowAgreed[0]! : null);
@@ -534,7 +534,9 @@ function decideForHomes(input: CookInput): CookDecision {
   const lastHome = input.last_home && now.getTime() - Date.parse(input.last_home.at) < QUESTION_LIFETIME_MS ? input.last_home.household_id : null;
   const which = whichHome({ message: input.text, homes: cookHomes(homes), openConversationLinkId: questionHome(open) ?? lastHome, now: ist(now).time });
   const named = which.kind === "home" && which.because === "named" ? byId.get(which.link_id) ?? null : null;
-  const resolved = which.kind === "home" ? byId.get(which.link_id) ?? null : null;
+  // A home is never guessed from the time of day: with two homes she names the one she means.
+  const guessed = which.kind === "home" && which.because === "time_slot" && homes.length > 1;
+  const resolved = which.kind === "home" && !guessed ? byId.get(which.link_id) ?? null : null;
 
   // She names a home, or says hello: the visit reply for that home.
   if (named && (intent.kind === "free" || intent.kind === "menu")) {
@@ -685,7 +687,7 @@ function decideForHomes(input: CookInput): CookDecision {
 
   // Hello, or the home's name: the visit for her home.
   if (intent.kind === "menu" || intent.kind === "all_there" || intent.kind === "free") {
-    if (which.kind === "ask") return askOrNone(which, homes, expiry);
+    if (which.kind === "ask" || guessed) return askOrNone(which, homes, expiry);
     if (home && intent.kind !== "free") {
       const v = visitReply(home, now);
       return out(v.replies, v.actions, v.question ?? null, home.household.id);
@@ -1097,9 +1099,11 @@ function neededByFor(f: HomeFacts, date: IsoDate, mealIds: string[]): Date {
  * today's menu after she had it. Both are replies inside her 24-hour window.
  */
 export function sweepHome(f: HomeFacts, open: OpenQuestion | null, now: Date, talkingAbout: { household_id: string; at: string } | null = null): Piece & { question: OpenQuestion | null | "keep" } {
-  // One home at a time: while she is talking about another home (or answering its question), this home waits.
-  const other = (talkingAbout && talkingAbout.household_id !== f.household.id && now.getTime() - Date.parse(talkingAbout.at) < 45 * 60_000) || (open && Date.parse(open.expires_at) > now.getTime() && questionHome(open) && questionHome(open) !== f.household.id);
-  if (other) return { replies: [], actions: [], question: "keep" };
+  // One home at a time: a home speaks only once she has opened it by its name (or its visit), in the
+  // last 45 minutes, and never while she is answering another home's question.
+  const opened = talkingAbout && talkingAbout.household_id === f.household.id && now.getTime() - Date.parse(talkingAbout.at) < 45 * 60_000;
+  const otherAsking = open && Date.parse(open.expires_at) > now.getTime() && questionHome(open) && questionHome(open) !== f.household.id;
+  if (!opened || otherAsking) return { replies: [], actions: [], question: "keep" };
   const replies: Out[] = [];
   const actions: CookAction[] = [];
   let question: OpenQuestion | null | "keep" = "keep";
