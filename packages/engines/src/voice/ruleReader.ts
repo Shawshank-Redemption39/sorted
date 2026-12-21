@@ -51,7 +51,22 @@ const ACTION_WORDS: [string, NoteAction][] = [
   ["kam", "running_out"],
   ["thoda", "running_out"],
   ["thodi", "running_out"],
+  ["low on", "running_out"],
   ["low", "running_out"],
+  ["running low", "running_out"],
+  ["very little", "running_out"],
+  ["little", "running_out"],
+  ["less", "running_out"],
+  ["not enough", "running_out"],
+  ["not there", "out"],
+  ["is not there", "out"],
+  ["missing", "out"],
+  ["empty", "out"],
+  ["run out", "out"],
+  ["ran out", "out"],
+  ["out of", "out"],
+  ["no", "out"],
+  ["need", "out"],
   ["कम", "running_out"],
   ["थोड़ा", "running_out"],
   ["थोड़ी", "running_out"],
@@ -99,7 +114,9 @@ const ACTION_WORDS: [string, NoteAction][] = [
   ["खराब", "spoiled"],
 ];
 
-const PHRASES = ACTION_WORDS.map(([p, a]) => ({ key: normalizeName(p).split(" ").filter(Boolean), action: a })).sort((x, y) => y.key.length - x.key.length);
+// English words that name the action before the item: "no paneer", "need milk", "out of rice".
+const BEFORE_ITEM = new Set(["no", "need", "out of", "low on"]);
+const PHRASES = ACTION_WORDS.map(([p, a]) => ({ key: normalizeName(p).split(" ").filter(Boolean), action: a, before: BEFORE_ITEM.has(p) })).sort((x, y) => y.key.length - x.key.length);
 
 const NUMBER_WORDS: Record<string, number> = { ek: 1, do: 2, teen: 3, char: 4, chaar: 4, paanch: 5, panch: 5, chhe: 6, che: 6, saat: 7, aath: 8, nau: 9, das: 10, dus: 10, एक: 1, दो: 2, तीन: 3, चार: 4, पांच: 5, पाँच: 5, dozen: 12, darjan: 12, adha: 0.5, aadha: 0.5 };
 const NUMBERS = new Map(Object.entries(NUMBER_WORDS).map(([w, n]) => [normalizeName(w), n]));
@@ -115,15 +132,15 @@ function numberAt(words: string[], i: number): number | null {
 }
 
 /** Find action phrases in a run of words. */
-function actionsIn(words: string[]): { action: NoteAction; at: number; len: number }[] {
+function actionsIn(words: string[]): { action: NoteAction; at: number; len: number; before: boolean }[] {
   const used = new Array(words.length).fill(false);
-  const out: { action: NoteAction; at: number; len: number }[] = [];
-  for (const { key, action } of PHRASES) {
+  const out: { action: NoteAction; at: number; len: number; before: boolean }[] = [];
+  for (const { key, action, before } of PHRASES) {
     for (let i = 0; i + key.length <= words.length; i++) {
       if (used.slice(i, i + key.length).some(Boolean)) continue;
       if (key.every((k, j) => words[i + j] === k)) {
         for (let j = 0; j < key.length; j++) used[i + j] = true;
-        out.push({ action, at: i, len: key.length });
+        out.push({ action, at: i, len: key.length, before });
       }
     }
   }
@@ -132,7 +149,9 @@ function actionsIn(words: string[]): { action: NoteAction; at: number; len: numb
 
 export function readNote(text: string, items: NamedItem[], homeNameWords: string[] = []): Reading {
   const words = normalizeName(text).split(" ").filter(Boolean);
-  const found = findItemsInText(text, items).map((f) => ({ ...f, len: f.matched.split(" ").length }));
+  // English plurals: "tomatoes", "onions", "potatoes" name the same thing.
+  const withPlurals = items.map((it) => ({ ...it, names: [...it.names, ...[it.name, ...it.names].filter((n) => /^[a-z]+$/i.test(n) && n.length > 2).flatMap((n) => [`${n}s`, `${n}es`])] }));
+  const found = findItemsInText(text, withPlurals).map((f) => ({ ...f, len: f.matched.split(" ").length }));
   const actions = actionsIn(words);
   const covered = new Array(words.length).fill(false);
   for (const f of found) for (let j = 0; j < f.len; j++) covered[f.at + j] = true;
@@ -157,8 +176,16 @@ export function readNote(text: string, items: NamedItem[], homeNameWords: string
       covered[p] = true;
     }
     if (words[f.at - 1] === normalizeName("dozen") || words[f.at - 1] === normalizeName("darjan")) amount = (amount ?? 1) * 12;
-    // The action word after the item, before the next item.
-    const act = actions.find((a) => a.at >= f.at + f.len && a.at < end);
+    // "no paneer", "need milk": the action said just before this item is for this item alone.
+    const pre = actions.find((a) => a.before && a.at + a.len === f.at - (amount !== null ? 1 : 0));
+    if (pre) {
+      for (const g of pendingGroup) unclear.push(g.item_id);
+      pendingGroup = [];
+      changes.push({ item_id: f.item, action: pre.action, amount: null });
+      continue;
+    }
+    // The action word after the item, before the next item; an English "before" word belongs to the next one.
+    const act = actions.find((a) => a.at >= f.at + f.len && a.at < end && !(a.before && k + 1 < found.length && a.at + a.len === found[k + 1]!.at));
     pendingGroup.push({ item_id: f.item, amount });
     if (act) {
       for (const g of pendingGroup) changes.push({ item_id: g.item_id, action: act.action, amount: act.action === "bought" ? g.amount : null });

@@ -74,9 +74,7 @@ interface Incoming {
 }
 
 export async function loadHomes(deps: Pick<BotDeps, "rpc">, ids: string[]): Promise<HomeFacts[]> {
-  const homes: HomeFacts[] = [];
-  for (const id of ids) homes.push(await deps.rpc<HomeFacts>("home_facts", { p_household: id }));
-  return homes;
+  return Promise.all(ids.map((id) => deps.rpc<HomeFacts>("home_facts", { p_household: id })));
 }
 
 // Each round takes at most one message per cook (the oldest), so her messages are
@@ -98,7 +96,10 @@ export async function processQueue(deps: BotDeps): Promise<number> {
         await deps.rpc("bot_finish_incoming", { p_message: m.id, p_status: "failed", p_error: String((e as Error)?.message ?? e).slice(0, 500) });
         if (m.attempts === 1 && m.type === "voice") {
           const home = await homeNameFor(deps, m.phone);
-          await deps.rpc("bot_queue_out", { p_phone: m.phone, p_body: `${home ? `*${home}*: aapka` : "Aapka"} voice note mil gaya. Thodi der mein samajh kar batate hain.` });
+          const body = home?.language === "en"
+            ? `${home.name ? `*${home.name}*: g` : "G"}ot your voice note. I'll understand it and reply in a little while.`
+            : `${home?.name ? `*${home.name}*: aapka` : "Aapka"} voice note mil gaya. Thodi der mein samajh kar batate hain.`;
+          await deps.rpc("bot_queue_out", { p_phone: m.phone, p_body: body });
         }
       }
     }
@@ -110,13 +111,13 @@ export async function processQueue(deps: BotDeps): Promise<number> {
 }
 
 /** The home she last wrote about, or her only home, for a message that has to go out before her note is read. */
-async function homeNameFor(deps: BotDeps, phone: string): Promise<string | null> {
+async function homeNameFor(deps: BotDeps, phone: string): Promise<{ name: string | null; language: string | null } | null> {
   try {
     const who = await deps.rpc<CookRow>("bot_cook", { p_phone: phone });
     const id = who.last_home?.household_id ?? (who.household_ids.length === 1 ? who.household_ids[0] : null);
-    if (!id) return null;
-    const [f] = await loadHomes(deps, [id]);
-    return f?.household.name ?? null;
+    const [f] = await loadHomes(deps, id ? [id] : who.household_ids.slice(0, 1));
+    if (!f) return null;
+    return { name: id ? f.household.name : null, language: f.cook?.language ?? null };
   } catch {
     return null;
   }
@@ -221,6 +222,9 @@ export async function carryOut(deps: Pick<BotDeps, "rpc" | "appUrl">, cookId: st
         break;
       case "leave":
         if (cookId) await deps.rpc("bot_leave", { p_cook: cookId, p_households: a.household_ids, p_date: a.date });
+        break;
+      case "language":
+        if (cookId) await deps.rpc("bot_set_language", { p_cook: cookId, p_language: a.language });
         break;
       case "event":
         await deps.rpc("bot_add_event", { p_household: a.household_id, p_kind: a.kind, p_title: a.title, p_body: a.body, p_dedupe: a.dedupe });

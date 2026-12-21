@@ -1,0 +1,240 @@
+// Every word the WhatsApp bot says to the cook, in the languages WhatsApp speaks.
+// Hinglish (Roman script) is the default. English is for a cook who asks for it, or
+// whose home picked it. Any other language the cook set in the app gets Hinglish here
+// until its WhatsApp words are written and checked.
+//
+// Rules for every phrase: short, kind ("ji" / "please"), never a gendered verb, and the
+// home's name is added by the caller, never here.
+
+import type { CookLanguage } from "../../../shared/src/index.ts";
+import { dayName, daysBetween, hindiDay, hindiDayName, mealWord } from "../days/days.ts";
+import type { IsoDate } from "../../../shared/src/index.ts";
+
+export type WaLanguage = "hinglish" | "en";
+
+/** The language WhatsApp writes in for a cook's chosen language. */
+export function waLanguage(l: CookLanguage | null | undefined): WaLanguage {
+  return l === "en" ? "en" : "hinglish";
+}
+
+export type Spice = "mild" | "medium" | "hot";
+
+export interface WaWords {
+  lang: WaLanguage;
+  and: string;
+  or: string;
+  yesNo: string[];
+  checkButtons: string[];
+  hello: string;
+  notLinked: string;
+  loginLink(homes: string, slot: string): string;
+  thanks: string;
+  consentThanks(names: string): string;
+  consentNoFirst: string;
+  consentNoLater(names: string): string;
+  consentFirst(homes: string, short: string): string;
+  consentLater(tag: string): string;
+  whatRanOut: string;
+  leaveAsk(day: string, names: string): string;
+  leaveNo(names: string): string;
+  leaveDone(names: string): string;
+  tellAgain: string;
+  whatMissing(hasList: boolean): string;
+  pickDone: string;
+  notUnderstoodExample: string;
+  thanksBack: string;
+  sorry: string;
+  help(short: string): string;
+  passedOn: string;
+  pickNotFound: string;
+  pickAdded(name: string): string;
+  anythingElse: string;
+  toldThanks: string;
+  whichHome(options: string): string;
+  checkQuestion(today: boolean, next: string | null): string;
+  readBack(lead: string, spoken: string): string;
+  readBackLead(day: string | null): string;
+  missingWord(low: boolean): string;
+  lowTag: string;
+  ok: string;
+  menuNotDecided: string;
+  cookedThanks: string;
+  added(things: string): string;
+  allGood: string;
+  notToday(meal: string): string;
+  todayUndecided(meal: string): string;
+  nothingToday: string;
+  arrived(things: string): string;
+  notArrived(things: string): string;
+  people(n: number, spice: Spice | null | undefined): string;
+  keepFood(n: number): string;
+  leftOut(things: string): string;
+  menuChanged: string;
+  today(meal: string): string;
+  /** "Kal dinner ke liye" and the day's name when it is tomorrow ("Guruvaar"). */
+  nextTitle(date: IsoDate, today: IsoDate, meal: string): { title: string; plain: string; day: string };
+  nextUndecided(plain: string, willTell: boolean): string;
+  nextChecked(plain: string, day: string, dishes: string, byFamily: boolean): string;
+  pickButton: string;
+  pickDoneRow: string;
+  day(date: IsoDate, today: IsoDate): string;
+  languageSet: string;
+}
+
+const SPICE_HI: Record<Spice, string> = { mild: "kam teekha", medium: "medium teekha", hot: "zyada teekha" };
+const SPICE_EN: Record<Spice, string> = { mild: "mild", medium: "medium spicy", hot: "extra spicy" };
+
+const lowerMeal = (m: string) => mealWord(m).toLowerCase();
+
+const hinglish: WaWords = {
+  lang: "hinglish",
+  and: "aur",
+  or: "ya",
+  yesNo: ["Haan ji", "Nahi"],
+  checkButtons: ["Haan ji", "Kuch kam hai"],
+  hello: "Namaste ji!",
+  notLinked: "Namaste ji! Yeh number abhi kisi ghar se juda nahi hai. Ghar walon se kahiye ki Sorted app mein aapka number jod dein.",
+  loginLink: (homes, slot) => `${homes} ke liye Sorted app ka link:\n${slot}\n15 minute tak chalega, sirf ek baar. Yeh link kisi aur ko mat bhejiye.`,
+  thanks: "Bahut dhanyavaad ji!",
+  consentThanks: (names) => `Bahut dhanyavaad ji! Ab se ghar pahunch kar bas ${names} likh dijiye.`,
+  consentNoFirst: "koi baat nahi ji. Jab chahein, *Haan* likh dijiye.",
+  consentNoLater: (names) => `Theek hai ji. ${names} ko kuch nahi bataya jayega.`,
+  consentFirst: (homes, short) =>
+    `Namaste ji! Main Sorted hoon. ${homes} ne aapko yahan joda hai.\n` +
+    `Har roz ghar pahunch kar bas *${short}* likh dijiye. Aaj kya banana hai aur kitna, yahin mil jayega. Agle din ka saamaan bhi ek baar dekh lijiye. Jo kam ho bata dijiye, ghar wale mangwa lenge. Phone karne ki zaroorat nahi padegi.\n\n` +
+    `Aapka number aur voice note sirf khane ke kaam ke liye rakhe jaate hain. Theek hai?\n\n_English chahiye to *English* likh dijiye._`,
+  consentLater: (tag) =>
+    `${tag} ne bhi aapko Sorted par joda hai. Wahan ka menu aur saamaan bhi yahin milega.\n` +
+    `Aapka number aur voice note sirf khane ke kaam ke liye rakhe jaate hain. ${tag} ke liye theek hai?`,
+  whatRanOut: "kya khatam hua hai? Likh kar ya bol kar bata dijiye.",
+  leaveAsk: (day, names) => `${day} chhutti? ${names} ko bata dein?`,
+  leaveNo: (names) => `Theek hai ji, ${names} ko kuch nahi bataya.`,
+  leaveDone: (names) => `Theek hai ji, ${names} ko bata diya. Aaram kijiye!`,
+  tellAgain: "koi baat nahi, phir se bata dijiye kya kam hai.",
+  whatMissing: (hasList) => `koi baat nahi. Kya kam hai? ${hasList ? "*Saamaan chuniye* dabakar chun lijiye, ya likh kar / bol kar bata dijiye." : "Likh kar ya bol kar bata dijiye."}`,
+  pickDone: "theek hai ji, ghar walon ko bata diya. Shukriya ji!",
+  notUnderstoodExample: "maaf kijiye, samajh nahi aaya. Aise likh dijiye: *paneer nahi hai, tamatar kam hai*.",
+  thanksBack: "shukriya ji 🙏",
+  sorry: "maaf kijiye, samajh nahi aaya.",
+  help: (short) => `maaf kijiye, samajh nahi aaya. Ghar pahunch kar bas *${short}* likh dijiye, menu mil jayega. Kuch kam ho to aise likh dijiye: *paneer nahi hai, tamatar kam hai*.`,
+  passedOn: "ghar walon ko bata diya hai.",
+  pickNotFound: "maaf kijiye, yeh nahi mila. Likh kar bata dijiye kya kam hai.",
+  pickAdded: (name) => `${name} ghar walon ko bhej diya.`,
+  anythingElse: "Aur kuch kam hai?",
+  toldThanks: "Woh dekh kar mangwa lenge, shukriya ji!",
+  whichHome: (options) => `Aaj kaun sa ghar? Number bhej dijiye:\n${options}`,
+  checkQuestion: (today, next) => (today ? (next ? `Aaj aur ${next} ka sab saamaan ghar mein hai?` : "Aaj ka sab saamaan ghar mein hai?") : next ? `${next[0]!.toUpperCase()}${next.slice(1)} ka sab saamaan ghar mein hai?` : "Kya sab saamaan ghar mein hai?"),
+  readBack: (lead, spoken) => `${lead}: ${spoken}. Sahi hai ji?`,
+  readBackLead: (day) => (day ? `${day[0]!.toUpperCase()}${day.slice(1)} ke liye` : "Aaj"),
+  missingWord: (low) => (low ? "kam" : "nahi"),
+  lowTag: " (kam)",
+  ok: "theek hai ji.",
+  menuNotDecided: "aaj ka menu abhi tay nahi hua.",
+  cookedThanks: "bahut shukriya ji!",
+  added: (things) => `${things} ghar walon ko bhej diya. Woh dekh kar mangwa lenge, shukriya ji!`,
+  allGood: "bahut accha, shukriya ji!",
+  notToday: (meal) => `*Aaj ${lowerMeal(meal)}*: aaj nahi banana hai.`,
+  todayUndecided: (meal) => `*Aaj ${lowerMeal(meal)}* abhi tay nahi hua. Jo ghar mein hai, usse bana lijiye.`,
+  nothingToday: "Aaj ke liye kuch tay nahi hua. Jo ghar mein hai, usse bana lijiye.",
+  arrived: (things) => `${things} aa gaya hai.`,
+  notArrived: (things) => `${things} abhi nahi aaya.`,
+  people: (n, spice) => `${n} log${spice ? `, ${SPICE_HI[spice]}` : ""}`,
+  keepFood: (n) => `${n} log ka khana alag rakh dijiye.`,
+  leftOut: (things) => ` (${things} nahi)`,
+  menuChanged: "maaf kijiye, aaj ka menu badla hai.",
+  today: (meal) => `Aaj ${lowerMeal(meal)}`,
+  nextTitle: (date, today, meal) => {
+    const day = hindiDay(date, today);
+    const plain = `${day[0]!.toUpperCase()}${day.slice(1)} ${lowerMeal(meal)}`;
+    return { title: `${plain} ke liye`, plain, day: day === "kal" ? hindiDayName(date) : "" };
+  },
+  nextUndecided: (plain, willTell) => `*${plain}* abhi tay nahi hua.${willTell ? " Ghar wale tay karenge to yahin bata denge." : ""}`,
+  nextChecked: (plain, day, dishes, byFamily) => `*${plain}*${day ? ` (${day})` : ""}: ${dishes}. ${byFamily ? "Ghar walon ne saamaan dekh liya hai." : "Saamaan pehle hi dekh liya gaya hai."}`,
+  pickButton: "Saamaan chuniye",
+  pickDoneRow: "Bas, itna hi",
+  day: (date, today) => hindiDay(date, today),
+  languageSet: "Theek hai ji, ab se Hinglish mein likhenge.",
+};
+
+/** "today", "tomorrow", or the day's name. */
+function enDay(date: IsoDate, today: IsoDate): string {
+  const diff = daysBetween(today, date);
+  return diff === 0 ? "today" : diff === 1 ? "tomorrow" : dayName(date);
+}
+const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
+
+const en: WaWords = {
+  lang: "en",
+  and: "and",
+  or: "or",
+  yesNo: ["Yes", "No"],
+  checkButtons: ["Yes, all there", "Something's missing"],
+  hello: "Namaste!",
+  notLinked: "Namaste! This number isn't linked to a home yet. Please ask the family to add your number in the Sorted app.",
+  loginLink: (homes, slot) => `Your Sorted app link for ${homes}:\n${slot}\nIt works for 15 minutes, once only. Please don't send this link to anyone else.`,
+  thanks: "Thank you so much!",
+  consentThanks: (names) => `Thank you so much! From now on, when you reach the home just send ${names}.`,
+  consentNoFirst: "no problem. Whenever you're ready, just send *Yes*.",
+  consentNoLater: (names) => `Okay. ${names} won't be told anything.`,
+  consentFirst: (homes, short) =>
+    `Namaste! I'm Sorted. ${homes} added you here.\n` +
+    `Every day when you reach the home, just send *${short}*. You'll get what to cook today and how much. Please also check the things for the next day. Tell me what's missing and the family will order it. No need to phone anyone.\n\n` +
+    `Your number and voice notes are kept only for the cooking. Is that okay?`,
+  consentLater: (tag) =>
+    `${tag} has also added you on Sorted. You'll get their menu and shopping here too.\n` +
+    `Your number and voice notes are kept only for the cooking. Is that okay for ${tag}?`,
+  whatRanOut: "what has run out? Please type it or send a voice note.",
+  leaveAsk: (day, names) => `Day off ${day}? Shall I tell ${names}?`,
+  leaveNo: (names) => `Okay, I haven't told ${names} anything.`,
+  leaveDone: (names) => `Okay, I've told ${names}. Take rest!`,
+  tellAgain: "no problem, please tell me again what's missing.",
+  whatMissing: (hasList) => `no problem. What's missing? ${hasList ? "Tap *Choose items* to pick, or type it / send a voice note." : "Please type it or send a voice note."}`,
+  pickDone: "okay, I've told the family. Thank you!",
+  notUnderstoodExample: "sorry, I didn't understand. Please write it like this: *no paneer, tomatoes low*.",
+  thanksBack: "thank you 🙏",
+  sorry: "sorry, I didn't understand.",
+  help: (short) => `sorry, I didn't understand. When you reach the home, just send *${short}* to get the menu. If something's missing, write it like this: *no paneer, tomatoes low*.`,
+  passedOn: "I've told the family.",
+  pickNotFound: "sorry, I couldn't find that. Please type what's missing.",
+  pickAdded: (name) => `I've sent ${name} to the family.`,
+  anythingElse: "Anything else missing?",
+  toldThanks: "They'll check and order it, thank you!",
+  whichHome: (options) => `Which home today? Please send the number:\n${options}`,
+  checkQuestion: (today, next) => (today ? (next ? `Is everything for today and ${next} at home?` : "Is everything for today at home?") : next ? `Is everything for ${next} at home?` : "Is everything at home?"),
+  readBack: (lead, spoken) => `${lead}: ${spoken}. Is that right?`,
+  readBackLead: (day) => (day ? `For ${day}` : "Today"),
+  missingWord: (low) => (low ? "low" : "missing"),
+  lowTag: " (low)",
+  ok: "okay.",
+  menuNotDecided: "today's menu isn't decided yet.",
+  cookedThanks: "thank you so much!",
+  added: (things) => `I've sent ${things} to the family. They'll check and order it, thank you!`,
+  allGood: "very good, thank you!",
+  notToday: (meal) => `*Today's ${lowerMeal(meal)}*: no cooking today.`,
+  todayUndecided: (meal) => `*Today's ${lowerMeal(meal)}* isn't decided yet. Please make something with what's at home.`,
+  nothingToday: "Nothing is decided for today. Please make something with what's at home.",
+  arrived: (things) => `${things} has come.`,
+  notArrived: (things) => `${things} hasn't come yet.`,
+  people: (n, spice) => `${n} people${spice ? `, ${SPICE_EN[spice]}` : ""}`,
+  keepFood: (n) => `Please keep food aside for ${n}.`,
+  leftOut: (things) => ` (no ${things})`,
+  menuChanged: "sorry, today's menu has changed.",
+  today: (meal) => `Today's ${lowerMeal(meal)}`,
+  nextTitle: (date, today, meal) => {
+    const day = enDay(date, today);
+    const plain = day === "today" ? `Today's ${lowerMeal(meal)}` : day === "tomorrow" ? `Tomorrow's ${lowerMeal(meal)}` : `${day}'s ${lowerMeal(meal)}`;
+    return { title: `For ${plain.charAt(0).toLowerCase()}${plain.slice(1)}`, plain, day: day === "tomorrow" ? dayName(date) : "" };
+  },
+  nextUndecided: (plain, willTell) => `*${plain}* isn't decided yet.${willTell ? " I'll tell you here when the family decides." : ""}`,
+  nextChecked: (plain, day, dishes, byFamily) => `*${plain}*${day ? ` (${day})` : ""}: ${dishes}. ${byFamily ? "The family has already checked the things." : "The things are already checked."}`,
+  pickButton: "Choose items",
+  pickDoneRow: "That's all",
+  day: (date, today) => enDay(date, today),
+  languageSet: "Okay, I'll write in English from now on.",
+};
+
+export function waWords(l: CookLanguage | WaLanguage | null | undefined): WaWords {
+  return l === "en" ? en : hinglish;
+}
+
+export { cap as capitalFirst };

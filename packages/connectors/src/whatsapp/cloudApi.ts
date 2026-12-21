@@ -84,6 +84,24 @@ export function parseWebhook(body: unknown): { messages: IncomingMessage[]; stat
   return { messages, statuses };
 }
 
+/**
+ * Marks her message read and shows "typing…" in her chat at once, until the reply goes out (or 25
+ * seconds pass). Best effort: a failure here never stops the reply.
+ */
+export async function showTyping(c: WhatsAppConfig, waMessageId: string): Promise<boolean> {
+  const f = c.fetch ?? fetch;
+  try {
+    const res = await f(`${graph(c)}/${c.phoneNumberId}/messages`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${c.token}`, "content-type": "application/json" },
+      body: JSON.stringify({ messaging_product: "whatsapp", status: "read", message_id: waMessageId, typing_indicator: { type: "text" } }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function sendText(c: WhatsAppConfig, toPhone: string, body: string): Promise<{ ok: true; wa_id: string } | { ok: false; error: string; outside_window: boolean }> {
   const f = c.fetch ?? fetch;
   const res = await f(`${graph(c)}/${c.phoneNumberId}/messages`, {

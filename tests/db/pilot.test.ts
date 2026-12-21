@@ -132,7 +132,7 @@ describe("the cook's visit on WhatsApp", () => {
   });
 
   it("'paneer nahi hai': on the list and in the family's updates the same minute, and she is told what was added", async () => {
-    expect(await cookSays("paneer nahi hai, tamatar thoda hai")).toEqual(["*Sharma ghar*: paneer aur tamatar (kam) list mein daal diya hai. Ghar walon ko bata diya, shukriya ji!"]);
+    expect(await cookSays("paneer nahi hai, tamatar thoda hai")).toEqual(["*Sharma ghar*: paneer aur tamatar (kam) ghar walon ko bhej diya. Woh dekh kar mangwa lenge, shukriya ji!"]);
     const f = await facts();
     expect(f.list.map((r) => [r.name, r.status, r.for_date, r.for_meals, r.source])).toEqual([
       // Tomato is in today's aloo gobi, so it is needed today; paneer only tomorrow.
@@ -141,7 +141,7 @@ describe("the cook's visit on WhatsApp", () => {
     ]);
     expect(f.list[1]!.needed_by).not.toBeNull();
     expect(f.events[0]!.title).toMatch(/^Rekha checked today's and \w+'s food$/);
-    expect(f.events[0]!.body).toMatch(/^Needed today: Tomato \(running low\)\. Needed for \w+: Paneer\. Buy by \w{3} 10:30 AM\. It's on your list\.$/);
+    expect(f.events[0]!.body).toMatch(/^Needed today: Tomato \(running low\)\. Needed for \w+: Paneer\. Buy by \w{3} 10:30 AM\. Approve it on Home and it goes into the Zepto cart\.$/);
     const card = homeSummary(f, new Date()).today; // today's meals are with Rekha
     expect(card.map((c) => c.state)).toEqual(["with_cook", "with_cook"]);
   });
@@ -176,7 +176,7 @@ describe("the cook's visit on WhatsApp", () => {
     await flushOutgoing(deps);
     expect(outbox.slice(before)).toMatchObject([{ body: "*Sharma ghar*: kya kam hai?", list }]);
     // and her tap comes back as the row's id
-    expect(await cookSays("sorted:miss:rajma")).toEqual(["*Sharma ghar*: rajma list mein daal diya hai. Ghar walon ko bata diya, shukriya ji!"]);
+    expect(await cookSays("sorted:miss:rajma")).toEqual(["*Sharma ghar*: rajma ghar walon ko bhej diya. Woh dekh kar mangwa lenge, shukriya ji!"]);
   });
 
   it("Shuru locks today's food for the family", async () => {
