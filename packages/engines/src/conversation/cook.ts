@@ -964,6 +964,15 @@ function missingFrom(input: CookInput, f: HomeFacts, listing: boolean): Missing[
     if (c.action === "out" || c.action === "spoiled") found.push({ item_id: c.item_id, name: names.get(c.item_id) ?? fromId(c.item_id), status: "out" });
     else if (c.action === "running_out" || c.action === "some") found.push({ item_id: c.item_id, name: names.get(c.item_id) ?? fromId(c.item_id), status: "low" });
   }
+  // A plain "dal" means the dal in this home's food, when there is exactly one ("dal khatam" in a home cooking dal tadka is toor dal).
+  const said = clean(input.text);
+  if (/(^| )(dal|daal)( |$)/.test(said) && /(^| )(khatam|nahi|nahin|kam|thoda|thodi|less|low|chahiye|missing|finished|out)( |$)/.test(said)) {
+    const dals = [...new Set(f.meals.flatMap((m) => m.dishes.flatMap((d) => d.ingredients)).map((i) => i.item_id).filter((id): id is string => !!id && /_dal$/.test(id)))];
+    if (dals.length === 1 && !found.some((x) => x.item_id === dals[0])) {
+      const low = /(^| )(kam|thoda|thodi|less|low)( |$)/.test(said);
+      found.push({ item_id: dals[0]!, name: names.get(dals[0]!) ?? fromId(dals[0]!), status: low ? "low" : "out" });
+    }
+  }
   // Asked "what's missing?", a bare list of items means they are missing.
   if (listing) for (const id of reading.unclear_items) if (!found.some((x) => x.item_id === id)) found.push({ item_id: id, name: names.get(id) ?? fromId(id), status: "out" });
   if (!found.length && !input.ai_reading && input.ai_available && reading.leftover_words) return "ask_ai";
