@@ -20,7 +20,10 @@ export interface WhichHomeFacts {
 
 export type WhichHomeDecision =
   | { kind: "home"; link_id: string; because: "named" | "open_conversation" | "time_slot" | "only_home" }
-  | { kind: "ask"; options: { number: number; link_id: string; name: string }[] }
+  // same_name: her message named several homes equally well ("Test 3397" and "test-3397"); options are only those.
+  | { kind: "ask"; because: "same_name" | "unknown"; options: { number: number; link_id: string; name: string }[] }
+  // She wrote a home's name with more to it than any of hers: "Test-3397" when only "Test home" is linked to her.
+  | { kind: "unknown_name"; said: string }
   | { kind: "no_homes" };
 
 /** Words that usually trail a home's name and can be left out when she says it. */
@@ -31,6 +34,39 @@ function nameTokens(name: string): string[] {
     .toLowerCase()
     .split(/[\s,.:;!?'"()-]+/)
     .filter((t) => t.length >= 3 && !HOME_WORDS.includes(t));
+}
+
+const plain = (s: string) => s.toLowerCase().normalize("NFC").replace(/\s+/g, " ").trim();
+
+/** Her whole message is this home's name, letter for letter, with or without "ghar" (what the family's WhatsApp link types for her). */
+function isExactName(message: string, name: string): boolean {
+  const said = plain(message);
+  return said === plain(name) || said === plain(name).replace(/ (ghar|home|house|family)$/, "");
+}
+
+/**
+ * "Test-3397" or "Sharma 2" is a longer name than "Test home" or "Sharma ghar", so it is not that home.
+ * Only when the extra part has a number in it or is joined on with a dash: "Sharma ka menu" still means Sharma.
+ */
+function saysMoreThan(message: string, name: string): boolean {
+  const own = new Set([...plain(name).split(/[\s,.:;!?'"()-]+/), ...HOME_WORDS]);
+  let extra = false;
+  for (const chunk of plain(message).split(/[\s,.:;!?'"()]+/).filter(Boolean)) {
+    const parts = chunk.split("-").filter(Boolean);
+    const joined = parts.length > 1 && parts.some((p) => own.has(p));
+    for (const p of parts) {
+      if (own.has(p)) continue;
+      if (!joined && !/\d/.test(p)) return false; // an ordinary word: she is saying something about the home
+      extra = true;
+    }
+  }
+  return extra;
+}
+
+function askAbout(homes: CookHome[], because: "same_name" | "unknown"): WhichHomeDecision {
+  // In visit order.
+  const ordered = [...homes].sort((a, b) => (a.slot_start ?? "99").localeCompare(b.slot_start ?? "99"));
+  return { kind: "ask", because, options: ordered.map((h, i) => ({ number: i + 1, link_id: h.link_id, name: h.name })) };
 }
 
 function toMinutes(hhmm: string): number {
@@ -85,8 +121,17 @@ export function whichHome(f: WhichHomeFacts): WhichHomeDecision {
   });
   // "Test 3397" names both "Test home" (one word) and "Test 3397" (two): the fuller name wins.
   const most = Math.max(0, ...matched.map((h) => nameTokens(h.name).length));
-  const named = matched.filter((h) => nameTokens(h.name).length === most);
+  const fullest = matched.filter((h) => nameTokens(h.name).length === most);
+  const named = fullest.filter((h) => !saysMoreThan(f.message, h.name));
+  if (fullest.length && !named.length) return { kind: "unknown_name", said: f.message.trim() };
   if (named.length === 1) return { kind: "home", link_id: named[0]!.link_id, because: "named" };
+  // "Test 3397" and "test-3397" are the same words: the one written exactly as she wrote it, or we ask.
+  // Never the conversation before it: that would answer with another home's food.
+  if (named.length > 1) {
+    const exact = named.filter((h) => isExactName(f.message, h.name));
+    if (exact.length === 1) return { kind: "home", link_id: exact[0]!.link_id, because: "named" };
+    return askAbout(named, "same_name");
+  }
 
   // 2. The conversation already open.
   if (f.openConversationLinkId && f.homes.some((h) => h.link_id === f.openConversationLinkId)) {
@@ -100,10 +145,5 @@ export function whichHome(f: WhichHomeFacts): WhichHomeDecision {
   // 4. She has only one home.
   if (f.homes.length === 1) return { kind: "home", link_id: f.homes[0]!.link_id, because: "only_home" };
 
-  // Otherwise ask, in visit order.
-  const ordered = [...f.homes].sort((a, b) => (a.slot_start ?? "99").localeCompare(b.slot_start ?? "99"));
-  return {
-    kind: "ask",
-    options: ordered.map((h, i) => ({ number: i + 1, link_id: h.link_id, name: h.name })),
-  };
+  return askAbout(f.homes, "unknown");
 }

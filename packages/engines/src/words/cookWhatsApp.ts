@@ -55,6 +55,8 @@ export interface WaWords {
   anythingElse: string;
   toldThanks: string;
   whichHome(options: string): string;
+  /** She named a home that isn't linked to her number. */
+  homeNotLinked(said: string): string;
   checkQuestion(today: boolean, next: string | null): string;
   readBack(lead: string, spoken: string): string;
   readBackLead(day: string | null): string;
@@ -130,6 +132,7 @@ const hinglish: WaWords = {
   pickNoted: (name) => `${name} likh liya.`,
   anythingElse: "Aur kuch kam hai? Phir se chuniye, ya sabse upar *Bas, itna hi* dabaiye.",
   toldThanks: "Woh dekh kar mangwa lenge, shukriya ji!",
+  homeNotLinked: (said) => `*${said}* aapke number se juda nahi hai. Ghar walon se kahiye ki app mein aapka yeh number jod dein.`,
   whichHome: (options) => `Kaun sa ghar? Ghar ka naam likh dijiye (ya number):\n${options}`,
   checkQuestion: (today, next) => (today ? (next ? `Aaj aur ${next} ka sab saamaan ghar mein hai?` : "Aaj ka sab saamaan ghar mein hai?") : next ? `${next[0]!.toUpperCase()}${next.slice(1)} ka sab saamaan ghar mein hai?` : "Kya sab saamaan ghar mein hai?"),
   readBack: (lead, spoken) => `${lead}: ${spoken}. Sahi hai ji?`,
@@ -211,6 +214,7 @@ const en: WaWords = {
   pickNoted: (name) => `Noted ${name}.`,
   anythingElse: "Anything else? Choose again, or tap *That's all* at the top.",
   toldThanks: "They'll check and order it, thank you!",
+  homeNotLinked: (said) => `*${said}* isn't linked to your number. Please ask the family to add this number in their app.`,
   whichHome: (options) => `Which home? Please type its name (or the number):\n${options}`,
   checkQuestion: (today, next) => (today ? (next ? `Is everything for today and ${next} at home?` : "Is everything for today at home?") : next ? `Is everything for ${next} at home?` : "Is everything at home?"),
   readBack: (lead, spoken) => `${lead}: ${spoken}. Is that right?`,
