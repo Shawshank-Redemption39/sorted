@@ -6,7 +6,9 @@ import { downloadMedia, sendButtons, sendList, sendText, type WhatsAppConfig } f
 import { transcribe } from "../../../packages/connectors/src/speech/sarvam.ts";
 import { transcribeWithGroq } from "../../../packages/connectors/src/speech/groq.ts";
 import { readNoteWithAi, readNoteWithGroq, readNoteWithSarvam } from "../../../packages/connectors/src/ai/readNote.ts";
+import { addFeedbackToNotion } from "../../../packages/connectors/src/notion/feedback.ts";
 import type { BotDeps, CatalogItem } from "./bot.ts";
+import type { FeedbackDeps } from "./feedback.ts";
 import { PASTE_REDIRECT, type ZeptoDeps } from "./zepto.ts";
 
 declare const Deno: { env: { get(k: string): string | undefined } };
@@ -88,6 +90,22 @@ export function zeptoDeps(): ZeptoDeps {
     tokenKey: env("ZEPTO_TOKEN_KEY") ?? "",
     redirectUri: env("ZEPTO_REDIRECT_URI") || PASTE_REDIRECT,
     mcpUrl: env("ZEPTO_MCP_URL") || undefined,
+    log: (...a) => console.error(...a),
+  };
+}
+
+/** Feedback about the app, on its way to the team's Notion table. Null until NOTION_TOKEN is set: notes then wait. */
+export function feedbackDeps(): FeedbackDeps | null {
+  const token = env("NOTION_TOKEN");
+  if (!token) return null;
+  const db = serverClient();
+  return {
+    async rpc(fn, args) {
+      const { data, error } = await db.rpc(fn, args);
+      if (error) throw new Error(`${fn}: ${error.message}`);
+      return data;
+    },
+    add: (note) => addFeedbackToNotion(token, note),
     log: (...a) => console.error(...a),
   };
 }

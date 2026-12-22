@@ -14,6 +14,7 @@ name: Deploy WhatsApp bot to Supabase
 #              WHATSAPP_VERIFY_TOKEN  any long random text; type the same into Meta's webhook form
 #              SARVAM_API_KEY         for voice notes (optional)
 #              ANTHROPIC_API_KEY      reads notes the rules can't (optional)
+#              NOTION_TOKEN           sends app feedback to the private Notion table (optional: notes wait until it is set)
 #   Variables: ZEPTO_REDIRECT_URI     where Zepto sends people back after sign-in. Set it to
 #                                     https://<project>.supabase.co/functions/v1/zepto/return once Zepto has
 #                                     allowed that address. Until then leave it unset: people paste the address back.
@@ -71,6 +72,7 @@ jobs:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           # Where the app is published: the cook's "WhatsApp se login" link opens it.
           ZEPTO_REDIRECT_URI: ${{ vars.ZEPTO_REDIRECT_URI }}
           ZEPTO_TOKEN_KEY: ${{ secrets.ZEPTO_TOKEN_KEY }}
@@ -91,7 +93,7 @@ jobs:
           echo "::add-mask::$ZEPTO_TOKEN_KEY"
           umask 077
           f=$(mktemp)
-          for k in WHATSAPP_TOKEN WHATSAPP_PHONE_NUMBER_ID WHATSAPP_APP_SECRET WHATSAPP_VERIFY_TOKEN GROQ_API_KEY SARVAM_API_KEY ANTHROPIC_API_KEY WORKER_SECRET APP_URL ZEPTO_TOKEN_KEY ZEPTO_REDIRECT_URI; do
+          for k in WHATSAPP_TOKEN WHATSAPP_PHONE_NUMBER_ID WHATSAPP_APP_SECRET WHATSAPP_VERIFY_TOKEN GROQ_API_KEY SARVAM_API_KEY ANTHROPIC_API_KEY NOTION_TOKEN WORKER_SECRET APP_URL ZEPTO_TOKEN_KEY ZEPTO_REDIRECT_URI; do
             [ -n "${!k}" ] && printf '%s=%s\n' "$k" "${!k}" >> "$f"
           done
           supabase secrets set --remote="$REF" --yes --env-file "$f" > /dev/null

@@ -1,8 +1,11 @@
 // Feedback about the app on a real database: a member's note is saved with their home and the
 // screen, they can read it back, and no other home, signed-out visitor or cook can read it.
+// Then its trip to Notion, with a pretend Notion.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type pg from "pg";
-import { anon, as, freshDatabase, newPhone, refused } from "./helpers.ts";
+import { addFeedbackToNotion } from "../../packages/connectors/src/notion/feedback.ts";
+import { forwardFeedback, type FeedbackDeps } from "../../supabase/functions/_shared/feedback.ts";
+import { anon, as, freshDatabase, newPhone, refused, service } from "./helpers.ts";
 
 let db: pg.Client;
 const priya = newPhone(); // admin, Sharma ghar
@@ -54,5 +57,57 @@ describe("app feedback", () => {
 
   it("an empty note is refused", async () => {
     await refused(db, priya, "select public.send_app_feedback($1, '/', '   ')", [sharma]);
+  });
+});
+
+describe("feedback to Notion", () => {
+  let status = 200;
+  const bodies: any[] = [];
+  const notion = (async (_url: string, init: RequestInit) => {
+    if (status === 200) bodies.push(JSON.parse(init.body as string));
+    return new Response("{}", { status });
+  }) as unknown as typeof fetch;
+  const deps: FeedbackDeps = {
+    rpc: async (fn, args) => {
+      const names = Object.keys(args).map((k, i) => `${k} => $${i + 1}`).join(", ");
+      return (await as(db, service, `select public.${fn}(${names}) as r`, Object.values(args)))[0].r;
+    },
+    add: (note) => addFeedbackToNotion("ntn_test", note, { fetch: notion }),
+    log: () => {},
+  };
+
+  it("a note Notion refuses is kept, and goes across on a later try", async () => {
+    status = 503;
+    expect(await forwardFeedback(deps)).toEqual({ sent: 0, failed: 1 });
+    status = 200;
+    // Held for five minutes, so an overlapping run cannot send it twice.
+    expect(await forwardFeedback(deps)).toEqual({ sent: 0, failed: 0 });
+    await db.query("update public.app_feedback set tried_at = now() - interval '6 minutes'");
+    expect(await forwardFeedback(deps)).toEqual({ sent: 1, failed: 0 });
+    const p = bodies[0].properties;
+    expect(p.Feedback.title[0].text.content).toBe("The save button is hard to find");
+    expect([p.Home, p.From, p.Screen].map((x) => x.rich_text[0].text.content)).toEqual(["Sharma ghar", "Priya", "/pick"]);
+  });
+
+  it("a note goes across only once", async () => {
+    await db.query("update public.app_feedback set tried_at = now() - interval '6 minutes'");
+    expect(await forwardFeedback(deps)).toEqual({ sent: 0, failed: 0 });
+    expect(bodies).toHaveLength(1);
+  });
+
+  it("the longest note, all emoji, arrives whole in pieces Notion accepts", async () => {
+    const long = "\u{1F35B}".repeat(2000);
+    await as(db, priya, "select public.send_app_feedback($1, '/', $2)", [sharma, long]);
+    expect(await forwardFeedback(deps)).toEqual({ sent: 1, failed: 0 });
+    const title = bodies[1].properties.Feedback.title.map((t: any) => t.text.content);
+    expect(title.join("")).toBe(long);
+    expect(Math.max(...title.map((t: string) => t.length))).toBeLessThanOrEqual(2000);
+  });
+
+  it("the app cannot call the worker's functions", async () => {
+    for (const who of [anon, priya]) {
+      await refused(db, who, "select public.feedback_srv_take(10)");
+      await refused(db, who, "select public.feedback_srv_sent(gen_random_uuid())");
+    }
   });
 });
