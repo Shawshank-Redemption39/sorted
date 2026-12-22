@@ -34,6 +34,7 @@ export interface WaWords {
   consentNoLater(names: string): string;
   consentFirst(homes: string, short: string): string;
   consentLater(tag: string): string;
+  switchedHome(before: string, now: string): string;
   whatRanOut: string;
   leaveAsk(day: string, names: string): string;
   leaveNo(names: string): string;
@@ -106,6 +107,7 @@ const hinglish: WaWords = {
     `Namaste ji! Main Sorted hoon. ${homes} ne aapko yahan joda hai.\n` +
     `Har roz ghar pahunch kar bas *${short}* likh dijiye. Aaj kya banana hai aur kitna, yahin mil jayega. Agle din ka saamaan bhi ek baar dekh lijiye. Jo kam ho bata dijiye, ghar wale mangwa lenge. Phone karne ki zaroorat nahi padegi.\n\n` +
     `Aapka number aur voice note sirf khane ke kaam ke liye rakhe jaate hain. Theek hai?\n\n_English chahiye to *English* likh dijiye._`,
+  switchedHome: (before, now) => `*${before}* ki baat band. Ab sirf *${now}* ki baat:`,
   consentLater: (tag) =>
     `${tag} ne bhi aapko Sorted par joda hai. Wahan ka menu aur saamaan bhi yahin milega.\n` +
     `Aapka number aur voice note sirf khane ke kaam ke liye rakhe jaate hain. ${tag} ke liye theek hai?`,
@@ -114,7 +116,7 @@ const hinglish: WaWords = {
   leaveNo: (names) => `Theek hai ji, ${names} ko kuch nahi bataya.`,
   leaveDone: (names) => `Theek hai ji, ${names} ko bata diya. Aaram kijiye!`,
   tellAgain: "koi baat nahi, phir se bata dijiye kya kam hai.",
-  whatMissing: (hasList) => `koi baat nahi. Kya kam hai? ${hasList ? "*Saamaan chuniye* dabakar chun lijiye, ya likh kar / bol kar bata dijiye." : "Likh kar ya bol kar bata dijiye."}`,
+  whatMissing: (hasList) => `koi baat nahi. Kya kam hai? ${hasList ? "*Saamaan chuniye* dabakar ek-ek karke chuniye, ya sab ek saath likh / bol dijiye (jaise: paneer, tamatar, pyaz)." : "Sab ek saath likh ya bol dijiye (jaise: paneer, tamatar, pyaz)."}`,
   pickDone: "theek hai ji, ghar walon ko bata diya. Shukriya ji!",
   notUnderstoodExample: "maaf kijiye, samajh nahi aaya. Aise likh dijiye: *paneer nahi hai, tamatar kam hai*.",
   thanksBack: "shukriya ji 🙏",
@@ -126,9 +128,9 @@ const hinglish: WaWords = {
   pickNotFound: "maaf kijiye, yeh nahi mila. Likh kar bata dijiye kya kam hai.",
   pickAdded: (name) => `${name} ghar walon ko bhej diya.`,
   pickNoted: (name) => `${name} likh liya.`,
-  anythingElse: "Aur kuch kam hai?",
+  anythingElse: "Aur kuch kam hai? Phir se chuniye, ya sabse upar *Bas, itna hi* dabaiye.",
   toldThanks: "Woh dekh kar mangwa lenge, shukriya ji!",
-  whichHome: (options) => `Aaj kaun sa ghar? Number bhej dijiye:\n${options}`,
+  whichHome: (options) => `Kaun sa ghar? Ghar ka naam likh dijiye (ya number):\n${options}`,
   checkQuestion: (today, next) => (today ? (next ? `Aaj aur ${next} ka sab saamaan ghar mein hai?` : "Aaj ka sab saamaan ghar mein hai?") : next ? `${next[0]!.toUpperCase()}${next.slice(1)} ka sab saamaan ghar mein hai?` : "Kya sab saamaan ghar mein hai?"),
   readBack: (lead, spoken) => `${lead}: ${spoken}. Sahi hai ji?`,
   readBackLead: (day) => (day ? `${day[0]!.toUpperCase()}${day.slice(1)} ke liye` : "Aaj"),
@@ -186,6 +188,7 @@ const en: WaWords = {
     `Namaste! I'm Sorted. ${homes} added you here.\n` +
     `Every day when you reach the home, just send *${short}*. You'll get what to cook today and how much. Please also check the things for the next day. Tell me what's missing and the family will order it. No need to phone anyone.\n\n` +
     `Your number and voice notes are kept only for the cooking. Is that okay?`,
+  switchedHome: (before, now) => `Done with *${before}*. Now only *${now}*:`,
   consentLater: (tag) =>
     `${tag} has also added you on Sorted. You'll get their menu and shopping here too.\n` +
     `Your number and voice notes are kept only for the cooking. Is that okay for ${tag}?`,
@@ -194,7 +197,7 @@ const en: WaWords = {
   leaveNo: (names) => `Okay, I haven't told ${names} anything.`,
   leaveDone: (names) => `Okay, I've told ${names}. Take rest!`,
   tellAgain: "no problem, please tell me again what's missing.",
-  whatMissing: (hasList) => `no problem. What's missing? ${hasList ? "Tap *Choose items* to pick, or type it / send a voice note." : "Please type it or send a voice note."}`,
+  whatMissing: (hasList) => `no problem. What's missing? ${hasList ? "Tap *Choose items* to pick them one by one, or type / say them all at once (like: paneer, tomato, onion)." : "Type or say them all at once (like: paneer, tomato, onion)."}`,
   pickDone: "okay, I've told the family. Thank you!",
   notUnderstoodExample: "sorry, I didn't understand. Please write it like this: *no paneer, tomatoes low*.",
   thanksBack: "thank you 🙏",
@@ -206,9 +209,9 @@ const en: WaWords = {
   pickNotFound: "sorry, I couldn't find that. Please type what's missing.",
   pickAdded: (name) => `I've sent ${name} to the family.`,
   pickNoted: (name) => `Noted ${name}.`,
-  anythingElse: "Anything else missing?",
+  anythingElse: "Anything else? Choose again, or tap *That's all* at the top.",
   toldThanks: "They'll check and order it, thank you!",
-  whichHome: (options) => `Which home today? Please send the number:\n${options}`,
+  whichHome: (options) => `Which home? Please type its name (or the number):\n${options}`,
   checkQuestion: (today, next) => (today ? (next ? `Is everything for today and ${next} at home?` : "Is everything for today at home?") : next ? `Is everything for ${next} at home?` : "Is everything at home?"),
   readBack: (lead, spoken) => `${lead}: ${spoken}. Is that right?`,
   readBackLead: (day) => (day ? `For ${day}` : "Today"),

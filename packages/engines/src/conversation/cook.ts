@@ -460,8 +460,10 @@ function consentStep(input: CookInput, agreed: HomeFacts[], pending: HomeFacts[]
     const byId = new Map(nowAgreed.map((h) => [h.household.id, h]));
     const lastHome = input.last_home && now.getTime() - Date.parse(input.last_home.at) < QUESTION_LIFETIME_MS ? input.last_home.household_id : null;
     const which = whichHome({ message: input.text, homes: cookHomes(nowAgreed), openConversationLinkId: lastHome, now: ist(now).time });
-    const resolved = which.kind === "home" ? byId.get(which.link_id) ?? null : null;
-    const home = resolved ?? (nowAgreed.length === 1 ? nowAgreed[0]! : null);
+    const resolved = which.kind === "home" && (which.because !== "time_slot" || nowAgreed.length === 1) ? byId.get(which.link_id) ?? null : null;
+    // Her Haan for one home she just named: that home's visit, never the one she talked about before.
+    const named = open?.type === "consent" && open.household_ids?.length === 1 ? byId.get(open.household_ids[0]!) ?? null : null;
+    const home = named ?? resolved ?? (nowAgreed.length === 1 ? nowAgreed[0]! : null);
     // She tapped "WhatsApp se login" before saying Haan: after her Haan, the link she asked for.
     if (open?.type === "consent" && open.then_login) {
       return out(
@@ -532,12 +534,17 @@ function decideForHomes(input: CookInput): CookDecision {
   const lastHome = input.last_home && now.getTime() - Date.parse(input.last_home.at) < QUESTION_LIFETIME_MS ? input.last_home.household_id : null;
   const which = whichHome({ message: input.text, homes: cookHomes(homes), openConversationLinkId: questionHome(open) ?? lastHome, now: ist(now).time });
   const named = which.kind === "home" && which.because === "named" ? byId.get(which.link_id) ?? null : null;
-  const resolved = which.kind === "home" ? byId.get(which.link_id) ?? null : null;
+  // A home is never guessed from the time of day: with two homes she names the one she means.
+  const guessed = which.kind === "home" && which.because === "time_slot" && homes.length > 1;
+  const resolved = which.kind === "home" && !guessed ? byId.get(which.link_id) ?? null : null;
 
   // She names a home, or says hello: the visit reply for that home.
   if (named && (intent.kind === "free" || intent.kind === "menu")) {
     const v = visitReply(named, now);
-    return out(v.replies, v.actions, v.question ?? null, named.household.id);
+    // One home at a time: naming another home closes the one she was talking about.
+    const before = lastHome && lastHome !== named.household.id ? byId.get(lastHome) ?? null : null;
+    const replies = before ? [{ household_id: null, body: W(named).switchedHome(shortName(before), shortName(named)) }, ...v.replies] : v.replies;
+    return out(replies, v.actions, v.question ?? null, named.household.id);
   }
 
   // Buttons and short commands work at any time.
@@ -680,7 +687,7 @@ function decideForHomes(input: CookInput): CookDecision {
 
   // Hello, or the home's name: the visit for her home.
   if (intent.kind === "menu" || intent.kind === "all_there" || intent.kind === "free") {
-    if (which.kind === "ask") return askOrNone(which, homes, expiry);
+    if (which.kind === "ask" || guessed) return askOrNone(which, homes, expiry);
     if (home && intent.kind !== "free") {
       const v = visitReply(home, now);
       return out(v.replies, v.actions, v.question ?? null, home.household.id);
@@ -774,7 +781,8 @@ function pickList(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[]; t
     if (sec) sec.rows.push(row);
     else sections.push({ title: p.section, rows: [row] });
   }
-  if (done) sections.push({ title: W(f).lang === "en" ? "Done" : "Ho gaya", rows: [{ id: PICK_DONE, title: W(f).pickDoneRow }] });
+  // Once she has picked something, "Bas, itna hi" comes first, so finishing never means scrolling to the end.
+  if (done) sections.unshift({ title: W(f).lang === "en" ? "Done" : "Ho gaya", rows: [{ id: PICK_DONE, title: W(f).pickDoneRow }] });
   return { button: W(f).pickButton, sections };
 }
 
@@ -956,6 +964,15 @@ function missingFrom(input: CookInput, f: HomeFacts, listing: boolean): Missing[
     if (c.action === "out" || c.action === "spoiled") found.push({ item_id: c.item_id, name: names.get(c.item_id) ?? fromId(c.item_id), status: "out" });
     else if (c.action === "running_out" || c.action === "some") found.push({ item_id: c.item_id, name: names.get(c.item_id) ?? fromId(c.item_id), status: "low" });
   }
+  // A plain "dal" means the dal in this home's food, when there is exactly one ("dal khatam" in a home cooking dal tadka is toor dal).
+  const said = clean(input.text);
+  if (/(^| )(dal|daal)( |$)/.test(said) && /(^| )(khatam|nahi|nahin|kam|thoda|thodi|less|low|chahiye|missing|finished|out)( |$)/.test(said)) {
+    const dals = [...new Set(f.meals.flatMap((m) => m.dishes.flatMap((d) => d.ingredients)).map((i) => i.item_id).filter((id): id is string => !!id && /_dal$/.test(id)))];
+    if (dals.length === 1 && !found.some((x) => x.item_id === dals[0])) {
+      const low = /(^| )(kam|thoda|thodi|less|low)( |$)/.test(said);
+      found.push({ item_id: dals[0]!, name: names.get(dals[0]!) ?? fromId(dals[0]!), status: low ? "low" : "out" });
+    }
+  }
   // Asked "what's missing?", a bare list of items means they are missing.
   if (listing) for (const id of reading.unclear_items) if (!found.some((x) => x.item_id === id)) found.push({ item_id: id, name: names.get(id) ?? fromId(id), status: "out" });
   if (!found.length && !input.ai_reading && input.ai_available && reading.leftover_words) return "ask_ai";
@@ -1090,7 +1107,12 @@ function neededByFor(f: HomeFacts, date: IsoDate, mealIds: string[]): Date {
  * the family picked the next day while she is still in the kitchen, or changed
  * today's menu after she had it. Both are replies inside her 24-hour window.
  */
-export function sweepHome(f: HomeFacts, open: OpenQuestion | null, now: Date): Piece & { question: OpenQuestion | null | "keep" } {
+export function sweepHome(f: HomeFacts, open: OpenQuestion | null, now: Date, talkingAbout: { household_id: string; at: string } | null = null): Piece & { question: OpenQuestion | null | "keep" } {
+  // One home at a time: a home speaks only once she has opened it by its name (or its visit), in the
+  // last 45 minutes, and never while she is answering another home's question.
+  const opened = talkingAbout && talkingAbout.household_id === f.household.id && now.getTime() - Date.parse(talkingAbout.at) < 45 * 60_000;
+  const otherAsking = open && Date.parse(open.expires_at) > now.getTime() && questionHome(open) && questionHome(open) !== f.household.id;
+  if (!opened || otherAsking) return { replies: [], actions: [], question: "keep" };
   const replies: Out[] = [];
   const actions: CookAction[] = [];
   let question: OpenQuestion | null | "keep" = "keep";
