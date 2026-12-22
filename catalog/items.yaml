@@ -111,7 +111,7 @@
 # ---------- Dals, beans and pulses ----------
 - {id: toor_dal, name: Toor dal, names: [arhar, arhar dal, tuvar, tuvar dal, तूर, अरहर, तुअर दाल, thuvaram paruppu, pigeon pea], shelf: dals, track: level, unit: packet, fresh: long, price: 160, per: kg}
 - {id: moong_dal, name: Moong dal (yellow), names: [moong, mung dal, peeli moong, मूंग दाल, pasi paruppu, yellow moong], shelf: dals, track: level, unit: packet, fresh: long, price: 130, per: kg}
-- {id: chilka_moong, name: Moong dal (green, split), names: [chilka moong, hari moong dal, छिलका मूंग], shelf: dals, track: level, unit: packet, fresh: long, price: 130, per: kg}
+- {id: chilka_moong, name: "Moong dal (green, split)", names: [chilka moong, hari moong dal, छिलका मूंग], shelf: dals, track: level, unit: packet, fresh: long, price: 130, per: kg}
 - {id: whole_moong, name: Whole moong, names: [sabut moong, green gram, साबुत मूंग, hesaru kalu, mung beans], shelf: dals, track: level, unit: packet, fresh: long, price: 130, per: kg}
 - {id: masoor_dal, name: Masoor dal, names: [lal masoor, red lentils, मसूर दाल, masur], shelf: dals, track: level, unit: packet, fresh: long, price: 110, per: kg}
 - {id: whole_masoor, name: Whole masoor, names: [sabut masoor, kali masoor, साबुत मसूर], shelf: dals, track: level, unit: packet, fresh: long, price: 110, per: kg}
@@ -154,7 +154,7 @@
 - {id: black_pepper, name: Black pepper, names: [kali mirch, kaali mirch, miri, काली मिर्च, मिरी, milagu], shelf: masalas, track: level, unit: packet, fresh: long, price: 80, per: 100 g}
 - {id: dry_red_chilli, name: Dry red chilli, names: [sukhi lal mirch, sukhi mirch, सूखी लाल मिर्च, vara milagai, lal mirchi sabut], shelf: masalas, track: level, unit: packet, fresh: long, price: 40, per: 100 g}
 - {id: bay_leaf, name: Bay leaf, names: [tej patta, tejpatta, तेज पत्ता, तमालपत्र, tamalpatra], shelf: masalas, track: level, unit: packet, fresh: long, price: 20, per: 50 g}
-- {id: whole_spices, name: Whole spices (elaichi, laung, dalchini), names: [khada masala, sabut masala, खड़ा मसाला, elaichi, laung, dalchini, cardamom, cloves, cinnamon], shelf: masalas, track: level, unit: box, fresh: long, price: 120, per: box}
+- {id: whole_spices, name: "Whole spices (elaichi, laung, dalchini)", names: [khada masala, sabut masala, खड़ा मसाला, elaichi, laung, dalchini, cardamom, cloves, cinnamon], shelf: masalas, track: level, unit: box, fresh: long, price: 120, per: box}
 - {id: tamarind, name: Tamarind, names: [imli, chinch, इमली, चिंच, puli], shelf: masalas, track: level, unit: packet, fresh: long, price: 40, per: 200 g}
 - {id: kokum, name: Kokum, names: [amsul, आमसूल, कोकम], shelf: masalas, track: level, unit: packet, fresh: long, price: 50, per: 100 g}
 - {id: sesame, name: Sesame seeds, names: [til, तिल, तीळ, ellu], shelf: masalas, track: level, unit: packet, fresh: long, price: 40, per: 100 g}

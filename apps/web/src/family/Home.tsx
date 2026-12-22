@@ -177,7 +177,7 @@ function DayCard({ title, day, cook, action }: { title: string; day: DayCards; c
             Check {title === "Today" ? "today's" : `${title}'s`} ingredients
           </Link>
         )}
-        {!off && day.cards.some((c) => c.state === "waiting_check") && day.deadline && <span className="small muted">{cook} checks only main ingredients, never salt, oil or everyday masalas.</span>}
+        {!off && day.cards.some((c) => c.state === "waiting_check") && day.deadline && <span className="small muted">{cook} checks what the dishes need, never salt, oil or everyday masalas.</span>}
       </div>
     </>
   );

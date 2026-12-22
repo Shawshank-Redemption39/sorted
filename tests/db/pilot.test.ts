@@ -96,8 +96,8 @@ describe("setup", () => {
     const f = await facts();
     const lunch = f.meals.find((m) => m.date === tomorrow && m.meal === "lunch")!;
     expect(lunch.dishes.map((d) => d.name)).toEqual(["Matar paneer", "Roti"]);
-    // main ingredients only: never salt, oil or everyday masalas
-    expect(lunch.dishes[0]!.ingredients.map((i) => i.item_id).sort()).toEqual(["green_peas", "onion", "paneer", "tomato"]);
+    // main ingredients, garnish and masalas that run out: never salt, oil or everyday masalas
+    expect(lunch.dishes[0]!.ingredients.map((i) => i.item_id).sort()).toEqual(["coriander_leaves", "ginger_garlic_paste", "green_peas", "onion", "paneer", "tomato"]);
     const dinner = f.meals.find((m) => m.date === today && m.meal === "dinner")!;
     expect(dinner.picked_by).toBe("Rohan");
     expect(dinner.dishes[0]!.ingredients.map((i) => i.item_id ?? i.name)).toEqual(["curd", "besan", "Kadhi patta"]);
@@ -120,7 +120,7 @@ describe("the cook's visit on WhatsApp", () => {
     const r = await cookSays("Haan");
     expect(r).toHaveLength(2);
     expect(r[0]).toContain("dhanyavaad ji");
-    expect(r[1]).toMatch(/^Namaste ji! \*Sharma ghar\*\n\n\*Aaj lunch\* \(4 log\):\nAloo gobi: 1 gobi, 2 aloo, 1 tamatar\n\n\*Aaj dinner\* \(4 log\):\nNani's kadhi: dahi, besan, kadhi patta\n\n\*Kal lunch ke liye\* \(\w+, 4 log\):\nMatar paneer: 250 g paneer, 250 g matar, 2 pyaz, 3 tamatar\nRoti: 12\n/);
+    expect(r[1]).toMatch(/^Namaste ji! \*Sharma ghar\*\n\n\*Aaj lunch\* \(4 log\):\nAloo gobi: 1 gobi, 2 aloo, 1 tamatar, dhaniya, adrak, hari mirch\n\n\*Aaj dinner\* \(4 log\):\nNani's kadhi: dahi, besan, kadhi patta\n\n\*Kal lunch ke liye\* \(\w+, 4 log\):\nMatar paneer: 250 g paneer, 250 g matar, 2 pyaz, 3 tamatar, dhaniya, ginger garlic paste\nRoti: 12\n/);
     expect(r[1]).toContain("*Kal dinner* abhi tay nahi hua.");
     expect(r[1]).toMatch(/Aaj aur kal ka sab saamaan ghar mein hai\?$/);
     expect(outbox.at(-1)!.buttons).toEqual(["Haan ji", "Kuch kam hai"]);

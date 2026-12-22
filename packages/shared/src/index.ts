@@ -69,6 +69,7 @@ export interface Ingredient {
   grams4?: number | null; // grams of it in Sorted's recipe for 4 people
   piece_g?: number | null; // grams of one piece (one gobi, one potato)
   counted?: boolean; // bought and used in pieces, not by weight
+  role?: "main" | "garnish" | "masala"; // where it goes in Sorted's recipe
 }
 
 export interface DishInMeal {
