@@ -70,6 +70,39 @@ describe("which home is this message about", () => {
     expect(whichHome({ message: "test", homes: [test, t3397], openConversationLinkId: null, now: "15:00" })).toEqual({ kind: "home", link_id: "L4", because: "named" });
   });
 
+  it("two homes with the same words in their names: the one written exactly so, or it asks; never the home before", () => {
+    const old: CookHome = { link_id: "L5", household_id: "H5", name: "Test 3397", slot_start: null, slot_end: null };
+    const fresh: CookHome = { link_id: "L6", household_id: "H6", name: "test-3397", slot_start: null, slot_end: null };
+    const homes = [mehta, old, fresh];
+    expect(whichHome({ message: "test-3397", homes, openConversationLinkId: "L5", now: "10:15" })).toEqual({ kind: "home", link_id: "L6", because: "named" });
+    expect(whichHome({ message: "Test 3397", homes, openConversationLinkId: "L6", now: "10:15" })).toEqual({ kind: "home", link_id: "L5", because: "named" });
+    const d = whichHome({ message: "test 3397 ka menu", homes, openConversationLinkId: "L1", now: "10:15" });
+    expect(d).toMatchObject({ kind: "ask", because: "same_name", options: [{ link_id: "L5" }, { link_id: "L6" }] });
+  });
+
+  it("a longer name than any of hers is no home of hers: 'Test-3397' is not 'Test home'", () => {
+    const test: CookHome = { link_id: "L4", household_id: "H4", name: "Test home", slot_start: null, slot_end: null };
+    const homes = [test, sharma];
+    for (const message of ["Test-3397", "test 3397", "Test 3397 ghar", "Test-mumbai", "sharma 2"]) {
+      expect(whichHome({ message, homes, openConversationLinkId: "L4", now: "15:00" })).toEqual({ kind: "unknown_name", said: message });
+    }
+    // Words about the home, not part of its name.
+    for (const message of ["Test", "test home", "Test ka menu", "test-home", "Test ghar mein 2 tamatar hain"]) {
+      expect(whichHome({ message, homes, openConversationLinkId: "L2", now: "15:00" })).toEqual({ kind: "home", link_id: "L4", because: "named" });
+    }
+  });
+
+  it("spaces and dashes in a name don't matter", () => {
+    const test: CookHome = { link_id: "L4", household_id: "H4", name: "Test home", slot_start: null, slot_end: null };
+    for (const name of ["test3397", "Test – 3397", "Test 3397 ghar", "test-3397 "]) {
+      const homes = [test, { ...test, link_id: "L7", household_id: "H7", name }];
+      expect(whichHome({ message: "Test-3397", homes, openConversationLinkId: "L4", now: "15:00" })).toEqual({ kind: "home", link_id: "L7", because: "named" });
+    }
+    // Each fits half of what she wrote.
+    const homes = [test, { ...test, link_id: "L8", household_id: "H8", name: "3397" }];
+    expect(whichHome({ message: "Test-3397", homes, openConversationLinkId: "L4", now: "15:00" })).toMatchObject({ kind: "ask", options: [{ link_id: "L4" }, { link_id: "L8" }] });
+  });
+
   it("uses a home named in the message first", () => {
     expect(whichHome({ message: "Sharma ghar mein tamatar khatam", homes: [mehta, sharma], openConversationLinkId: "L1", now: "10:15" }))
       .toEqual({ kind: "home", link_id: "L2", because: "named" });

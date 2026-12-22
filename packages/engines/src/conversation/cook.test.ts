@@ -353,6 +353,57 @@ describe("first time and strangers", () => {
   });
 });
 
+describe("a new home named almost like an older one", () => {
+  const home = (id: string, name: string, agreed: boolean) => {
+    const f = sharma(week());
+    return { ...f, household: { ...f.household, id, name }, cook: { ...f.cook!, consent_at: agreed ? "2026-12-01T05:00:00Z" : null } } as HomeFacts;
+  };
+  const old = home("OLD", "Test 3397", true);
+  const now = at(16, "10:32");
+  const extra = { last_home: { household_id: "OLD", at: at(16, "10:20").toISOString() } };
+
+  it("asks for her Haan for the new one, and says nothing of the older one's food", () => {
+    const d = say("test-3397", [old, home("NEW", "test-3397", false)], now, null, extra);
+    expect(d.replies).toHaveLength(1);
+    expect(d.replies[0]!.body).toContain("*test-3397*");
+    expect(d.replies[0]!.body).not.toContain("Aloo gobi");
+    expect(d.question).toMatchObject({ type: "consent", household_ids: ["NEW"] });
+  });
+
+  it("the screenshot of 22 December: 'Test-3397' isn't linked to her number, so it says so and never opens Test home", () => {
+    const homes = [home("TEST", "Test home", true), home("EDEN", "Eden", true)];
+    const d = say("Test-3397", homes, now, null, { last_home: { household_id: "TEST", at: at(16, "10:20").toISOString() } });
+    expect(d.replies.map((r) => r.body)).toEqual([
+      "*Test-3397* aapke number se juda nahi hai. Ghar walon se kahiye ki app mein aapka yeh number jod dein.\n\nKaun sa ghar? Ghar ka naam likh dijiye (ya number):\n1. Test home\n2. Eden",
+    ]);
+    expect(d.actions).toEqual([]);
+    expect(d.household_id).toBeNull();
+  });
+
+  it("two new homes with that name, neither agreed yet: asks which, never Test home's food", () => {
+    const homes = [home("TEST", "Test home", true), home("A", "Test 3397", false), home("B", "test-3397", false)];
+    expect(say("Test 3397 ghar", homes, now).question).toMatchObject({ type: "which_home", options: [{ household_id: "A" }, { household_id: "B" }] });
+  });
+
+  it("asks which one when the name fits both, and her number opens that one", () => {
+    const homes = [old, home("NEW", "test-3397", false)];
+    const d = say("test 3397 ka menu", homes, now, null, extra);
+    expect(d.actions).toEqual([]);
+    expect(d.replies[0]!.body).toContain("1. Test 3397\n2. test-3397");
+    expect(d.replies[0]!.body).not.toContain("Aloo gobi");
+    expect(say("2", homes, now, d.question as OpenQuestion, extra).question).toMatchObject({ type: "consent", household_ids: ["NEW"] });
+    expect(say("1", homes, now, d.question as OpenQuestion, extra).household_id).toBe("OLD");
+  });
+
+  it("the same once she has said Haan for both", () => {
+    const homes = [old, home("NEW", "test-3397", true)];
+    expect(say("test-3397", homes, now, null, extra).household_id).toBe("NEW");
+    const d = say("test 3397 ka menu", homes, now, null, extra);
+    expect(d.question).toMatchObject({ type: "which_home" });
+    expect(say("2", homes, now, d.question as OpenQuestion, extra).household_id).toBe("NEW");
+  });
+});
+
 describe("between her messages", () => {
   it("a pick made while she is still here is sent to her to check", () => {
     const f = sharma([...week().slice(0, 2), meal(D(17), "lunch", ["matar_paneer"], { picked_at: at(16, "10:45").toISOString() })], [], { last_cook_message_at: at(16, "10:32").toISOString() });

@@ -504,7 +504,14 @@ function consentStep(input: CookInput, agreed: HomeFacts[], pending: HomeFacts[]
 
   // She names a home that added her later: ask for that home before telling her anything about it.
   const which = whichHome({ message: input.text, homes: cookHomes([...agreed, ...pending]), openConversationLinkId: null, now: ist(now).time });
-  const named = which.kind === "home" && which.because === "named" ? pending.find((h) => h.household.id === which.link_id) ?? null : null;
+  // The name fits a new home and another one equally well: she says which, instead of getting the other home's food.
+  if (which.kind === "ask" && which.because === "same_name" && (intent.kind === "free" || intent.kind === "menu")) {
+    const tied = which.options.map((o) => [...agreed, ...pending].find((h) => h.household.id === o.link_id)!);
+    if (tied.some((h) => !h.cook?.consent_at)) return askOrNone(tied, expiry);
+  }
+  const picked = open?.type === "which_home" && intent.kind === "number" ? open.options.find((o) => o.number === intent.n)?.household_id : undefined;
+  const namedId = which.kind === "home" && which.because === "named" ? which.link_id : picked;
+  const named = pending.find((h) => h.household.id === namedId) ?? null;
   if (named) {
     const tag = homeTag(named);
     return out(
@@ -547,18 +554,31 @@ function decideForHomes(input: CookInput): CookDecision {
     return out(replies, v.actions, v.question ?? null, named.household.id);
   }
 
+  // A name none of her homes has: say so. Never another home's food because part of the name fits.
+  if (which.kind === "unknown_name" && (intent.kind === "free" || intent.kind === "menu")) {
+    const a = askWhichHome(homes, expiry);
+    const w = W(homes[0]);
+    const said = which.said.replace(/[*_~`\s]+/g, " ").trim().slice(0, 60);
+    return out([{ household_id: null, body: `${w.homeNotLinked(said)}\n\n${w.whichHome(optionLines(a.question))}` }], [], a.question);
+  }
+
+  // Two of her homes fit the name she wrote: she says which one.
+  if (which.kind === "ask" && which.because === "same_name" && (intent.kind === "free" || intent.kind === "menu")) {
+    return askOrNone(which.options.map((o) => byId.get(o.link_id)!), expiry);
+  }
+
   // Buttons and short commands work at any time.
   const home = resolved;
   if (intent.kind === "login") {
     return out([loginReply(homes)], [{ type: "login_link" }]);
   }
   if (intent.kind === "started" || intent.kind === "cooked") {
-    if (!home) return askOrNone(which, homes, expiry);
+    if (!home) return askOrNone(homes, expiry);
     const p = intent.kind === "started" ? startCooking(home, now) : doneCooking(home, now);
     return out(p.replies, p.actions, "keep", home.household.id);
   }
   if (intent.kind === "ran_out") {
-    if (!home) return askOrNone(which, homes, expiry);
+    if (!home) return askOrNone(homes, expiry);
     return out([{ household_id: home.household.id, body: `${homeTag(home)}: ${W(home).whatRanOut}` }], [], { type: "what_missing", household_id: home.household.id, date: null, meal_ids: [], tries: 0, expires_at: expiry }, home.household.id);
   }
   if (intent.kind === "leave") {
@@ -687,7 +707,7 @@ function decideForHomes(input: CookInput): CookDecision {
 
   // Hello, or the home's name: the visit for her home.
   if (intent.kind === "menu" || intent.kind === "all_there" || intent.kind === "free") {
-    if (which.kind === "ask" || guessed) return askOrNone(which, homes, expiry);
+    if (which.kind === "ask" || guessed) return askOrNone(homes, expiry);
     if (home && intent.kind !== "free") {
       const v = visitReply(home, now);
       return out(v.replies, v.actions, v.question ?? null, home.household.id);
@@ -937,16 +957,23 @@ export function reportMissing(home: HomeFacts, q: { date: IsoDate | null; meal_i
   return { replies: d.replies, actions: d.actions };
 }
 
-function askWhichHome(homes: HomeFacts[], expiry: string): Piece & { question: OpenQuestion } {
-  const options = homes.map((h, i) => ({ number: i + 1, household_id: h.household.id, name: h.household.name }));
+function askWhichHome(homes: HomeFacts[], expiry: string): Piece & { question: Extract<OpenQuestion, { type: "which_home" }> } {
+  // Homes with the very same name are told apart by the time she comes.
+  const name = (h: HomeFacts) => {
+    const same = homes.filter((x) => x.household.name.trim().toLowerCase() === h.household.name.trim().toLowerCase()).length > 1;
+    return same && h.schedule?.arrives_at ? `${h.household.name} (${h.schedule.arrives_at})` : h.household.name;
+  };
+  const options = homes.map((h, i) => ({ number: i + 1, household_id: h.household.id, name: name(h) }));
   return {
-    replies: [{ household_id: null, body: `${W(homes[0]).hello} ${W(homes[0]).whichHome(options.map((o) => `${o.number}. ${o.name}`).join("\n"))}` }],
+    replies: [{ household_id: null, body: `${W(homes[0]).hello} ${W(homes[0]).whichHome(optionLines({ options }))}` }],
     actions: [],
     question: { type: "which_home", options, expires_at: expiry },
   };
 }
 
-function askOrNone(_which: unknown, homes: HomeFacts[], expiry: string): CookDecision {
+const optionLines = (q: { options: { number: number; name: string }[] }) => q.options.map((o) => `${o.number}. ${o.name}`).join("\n");
+
+function askOrNone(homes: HomeFacts[], expiry: string): CookDecision {
   const a = askWhichHome(homes, expiry);
   return { replies: a.replies, actions: [], question: a.question, household_id: null, needs_ai: false };
 }
