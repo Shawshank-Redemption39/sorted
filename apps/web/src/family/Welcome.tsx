@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ErrorNote, Top } from "../components/ui";
 import { Ing, Plate } from "../components/Plate";
 import { rpc } from "../lib/data";
@@ -133,6 +133,8 @@ export function JoinHome() {
         chooseHome(r.household_id);
         nav("/", { replace: true });
       } else {
+        // A waiting person can't read the home yet: its name comes along, and is kept for later opens.
+        if (r.household_name) sessionStorage.setItem("sorted-waiting-home", r.household_name);
         nav("/waiting", { replace: true, state: { home: r.household_name } });
       }
     } catch (e) {
@@ -170,13 +172,15 @@ export function Waiting() {
   const { memberships, signOut } = useSession();
   const waiting = memberships.filter((m) => m.status === "waiting");
   const nav = useNavigate();
+  const loc = useLocation();
+  const home = waiting[0]?.household_name ?? (loc.state as { home?: string } | null)?.home ?? sessionStorage.getItem("sorted-waiting-home");
   return (
     <div className="page no-nav">
       <WelcomeArt small />
       <div className="hero">
         <h2>Waiting for the admin</h2>
         <p className="muted">
-          We've asked {waiting[0]?.household_name ? <b>{waiting[0].household_name}</b> : "the home"}'s admin to let you in as <b>{waiting[0]?.username}</b>. This page opens by itself once they approve.
+          We've asked {home ? <b>{home}</b> : "the home"}'s admin to let you in as <b>{waiting[0]?.username}</b>. This page opens by itself once they approve.
         </p>
         <p className="small muted">Tip: send them a quick message so they know to open Sorted.</p>
       </div>

@@ -55,7 +55,9 @@ function DishInner({ f, m, d, onSaved }: { f: HomeFacts; m: MealRow; d: FamilyDi
   const startAdded = d.ingredients.filter((i) => !baseKeys.has(keyOf(i)));
   const [out, setOut] = useState<string[]>(startOut);
   const [added, setAdded] = useState<Ingredient[]>(startAdded);
-  const [always, setAlways] = useState(!d.this_meal_only);
+  // A new change starts as "this meal only": a one-off never quietly becomes the home's rule.
+  const startAlways = Boolean((startOut.length || startAdded.length) && !d.this_meal_only);
+  const [always, setAlways] = useState(startAlways);
   const [q, setQ] = useState("");
   const catalog = useCatalog();
   const food = useFood(f.household.id).data;
@@ -74,7 +76,7 @@ function DishInner({ f, m, d, onSaved }: { f: HomeFacts; m: MealRow; d: FamilyDi
   // Salt, turmeric and the like: part of the dish, always at home, never checked or bought.
   const everyday = (d.dish_id ? catalog.data?.everyday?.[d.dish_id] ?? [] : []).filter((n) => !fatsNames.has(n));
   const locked = isLocked(m, now) || Boolean(m.cooked_at);
-  const changed = out.join() !== startOut.join() || added.map(keyOf).join() !== startAdded.map(keyOf).join() || always !== !d.this_meal_only;
+  const changed = out.join() !== startOut.join() || added.map(keyOf).join() !== startAdded.map(keyOf).join() || always !== startAlways;
   const matches = useMemo(() => {
     const k = normalizeName(q);
     if (!k) return [];
@@ -99,7 +101,8 @@ function DishInner({ f, m, d, onSaved }: { f: HomeFacts; m: MealRow; d: FamilyDi
         p_always: always,
       },
     );
-    if (ok) onSaved(always ? `Saved for every ${d.name.toLowerCase()} from now on. ${cook} sees it.` : `Saved for ${when.toLowerCase()}. ${cook} sees it.`);
+    const sees = f.cook?.phone ? ` ${Cook} sees it.` : "";
+    if (ok) onSaved(always ? `Saved for every ${d.name.toLowerCase()} from now on.${sees}` : `Saved for ${when}.${sees}`);
   };
 
   const people1 = people === 1 ? "person" : "people";
@@ -259,14 +262,14 @@ function DishInner({ f, m, d, onSaved }: { f: HomeFacts; m: MealRow; d: FamilyDi
           <ErrorNote error={error} />
           <div className="bottom-bar">
             <button className="btn" disabled={busy} onClick={save}>
-              {busy ? "Saving…" : `Save, ${cook} sees it`}
+              {busy ? "Saving…" : f.cook?.phone ? `Save, ${cook} sees it` : "Save the change"}
             </button>
             <button
               className="btn ghost"
               onClick={() => {
                 setOut(startOut);
                 setAdded(startAdded);
-                setAlways(!d.this_meal_only);
+                setAlways(startAlways);
               }}
             >
               Undo my changes

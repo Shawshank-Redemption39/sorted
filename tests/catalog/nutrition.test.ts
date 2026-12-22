@@ -52,7 +52,7 @@ describe("food estimates", () => {
     expect(four.grams).toBe(200);
     expect(six.grams).toBe(300);
     expect(amountText(six)).toBe("300 g");
-    expect(amountText(plateOf(r, items, 4).lines.find((l) => l.item_id === "onion")!)).toBe("2 pcs · 200 g");
+    expect(amountText(plateOf(r, items, 4).lines.find((l) => l.item_id === "onion")!)).toBe("2 pieces · 200 g");
   });
 
   it("prefers the home's Zepto price", () => {

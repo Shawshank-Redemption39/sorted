@@ -30,6 +30,8 @@ export function Kal() {
   const now = new Date();
   const today = ist(now).date;
   const tomorrow = addDays(today, 1);
+  // One orange button on the screen: the first home still to check. Later homes' checks are white.
+  let firstCheck = true;
 
   return (
     <div className="page">
@@ -41,6 +43,8 @@ export function Kal() {
         const meals = (mealsOfDay(home, day) as CookMealRow[]).map((m) => ({ ...m, supplies: m.supplies ?? [] }));
         const picked = meals.filter((m) => m.dishes.length && !m.no_cooking);
         const unchecked = toCheck(meals);
+        const primary = unchecked.length > 0 && firstCheck;
+        if (unchecked.length > 0) firstCheck = false;
         return (
           <div className="stack" key={h.household.id}>
             {day !== tomorrow && (
@@ -52,7 +56,7 @@ export function Kal() {
               <MealCard key={m.meal} home={h} meal={m} showState={false} to={`/cook/home/${h.household.id}/${day}/${m.meal}`} />
             ))}
             {unchecked.length > 0 ? (
-              <Link className="btn" to={`/cook/home/${h.household.id}/check/${day}`}>
+              <Link className={primary ? "btn" : "btn secondary"} to={`/cook/home/${h.household.id}/check/${day}`}>
                 {h.household.name}: {w.t("check_supplies")}
               </Link>
             ) : picked.length > 0 ? (

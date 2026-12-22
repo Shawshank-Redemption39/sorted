@@ -167,7 +167,7 @@ export function amountText(l: Pick<PlateLine, "grams" | "pieces">): string {
   const grams = g >= 1000 ? `${round1(g / 1000)} kg` : `${g >= 100 ? Math.round(g / 10) * 10 : Math.max(1, Math.round(g))} g`;
   if (l.pieces != null) {
     const p = Math.round(l.pieces * 2) / 2;
-    return `${p % 1 ? p.toFixed(1) : p} pcs · ${grams}`;
+    return `${p % 1 ? p.toFixed(1) : p} ${p === 1 ? "piece" : "pieces"} · ${grams}`;
   }
   return grams;
 }

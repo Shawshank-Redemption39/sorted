@@ -45,9 +45,21 @@ export interface Words {
   dayShort: (date: IsoDate) => string;
 }
 
+// Some phones' browsers have no Nepali dates and would show English ones. Then these are used.
+const NE_DAYS = ["आइतबार", "सोमबार", "मंगलबार", "बुधबार", "बिहिबार", "शुक्रबार", "शनिबार"];
+const NE_MONTHS = ["जनवरी", "फेब्रुअरी", "मार्च", "अप्रिल", "मे", "जुन", "जुलाई", "अगस्ट", "सेप्टेम्बर", "अक्टोबर", "नोभेम्बर", "डिसेम्बर"];
+const hasLocale = (l: string) => {
+  try {
+    return Intl.DateTimeFormat.supportedLocalesOf(l).length > 0;
+  } catch {
+    return false;
+  }
+};
+
 export function wordsFor(lang: CookLanguage): Words {
   const utc = (date: IsoDate) => new Date(`${date}T00:00:00Z`);
   const intl = (opts: Intl.DateTimeFormatOptions, date: IsoDate) => new Intl.DateTimeFormat(LOCALES[lang], { ...opts, timeZone: "UTC" }).format(utc(date));
+  if (lang === "ne" && !hasLocale(LOCALES.ne)) return nepaliWords(utc);
   const dayName = (date: IsoDate) => (lang === "hinglish" ? hindiDayName(date) : intl({ weekday: "long" }, date));
   return {
     lang,
@@ -61,6 +73,26 @@ export function wordsFor(lang: CookLanguage): Words {
     weekday: (d) => dayName(WEEKDAY_DATE[d]),
     monthName: (month) => (lang === "hinglish" ? MONTHS_LONG[utc(month).getUTCMonth()]! : intl({ month: "long" }, month)),
     dayShort: (date) => (lang === "hinglish" ? `${hindiDayName(date).slice(0, 3)} ${utc(date).getUTCDate()}` : intl({ weekday: "short", day: "numeric" }, date)),
+  };
+}
+
+function nepaliWords(utc: (d: IsoDate) => Date): Words {
+  const lang: CookLanguage = "ne";
+  const dayName = (date: IsoDate) => NE_DAYS[utc(date).getUTCDay()]!;
+  const day = (date: IsoDate) => utc(date).getUTCDate();
+  const month = (date: IsoDate) => NE_MONTHS[utc(date).getUTCMonth()]!;
+  return {
+    lang,
+    t: (word, vars) => say(lang, word, vars),
+    list: (names) => listIn(lang, names),
+    meal: (meal) => say(lang, meal === "breakfast" ? "meal_breakfast" : meal === "lunch" ? "meal_lunch" : "meal_dinner"),
+    dish: (d) => d.name_hi || d.name,
+    item: (i) => inScript(lang, i.names) ?? capital(spokenName(i)),
+    dayName,
+    dayTitle: (date) => `${dayName(date)}, ${day(date)} ${month(date)}`,
+    weekday: (d) => dayName(WEEKDAY_DATE[d]),
+    monthName: month,
+    dayShort: (date) => `${dayName(date).replace(/बार$/, "")} ${day(date)}`,
   };
 }
 

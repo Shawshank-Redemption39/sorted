@@ -3,7 +3,7 @@
 // own, "The Table"; it did much the same job as Week, so it was folded in.)
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Chip, ErrorNote, Sheet, Stepper } from "../components/ui";
+import { Chip, ConfirmSheet, ErrorNote, Sheet, Stepper, flash } from "../components/ui";
 import { Plate } from "../components/Plate";
 import { useCatalog, useFacts, useHomeDishes, type DishOption } from "../lib/data";
 import { addDays, dayLabel, isCookDay, ist, normalizeName, pronouns, shortDay, type HomeFacts, type Meal, type NoteKind, type Suggestion } from "../lib/engines";
@@ -14,7 +14,8 @@ export function Suggestions({ f }: { f: HomeFacts }) {
   const [suggesting, setSuggesting] = useState(false);
   const today = ist(new Date()).date;
   const open = (f.suggestions ?? []).filter((s) => s.status === "open");
-  const decided = (f.suggestions ?? []).filter((s) => s.status === "added");
+  // Added ones stay as a note until their day has passed.
+  const decided = (f.suggestions ?? []).filter((s) => s.status === "added" && s.date >= today);
   return (
     <>
       <div className="row between sugg-head">
@@ -28,13 +29,15 @@ export function Suggestions({ f }: { f: HomeFacts }) {
         <SuggestionCard key={s.id} f={f} s={s} today={today} />
       ))}
       {decided.map((s) => (
-        <div key={s.id} className="card flat row">
-          <Plate name={s.name} size={48} />
-          <div className="grow stack tight">
-            <b>{s.name}</b>
-            <span className="line go">
-              In the plan for {dayLabel(s.date, today)} {s.meal} · {s.decided_by ?? "someone"} added it
-            </span>
+        <div key={s.id} className="card flat">
+          <div className="row">
+            <Plate name={s.name} size={48} />
+            <div className="grow stack tight">
+              <b>{s.name}</b>
+              <span className="line go">
+                In the plan for {dayLabel(s.date, today)} {s.meal} · {s.decided_by ?? "someone"} added it
+              </span>
+            </div>
           </div>
         </div>
       ))}
@@ -58,7 +61,7 @@ export function ThankCook({ f }: { f: HomeFacts }) {
       ) : f.thanks?.mine_today ? (
         <span className="line go">You thanked {pronouns(f.cook?.gender).them} today</span>
       ) : (
-        <button className="btn secondary" disabled={busy || !f.cook} onClick={() => run("thank_cook", { p_household: f.household.id }, `Thank-you sent to ${cook}`)}>
+        <button className="btn secondary" disabled={busy || !f.cook} onClick={async () => (await run("thank_cook", { p_household: f.household.id })) && flash(`Thank-you sent to ${cook}`)}>
           Thank {cook}
         </button>
       )}
@@ -72,6 +75,7 @@ export function ThankCook({ f }: { f: HomeFacts }) {
 function SuggestionCard({ f, s, today }: { f: HomeFacts; s: Suggestion; today: string }) {
   const { run, error, busy } = useRun();
   const [text, setText] = useState("");
+  const [dropping, setDropping] = useState(false);
   const mine = s.by_id === f.me?.id;
   return (
     <div className="card sugg">
@@ -97,15 +101,30 @@ function SuggestionCard({ f, s, today }: { f: HomeFacts; s: Suggestion; today: s
           Comment
         </button>
       </div>
-      <button className="btn sm secondary" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={() => run("add_suggestion_to_plan", { p_suggestion: s.id }, `${s.name} is in the plan`)}>
-        Add to plan
+      <button className="btn sm secondary" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={async () => (await run("add_suggestion_to_plan", { p_suggestion: s.id })) && flash(`${s.name} is in the plan for ${dayLabel(s.date, today)} ${s.meal}`)}>
+        Add to {dayLabel(s.date, today)} {s.meal}
       </button>
       {(mine || f.me?.role === "admin") && (
-        <button className="link" onClick={() => run("drop_suggestion", { p_suggestion: s.id })}>
+        <button className="link" onClick={() => setDropping(true)}>
           Remove this suggestion
         </button>
       )}
       <ErrorNote error={error} />
+      {dropping && (
+        <ConfirmSheet
+          title={`Remove ${s.name}?`}
+          body={`It goes for everyone at home${s.comments.length ? ", with its comments" : ""}. The plan doesn't change.`}
+          yes="Remove suggestion"
+          no="Keep it"
+          danger
+          busy={busy}
+          onYes={async () => {
+            if (await run("drop_suggestion", { p_suggestion: s.id })) flash(`Removed ${s.name}`);
+            setDropping(false);
+          }}
+          onClose={() => !busy && setDropping(false)}
+        />
+      )}
     </div>
   );
 }
@@ -126,13 +145,16 @@ function SuggestSheet({ f, onClose }: { f: HomeFacts; onClose: () => void }) {
     return (k ? all.filter((d) => normalizeName(`${d.name} ${d.hi ?? ""}`).includes(k)) : all.filter((d) => d.own || d.meals.includes(meal))).slice(0, 40);
   }, [all, q, meal]);
   const suggest = async (d: DishOption) => {
-    const ok = await run("suggest_dish", { p_household: f.household.id, p_date: date, p_meal: meal, p_dish: d.home_dish_id ? { home_dish_id: d.home_dish_id } : { dish_id: d.dish_id } }, `${d.name} is suggested`);
-    if (ok) onClose();
+    const ok = await run("suggest_dish", { p_household: f.household.id, p_date: date, p_meal: meal, p_dish: d.home_dish_id ? { home_dish_id: d.home_dish_id } : { dish_id: d.dish_id } });
+    if (ok) {
+      flash(`${d.name} is suggested for ${dayLabel(date, today)} ${meal}`);
+      onClose();
+    }
   };
   return (
     <Sheet onClose={onClose}>
       <h3>Suggest a dish</h3>
-      <div className="days">
+      <div className="days" style={{ flexShrink: 0 }}>
         {days.map((d) => (
           <button key={d} className={`day${d === date ? " on" : ""}`} onClick={() => setDate(d)}>
             <div className="d">{d === today ? "Today" : shortDay(d)}</div>
@@ -176,8 +198,11 @@ export function KitchenNotes({ f, initialDate }: { f: HomeFacts; initialDate?: s
   const now = new Date();
   const today = ist(now).date;
   const meals: Meal[] = f.schedule?.meals.length ? f.schedule.meals : ["lunch", "dinner"];
-  const days = Array.from({ length: 7 }, (_, i) => addDays(today, i));
-  const [date, setDate] = useState(initialDate && initialDate >= today ? initialDate : today);
+  // The days the plan reaches (today and ten ahead), on days the cook comes: the same days Week shows.
+  const all = Array.from({ length: 11 }, (_, i) => addDays(today, i));
+  const cookDays = all.filter((d) => !f.schedule || isCookDay(d, f.schedule));
+  const days = cookDays.length ? cookDays : all;
+  const [date, setDate] = useState(initialDate && days.includes(initialDate) ? initialDate : days[0]!);
   const [meal, setMeal] = useState<Meal>(meals[meals.length - 1]!);
   const notes = (f.notes ?? []).filter((n) => n.date === date && n.meal === meal);
   const mine = (k: NoteKind) => notes.find((n) => n.kind === k && n.member_id === f.me?.id);
@@ -187,7 +212,7 @@ export function KitchenNotes({ f, initialDate }: { f: HomeFacts; initialDate?: s
   const set = (kind: NoteKind, count: number) => run("set_meal_note", { p_household: f.household.id, p_date: date, p_meal: meal, p_kind: kind, p_count: count });
   return (
     <div className="card">
-      <div className="days">
+      <div className="days" style={{ flexShrink: 0 }}>
         {days.map((d) => (
           <button key={d} className={`day${d === date ? " on" : ""}`} onClick={() => setDate(d)}>
             <div className="d">{d === today ? "Today" : shortDay(d)}</div>

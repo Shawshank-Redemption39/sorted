@@ -1,7 +1,7 @@
 // The check for a cooking day: every main ingredient as a tile. She taps what is short and sends,
 // or says everything is there. The same step as answering the bot's check on WhatsApp.
 import { useState } from "react";
-import { Navigate, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { ErrorNote, Top } from "../components/ui";
 import { addDays, ingredientsOf, ist, mealsOfDay, type CookMealRow, type TapMissing } from "../lib/engines";
 import { asHome, cookTap, useCookFacts, useRefreshCook } from "./data";
@@ -53,18 +53,28 @@ export function CheckScreen() {
           {w.meal(m.meal)}: {m.dishes.map((d) => w.dish(d)).join(", ")}
         </div>
       ))}
-      <ErrorNote error={error} />
       {meals.length === 0 ? (
-        <div className="note">{w.t("not_decided")}</div>
+        <>
+          <div className="note">{w.t("not_decided")}</div>
+          <div className="bottom-bar">
+            <Link className="btn" to="/cook/kal" replace>
+              {w.t("tomorrow_menu")}
+            </Link>
+          </div>
+        </>
       ) : (
         <>
           <p className="small muted">{w.t("tap_to_mark")}</p>
           <div className="tiles">
             {items.map((i) => (
-              <ItemTile key={itemKey(i)} item={i} state={marks[itemKey(i)] ?? "have"} onChange={(s) => setMarks({ ...marks, [itemKey(i)]: s })} />
+              <ItemTile key={itemKey(i)} item={i} state={marks[itemKey(i)] ?? "have"} onChange={(s) => {
+                  setError(null);
+                  setMarks({ ...marks, [itemKey(i)]: s });
+                }} />
             ))}
           </div>
           <div className="bottom-bar">
+            <ErrorNote error={error} />
             <button className="btn" disabled={busy} onClick={send}>
               {missing.length ? w.t("send_n", { n: missing.length }) : `✓ ${w.t("all_there")}`}
             </button>

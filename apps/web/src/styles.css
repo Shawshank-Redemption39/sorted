@@ -262,7 +262,7 @@ a.card { text-decoration: none; color: inherit; }
 .plate-empty { flex: none; border-radius: 50%; border: 2px dashed var(--dash); box-sizing: border-box; background: rgba(255, 255, 255, 0.5); }
 .ing-img { flex: none; object-fit: contain; filter: drop-shadow(0 4px 5px rgba(70, 48, 24, 0.22)); }
 .ing-dish {
-  flex: none; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 900;
+  position: relative; flex: none; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 900;
   background: radial-gradient(rgba(70, 30, 8, 0.2) 0.6px, transparent 1.1px) 0 0/9px 11px, radial-gradient(circle at 45% 40%, #c8693f 0 55%, #b5532f 75%, #93401f 100%);
   box-shadow: inset 0 3px 6px rgba(70, 28, 6, 0.3), 0 4px 8px -2px rgba(70, 48, 24, 0.25);
 }
@@ -336,7 +336,7 @@ a.card { text-decoration: none; color: inherit; }
 .plan-steps { margin: 4px 0 6px; padding-left: 20px; display: grid; gap: 6px; }
 
 /* ---------- Pick ---------- */
-.days { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 6px; margin: 0 -20px; padding-left: 20px; padding-right: 20px; scrollbar-width: none; }
+.days { display: flex; flex-shrink: 0; gap: 8px; overflow-x: auto; padding: 2px 2px 6px; margin: 0 -20px; padding-left: 20px; padding-right: 20px; scrollbar-width: none; }
 .days::-webkit-scrollbar { display: none; }
 .day { flex: 0 0 auto; min-width: 56px; height: 66px; padding: 6px 10px; border-radius: 22px; border: 0; background: #fff; box-shadow: 0 0 0 1px var(--line); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: background 0.2s; }
 .day .d { font-size: 12px; font-weight: 700; color: var(--muted); }
@@ -402,6 +402,8 @@ a.item { text-decoration: none; color: inherit; }
 .kline { align-items: flex-start; }
 .kline .name { font-weight: 700; }
 .ingr { align-items: center; }
+/* An ingredient with no photo: an empty stoneware dish, its well shaded, no letter. */
+.ing-dish::after { content: ""; position: absolute; inset: 24%; border-radius: 50%; background: rgba(110, 44, 16, 0.28); box-shadow: inset 0 2px 4px rgba(60, 22, 6, 0.35); }
 .ingr .name { font-weight: 700; }
 .ingr .amt { font-size: 14px; font-weight: 700; color: var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ingr.out .name, .ingr.out .amt { text-decoration: line-through; color: var(--faint); }
@@ -694,9 +696,14 @@ h2.display { font-size: clamp(44px, 13vw, 56px); line-height: 0.94; letter-spaci
 .ask-cooked b { font-size: 15px; font-weight: 800; }
 .ask-cooked .row2 { display: flex; gap: 8px; }
 .ask-cooked .row2 .btn { flex: 1; min-height: 44px; }
+/* The ask sits on cream: its answers are white pills, so they never disappear into it. */
+.card .ask-cooked .btn.secondary { background: #fff; box-shadow: var(--ring); }
 .linkish { background: none; border: 0; padding: 4px 0; font: inherit; font-weight: 700; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 a.pill { text-decoration: none; }
 
 /* Dish page: the recipe's garnish and masalas, under their own small headings. */
 .ingr-group { margin-top: 6px; padding: 14px 0 4px; border-top: 1px solid var(--line); font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .ingr.everyday .name { font-size: 14px; line-height: 1.45; }
+/* Under Today's plates a long status wraps centred, with its dot leading the first line. */
+.focus-when .line.act, .focus-when .line.go { display: block; max-width: 330px; line-height: 1.4; }
+.focus-when .line.act::before, .focus-when .line.go::before { display: inline-block; margin-right: 7px; vertical-align: middle; transform: translateY(-1px); }

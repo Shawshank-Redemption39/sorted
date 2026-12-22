@@ -104,6 +104,8 @@ a.zp-banner, button.zp-banner { cursor: pointer; border: 0; text-align: left; fo
 .zp-hold .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(255, 255, 255, 0.24); }
 .zp-hold.holding .fill { width: 100%; transition: width 1.2s linear; }
 .zp-hold span.t { position: relative; }
+.zp-holdhint { display: block; margin-top: 8px; font-size: 12.5px; }
+.zp-purple .zp-float .zp-cap { color: rgba(255, 255, 255, 0.78); }
 
 /* ---------- Bill ---------- */
 .zp-total { display: flex; justify-content: space-between; align-items: baseline; }
@@ -248,7 +250,9 @@ body:has(.zp-cartbar) .toast { bottom: calc(160px + env(safe-area-inset-bottom))
 /* The bill and Pay buttons float above the page at all times; the page leaves room under them. */
 .zp-float { position: fixed; left: 0; right: 0; bottom: 0; max-width: 480px; margin: 0 auto; z-index: 12; padding: 28px 20px calc(16px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--bg) 66%, rgba(246, 243, 236, 0)); }
 body:has(.nav) .zp-float { bottom: calc(84px + env(safe-area-inset-bottom)); padding-bottom: 8px; }
-body:has(.zp-float) .page { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
+/* Ordering screens have no tab bar; a floating button still needs its room (the rule below wins). */
+.page.zp-nonav { padding-bottom: 40px; }
+body:has(.zp-float) .page { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
 body:has(.zp-float) .zp-cartbar { display: none; }
 
 /* ---------- The product card ---------- */

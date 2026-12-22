@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Chip, ConfirmSheet, ErrorNote, Icon, Sheet, Top, useToast, type IconName } from "../components/ui";
+import { Chip, ConfirmSheet, ErrorNote, Icon, Sheet, Top, flash, useToast, type IconName } from "../components/ui";
 import { rpc, useFacts, usePeople, useRefreshFacts } from "../lib/data";
 import { addDays, clock, formatHouseCode, ist, shortDay, type Weekday } from "../lib/engines";
 import { useSession } from "../lib/session";
@@ -372,7 +372,14 @@ export function EditCook() {
   return (
     <div className="page no-nav">
       <Top back="/settings" title={f.cook ? `Edit ${f.cook.name}` : "Add your cook"} />
-      <CookForm facts={f} submitLabel="Save" onDone={() => nav("/settings", { replace: true })} />
+      <CookForm
+        facts={f}
+        submitLabel="Save"
+        onDone={() => {
+          flash(f.cook ? `Saved ${f.cook.name}'s details` : "Cook added");
+          nav("/settings", { replace: true });
+        }}
+      />
     </div>
   );
 }

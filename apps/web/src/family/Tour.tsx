@@ -18,7 +18,7 @@ export const shortHomeName = (name: string) => name.replace(/\s+(ghar|home|house
  *  opens Today, where the first day waits to be approved; Sorted fills in suggestions while this screen is up. */
 export function Tour() {
   const nav = useNavigate();
-  const { householdId, refresh } = useSession();
+  const { householdId, refresh, isAdmin } = useSession();
   const facts = useFacts(householdId).data;
   useSuggestDays(facts);
   const [busy, setBusy] = useState(false);
@@ -43,7 +43,9 @@ export function Tour() {
       <WelcomeArt small />
       <div className="brand-mark">You're set.</div>
       <DaysRule first={days} second={second} later={addDays(days[days.length - 1] ?? today, 1)} />
-      <p className="muted center">So {cook} can check the kitchen a day early.</p>
+      <p className="muted center">
+        {facts.cook?.phone ? `So ${cook} can check the kitchen a day early.` : `Until ${cook} is on Sorted's WhatsApp, you check the kitchen yourself. ${isAdmin ? "Add the number any time in Profile." : "An admin can add the number in Profile."}`}
+      </p>
       <div className="bottom-bar">
         <button className="btn" disabled={busy} onClick={() => finish("/")}>
           {first ? `Plan ${days.map(shortDay).join(" and ")}` : "Go to Today"}
@@ -82,7 +84,7 @@ export function StartCookBody({ facts }: { facts: HomeFacts }) {
     if (link) QRCode.toDataURL(link, { margin: 1, width: 220, color: { dark: "#1c1a16", light: "#ffffff" } }).then(setQr);
   }, [link]);
   if (!facts.cook?.phone)
-    return <div className="note">Add {cook}'s WhatsApp number first, in Settings, once {p.they} {p.has} agreed. Then come back here to show {p.them} how to start.</div>;
+    return <div className="note">Add {cook}'s WhatsApp number first, in Profile, once {p.they} {p.has} agreed. Then come back here to show {p.them} how to start.</div>;
   return (
     <>
       <p className="muted">Hand {p.them} your phone, or let {p.them} scan this with {p.theirs}. It opens Sorted on WhatsApp with "{word}" already typed. {p.They} press{p.s ? "es" : ""} send.</p>

@@ -2,15 +2,23 @@
 import { Link } from "react-router-dom";
 import type { CookHomeFacts, CookMealRow, Ingredient } from "../lib/engines";
 import { Ing, Plates } from "../components/Plate";
+import { useCatalog } from "../lib/data";
 import { changedSinceSeen } from "./data";
 import { useWords } from "./words";
 
 /** What she is told about the shopping for one meal, in one line. */
 export function SuppliesLine({ meal }: { meal: CookMealRow }) {
   const w = useWords();
+  const catalog = useCatalog();
   const waiting = meal.supplies.filter((s) => !s.bought);
   const came = meal.supplies.filter((s) => s.bought);
-  const name = (s: { item_id: string | null; name: string }) => w.item({ item_id: s.item_id, name: s.name, names: namesOf(meal, s.item_id) });
+  // An item from outside this meal's dishes (added with "Kuch khatam") takes its names from the catalog,
+  // so "Doodh" stays "Doodh" and not the catalog's English "Milk".
+  const namesFor = (itemId: string | null) => {
+    const own = namesOf(meal, itemId);
+    return own.length || !itemId ? own : (catalog.data?.items.find((i) => i.id === itemId)?.names ?? []);
+  };
+  const name = (s: { item_id: string | null; name: string }) => w.item({ item_id: s.item_id, name: s.name, names: namesFor(s.item_id) });
   if (waiting.length) return <div className="line act">{w.t("not_arrived", { items: w.list(waiting.map(name)) })}</div>;
   if (came.length) return <div className="line go">{w.t("arrived", { items: w.list(came.map(name)) })}</div>;
   if (meal.checked_at && meal.dishes.length) return <div className="line go">{w.t("all_supplies")}</div>;
@@ -54,7 +62,7 @@ export function MealCard({ home, meal, to, showState = true }: { home: CookHomeF
         </div>
       </div>
       {decided && changedSinceSeen(meal.id, meal.picked_at) && !meal.started_at && <div className="line act">{w.t("menu_changed")}</div>}
-      {decided && <SuppliesLine meal={meal} />}
+      {decided && !meal.cooked_at && <SuppliesLine meal={meal} />}
     </>
   );
   return to && decided ? (

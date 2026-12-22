@@ -1,5 +1,6 @@
 // Mere ghar: each home she cooks for, with its timings. A home that added her waits here for her Haan.
 import { useState } from "react";
+import { ErrorNote, useToast } from "../components/ui";
 import { ist } from "../lib/engines";
 import { cookTap, useCookFacts, useRefreshCook } from "./data";
 import { CookHead, CookNav } from "./CookSide";
@@ -23,6 +24,8 @@ export function PendingHomes() {
   const refresh = useRefreshCook();
   const [hidden, setHidden] = useState<string[]>(readHidden);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
   if (!f) return null;
   const keep = (next: string[]) => {
     localStorage.setItem(DISMISSED, JSON.stringify(next));
@@ -43,9 +46,14 @@ export function PendingHomes() {
                 disabled={busy}
                 onClick={async () => {
                   setBusy(true);
+                  setError(null);
                   try {
-                    await cookTap({ type: "consent", household_id: p.household_id });
+                    const r = await cookTap({ type: "consent", household_id: p.household_id });
                     await refresh();
+                    if (r.ok) toast.show({ text: w.t("home_added", { home: p.name }) });
+                    else setError(w.t("error_generic"));
+                  } catch (e) {
+                    setError(w.t(/fetch|network/i.test(String((e as Error)?.message)) ? "offline" : "error_generic"));
                   } finally {
                     setBusy(false);
                   }
@@ -57,6 +65,7 @@ export function PendingHomes() {
                 {w.t("no")}
               </button>
             </div>
+            <ErrorNote error={error} />
           </div>
         ))}
       {hiddenNow > 0 && (
@@ -67,6 +76,7 @@ export function PendingHomes() {
           </button>
         </div>
       )}
+      {toast.node}
     </>
   );
 }

@@ -177,13 +177,10 @@ export function DishHero({ name, id, items }: { name: string; id?: string | null
   );
 }
 
-/** One ingredient: its cut-out photo, else a small stoneware dish with its first letter. */
+/** One ingredient: its cut-out photo, else a small empty stoneware dish. No letter: the name beside
+ *  it may be in another language than the one the letter would come from (Gobi is not "C"). */
 export function Ing({ id, name, size = 40 }: { id?: string | null; name: string; size?: number }) {
   const src = (id && ingPhoto(id)) || ingPhoto(name);
   if (src) return <img className="ing-img" src={src} width={size} height={size} alt="" aria-hidden="true" loading="lazy" decoding="async" />;
-  return (
-    <span className="ing-dish" style={{ width: size, height: size, fontSize: size * 0.4 }} aria-hidden="true">
-      {name.trim().charAt(0).toUpperCase()}
-    </span>
-  );
+  return <span className="ing-dish" style={{ width: size, height: size }} aria-hidden="true" />;
 }

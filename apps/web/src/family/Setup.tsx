@@ -212,7 +212,7 @@ export function CookForm({ facts, submitLabel, onDone, why }: { facts: HomeFacts
       <div className="field">
         <label htmlFor="cphone">WhatsApp number (you can add it later)</label>
         <input id="cphone" className="input" inputMode="tel" placeholder="98123 45678" value={phone} onChange={(e) => setPhone(e.target.value)} />
-        <span className="small muted">Talk to {p.them} first. Leave this empty for now and add it later in Settings. Sorted only replies when {p.they} write{p.s} to it. It never messages {p.them} first.</span>
+        <span className="small muted">Talk to {p.them} first. Leave this empty for now and add it later in Profile. Sorted only replies when {p.they} write{p.s} to it. It never messages {p.them} first.</span>
       </div>
       <div className="field">
         <label>Which meals does {name.trim() || "your cook"} make?</label>
@@ -249,9 +249,14 @@ export function CookForm({ facts, submitLabel, onDone, why }: { facts: HomeFacts
           ))}
         </div>
       </div>
-      {why && <WhyTwoDays cook={name} arrives={arrives} off={off} />}
+      {why && <WhyTwoDays cook={name} arrives={arrives} off={off} onWa={digits.length === 10} />}
       <ErrorNote error={error} />
       <div className="bottom-bar">
+        {!busy && (!name.trim() || !meals.length || (phone.trim() !== "" && phone.replace(/\D/g, "").length < 10)) && (
+          <span className="small muted center">
+            {!name.trim() ? "Type your cook's name to go on." : !meals.length ? "Tap the meals your cook makes to go on." : "A WhatsApp number has 10 digits. Fix it, or leave it empty for now."}
+          </span>
+        )}
         <button className="btn" disabled={busy || !name.trim() || (phone.trim() !== "" && phone.replace(/\D/g, "").length < 10) || !meals.length} onClick={submit}>
           {busy ? "Saving…" : submitLabel}
         </button>

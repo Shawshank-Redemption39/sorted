@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect } from "react";
 import { useIsRestoring } from "@tanstack/react-query";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { Spinner } from "./components/ui";
+import { FlashToast, Spinner } from "./components/ui";
 import { CreateHome, JoinHome, Waiting, Welcome } from "./family/Welcome";
 import { Setup } from "./family/Setup";
 import { StartCook, Tour } from "./family/Tour";
@@ -133,8 +133,9 @@ function Family() {
   const step = facts.data.household.setup_step;
   return (
     <>
-    {step >= 3 && <HoldForFeedback householdId={facts.data.household.id} />}
+      {step >= 3 && <HoldForFeedback householdId={facts.data.household.id} />}
       {step >= 3 && <LoadCatalog />}
+      <FlashToast />
     <Routes>
       <Route path="/setup/:step" element={<Setup />} />
       <Route path="/create" element={<CreateHome />} />

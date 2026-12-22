@@ -1,6 +1,6 @@
 // Aaj: every home she cooks in today, in visit order.
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Sheet, useToast } from "../components/ui";
 import { isCookDay, ist, mealsOfDay, nextDay, type CookMealRow } from "../lib/engines";
 import { asHome, cookTap, useCookFacts, useRefreshCook } from "./data";
@@ -15,6 +15,15 @@ export function Aaj() {
   const f = useCookFacts().data;
   const refresh = useRefreshCook();
   const toast = useToast();
+  const loc = useLocation();
+  const nav = useNavigate();
+  // Back from Ban gaya: say thank you here, once, then forget it so a refresh doesn't repeat it.
+  const said = (loc.state as { toast?: string } | null)?.toast;
+  useEffect(() => {
+    if (!said) return;
+    toast.show({ text: said });
+    nav(loc.pathname, { replace: true, state: null });
+  }, [said]); // eslint-disable-line react-hooks/exhaustive-deps
   const [need, setNeed] = useState<string | null>(null); // "pick", or the home the cook is asking for
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -90,7 +99,7 @@ export function Aaj() {
       )}
       {need === "pick" && (
         <Sheet onClose={() => setNeed(null)}>
-          <h3>{w.t("need_to_buy")}</h3>
+          <h3>{w.t("which_home")}</h3>
           {f.homes.map((h) => (
             <button key={h.household.id} className="btn secondary" onClick={() => setNeed(h.household.id)}>
               {h.household.name}
@@ -106,7 +115,10 @@ export function Aaj() {
           suggestions={[]}
           busy={busy}
           error={error}
-          onClose={() => setNeed(null)}
+          onClose={() => {
+            setNeed(null);
+            setError(null);
+          }}
           onSend={(missing) => send(needHome.household.id, missing)}
         />
       )}

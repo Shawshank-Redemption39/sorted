@@ -13,10 +13,10 @@ export const storySeen = () => localStorage.getItem(STORY_KEY) === "1";
 const CHAT: { me?: boolean; text: string; at: string; sep?: string }[] = [
   { me: true, text: "Rekha ji, kal lunch mein kya banega?", at: "9:40 PM" },
   { text: "Aloo gobi bana dein? Gobi hai na ghar mein?", at: "9:52 PM" },
-  { me: true, text: "Pata nahi 😅 ek min, fridge dekhte hain", at: "9:53 PM" },
+  { me: true, text: "Pata nahi, ek min, fridge dekhte hain", at: "9:53 PM" },
   { me: true, text: "Nahi hai. Abhi Zepto se mangwa lete hain", at: "10:05 PM" },
-  { sep: "Next morning", text: "Chole ke liye kabuli chana bhi khatam hai 🙁", at: "10:34 AM" },
-  { me: true, text: "Phir se?! 🤦", at: "10:35 AM" },
+  { sep: "Next morning", text: "Chole ke liye kabuli chana bhi khatam hai", at: "10:34 AM" },
+  { me: true, text: "Phir se?!", at: "10:35 AM" },
 ];
 
 /** Two screens before setup. Tap to move on, so everyone reads at their own pace. */
@@ -29,6 +29,13 @@ export function SetupStory({ onDone }: { onDone: () => void }) {
   return (
     <div className="page no-nav story">
       <div className="top">
+        {i === 1 && (
+          <button className="back" aria-label="Back" onClick={() => setI(0)}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M14.5 5.5 8 12l6.5 6.5" />
+            </svg>
+          </button>
+        )}
         <button className="link" style={{ marginLeft: "auto" }} onClick={done}>
           Skip
         </button>
@@ -152,7 +159,7 @@ function nextVisit(from: IsoDate, off: Weekday[]): IsoDate | null {
 }
 
 /** Step 4: why two days ahead, from the visit time the family is typing. */
-export function WhyTwoDays({ cook, arrives, off }: { cook: string; arrives: string; off: Weekday[] }) {
+export function WhyTwoDays({ cook, arrives, off, onWa = true }: { cook: string; arrives: string; off: Weekday[]; onWa?: boolean }) {
   const today = ist(new Date()).date;
   const tomorrow = addDays(today, 1);
   const visit = nextVisit(today, off);
@@ -180,6 +187,7 @@ export function WhyTwoDays({ cook, arrives, off }: { cook: string; arrives: stri
       </div>
       <span className="small muted">
         {name} checks the kitchen on the visit before the food is cooked. Tomorrow is too soon, so you check tomorrow yourself, just this once.
+        {!onWa && ` This needs ${name === "Your cook" ? "your cook" : name}'s WhatsApp number. Until it's added, you check every day yourself.`}
       </span>
     </WhyCard>
   );

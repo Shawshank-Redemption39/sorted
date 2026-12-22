@@ -28,7 +28,7 @@ export function Money() {
 
   return (
     <div className="page">
-      <Top back="/" title="Money" />
+      <Top back title="Money" />
       {!f.cook ? (
         <div className="card">
           <h3>Keep your cook's pay here</h3>
@@ -197,7 +197,7 @@ function PayPanel({ f, month }: { f: HomeFacts; month: PayMonth }) {
           {cook} hasn't added {p.their} UPI ID yet. {p.They} can add it in {p.their} Hisaab tab. You can still pay in cash, or by UPI to {p.their} number, and mark it here.
         </div>
       )}
-      <button className="btn secondary" onClick={() => setAsking(true)}>
+      <button className={upi ? "btn secondary" : "btn"} onClick={() => setAsking(true)}>
         Paid by UPI or cash? Mark as paid
       </button>
       {asking && (
@@ -216,6 +216,9 @@ function PayPanel({ f, month }: { f: HomeFacts; month: PayMonth }) {
           <ErrorNote error={error} />
           <button className="btn" disabled={busy} onClick={mark}>
             Mark as paid
+          </button>
+          <button className="btn ghost" onClick={() => setAsking(false)}>
+            Not yet
           </button>
           <span className="small muted center">Sorted never touches the money. {cook} ticks “Mil gaya” when it reaches {p.them}.</span>
         </Sheet>

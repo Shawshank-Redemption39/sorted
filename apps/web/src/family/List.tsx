@@ -127,7 +127,7 @@ export function ListBody({ f, cart }: { f: HomeFacts; cart: boolean }) {
           <div className="zp" style={{ gap: 10 }}>
             <div className="zp-two">
               {cart && (
-                <Link className="zp-btn half" to="/zepto">
+                <Link className="zp-btn half" style={{ flex: 1.6, whiteSpace: "nowrap", paddingLeft: 16, paddingRight: 16 }} to="/zepto">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M3 4h2.5l2.2 10.5h9.8L20 7H7" />
                     <circle cx="9.5" cy="19" r="1.4" />
@@ -204,7 +204,7 @@ export function ListBody({ f, cart }: { f: HomeFacts; cart: boolean }) {
                 <Ing id={r.item_id} name={plain(r.name)} size={32} />
                 <span className="grow stack tight">
                   <span className="name">{plain(r.name)}</span>
-                  {r.bought_by && <span className="sub">{r.bought_by}</span>}
+                  {r.bought_by && <span className="sub">Bought by {r.bought_by}</span>}
                 </span>
                 <button className="link" onClick={() => act("unmark_bought", r)}>
                   Undo
@@ -220,8 +220,11 @@ export function ListBody({ f, cart }: { f: HomeFacts; cart: boolean }) {
 }
 
 function why(r: ListRow, today: string): string {
-  const who = r.source === "cook" ? `Added by ${r.added_by ?? "your cook"} · ${r.status === "low" ? "running low" : "ran out"}` : `Added by ${r.added_by ?? "family"}`;
-  if (!r.for_date) return who;
+  // "Running low" is already beside the name; "ran out" is said here, for what the cook reported.
+  const who = r.source === "cook" ? `Added by ${r.added_by ?? "your cook"}${r.status === "out" ? " · ran out" : ""}` : `Added by ${r.added_by ?? "family"}`;
+  // Where it is on Zepto, so nobody buys it twice.
+  const zepto = r.in_cart ? " · in your Zepto cart" : r.ordered ? " · ordered on Zepto, not paid yet" : "";
+  if (!r.for_date) return who + zepto;
   const day = dayLabel(r.for_date, today);
-  return `For ${day === "Today" ? "today's" : `${day}'s`} ${r.for_meals.length && r.for_meals.length < 3 ? r.for_meals.join(" and ") : "food"} · ${who}`;
+  return `For ${day === "Today" ? "today's" : `${day}'s`} ${r.for_meals.length && r.for_meals.length < 3 ? r.for_meals.join(" and ") : "food"} · ${who}${zepto}`;
 }

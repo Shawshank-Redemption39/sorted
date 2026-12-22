@@ -23,7 +23,7 @@ function mealLine(m: MealRow) {
 }
 
 /** Requests to change food you approved, and your own asks still waiting. */
-function ChangeAsks({ f }: { f: HomeFacts }) {
+function ChangeAsks({ f, lead }: { f: HomeFacts; lead?: string | null }) {
   const { run, busy, error, toast } = useRun();
   const me = f.me?.id;
   const open = (f.change_requests ?? []).filter((r) => r.status === "open");
@@ -45,7 +45,7 @@ function ChangeAsks({ f }: { f: HomeFacts }) {
             <h3>{capital(r.asked_by ?? "Someone")} wants a change</h3>
             <span className="small">
               <b>{capital(when)}</b>
-              {deadline && deadline > now ? ` · ${capital(f.cook?.name ?? "your cook")} checks it ${whenLabel(deadline)}` : ""}
+              {deadline && cookCanCheck(f, r.date, now) ? ` · ${capital(f.cook?.name ?? "your cook")} checks it ${whenLabel(deadline)}` : ""}
             </span>
             <div className="approve-meal">
               <span className="mk">From</span>
@@ -55,7 +55,7 @@ function ChangeAsks({ f }: { f: HomeFacts }) {
               <span className="mk">To</span>
               <span className="name">{to(r)}</span>
             </div>
-            <button className="btn" disabled={busy} onClick={() => run("decide_meal_change", { p_request: r.id, p_allow: true }, `Changed ${when}`)}>
+            <button className={lead ? "btn secondary" : "btn"} disabled={busy} onClick={() => run("decide_meal_change", { p_request: r.id, p_allow: true }, `Changed ${when}`)}>
               Allow the change
             </button>
             <button className="btn ghost" disabled={busy} onClick={() => run("decide_meal_change", { p_request: r.id, p_allow: false }, `Kept ${m ? mealLine(m) : "it"}`)}>
@@ -84,7 +84,7 @@ function Meals({ f, day }: { f: HomeFacts; day: DayCards }) {
         return (
           <div key={m.meal} className="approve-meal">
             <span className="mk">
-              {m.meal} · for {people}
+              {capital(m.meal)} · for {people}
               {m.dishes.length && !m.no_cooking ? (m.suggested ? " · Sorted's idea" : m.picked_by ? ` · picked by ${m.picked_by}` : "") : ""}
             </span>
             {m.no_cooking ? (
@@ -117,7 +117,9 @@ function waiting(d: DayCards) {
   return d.cards.some((c) => !c.locked && (needsApproval(c.meal) || (!c.meal.dishes.length && !c.meal.no_cooking && !c.meal.checked_at)));
 }
 
-export function ApproveFood({ f, days }: { f: HomeFacts; days: DayCards[] }) {
+/** `lead`: the day Today's main button above already takes care of. That day's button isn't
+ *  repeated here, and any other day's button stays white, so Today has one orange button. */
+export function ApproveFood({ f, days, lead }: { f: HomeFacts; days: DayCards[]; lead?: string | null }) {
   const { run, busy, error, toast } = useRun();
   const now = new Date();
   const cook = capital(f.cook?.name ?? "your cook");
@@ -149,17 +151,21 @@ export function ApproveFood({ f, days }: { f: HomeFacts; days: DayCards[] }) {
           <Meals f={f} day={first} />
           {toPick ? (
             <>
-              <Link className="btn" to={`/pick/${first.date}/${firstMeal}?flow=1`}>
-                Pick {name}'s food
-              </Link>
+              {first.date !== lead && (
+                <Link className={lead ? "btn secondary" : "btn"} to={`/pick/${first.date}/${firstMeal}?flow=1`}>
+                  Pick {name}'s food
+                </Link>
+              )}
               <Link className="link center" to={`/tomorrow/${first.date}`}>
-                Or approve Sorted's idea as it is
+                {first.date !== lead ? "Or approve Sorted's idea as it is" : "Approve Sorted's idea as it is"}
               </Link>
             </>
           ) : (
-            <Link className="btn" to={`/tomorrow/${first.date}`}>
-              Approve {name}
-            </Link>
+            first.date !== lead && (
+              <Link className={lead ? "btn secondary" : "btn"} to={`/tomorrow/${first.date}`}>
+                Approve {name}
+              </Link>
+            )
           )}
         </div>
         {open.slice(1).map((d, k) => (
@@ -208,7 +214,7 @@ export function ApproveFood({ f, days }: { f: HomeFacts; days: DayCards[] }) {
   }
   return (
     <>
-      <ChangeAsks f={f} />
+      <ChangeAsks f={f} lead={lead} />
       {body}
       <ErrorNote error={error} />
       {toast.node}

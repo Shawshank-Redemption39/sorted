@@ -43,23 +43,32 @@ export function MealScreen() {
   const decided = meal.dishes.length > 0 && !meal.no_cooking;
   const dayWord = isToday ? w.t("today") : w.dayName(date);
 
-  async function run(tap: Parameters<typeof cookTap>[0], done: string) {
+  /** Sends a tap; true when it went through. `done` is the toast to show on this screen. */
+  async function run(tap: Parameters<typeof cookTap>[0], done?: string): Promise<boolean> {
     setBusy(true);
     setError(null);
     try {
       const r = await cookTap(tap);
       await refresh();
-      if (!r.ok) setError(w.t(r.error === "menu_changed" ? "menu_changed_retry" : "error_generic"));
-      else {
-        toast.show({ text: done });
-        setSheet(null);
+      if (!r.ok) {
+        setError(w.t(r.error === "menu_changed" ? "menu_changed_retry" : "error_generic"));
+        return false;
       }
+      if (done) toast.show({ text: done });
+      setSheet(null);
+      return true;
     } catch (e) {
       setError(w.t(/fetch|network/i.test(String((e as Error)?.message)) ? "offline" : "error_generic"));
+      return false;
     } finally {
       setBusy(false);
     }
   }
+
+  const closeSheet = () => {
+    setSheet(null);
+    setError(null);
+  };
 
   const readOut = () =>
     speak(w.lang, [h.household.name, w.meal(meal.meal), w.t("people", { n: meal.people ?? h.household.eaters }), ...(meal.spice ? [w.t(`spice_${meal.spice}`)] : []), ...meal.dishes.map((d) => `${w.dish(d)}. ${w.t("needs")}: ${w.list(d.ingredients.map(w.item))}`)].join(". "));
@@ -72,7 +81,7 @@ export function MealScreen() {
         {decided ? ` · ${w.t("people", { n: meal.people ?? h.household.eaters })}` : ""}
         {decided && meal.spice ? ` · ${w.t(`spice_${meal.spice}`)}` : ""}
       </div>
-      <ErrorNote error={error} />
+      {decided && isToday && meal.started_at && !meal.cooked_at && <span className="pill wait big">{w.t("started")}</span>}
 
       {meal.no_cooking ? (
         <div className="note">{w.t("no_cooking")}</div>
@@ -93,6 +102,7 @@ export function MealScreen() {
 
       {decided && isToday && isCookDay(date, h.schedule) && (
         <div className="bottom-bar">
+          {!sheet && <ErrorNote error={error} />}
           {!meal.started_at && !meal.cooked_at && (
             <button className="btn" disabled={busy} onClick={() => run({ type: "started", household_id: h.household.id, meal: meal.meal as Meal }, w.t("family_told"))}>
               {w.t("start")}
@@ -121,9 +131,12 @@ export function MealScreen() {
           dishes={meal.dishes}
           busy={busy}
           error={error}
-          onClose={() => setSheet(null)}
+          onClose={closeSheet}
           onSend={(made) =>
-            run({ type: "cooked", household_id: h.household.id, meal: meal.meal as Meal, made: made.map((m, i) => ({ meal: meal.meal as Meal, position: meal.dishes[i]!.position, made: m })) }, w.t("thanks")).then(() => nav("/cook"))
+            run({ type: "cooked", household_id: h.household.id, meal: meal.meal as Meal, made: made.map((m, i) => ({ meal: meal.meal as Meal, position: meal.dishes[i]!.position, made: m })) }).then(
+              // Only on success: on a failure the sheet stays open with the reason in it.
+              (ok) => ok && nav("/cook", { state: { toast: w.t("thanks") } }),
+            )
           }
         />
       )}
@@ -132,7 +145,7 @@ export function MealScreen() {
           suggestions={ingredientsOf(meal.dishes)}
           busy={busy}
           error={error}
-          onClose={() => setSheet(null)}
+          onClose={closeSheet}
           onSend={(missing) => run({ type: "ran_out", household_id: h.household.id, missing }, w.t("family_told"))}
         />
       )}
@@ -190,7 +203,7 @@ function DishCard({ dish }: { dish: CookDish }) {
         <div className="dish-name grow">{w.dish(dish)}</div>
       </div>
       {(dish.left_out ?? []).length > 0 && <div className="line act">{w.t("leave_out", { items: w.list((dish.left_out ?? []).map(w.item)) })}</div>}
-      {!open || !full.data ? (
+      {!full.data || !open ? (
         <>
           {dish.ingredients.length > 0 && (
             <div className="needs">
@@ -205,14 +218,16 @@ function DishCard({ dish }: { dish: CookDish }) {
               </div>
             </div>
           )}
+          {open && full.isError && <div className="line act">{w.t("error_generic")}</div>}
           {dish.dish_id && (
-            <button type="button" className="go-link left" onClick={() => setOpen(true)}>
-              {w.t("full_recipe")}
+            <button type="button" className="go-link left" disabled={open && full.isFetching} onClick={() => (open && full.isError ? full.refetch() : setOpen(true))}>
+              {open && full.isFetching ? "…" : w.t("full_recipe")}
             </button>
           )}
         </>
       ) : (
-        (["main", "masala", "garnish"] as const).map((role) =>
+        <>
+        {(["main", "masala", "garnish"] as const).map((role) =>
           full.data[role].length ? (
             <div className="needs" key={role}>
               <span className="small muted">{w.t(`role_${role}`)}</span>
@@ -226,7 +241,11 @@ function DishCard({ dish }: { dish: CookDish }) {
               </div>
             </div>
           ) : null,
-        )
+        )}
+          <button type="button" className="go-link left" onClick={() => setOpen(false)}>
+            {w.t("less_recipe")}
+          </button>
+        </>
       )}
     </div>
   );
@@ -251,10 +270,12 @@ function MadeSheet({ dishes, busy, error, onClose, onSend }: { dishes: CookDish[
           </div>
         </div>
       ))}
-      <ErrorNote error={error} />
-      <button className="btn" disabled={busy} onClick={() => onSend(made)}>
-        {w.t("send")}
-      </button>
+      <div className="sheet-foot">
+        <ErrorNote error={error} />
+        <button className="btn" disabled={busy} onClick={() => onSend(made)}>
+          {w.t("send")}
+        </button>
+      </div>
     </Sheet>
   );
 }
@@ -299,7 +320,7 @@ export function RanOutSheet({
     <Sheet onClose={onClose}>
       <h3>{title ?? w.t("what_ran_out")}</h3>
       {home && <p className="small muted">{home}</p>}
-      {shown.length > 0 && <p className="small muted">{w.t("tap_to_mark")}</p>}
+      {(shown.length > 0 || vegetables) && <p className="small muted">{w.t("tap_to_mark")}</p>}
       <div className="tiles">
         {shown.map((i) => (
           <ItemTile key={itemKey(i)} item={i} state={marks[itemKey(i)] ?? "have"} onChange={(s) => setMarks({ ...marks, [itemKey(i)]: s })} />
@@ -327,10 +348,13 @@ export function RanOutSheet({
           })}
         </div>
       )}
-      <ErrorNote error={error} />
-      <button className="btn" disabled={busy || missing.length === 0} onClick={() => onSend(missing)}>
-        {missing.length ? w.t("send_n", { n: missing.length }) : w.t("send")}
-      </button>
+      {catalog.data && needle.length >= 2 && found.length === 0 && <div className="no-match">{w.t("no_match")}</div>}
+      <div className="sheet-foot">
+        <ErrorNote error={error} />
+        <button className="btn" disabled={busy || missing.length === 0} onClick={() => onSend(missing)}>
+          {missing.length ? w.t("send_n", { n: missing.length }) : w.t("send")}
+        </button>
+      </div>
     </Sheet>
   );
 }

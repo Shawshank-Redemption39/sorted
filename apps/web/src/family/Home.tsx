@@ -1,12 +1,12 @@
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef, type ReactNode } from "react";
 import { FirstPrompts } from "./FirstPrompts";
 import { CookAsks } from "./CookAsks";
 import { ApproveFood } from "./ApproveFood";
 import { Link } from "react-router-dom";
-import { Icon, useToast } from "../components/ui";
+import { Icon, flash, useToast } from "../components/ui";
 import { Plate, Plates } from "../components/Plate";
-import { rpc, useFacts } from "../lib/data";
-import { dayApproval, homeSummary, ist, mealsToRate, notesFor, notesLine, payDue, peopleFor, pronouns, rupeesText, monthName, type DayCards, type HomeFacts, type MealCard, type MealState } from "../lib/engines";
+import { rpc, useFacts, usePeople } from "../lib/data";
+import { dayApproval, homeSummary, ist, listWords, mealsToRate, needsApproval, notesFor, notesLine, payDue, peopleFor, pronouns, rupeesText, monthName, type DayCards, type HomeFacts, type MealCard, type MealState } from "../lib/engines";
 import { DishLinks, FamilyNav, RateDish, SettingsGear, capital, useRun } from "./common";
 import { checkMessage, todayMenu } from "../../../../packages/engines/src/conversation/cook.ts";
 import { useSession } from "../lib/session";
@@ -29,7 +29,7 @@ export const TONE: Record<MealState, "go" | "wait" | "act" | "off"> = {
 };
 
 export function Home() {
-  const { householdId, active, refresh } = useSession();
+  const { householdId, active, refresh, isAdmin } = useSession();
   const q = useFacts(householdId);
   const f = q.data;
   const toast = useToast();
@@ -47,8 +47,25 @@ export function Home() {
   const cook = f.cook?.name ?? "your cook";
   const p = pronouns(f.cook?.gender);
 
+  const days: DayCards[] = [{ date: ist(now).date, label: "Today", cards: s.today, deadline: null }, ...s.soon, s.next];
+  // "Buy" names the day the things are for, and stays short: a long list becomes a count.
+  const buyDay = days.find((d) => d.cards.some((c) => c.state === "needs_buying"));
+  const toBuy = [...new Set((buyDay?.cards ?? []).filter((c) => c.state === "needs_buying").flatMap((c) => c.missing.map((r) => r.name)))];
+  // A cook who isn't on Sorted's WhatsApp checks nothing: an approved day is the family's to check,
+  // and that comes before buying for a later day.
+  const ownCheck = [...s.soon, s.next].find((d) => d.cards.some((c) => c.state === "check_yourself" || (!f.cook?.phone && c.state === "waiting_check" && !needsApproval(c.meal))));
+  const checkFirst = ownCheck && !/^(Pick|Approve)/.test(s.headline) && (!buyDay || ownCheck.date <= buyDay.date);
+  const headline = checkFirst
+    ? `Check ${ownCheck.label}'s ingredients yourself`
+    : !s.headline.startsWith("Buy") || !toBuy.length
+      ? s.headline
+      : toBuy.length > 2
+        ? `Buy ${toBuy.length} things for ${buyDay!.label}`
+        : `Buy ${listWords(toBuy)} for ${buyDay!.label}`;
+
   let action: { to: string; label: string; date: string } | null = null;
-  if (s.headline.startsWith("Buy")) action = { to: "/list", label: "Open the list", date: s.next.date };
+  if (checkFirst) action = { to: `/check/${ownCheck.date}`, label: "Check the ingredients", date: ownCheck.date };
+  else if (s.headline.startsWith("Buy")) action = { to: "/list", label: "Open the list", date: buyDay?.date ?? s.next.date };
   else if (s.headline.includes("yourself")) {
     const d = [...s.soon, s.next].find((x) => x.cards.some((c) => c.state === "check_yourself" || c.state === "not_picked"));
     const unpicked = d?.cards.find((c) => c.state === "not_picked");
@@ -63,8 +80,6 @@ export function Home() {
       : { to: `/pick/${d.date}/${first?.meal.meal ?? "lunch"}?flow=1`, label: `Start with ${first?.meal.meal ?? "lunch"}`, date: d.date };
   }
 
-  const days: DayCards[] = [{ date: ist(now).date, label: "Today", cards: s.today, deadline: null }, ...s.soon, s.next];
-
   return (
     <div className="page">
       <div className="top">
@@ -77,9 +92,9 @@ export function Home() {
         </div>
         <SettingsGear />
       </div>
-      <FocusMeal days={days} focusDate={action?.date ?? null} />
+      <FocusMeal f={f} days={days} focusDate={action?.date ?? null} />
       <div className="headline">
-        <h1 className="big">{marked(s.headline)}</h1>
+        <h1 className="big">{marked(headline)}</h1>
         {!action && <span className="sub">{s.headline.includes("sorted") ? "Nothing needs you right now. Tap a plate to see what goes into it." : "Tap a plate to see what goes into it."}</span>}
         {action && (
           <Link className="btn" to={action.to}>
@@ -90,15 +105,17 @@ export function Home() {
 
       <FirstPrompts f={f} />
 
-      <CookAsks f={f} />
+      <WantsToJoin />
 
-      <ApproveFood f={f} days={[...s.soon, s.next]} />
+      <CookAsks f={f} lead={Boolean(action)} />
+
+      <ApproveFood f={f} days={[...s.soon, s.next]} lead={action?.date ?? null} />
 
       {!(f.household.regulars ?? []).length && (
         <div className="card tip">
           <h3>Tell Sorted how your home eats</h3>
           <p className="small">Your diet and the dishes {cook} makes often, so suggestions fit. Takes a minute.</p>
-          <Link className="btn sm" to="/setup/taste?edit">
+          <Link className="btn sm secondary" to="/setup/taste?edit">
             Set it up
           </Link>
         </div>
@@ -134,7 +151,8 @@ export function Home() {
 
       {f.cook && !f.cook.phone && (
         <div className="note">
-          {cook} isn't on Sorted's WhatsApp yet, so check the ingredients yourself for now. Once {p.they} agree{p.s}, <Link to="/settings/cook">add {p.their} number</Link>.
+          {cook} isn't on Sorted's WhatsApp yet, so check the ingredients yourself for now. Once {p.they} agree{p.s},{" "}
+          {isAdmin ? <Link to="/settings/cook">add {p.their} number</Link> : "an admin can add the number in Profile"}.
         </div>
       )}
 
@@ -148,9 +166,10 @@ export function Home() {
 
 /** The next meal that still matters, as plates floating over the page: today's next meal until it's
  *  cooked, then the next day's. Tap a plate for the dish; an empty plate goes to pick the food. */
-function FocusMeal({ days, focusDate }: { days: DayCards[]; focusDate: string | null }) {
+function FocusMeal({ f, days, focusDate }: { f: HomeFacts; days: DayCards[]; focusDate: string | null }) {
   const all = days.flatMap((d) => d.cards.map((c) => ({ d, c })));
-  const live = ({ c }: { c: MealCard }) => c.state !== "cooked" && c.state !== "no_cooking";
+  // Past mealtime ("Was it cooked?") is the day card's question, not the next meal.
+  const live = ({ c }: { c: MealCard }) => c.state !== "cooked" && c.state !== "no_cooking" && c.state !== "not_cooked" && !c.askCooked;
   // Today's next meal if it has food; else the day the headline asks about; else the next meal with food.
   const hit =
     all.find((x) => x.d.label === "Today" && live(x) && x.c.meal.dishes.length) ??
@@ -199,7 +218,7 @@ function FocusMeal({ days, focusDate }: { days: DayCards[]; focusDate: string | 
       </div>
       <div className="focus-when">
         <span>{capital(when)}</span>
-        <span className={`line${TONE[c.state] === "act" ? " act" : TONE[c.state] === "go" ? " go" : ""}`}>{c.line}</span>
+        <CardLine f={f} c={c} />
       </div>
     </section>
   );
@@ -209,7 +228,8 @@ function DayCard({ title, day, cook, action }: { title: string; day: DayCards; c
   const { householdId } = useSession();
   const f = useFacts(householdId).data!;
   const off = day.cards.length && day.cards.every((c) => c.state === "not_picked" && /is off|on leave/.test(c.line));
-  const yours = day.cards.some((c) => c.state === "check_yourself");
+  // The family checks: the cook didn't, or isn't on Sorted's WhatsApp to check at all.
+  const yours = day.cards.some((c) => !c.askCooked && (c.state === "check_yourself" || (c.state === "waiting_check" && !f.cook?.phone && !needsApproval(c.meal))));
   const approval = off ? null : dayApproval(day.cards.map((c) => c.meal));
   return (
     <>
@@ -218,7 +238,7 @@ function DayCard({ title, day, cook, action }: { title: string; day: DayCards; c
           <span className="label">{title === "Today" ? "Today's menu" : title}{peopleLine(f, day)}</span>
           {approval?.by ? (
             <span className="pill go">✓ Approved by {approval.by}</span>
-          ) : approval?.waiting ? (
+          ) : approval?.waiting && title !== "Today" ? (
             <Link className="pill wait" to={`/tomorrow/${day.date}`}>
               Needs an Approve
             </Link>
@@ -241,17 +261,34 @@ function DayCard({ title, day, cook, action }: { title: string; day: DayCards; c
             Check {title === "Today" ? "today's" : `${title}'s`} ingredients
           </Link>
         )}
-        {!off && day.cards.some((c) => c.state === "waiting_check") && day.deadline && <span className="small muted">{cook} checks what the dishes need, never salt, oil or everyday masalas.</span>}
+        {!off && f.cook?.phone && day.cards.some((c) => c.state === "waiting_check") && day.deadline && <span className="small muted">{cook} checks what the dishes need, never salt, oil or everyday masalas.</span>}
       </div>
     </>
   );
 }
 
+/** A meal card's one line. Two things the plan's words can't know are said here: food Sorted
+ *  suggested isn't picked by anyone yet, and a cook with no WhatsApp number checks nothing. */
+function cardLine(f: HomeFacts, c: MealCard): { text: string; tone: "go" | "wait" | "act" | "off" } {
+  if (c.meal.suggested && needsApproval(c.meal) && !c.locked) return { text: "Sorted's idea. Not picked yet", tone: "act" };
+  if ((c.state === "waiting_check" || c.state === "check_yourself") && !f.cook?.phone) return { text: "You check the ingredients yourself", tone: "act" };
+  return { text: c.line, tone: TONE[c.state] };
+}
+
+function CardLine({ f, c, children }: { f: HomeFacts; c: MealCard; children?: ReactNode }) {
+  const { text, tone } = cardLine(f, c);
+  return (
+    <span className={`line${tone === "act" ? " act" : tone === "go" ? " go" : ""}`}>
+      {text}
+      {children}
+    </span>
+  );
+}
+
 export function MealLine({ c, f }: { c: MealCard; f: HomeFacts }) {
-  const tone = TONE[c.state];
   const { householdId } = useSession();
   const { run, busy, error } = useRun();
-  const canChange = !c.locked && c.state !== "cooked";
+  const canChange = !c.locked && c.state !== "cooked" && !c.askCooked;
   const notes = notesLine(notesFor(f, c.meal.date, c.meal.meal), peopleFor(f, c.meal), c.meal.meal);
   return (
     <div className="meal">
@@ -267,8 +304,7 @@ export function MealLine({ c, f }: { c: MealCard; f: HomeFacts }) {
         </span>
         <DishLinks m={c.meal} />
         {!c.askCooked && (
-          <span className={`line${tone === "act" ? " act" : tone === "go" ? " go" : ""}`}>
-            {c.line}
+          <CardLine f={f} c={c}>
             {c.canUndoCooked && (
               <>
                 {" "}
@@ -277,13 +313,13 @@ export function MealLine({ c, f }: { c: MealCard; f: HomeFacts }) {
                 </button>
               </>
             )}
-          </span>
+          </CardLine>
         )}
         {c.askCooked && (
           <div className="ask-cooked">
             <b>Was {c.meal.meal} cooked?</b>
             <div className="row2">
-              <button className="btn sm" disabled={busy} onClick={() => run("say_cooked", { p_household: householdId, p_date: c.meal.date, p_meal: c.meal.meal, p_cooked: true })}>
+              <button className="btn sm secondary" disabled={busy} onClick={() => run("say_cooked", { p_household: householdId, p_date: c.meal.date, p_meal: c.meal.meal, p_cooked: true })}>
                 Yes
               </button>
               <button className="btn sm secondary" disabled={busy} onClick={() => run("say_cooked", { p_household: householdId, p_date: c.meal.date, p_meal: c.meal.meal, p_cooked: false })}>
@@ -296,6 +332,43 @@ export function MealLine({ c, f }: { c: MealCard; f: HomeFacts }) {
         {notes && c.state !== "no_cooking" && <span className="line">{capital(notes)}</span>}
       </div>
     </div>
+  );
+}
+
+/** For an admin: someone asked to join. Let them in here; declining asks first, in Profile. */
+function WantsToJoin() {
+  const { householdId, isAdmin } = useSession();
+  const people = usePeople(isAdmin ? householdId : null);
+  const { run, busy, error } = useRun();
+  const waiting = (people.data ?? []).filter((p) => p.status === "waiting");
+  if (!isAdmin || !waiting.length) return null;
+  return (
+    <>
+      {waiting.map((p) => (
+        <div key={p.id} className="card ask">
+          <h3>{capital(p.username)} wants to join</h3>
+          <span className="small muted">Let them in only if you know them. They'll see this home's food and list.</span>
+          <div className="row">
+            <button
+              className="btn sm secondary"
+              disabled={busy}
+              onClick={async () => {
+                if (await run("approve_member", { p_member_id: p.id })) {
+                  flash(`${capital(p.username)} is in`);
+                  await people.refetch();
+                }
+              }}
+            >
+              Let in
+            </button>
+            <Link className="link" to="/settings">
+              Decline in Profile
+            </Link>
+          </div>
+          {error && <div className="error">{error}</div>}
+        </div>
+      ))}
+    </>
   );
 }
 
@@ -359,7 +432,7 @@ function PayReminder({ facts: f }: { facts: HomeFacts }) {
         {due.month.amount_inr !== null ? rupeesText(due.month.amount_inr) : ""} · {due.month.days_worked} days cooked
         {due.month.leave_days ? ` · ${due.month.leave_days} off` : ""}
       </span>
-      <span className="btn sm">Pay by UPI or mark as paid</span>
+      <span className="btn sm secondary">Pay by UPI or mark as paid</span>
     </Link>
   );
 }

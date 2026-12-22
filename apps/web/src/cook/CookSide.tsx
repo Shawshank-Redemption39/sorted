@@ -52,6 +52,13 @@ export function CookSide() {
     })();
   }, [loc.hash, nav, refresh]);
 
+  // An old link opened while already signed in changes nothing: forget its problem, so it isn't
+  // shown later on the login screen after a logout.
+  const signedIn = Boolean(q.data);
+  useEffect(() => {
+    if (signedIn && (link === "old" || link === "locked")) setLink("none");
+  }, [signedIn, link]);
+
   // The language she picked before signing in becomes her saved one.
   const saved = useRef(false);
   useEffect(() => {
@@ -153,6 +160,7 @@ function Login({ problem }: { problem: LinkState }) {
 /** The top of each tab: the small line above, the big orange title, and the settings circle. */
 export function CookHead({ over, title, sub, gear }: { over?: string; title: ReactNode; sub?: string; gear?: boolean }) {
   const { t } = useWords();
+  const here = useLocation().pathname;
   return (
     <div className="cook-head">
       <div className="stack tight grow">
@@ -163,7 +171,7 @@ export function CookHead({ over, title, sub, gear }: { over?: string; title: Rea
         </h1>
       </div>
       {gear && (
-        <NavLink className="round-btn" to="/cook/settings" aria-label={t("settings")}>
+        <NavLink className="round-btn" to="/cook/settings" state={{ from: here }} aria-label={t("settings")}>
           <Icon name="settings" />
         </NavLink>
       )}

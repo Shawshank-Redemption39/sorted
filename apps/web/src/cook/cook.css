@@ -62,3 +62,23 @@
 .cook .pay-month .pill { align-self: flex-start; margin-top: 4px; }
 .cook-head h1 .cook-total { display: block; }
 .cook .cook-dish .go-link.left { align-self: flex-start; }
+
+/* Every tap target on her side is at least 48px. */
+.cook .chip, .cook .btn.sm { min-height: 48px; }
+.cook .link::after, .cook .go-link::after { height: 48px; }
+.cook .go-link.left { min-height: 48px; }
+.hidden-line .link { min-height: 48px; padding: 0 4px; }
+
+/* On a screen with its buttons pinned at the bottom, the "done" message shows at the top
+   so it never covers the next button. */
+.cook .page:has(.bottom-bar) .toast { bottom: auto; top: calc(72px + env(safe-area-inset-top)); }
+
+/* A sheet's send button stays in reach however long the list above it is. */
+.cook .sheet .sheet-foot {
+  position: sticky; bottom: calc(-24px - env(safe-area-inset-bottom)); z-index: 1; display: flex; flex-direction: column; gap: 10px;
+  margin: 0 -20px calc(-24px - env(safe-area-inset-bottom)); padding: 12px 20px calc(24px + env(safe-area-inset-bottom));
+  background: linear-gradient(to top, var(--bg) 80%, rgba(246, 243, 236, 0));
+}
+.cook .sheet .no-match { font-size: 14.5px; font-weight: 600; color: var(--muted); }
+.cook .pill.wait.big { margin-top: -2px; }
+.cook button.dish:disabled { opacity: 0.55; cursor: default; box-shadow: 0 0 0 1px var(--line); }

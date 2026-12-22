@@ -8,7 +8,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ErrorNote, Spinner, Top, useToast } from "../components/ui";
 import { useCatalog, useFacts } from "../lib/data";
-import { kindOf, kindsFor, kindsForWord, nameWithKind, paiseText, type HomeFacts, type Kind, type ZeptoFacts, type ZeptoLine, type ZeptoProduct } from "../lib/engines";
+import { dayLabel, ist, kindOf, kindsFor, kindsForWord, nameWithKind, paiseText, type HomeFacts, type Kind, type ZeptoFacts, type ZeptoLine, type ZeptoProduct } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
 import { savedShelf, saveShelf, useRefreshZepto, useZepto, zeptoTap } from "../lib/zepto";
@@ -58,6 +58,9 @@ const plain = (name: string) => name.replace(/ \(.*\)$/, "");
 const rowQuery = (r: { item_id: string | null; name: string }) => kindOf(r)?.q ?? plain(r.name).toLowerCase();
 /** Zepto reads "Paneer" and "paneer" the same, so one search serves both. */
 const asQuery = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+/** " Zepto has no spinach near you. It stays on your list: tap it above to search." Empty when all were found. */
+const missWords = (names: string[]) =>
+  names.length ? ` Zepto has no ${names.map((n) => plain(n).toLowerCase()).join(", ").replace(/, ([^,]*)$/, " or $1")} near you. ${names.length === 1 ? "It stays" : "They stay"} on your list: tap ${names.length === 1 ? "it" : "one"} above to search for another pack.` : "";
 const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 
 // Every home is offered Zepto ordering. Setting VITE_ZEPTO=0 at build time hides the offer again
@@ -72,6 +75,14 @@ export function Groceries() {
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
   const [changingAddress, setChangingAddress] = useState(false);
+  // Back from Zepto's sign-in: ask for the connection afresh (a copy kept from before would still say
+  // "not connected"), and tidy the address bar.
+  useEffect(() => {
+    if (params.get("zepto") !== "done") return;
+    void zq.refetch();
+    setParams({}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   if (!f)
     return (
       <div className="page">
@@ -107,7 +118,7 @@ export function Groceries() {
         {failed ? (
           <Connect f={f} z={z} failed onBack={() => setParams({}, { replace: true })} onDone={() => setParams({}, { replace: true })} />
         ) : !z.has_address || changingAddress ? (
-          <Address f={f} first={!z.has_address} onBack={() => (z.has_address ? setChangingAddress(false) : nav("/list"))} onClose={() => setChangingAddress(false)} />
+          <Address f={f} first={!z.has_address} current={z.address_label} onBack={() => (z.has_address ? setChangingAddress(false) : nav("/list"))} onClose={() => setChangingAddress(false)} />
         ) : (
           <Shop f={f} z={z} onAddress={() => setChangingAddress(true)} />
         )}
@@ -176,7 +187,7 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
   const refresh = useRefreshZepto();
   const qc = useQueryClient();
   const toast = useToast();
-  const { run, busy, error: runError } = useRun();
+  const { run, busy, error: runError, toast: runToast } = useRun();
   const [typing, setTyping] = useState("");
   // `base`: the thing a kind belongs to ("Chicken"), so "Which chicken?" stays while its kinds are tried.
   const [term, setTerm] = useState<{ label: string; q: string; base?: { itemId: string; name: string }; row?: { id: string; itemId: string | null } }>({ label: "Buy again", q: "" });
@@ -303,8 +314,17 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
     const r = ok ? await tap<{ added: number; not_found: string[] }>("build", { rows: rows.map((x) => x.id) }) : null;
     setAdding(false);
     if (!r) return;
-    const miss = r.not_found.length ? ` Zepto doesn't have: ${r.not_found.map(plain).join(", ")}. It stays on your list.` : "";
+    const miss = missWords(r.not_found);
     toast.show({ text: r.added ? `Approved. Added ${r.added === 1 ? "1 thing" : `${r.added} things`} to your Zepto cart.${miss}` : `Approved.${miss || " It was already in your cart."}` });
+  };
+  const [building, setBuilding] = useState(false);
+  const buildAll = async () => {
+    setBuilding(true);
+    const r = await tap<{ added: number; not_found: string[] }>("build", { rows: toBuy.map((x) => x.id) });
+    setBuilding(false);
+    if (!r) return;
+    const miss = missWords(r.not_found);
+    toast.show({ text: r.added ? `Added ${r.added === 1 ? "1 thing" : `${r.added} things`} to your Zepto cart.${miss}` : miss.trim() || "It's all in your cart already." });
   };
   const waiting = z.order?.status === "awaiting_payment" ? z.order : null;
   const auto = z.lines.filter((l) => l.added_by === "Sorted");
@@ -579,18 +599,20 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
             <div key={r.id} className="zp-askrow">
               <span className="grow">
                 {plain(r.name)}
-                {r.status === "low" && <span className="zp-cap"> · running low</span>}
+                <span className="zp-sub" style={{ display: "block", fontSize: 13 }}>
+                  {[r.for_date ? `For ${dayLabel(r.for_date, ist(new Date()).date).replace("Today", "today")}` : null, r.status === "low" ? "running low" : "ran out"].filter(Boolean).join(" · ")}
+                </span>
               </span>
               <button className="zp-link" disabled={adding || busy} onClick={() => run("remove_from_list", { p_row: r.id }, `Removed ${plain(r.name)}`)} aria-label={`Remove ${plain(r.name)}`}>
                 Remove
               </button>
-              <button className="zp-add" disabled={adding || busy} onClick={() => approve([r])} aria-label={`Approve ${plain(r.name)}`}>
+              <button className={`zp-add${asked.length === 1 && count === 0 ? " solid" : ""}`} disabled={adding || busy} onClick={() => approve([r])} aria-label={`Approve ${plain(r.name)}`}>
                 Approve
               </button>
             </div>
           ))}
           {asked.length > 1 && (
-            <button className="zp-add wide" disabled={adding || busy} onClick={() => approve(asked)}>
+            <button className={`zp-add wide${count === 0 ? " solid" : ""}`} disabled={adding || busy} onClick={() => approve(asked)}>
               {adding ? "Adding…" : `Approve all ${asked.length} and add to cart`}
             </button>
           )}
@@ -616,6 +638,11 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
               </button>
             ))}
           </div>
+          {/* One tap puts the whole list in the cart, in the packs this home usually buys. Orange only
+              while the cart is empty; after that the cart bar is the next step. */}
+          <button className={`zp-add wide${count > 0 || asked.length > 0 ? "" : " solid"}`} disabled={building || adding || busy} onClick={buildAll}>
+            {building ? "Looking on Zepto…" : `Put ${toBuy.length === 1 ? "it" : `all ${toBuy.length}`} in the cart`}
+          </button>
         </div>
       )}
       {shelfKinds && term.base && (
@@ -695,7 +722,7 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
           <span className="error" style={{ alignSelf: "stretch" }}>
             {friendlyError(shelf.error)}
           </span>
-          <button className="zp-add solid" onClick={() => void shelf.refetch()}>
+          <button className="zp-add" onClick={() => void shelf.refetch()}>
             Ask Zepto again
           </button>
         </div>
@@ -709,10 +736,13 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
       )}
       {!loading && !shelf.error && all.length === 0 && (
         <div className="zp-card pad zp-empty">
-          <span className="zp-sub">Zepto has nothing for "{term.label}" near you right now. Try another word, or an aisle above.</span>
+          <span className="zp-sub">
+            Zepto has nothing for "{term.label}" near you right now. Try another word, or an aisle above.
+            {term.row ? " Buying it at the market instead? Tick it off on the shopping list once it's home." : ""}
+          </span>
           {term.q !== AISLES[1]![1] && (
             <button
-              className="zp-add solid"
+              className="zp-add"
               onClick={() => {
                 setTyping("");
                 setPicked(null);
@@ -727,7 +757,7 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
       {!loading && all.length > 0 && products.length === 0 && (
         <div className="zp-card pad zp-empty">
           <span className="zp-sub">Nothing here matches those filters.</span>
-          <button className="zp-add solid" onClick={() => setOnly({ stock: false, offer: false, four: false, mine: false, brand: "" })}>
+          <button className="zp-add" onClick={() => setOnly({ stock: false, offer: false, four: false, mine: false, brand: "" })}>
             Clear filters
           </button>
         </div>
@@ -824,6 +854,7 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
         />
       )}
       {toast.node}
+      {runToast.node}
     </>
   );
 }

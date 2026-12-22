@@ -84,7 +84,7 @@ export function Glance({ f }: { f: HomeFacts }) {
           </div>
         ) : null}
         <span className="small muted">
-          {s.cooked} meals cooked{s.planned.rupees ? ` · about ${rupees(s.planned.rupees)} more planned` : ""}. Estimated from recipes and prices.
+          {s.cooked} {s.cooked === 1 ? "meal" : "meals"} cooked{s.planned.rupees ? ` · about ${rupees(s.planned.rupees)} more planned` : ""}. Estimated from recipes and prices.
         </span>
       </Link>
     </>

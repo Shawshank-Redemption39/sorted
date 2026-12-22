@@ -17,6 +17,9 @@ export function Kitchen() {
   const f = useFacts(householdId).data;
   if (!f) return <div className="page" />;
   const open = f.list.filter((r) => !r.bought_at);
+  // Counted as the Groceries tab counts it: in the Zepto cart or an unpaid order is not "to buy" any more.
+  const toBuy = open.filter((r) => !r.in_cart && !r.ordered);
+  const onZepto = open.length - toBuy.length;
   const lines = kitchenLines(f, new Date());
   return (
     <div className="page">
@@ -32,7 +35,7 @@ export function Kitchen() {
               <Ing key={r.id} id={r.item_id} name={plain(r.name)} size={34} />
             ))}
             <span className="line" style={{ marginLeft: 6 }}>
-              {open.length} to buy
+              {[toBuy.length ? `${toBuy.length} to buy` : "Nothing left to buy", onZepto ? `${onZepto} on Zepto` : ""].filter(Boolean).join(" · ")}
             </span>
           </div>
         ) : (

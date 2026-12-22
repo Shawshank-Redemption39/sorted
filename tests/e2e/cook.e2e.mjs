@@ -146,6 +146,8 @@ await tap("Hinglish");
 await page.getByText("Bhasha").waitFor();
 await shot("settings");
 await tap("Logout");
+await page.getByText("Logout karna hai?").waitFor();
+await page.locator(".sheet").getByRole("button", { name: "Logout" }).click();
 await page.getByText("WhatsApp se login").waitFor();
 ok(true, "signed out");
 

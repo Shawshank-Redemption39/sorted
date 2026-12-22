@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
-import { Chip, ErrorNote, Icon, Sheet, Stepper, Top } from "../components/ui";
+import { Chip, ErrorNote, Icon, Sheet, Stepper, Top, flash } from "../components/ui";
 import { rpc, useCatalog, useFacts, useHomeDishes, useRefreshFacts, type CatalogItem, type DishOption } from "../lib/data";
 import { addDays, checkDeadline, dayLabel, dayName, homeSummary, ist, isCookDay, isLocked, mealsOfDay, normalizeName, notesFor, planDays, pronouns, shortDay, whenLabel, type HomeFacts, type Meal, type NoCooking } from "../lib/engines";
 import { useSession } from "../lib/session";
@@ -107,6 +107,8 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
     const cost = plates.every((p) => p.cost != null) ? plates.reduce((n, p) => n + (p.cost ?? 0), 0) * people : null;
     return `${chosen.length} ${chosen.length === 1 ? "dish" : "dishes"} for ${people}${cost != null ? ` · about ${rupees(cost)}` : ""}${kcal ? ` · ${kcal} kcal a plate` : ""}`;
   })();
+  // Asking the approver for exactly what's there already would be a request with nothing in it.
+  const changedDishes = [...chosen].sort().join() !== [...startKeys].sort().join() || Boolean(row?.no_cooking);
   const toggle = (k: string) => setChosen((c) => (c.includes(k) ? c.filter((x) => x !== k) : [...c, k]));
   const staples = useMemo(() => STAPLES.map((id) => byKey.get(`d:${id}`)).filter((d): d is DishOption => Boolean(d && d.meals.includes(meal))), [byKey, meal]);
 
@@ -114,9 +116,14 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
   const deadline = f.schedule ? checkDeadline(date, f.schedule) : null;
   const cookComes = f.schedule ? isCookDay(date, f.schedule) : false;
   const late = !deadline || deadline <= now;
+  // "today's lunch", "Thursday dinner"
+  const mealName = date === today ? `today's ${meal}` : `${dayLabel(date, today)} ${meal}`;
+  const onWa = Boolean(f.cook?.phone);
   const when = !cookComes
     ? `${cook} isn't coming ${date === today ? "today" : `on ${dayLabel(date, today)}`}. You'll check the ingredients yourself.`
-    : date === today
+    : !onWa
+      ? `${cook} isn't on Sorted's WhatsApp yet. You'll check the ingredients yourself${date === today ? " and tell " + p.them + " the menu" : ""}.`
+      : date === today
       ? row?.with_cook_at
         ? `${cook} already has today's menu. ${p.They} get${p.s} one message about the change.`
         : `For today. ${cook} gets it when ${p.they} message${p.s} Sorted.`
@@ -133,6 +140,7 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
         if (noCooking === null) return;
         await rpc("ask_meal_change", { p_household: f.household.id, p_date: date, p_meal: meal, p_dishes: noCooking ? [] : dishes, p_no_cooking: noCooking ?? null });
         await refresh();
+        flash(`Sent to ${approver} to OK`);
         nav("/", { replace: true });
         return;
       }
@@ -159,7 +167,10 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
               : "/";
       // Sorted never messages the cook first, so a meal turned off is the family's to pass on.
       if (noCooking && f.cook) setTellCook(to);
-      else nav(to, { replace: true });
+      else {
+        if (!flow) flash(noCooking === null ? `${capital(mealName)} is back on the plan` : noCooking ? `No cooking for ${mealName}` : picked ? `Saved ${mealName}` : `Cleared ${mealName}`);
+        nav(to, { replace: true });
+      }
     } catch (e) {
       setError(friendlyError(e));
     } finally {
@@ -172,8 +183,8 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
     <div className="page">
       <Top back />
       <h2 className="pick-title">
-        {flow ? "Pick " : "Pick for "}
-        {dayLabel(date, today)} {meal}
+        {flow || date === today ? "Pick " : "Pick for "}
+        {mealName}
       </h2>
       <div className="days">
         {days.map((d) => {
@@ -277,7 +288,7 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
               <Chip onClick={() => save("eating_out")}>Eating out</Chip>
               <Chip onClick={() => save("away")}>We're away</Chip>
               <Chip onClick={() => save("family_cooks")}>We'll cook</Chip>
-              {row?.no_cooking && <Chip onClick={() => save(null)}>Undo no cooking</Chip>}
+              {row?.no_cooking && !approver && <Chip onClick={() => save(null)}>Undo no cooking</Chip>}
             </div>
           </div>
 
@@ -285,17 +296,19 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
           {total && <div className="bar-space" />}
           <div className="bottom-bar">
             {total && <div className="bar-sum">{total}</div>}
-            <button className="btn" disabled={busy || (!chosen.length && !startKeys.length)} onClick={() => save()}>
+            <button className="btn" disabled={busy || (!chosen.length && !startKeys.length) || Boolean(approver && (!chosen.length || !changedDishes))} onClick={() => save()}>
               {busy
                 ? "Saving…"
-                : approver && chosen.length
-                  ? `Ask ${approver}`
+                : approver
+                  ? chosen.length && changedDishes
+                    ? `Ask ${approver}`
+                    : `Change a dish to ask ${approver}`
                   : chosen.length && flow
                     ? flowNext
                       ? `Next: ${dayName(date)} ${flowNext}`
                       : `Next: approve ${dayName(date)}`
                     : chosen.length
-                      ? `Save ${dayLabel(date, today)} ${meal}`
+                      ? `Save ${mealName}`
                       : startKeys.length
                         ? "Clear this meal"
                         : "Pick a dish to save"}

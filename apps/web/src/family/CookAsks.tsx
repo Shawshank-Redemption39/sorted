@@ -1,13 +1,17 @@
 import { addDays, dayName, ist, type HomeFacts, type ListRow } from "../lib/engines";
-import { ErrorNote } from "../components/ui";
+import { ErrorNote, flash } from "../components/ui";
 import { useRun } from "./common";
 
 /**
  * What the cook asked for on WhatsApp (a tap, a typed line or a voice note), waiting for the
  * family's OK. Nothing here goes into the Zepto cart until someone taps Approve.
  */
-export function CookAsks({ f }: { f: HomeFacts }) {
-  const { run, busy, error } = useRun();
+export function CookAsks({ f, lead }: { f: HomeFacts; lead?: boolean }) {
+  const { run: runFn, busy, error } = useRun();
+  // The card goes away with its last item, so what was done is said by the app-wide toast.
+  const run = async (fn: string, args: Record<string, unknown>, done: string) => {
+    if (await runFn(fn, args)) flash(done);
+  };
   // Already in the Zepto cart or ordered: someone at home took it, so there is nothing to approve.
   const waiting = f.list.filter((r) => r.waiting && !r.bought_at && !r.in_cart && !r.ordered);
   if (!waiting.length) return null;
@@ -43,7 +47,7 @@ export function CookAsks({ f }: { f: HomeFacts }) {
         </div>
       ))}
       {waiting.length > 1 && (
-        <button className="btn" disabled={busy} onClick={() => run("approve_cook_items", { p_household: f.household.id, p_rows: null }, `Approved ${waiting.length} things`)}>
+        <button className={lead ? "btn secondary" : "btn"} disabled={busy} onClick={() => run("approve_cook_items", { p_household: f.household.id, p_rows: null }, `Approved ${waiting.length} things`)}>
           Approve all {waiting.length}
         </button>
       )}

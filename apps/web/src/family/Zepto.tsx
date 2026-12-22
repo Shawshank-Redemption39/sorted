@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import QRCode from "qrcode";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ConfirmSheet, ErrorNote, Sheet, Spinner, Stepper, useToast } from "../components/ui";
+import { ConfirmSheet, ErrorNote, Sheet, Spinner, Stepper, flash, useToast } from "../components/ui";
 import { rpc, useFacts, useRefreshFacts } from "../lib/data";
 import { cartTotalPaise, dayLabel, ist, kindOf, kindsFor, paiseText, parsePack, QUOTE_MINUTES, type HomeFacts, type Ranked, type ZeptoFacts, type ZeptoLine, type ZeptoOrderFacts, type ZeptoQuoteFacts } from "../lib/engines";
 import { useSession } from "../lib/session";
@@ -141,7 +141,7 @@ export function Zepto() {
   const cart = () => setView({ at: "cart" });
   let body: ReactNode;
   if (!z.connected || z.needs_signin) body = <Connect f={f} z={z} failed={signin === "failed"} onBack={home} onDone={() => setParams({}, { replace: true })} />;
-  else if (!z.has_address || view.at === "address") body = <Address f={f} first={!z.has_address} onBack={z.has_address ? cart : home} onClose={cart} />;
+  else if (!z.has_address || view.at === "address") body = <Address f={f} first={!z.has_address} current={z.address_label} onBack={z.has_address ? cart : home} onClose={cart} />;
   // An unpaid order takes the screen only when the cart is empty or the person asked for it:
   // "View cart" with new things in the cart must open the cart.
   else if (waiting && (!z.lines.length || params.get("order") === "waiting")) body = <PayNow f={f} order={waiting} onBack={z.lines.length ? () => setParams({}, { replace: true }) : home} />;
@@ -167,7 +167,7 @@ export function Zepto() {
   // The ordering screens have no bottom bar, as in the mockups: one job, and nothing moving under the thumb.
   const done = Boolean(z.connected && !z.needs_signin && z.has_address && !waiting && paid && !z.lines.length && !orderMore);
   return (
-    <div className="page zp-purple" style={done ? undefined : { paddingBottom: 40 }}>
+    <div className={`page zp-purple${done ? "" : " zp-nonav"}`}>
       <div className="zp">{body}</div>
       {done && <FamilyNav />}
     </div>
@@ -316,13 +316,21 @@ export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: Zep
   );
 }
 
-export function Address({ f, first, onBack, onClose }: { f: HomeFacts; first: boolean; onBack: () => void; onClose: () => void }) {
+export function Address({ f, first, current, onBack, onClose }: { f: HomeFacts; first: boolean; current?: string | null; onBack: () => void; onClose: () => void }) {
   const { tap, busy, error } = useTap(f.household.id);
   const [list, setList] = useState<{ id: string; label: string; line: string }[] | null>(null);
+  // One address is chosen (the one in use, else the first), and the button below says which: "Use Home".
+  const [sel, setSel] = useState<string | null>(null);
+  // A failed ask leaves the list unknown (null), so the card shows "Zepto didn't answer" with a retry.
+  const load = () => {
+    setList(null);
+    void tap<{ addresses: { id: string; label: string; line: string }[] }>("addresses").then((r) => setList(r ? r.addresses ?? [] : null));
+  };
   useEffect(() => {
-    void tap<{ addresses: { id: string; label: string; line: string }[] }>("addresses").then((r) => setList(r?.addresses ?? []));
+    load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const chosen = list?.find((a) => a.id === sel) ?? list?.find((a) => a.label === current) ?? list?.[0] ?? null;
   return (
     <>
       <ZTop title="Where should Zepto deliver?" onBack={onBack} />
@@ -336,7 +344,7 @@ export function Address({ f, first, onBack, onClose }: { f: HomeFacts; first: bo
         {error && list === null && (
           <div className="zp-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 10 }}>
             <span className="zp-sub">Zepto didn't answer.</span>
-            <button className="zp-btn" disabled={busy !== null} onClick={() => void tap<{ addresses: { id: string; label: string; line: string }[] }>("addresses").then((r) => setList(r?.addresses ?? []))}>
+            <button className="zp-btn" disabled={busy !== null} onClick={load}>
               Ask Zepto again
             </button>
           </div>
@@ -344,20 +352,14 @@ export function Address({ f, first, onBack, onClose }: { f: HomeFacts; first: bo
         {list?.length === 0 && !error && (
           <div className="zp-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 10 }}>
             <span className="zp-sub">Zepto has no saved address for this number. Add your home address in the Zepto app, then come back and tap below.</span>
-            <button
-              className="zp-btn"
-              disabled={busy !== null}
-              onClick={() => {
-                setList(null);
-                void tap<{ addresses: { id: string; label: string; line: string }[] }>("addresses").then((r) => setList(r?.addresses ?? []));
-              }}
-            >
+            <button className="zp-btn" disabled={busy !== null} onClick={load}>
               I've added it · check again
             </button>
           </div>
         )}
         {list?.map((a) => (
-          <button key={a.id} className="zp-row" disabled={busy !== null} onClick={async () => (await tap("set_address", { id: a.id })) && onClose()}>
+          <button key={a.id} className="zp-row" role="radio" aria-checked={chosen?.id === a.id} disabled={busy !== null} onClick={() => setSel(a.id)}>
+            <span className={`zp-radio${chosen?.id === a.id ? " on" : ""}`} aria-hidden="true" />
             <span className="grow">
               <strong>{a.label}</strong>
               {a.line && (
@@ -370,6 +372,11 @@ export function Address({ f, first, onBack, onClose }: { f: HomeFacts; first: bo
           </button>
         ))}
       </div>
+      {chosen && (
+        <button className="zp-btn" disabled={busy !== null} onClick={async () => (await tap("set_address", { id: chosen.id })) && onClose()}>
+          {busy === "set_address" ? "Saving…" : `Use ${chosen.label}`}
+        </button>
+      )}
       <p className="zp-cap">Prices and stock are for the Zepto store near the address you pick.</p>
       <ErrorNote error={error} />
     </>
@@ -411,7 +418,9 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
   const [asked, setAsked] = useState("");
   const [found, setFound] = useState<Ranked[] | null>(null);
   const covered = new Set(z.lines.map((l) => l.list_row));
-  const uncovered = f.list.filter((r) => !r.bought_at && !covered.has(r.id));
+  // What "Add more from your list" would add: open, not already in this cart or an unpaid order, and not
+  // a cook's ask still waiting for an OK (the server only fills approved things).
+  const uncovered = f.list.filter((r) => !r.bought_at && !covered.has(r.id) && !r.in_cart && !r.ordered && !r.waiting);
   const total = lineTotal(z.lines);
   const bySorted = z.lines.length > 0 && z.lines.every((l) => l.added_by === "Sorted");
   const cook = f.cook?.name ?? null;
@@ -502,6 +511,9 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
       await rpc("disconnect_zepto", { p_household: f.household.id });
       await refresh();
       setAskOff(false);
+      // Back to Groceries, which is the shopping list again, rather than Zepto's sign-up pitch.
+      flash("Zepto is disconnected. Your shopping list stays as it was.");
+      onBack();
     } catch (e) {
       setAskOff(false);
       setError(friendlyError(e));
@@ -556,6 +568,13 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
           {bySorted ? (
             <>
               <b>Tomorrow is covered.</b> Sorted checked tomorrow's meals against your list and added what will run short. Zepto brings it in minutes, so pay when someone is home{cook ? `, before ${cook} comes` : ""}.
+            </>
+          ) : uncovered.length ? (
+            <>
+              <b>
+                {uncovered.length === 1 ? "1 thing" : `${uncovered.length} things`} on your list {uncovered.length === 1 ? "isn't" : "aren't"} in the cart yet.
+              </b>{" "}
+              Add {uncovered.length === 1 ? "it" : "them"} below, swap any brand, then see Zepto's bill. Zepto brings it in minutes, so pay when someone is home.
             </>
           ) : (
             <>
@@ -812,7 +831,7 @@ function Brand({ f, line, onBack }: { f: HomeFacts; line: ZeptoLine; onBack: () 
               lookFor(e.target.value);
             }}
           >
-            <option value="">Kind ▾</option>
+            <option value="">Kind</option>
             {kinds.kinds.map((k) => (
               <option key={k.key} value={k.key}>
                 {k.label}
@@ -827,13 +846,13 @@ function Brand({ f, line, onBack }: { f: HomeFacts; line: ZeptoLine; onBack: () 
           Price per 100 g
         </button>
         <select className={`zp-chip${brand ? " on" : ""}`} value={brand} onChange={(e) => setBrand(e.target.value)} aria-label="Brand">
-          <option value="">Brand ▾</option>
+          <option value="">Brand</option>
           {brands.map((b) => (
             <option key={b}>{b}</option>
           ))}
         </select>
         <select className={`zp-chip${pack ? " on" : ""}`} value={pack} onChange={(e) => setPack(e.target.value)} aria-label="Pack size">
-          <option value="">Pack size ▾</option>
+          <option value="">Pack size</option>
           {packs.map((b) => (
             <option key={b}>{b}</option>
           ))}
@@ -910,9 +929,16 @@ function Brand({ f, line, onBack }: { f: HomeFacts; line: ZeptoLine; onBack: () 
         </div>
       </div>
       <ErrorNote error={error} />
-      <button className="zp-btn" disabled={busy !== null || !chosen || !chosen.inStock} onClick={use}>
-        {busy === "put" ? "Changing your cart…" : chosen ? `Use ${chosen.name} · ${paiseText(chosen.pricePaise * qty)}` : "Pick one"}
-      </button>
+      {/* Nothing changed: the button just goes back, so nobody wonders whether a tap did anything. */}
+      {chosen && sel === line.variant_id && qty === line.quantity && always === wasAlways ? (
+        <button className="zp-btn" onClick={onBack}>
+          Keep {chosen.name} · back to the cart
+        </button>
+      ) : (
+        <button className="zp-btn" disabled={busy !== null || !chosen || !chosen.inStock} onClick={use}>
+          {busy === "put" ? "Changing your cart…" : chosen ? `Use ${chosen.name} · ${paiseText(chosen.pricePaise * qty)}` : "Pick one above"}
+        </button>
+      )}
       {card && (
         <ProductCard
           p={card}
@@ -1085,7 +1111,10 @@ function Pay({ f, z, quote, onBack }: { f: HomeFacts; z: ZeptoFacts; quote: Zept
       {/* Pay floats over the page: no scrolling down to reach it. */}
       <div className="zp-float">
         {left > 0 ? (
-          <HoldButton label={`Hold to pay ${paiseText(q.total_paise)}`} busyLabel={busy === "pay" ? "Placing the order…" : "Asking Zepto…"} busy={busy !== null} onHeld={pay} />
+          <>
+            <HoldButton label={`Hold to pay ${paiseText(q.total_paise)}`} busyLabel={busy === "pay" ? "Placing the order…" : "Asking Zepto…"} busy={busy !== null} onHeld={pay} />
+            <span className="zp-cap zp-holdhint">Keep your finger on it until it fills. Lift to stop.</span>
+          </>
         ) : (
           <button className="zp-btn" disabled={busy !== null} onClick={again}>
             {busy ? "Asking Zepto…" : "Get Zepto's bill again"}

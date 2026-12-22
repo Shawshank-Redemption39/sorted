@@ -14,22 +14,24 @@ export function Hisaab() {
   const refresh = useRefreshCook();
   const toast = useToast();
   const [error, setError] = useState<string | null>(null);
+  const [upiError, setUpiError] = useState<string | null>(null);
   const [upi, setUpi] = useState<string | null>(null);
   if (!f) return <div className="page" />;
   const month = `${ist(new Date()).date.slice(0, 7)}-01`;
   const total = f.homes.reduce((sum, h) => sum + (h.pay.monthly_inr ?? 0), 0);
   const upiValue = upi ?? f.cook.upi_id ?? "";
 
-  const run = async (fn: string, args: Record<string, unknown>, done?: string) => {
-    setError(null);
+  // `show` puts the problem next to what she tapped: the UPI box has its own.
+  const run = async (fn: string, args: Record<string, unknown>, done: string, show: (e: string | null) => void) => {
+    show(null);
     try {
       await rpc(fn, args);
       await refresh();
-      if (done) toast.show({ text: done });
+      toast.show({ text: done });
       return true;
     } catch (e) {
       const msg = String((e as Error)?.message ?? "");
-      setError(/naam@bank/.test(msg) ? w.t("upi_bad") : /fetch|network/i.test(msg) ? w.t("offline") : w.t("error_generic"));
+      show(/naam@bank/.test(msg) ? w.t("upi_bad") : /fetch|network/i.test(msg) ? w.t("offline") : w.t("error_generic"));
       return false;
     }
   };
@@ -39,7 +41,7 @@ export function Hisaab() {
       <CookHead over={`${w.t("tab_pay")} · ${w.monthName(month)}`} title={<span className="cook-total">{rupees(total)}</span>} sub={w.t("this_month")} gear />
       <ErrorNote error={error} />
       {f.homes.map((h) => (
-        <HomePayCard key={h.household.id} home={h} thisMonth={month} onTick={(m, on) => run("cook_pay_received", { p_household: h.household.id, p_month: m, p_on: on })} />
+        <HomePayCard key={h.household.id} home={h} thisMonth={month} onTick={(m, on) => run("cook_pay_received", { p_household: h.household.id, p_month: m, p_on: on }, w.t("saved"), setError)} />
       ))}
       <div className="card">
         <label htmlFor="upi">
@@ -47,11 +49,24 @@ export function Hisaab() {
         </label>
         <span className="small muted">{w.t("upi_why")}</span>
         <div className="upi-row">
-          <input id="upi" className="input" placeholder="naam@bank" autoCapitalize="none" autoCorrect="off" value={upiValue} onChange={(e) => setUpi(e.target.value)} />
-          <button className="btn sm" disabled={upi === null || upi.trim() === (f.cook.upi_id ?? "")} onClick={async () => (await run("cook_save_settings", { p_upi_id: upiValue }, w.t("saved"))) && setUpi(null)}>
+          <input
+            id="upi"
+            className="input"
+            placeholder="naam@bank"
+            inputMode="email"
+            autoCapitalize="none"
+            autoCorrect="off"
+            value={upiValue}
+            onChange={(e) => {
+              setUpi(e.target.value);
+              setUpiError(null);
+            }}
+          />
+          <button className="btn sm" disabled={upi === null || upi.trim() === (f.cook.upi_id ?? "")} onClick={async () => (await run("cook_save_settings", { p_upi_id: upiValue.trim() }, w.t("saved"), setUpiError)) && setUpi(null)}>
             {w.t("save")}
           </button>
         </div>
+        <ErrorNote error={upiError} />
       </div>
       <p className="small muted center">{w.t("money_direct")}</p>
       <CookNav />

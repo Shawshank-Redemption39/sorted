@@ -38,7 +38,9 @@ export function kitchenLines(f: HomeFacts, now: Date): KitchenLine[] {
       put({ key, name: clean(r.name), status: "have", source: `${r.bought_by ? `${r.bought_by} bought it` : "Bought"} · ${when(r.bought_at)}`, at: Date.parse(r.bought_at) });
     } else {
       const who = r.source === "cook" ? cook : r.added_by ?? "Someone at home";
-      put({ key, name: clean(r.name), status: r.status, source: `${who} said it ${r.status === "out" ? "ran out" : "is running low"} · on the list`, at: Date.parse(r.created_at) });
+      // Where it is now: still to buy, in the Zepto cart, or ordered and waiting to be paid.
+      const where = r.in_cart ? "in your Zepto cart" : r.ordered ? "ordered on Zepto" : "on the list";
+      put({ key, name: clean(r.name), status: r.status, source: `${who} said it ${r.status === "out" ? "ran out" : "is running low"} · ${where}`, at: Date.parse(r.created_at) });
     }
   }
 

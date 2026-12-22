@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Link } from "react-router-dom";
-import { ErrorNote, Top } from "../components/ui";
+import { ErrorNote, Top, flash } from "../components/ui";
 import "./more.css";
 import { Ing, Plates } from "../components/Plate";
 import { rpc, useFacts, useRefreshFacts } from "../lib/data";
-import { amountText, dayLabel, ingredientsOf, ist, isCookDay, mealsOfDay, missingForDay, neededBy, peopleFor, type Missing } from "../lib/engines";
+import { amountText, dayLabel, ingredientsOf, ist, isCookDay, mealCard, mealsOfDay, missingForDay, neededBy, peopleFor, type Missing } from "../lib/engines";
 import { plateFor, useFood } from "../lib/food";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
@@ -29,6 +29,24 @@ export function CheckDay() {
   const key = (i: { item_id: string | null; name: string }) => i.item_id ?? i.name.toLowerCase();
   const day = dayLabel(date, today);
   const cookComes = f.schedule ? isCookDay(date, f.schedule) : false;
+  // Why this one is the family's, in the words of the day's state (the same states Today shows).
+  const cook = f.cook?.name ?? "Your cook";
+  const states = meals.map((m) => mealCard(f, m, new Date()));
+  const dayWord = day === "Today" ? "today" : day;
+  const idea = meals.some((m) => m.suggested);
+  const why = idea
+    ? `${day === "Today" ? "Today's" : `${day}'s`} food is Sorted's idea, not approved yet. You can still check it now.`
+    : !cookComes
+    ? `${cook} isn't coming ${day === "Today" ? "today" : `on ${day}`}, so this one is yours.`
+    : states.some((c) => c.state === "waiting_check")
+      ? !f.cook?.phone
+        ? `${cook} isn't on Sorted's WhatsApp yet, so this one is yours.`
+        : `${cook} will check this on the visit. Checking it yourself now is fine too.`
+      : states.some((c) => c.state === "check_yourself" && c.meal.check_sent_at)
+        ? `${cook} didn't answer about ${dayWord}, so this one is yours.`
+        : states.some((c) => c.state === "check_yourself")
+          ? `${cook} has left for the day, so this one is yours.`
+          : `Check again yourself, if something has run out since.`;
   // How much of each thing the day's food needs, for the people eating each meal.
   const grams = new Map<string, number>();
   if (food) for (const m of meals) for (const d of m.dishes) for (const l of plateFor(food, d, peopleFor(f, m)).lines) if (l.role !== "masala" && l.grams != null) grams.set(l.item_id, (grams.get(l.item_id) ?? 0) + l.grams);
@@ -43,6 +61,7 @@ export function CheckDay() {
       const by = f!.schedule && isCookDay(date, f!.schedule) ? neededBy(date, f!.schedule).toISOString() : null;
       await rpc("family_check", { p_household: f!.household.id, p_date: date, p_missing: missingForDay(meals, missing), p_needed_by: by });
       await refresh();
+      flash(missing.length ? `Added ${missing.length === 1 ? "1 thing" : `${missing.length} things`} to the shopping list` : `Everything is at home for ${dayWord}`);
       nav(missing.length ? "/list" : "/", { replace: true });
     } catch (e) {
       setError(friendlyError(e));
@@ -56,7 +75,15 @@ export function CheckDay() {
       <Top back="/" title={`Check ${day === "Today" ? "today" : day}`} />
       {meals.length > 0 && (
         <p className="muted">
-{cookComes ? `${f.cook?.name ?? "Your cook"} has left for the day, so this one is yours.` : `${f.cook?.name ?? "Your cook"} isn't coming ${day === "Today" ? "today" : `on ${day}`}, so this one is yours.`} Is there enough of each at home{eaters ? ` for ${eaters}` : ""}? Tap Low or Need and it goes on your list.
+{why} Is there enough of each at home{eaters ? ` for ${eaters}` : ""}? Tap Low or Need and it goes on your list.
+          {idea && (
+            <>
+              {" "}
+              <Link className="link" to={`/tomorrow/${date}`}>
+                Approve {day === "Today" ? "today" : day} first
+              </Link>
+            </>
+          )}
       </p>
       )}
       {!meals.length && (

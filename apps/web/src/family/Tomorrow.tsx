@@ -3,12 +3,13 @@
 // nothing is final until this tap (if nobody approves in time, the cook still gets the food).
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ErrorNote, Top } from "../components/ui";
+import { ErrorNote, Top, flash } from "../components/ui";
 import "./more.css";
 import { Ing, Plate } from "../components/Plate";
 import { useFacts } from "../lib/data";
 import { checkDeadline, cookCanCheck, dayLabel, dayName, needsApproval, dishWithAmounts, ingredientAmount, isCookDay, ist, mealsOfDay, neededBy, planDays, pronouns, whenLabel, type HomeFacts, type Ingredient, type Meal, type MealRow } from "../lib/engines";
 import { useSession } from "../lib/session";
+import { useZepto } from "../lib/zepto";
 import { capital, useRun } from "./common";
 
 const say = (i: Ingredient) => i.name.toLowerCase();
@@ -31,14 +32,19 @@ export function Tomorrow() {
   const f = useFacts(householdId).data;
   const nav = useNavigate();
   const { run, error, busy } = useRun();
+  const z = useZepto(householdId).data;
   if (!f) return <div className="page" />;
   const today = ist(new Date()).date;
+  const goesTo = z?.connected && !z.needs_signin ? "your Zepto cart" : "your list";
   const cook = f.cook?.name ?? "your cook";
   const p = pronouns(f.cook?.gender);
   const meals = mealsOfDay(f, date).filter((m) => (f.schedule?.meals ?? ["lunch", "dinner"]).includes(m.meal));
   const suggested = meals.some(needsApproval);
+  // Nothing on any meal yet: there is nothing to approve, so the way on is to pick.
+  const empty = !meals.some((m) => m.dishes.length || m.no_cooking);
+  const onWa = Boolean(f.cook?.phone);
   const day = dayName(date);
-  const label = date === addOne(today) ? "Tomorrow" : dayLabel(date, today);
+  const label = dayLabel(date, today);
   const open = openDays(f);
   const step = open.length > 1 && open.includes(date) ? `Day ${open.indexOf(date) + 1} of ${open.length} · ` : "";
   const hers = cookCanCheck(f, date, new Date());
@@ -49,13 +55,21 @@ export function Tomorrow() {
       <Top back="/" title={suggested ? `Approve ${day}?` : `${label}'s meals`} />
       <p className="muted">
         {step}
-        {suggested ? `Nothing is final until someone approves. After that, only the person who approved can change it; others ask them.` : `Approved. ${capital(cook)} gets these on WhatsApp.`}
+        {empty
+          ? `Nothing is picked for ${label} yet. Pick each meal, then approve the day.`
+          : suggested
+            ? `Nothing is final until someone approves. After that, only the person who approved can change it; others ask them.`
+            : onWa
+              ? `Approved. ${capital(cook)} gets these on WhatsApp.`
+              : `Approved. ${capital(cook)} isn't on Sorted's WhatsApp yet, so share the menu yourself.`}
       </p>
       {suggested && (
         <p className="small note">
           {hers && deadline
-            ? `${capital(cook)} checks what these need on ${whenLabel(deadline)} and tells Sorted what's missing. You OK it and it goes in your Zepto cart.`
-            : `${capital(cook)} has no visit before ${label === "Tomorrow" ? "tomorrow" : label}, so after this you tick what's already at home and the rest goes in your cart.`}
+            ? `${capital(cook)} checks what these need on ${whenLabel(deadline)} and tells Sorted what's missing. You OK it and it goes in ${goesTo}.`
+            : onWa
+              ? `${capital(cook)} has no visit before ${label}, so after this you tick what's already at home and the rest goes in ${goesTo}.`
+              : `${capital(cook)} isn't on Sorted's WhatsApp yet, so after this you tick what's already at home and the rest goes in ${goesTo}.`}
         </p>
       )}
       {meals.map((m) => {
@@ -98,7 +112,7 @@ export function Tomorrow() {
           </div>
         );
       })}
-      <p className="small muted">Amounts are rough, for the number eating. {capital(cook)} sees the same on WhatsApp.</p>
+      {!empty && <p className="small muted">Amounts are rough, for the number eating.{onWa ? ` ${capital(cook)} sees the same on WhatsApp.` : ""}</p>}
       <ErrorNote error={error} />
       <div className="bottom-bar">
         {suggested ? (
@@ -106,8 +120,9 @@ export function Tomorrow() {
             className="btn"
             disabled={busy}
             onClick={async () => {
-              const toast = hers && deadline ? `${day} approved. ${capital(cook)} checks it on ${whenLabel(deadline)}.` : `${day} approved. ${capital(cook)} gets it when ${p.they} message${p.s}.`;
-              if (!(await run("confirm_day", { p_household: f.household.id, p_date: date }, toast))) return;
+              const toast = hers && deadline ? `${day} approved. ${capital(cook)} checks it on ${whenLabel(deadline)}.` : onWa ? `${day} approved. ${capital(cook)} gets it when ${p.they} message${p.s}.` : `${day} approved. Now tick what's at home.`;
+              if (!(await run("confirm_day", { p_household: f.household.id, p_date: date }))) return;
+              flash(toast);
               // A day the cook checks needs nothing more now: what the cook says is missing comes to Today.
               nav(hers ? "/" : `/tomorrow/${date}/needs`, { replace: true });
             }}
@@ -115,7 +130,11 @@ export function Tomorrow() {
             Approve {day}
           </button>
         ) : null}
-        {suggested ? (
+        {empty ? (
+          <Link className="btn" to={`/pick/${date}/${meals[0]?.meal ?? "lunch"}?flow=1`}>
+            Pick {label}'s food
+          </Link>
+        ) : suggested ? (
           <Link className="btn ghost" to={`/pick/${date}/${meals[0]?.meal ?? "lunch"}?flow=1`}>
             {meals.some((m) => m.suggested) ? "Pick instead" : "Change a meal"}
           </Link>
@@ -129,12 +148,6 @@ export function Tomorrow() {
   );
 }
 
-function addOne(d: string): string {
-  const x = new Date(`${d}T00:00:00Z`);
-  x.setUTCDate(x.getUTCDate() + 1);
-  return x.toISOString().slice(0, 10);
-}
-
 /** After Looks good: what the day's dishes need, going in the cart. "We have it" takes a thing out. */
 export function TomorrowNeeds() {
   const { date } = useParams() as { date: string };
@@ -143,8 +156,12 @@ export function TomorrowNeeds() {
   const nav = useNavigate();
   const { run, error, busy } = useRun();
   const [have, setHave] = useState<string[]>([]);
+  const z = useZepto(householdId).data;
   if (!f) return <div className="page" />;
   const cook = f.cook?.name ?? "your cook";
+  // With Zepto connected the list goes into the Zepto cart; without it, it is the shopping list.
+  const cart = Boolean(z?.connected && !z.needs_signin);
+  const where = cart ? "cart" : "list";
   const meals = mealsOfDay(f, date).filter((m) => m.dishes.length && !m.no_cooking);
   const onList = new Set(f.list.filter((r) => !r.bought_at).map((r) => (r.item_id ?? r.name).toLowerCase()));
   const key = (i: Ingredient) => (i.item_id ?? i.name).toLowerCase();
@@ -164,22 +181,24 @@ export function TomorrowNeeds() {
   const yoursToCheck = !cookCanCheck(f, date, new Date());
   const done = async () => {
     const items = keep.map((r) => ({ item_id: r.i.item_id, name: r.i.name, for_meals: r.meals }));
-    const added = `${keep.length} added for ${date === addOne(ist(new Date()).date) ? "tomorrow" : "that day"}`;
+    const added = `${keep.length} added to your ${where} for ${dayLabel(date, ist(new Date()).date)}`;
     // With no visit before the day, this list is the day's check: the meals count as checked by the family.
     if (yoursToCheck) {
-      if (!(await run("family_check", { p_household: f.household.id, p_date: date, p_missing: items.map((x) => ({ ...x, status: "out" })), p_needed_by: by }, keep.length ? added : "Everything is at home"))) return;
+      if (!(await run("family_check", { p_household: f.household.id, p_date: date, p_missing: items.map((x) => ({ ...x, status: "out" })), p_needed_by: by }))) return;
+      flash(keep.length ? added : "Everything is at home");
     } else if (keep.length) {
-      if (!(await run("add_for_day", { p_household: f.household.id, p_date: date, p_items: items, p_needed_by: by }, added))) return;
+      if (!(await run("add_for_day", { p_household: f.household.id, p_date: date, p_items: items, p_needed_by: by }))) return;
+      flash(added);
     }
     // On day 1 the second day is still to pick: back to Today, which shows it next.
     nav(openDays(f).some((d) => d > date) || !keep.length ? "/" : "/groceries", { replace: true });
   };
   return (
     <div className="page no-nav">
-      <Top back={`/tomorrow/${date}`} title="Going in your cart" />
+      <Top back={`/tomorrow/${date}`} title={cart ? "Going in your cart" : "Going on your list"} />
       <p className="muted">
         What these dishes need. Tap We have it on anything already in the kitchen.{" "}
-        {yoursToCheck ? `${capital(cook)} has no visit before then, so this is the check.` : `${capital(cook)} still checks on the next visit.`}
+        {!yoursToCheck ? `${capital(cook)} still checks on the next visit.` : f.cook?.phone ? `${capital(cook)} has no visit before then, so this is the check.` : `${capital(cook)} isn't on Sorted's WhatsApp yet, so this is the check.`}
       </p>
       {items.length ? (
         <div className="card list">
@@ -208,7 +227,7 @@ export function TomorrowNeeds() {
       <ErrorNote error={error} />
       <div className="bottom-bar">
         <button className="btn" disabled={busy} onClick={done}>
-          {keep.length ? `Done: add ${keep.length} to the cart` : "Done"}
+          {keep.length ? `Done: add ${keep.length} to the ${where}` : "Done"}
         </button>
       </div>
     </div>
