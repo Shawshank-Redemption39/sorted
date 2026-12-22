@@ -97,26 +97,21 @@ await page.getByRole("button", { name: /^Save, / }).click();
 await page.waitForTimeout(800);
 await shot("dish-saved");
 
-// Week holds what the Table tab used to: suggest chole, comment, add to plan; a guest and a thank-you.
+// Week holds what the Table tab used to: add chole to the plan; a guest and a thank-you.
 await tab("Week");
 await page.waitForURL(/week/);
 if (await page.getByRole("navigation").getByRole("link", { name: "Table" }).count()) throw new Error("the Table tab is still there");
-await click("Suggest a dish");
+await click("Add a dish");
 await page.fill(".sheet input", "chole");
 await page.getByRole("button", { name: /^Chole/ }).first().click();
 await page.waitForTimeout(800);
-await page.getByLabel("Comment on Chole").fill("Yes, less oil please");
-await page.getByRole("button", { name: "Comment", exact: true }).click();
-await page.waitForTimeout(600);
-await shot("week-suggestion");
+await shot("week-dish-added");
 await page.getByText("Out, late or guests?").click();
 await page.getByRole("button", { name: "More" }).click();
 await page.waitForTimeout(600);
 await click("Thank Rekha");
 await page.waitForTimeout(600);
 await shot("week-notes-thanks");
-await click("Add to plan");
-await page.waitForTimeout(800);
 await click("Looks good");
 await page.waitForTimeout(800);
 await shot("week-approved");

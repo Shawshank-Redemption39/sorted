@@ -44,3 +44,14 @@ clock, so the database and `dev:stack` run under libfaketime; the steps are at t
 ```
 node tests/e2e/journey.e2e.mjs      # -> build/e2e-shots/journey/journey.mp4 and stills
 ```
+
+## Minimising Week, and adding a dish
+
+`week.e2e.mjs` minimises Week to one day and opens it again, adds a dish straight to the plan, and asks
+the approver when someone else approved that meal.
+
+```
+node tests/e2e/week.e2e.mjs
+```
+
+Screenshots are saved in `build/e2e-shots/week/`.

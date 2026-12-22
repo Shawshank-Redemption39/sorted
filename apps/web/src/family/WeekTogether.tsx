@@ -1,39 +1,46 @@
 // The parts of Week where everyone at home has a say: who is out, late or bringing guests,
-// suggested dishes with comments, and a thank-you for the cook. (These used to be a tab of their
-// own, "The Table"; it did much the same job as Week, so it was folded in.)
+// adding a dish, and a thank-you for the cook. (These used to be a tab of their own, "The Table";
+// it did much the same job as Week, so it was folded in.)
 import { useMemo, useState } from "react";
 import { Chip, ErrorNote, Sheet, Stepper } from "../components/ui";
 import { useCatalog, useFacts, useHomeDishes, type DishOption } from "../lib/data";
-import { addDays, dayLabel, isCookDay, ist, normalizeName, pronouns, shortDay, type HomeFacts, type Meal, type NoteKind, type Suggestion } from "../lib/engines";
-import { cookOf, isNotAgain, useRun } from "./common";
+import { addDays, dayLabel, isCookDay, isLocked, ist, mealsOfDay, normalizeName, pronouns, shortDay, type HomeFacts, type Meal, type NoteKind, type Suggestion } from "../lib/engines";
+import { capital, cookOf, isNotAgain, useRun } from "./common";
 
-/** Suggested dishes: anyone suggests, anyone comments, anyone adds one to the plan. */
-export function Suggestions({ f }: { f: HomeFacts }) {
-  const [suggesting, setSuggesting] = useState(false);
+/** Anyone at home adds a dish straight to the plan; nobody has to say yes first (22 Dec). Dishes
+ *  suggested before that still show here until someone adds or removes them. */
+export function AddDish({ f }: { f: HomeFacts }) {
+  const [adding, setAdding] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
   const today = ist(new Date()).date;
   const open = (f.suggestions ?? []).filter((s) => s.status === "open");
-  const decided = (f.suggestions ?? []).filter((s) => s.status === "added");
   return (
     <>
-      <div className="row between">
-        <div className="section-title">Suggestions from home</div>
-        <button className="btn sm ghost" style={{ width: "auto" }} onClick={() => setSuggesting(true)}>
-          + Suggest a dish
+      <div className="card">
+        <h3>Want something else?</h3>
+        <span className="small muted">Anyone at home can add a dish to any day.</span>
+        <button className="btn secondary" onClick={() => setAdding(true)}>
+          + Add a dish
         </button>
+        {done && (
+          <span className="line go" role="status">
+            ✓ {done}
+          </span>
+        )}
       </div>
-      {!open.length && !decided.length && <p className="muted small">Nothing suggested yet. Anyone at home can suggest a dish for the next ten days, and anyone can add it to the plan.</p>}
+      {open.length > 0 && <div className="section-title">Suggested earlier</div>}
       {open.map((s) => (
         <SuggestionCard key={s.id} f={f} s={s} today={today} />
       ))}
-      {decided.map((s) => (
-        <div key={s.id} className="card flat">
-          <b>{s.name}</b>
-          <span className="line go">
-            In the plan for {dayLabel(s.date, today)} {s.meal} · {s.decided_by ?? "someone"} added it
-          </span>
-        </div>
-      ))}
-      {suggesting && <SuggestSheet f={f} onClose={() => setSuggesting(false)} />}
+      {adding && (
+        <AddDishSheet
+          f={f}
+          onClose={(added) => {
+            setAdding(false);
+            if (added) setDone(added);
+          }}
+        />
+      )}
     </>
   );
 }
@@ -98,7 +105,7 @@ function SuggestionCard({ f, s, today }: { f: HomeFacts; s: Suggestion; today: s
   );
 }
 
-function SuggestSheet({ f, onClose }: { f: HomeFacts; onClose: () => void }) {
+function AddDishSheet({ f, onClose }: { f: HomeFacts; onClose: (added?: string) => void }) {
   const catalog = useCatalog();
   const own = useHomeDishes(f.household.id);
   const { run, error, busy } = useRun();
@@ -113,13 +120,21 @@ function SuggestSheet({ f, onClose }: { f: HomeFacts; onClose: () => void }) {
     const k = normalizeName(q);
     return (k ? all.filter((d) => normalizeName(`${d.name} ${d.hi ?? ""}`).includes(k)) : all.filter((d) => d.own || d.meals.includes(meal))).slice(0, 40);
   }, [all, q, meal]);
-  const suggest = async (d: DishOption) => {
-    const ok = await run("suggest_dish", { p_household: f.household.id, p_date: date, p_meal: meal, p_dish: d.home_dish_id ? { home_dish_id: d.home_dish_id } : { dish_id: d.dish_id } }, `${d.name} is suggested`);
-    if (ok) onClose();
+  const now = new Date();
+  const row = mealsOfDay(f, date).find((m) => m.meal === meal);
+  const locked = row ? isLocked(row, now) || Boolean(row.cooked_at) : false;
+  const has = (d: DishOption) => (row?.dishes ?? []).some((x) => (d.home_dish_id ? x.home_dish_id === d.home_dish_id : x.dish_id === d.dish_id));
+  // Food someone else approved is theirs to change (the database checks this too), so it goes to them.
+  const approver = row?.approved_by_id && row.approved_by_id !== f.me?.id && (f.members ?? []).some((x) => x.id === row.approved_by_id) ? capital(row.approved_by ?? "them") : null;
+  const add = async (d: DishOption) => {
+    const dishes = [...(row?.dishes ?? []), d].map((x) => (x.home_dish_id ? { home_dish_id: x.home_dish_id } : { dish_id: x.dish_id }));
+    const ok = await run(approver ? "ask_meal_change" : "plan_meal", { p_household: f.household.id, p_date: date, p_meal: meal, p_dishes: dishes });
+    const where = `${dayLabel(date, today)} ${meal}`;
+    if (ok) onClose(approver ? `Asked ${approver} to add ${d.name} to ${where}` : `${d.name} is in ${where}`);
   };
   return (
-    <Sheet onClose={onClose}>
-      <h3>Suggest a dish</h3>
+    <Sheet onClose={() => onClose()}>
+      <h3>Add a dish</h3>
       <div className="days">
         {days.map((d) => (
           <button key={d} className={`day${d === date ? " on" : ""}`} onClick={() => setDate(d)}>
@@ -135,16 +150,26 @@ function SuggestSheet({ f, onClose }: { f: HomeFacts; onClose: () => void }) {
           </Chip>
         ))}
       </div>
+      <span className="small muted">
+        {locked
+          ? "This meal can't be changed now."
+          : approver
+            ? `${approver} approved this meal, so your dish goes to ${approver} to OK.`
+            : row?.dishes.length
+              ? `Planned: ${row.dishes.map((x) => x.name).join(", ")}. Your dish is added to it.`
+              : "Nothing planned for this meal yet."}
+      </span>
       <input className="input" placeholder="Search dishes" value={q} onChange={(e) => setQ(e.target.value)} />
       <ErrorNote error={error} />
       <div className="stack">
         {shown.map((d) => (
-          <button key={d.key} className="dish" disabled={busy} onClick={() => suggest(d)}>
+          <button key={d.key} className="dish" disabled={busy || locked || has(d)} onClick={() => add(d)}>
             <span className="grow stack tight">
               <span className="name">
                 {d.name}
                 {d.own && <span className="small muted"> · yours</span>}
               </span>
+              {has(d) && <span className="ings">Already in this meal</span>}
               {isNotAgain(f, d) && <span className="ings">Someone said “not again” lately</span>}
             </span>
           </button>

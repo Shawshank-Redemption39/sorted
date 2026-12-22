@@ -6,3 +6,6 @@
 .fold[open] > summary::after { content: "−"; }
 .fold > summary .small { font-weight: 500; }
 .fold > .card { box-shadow: none; background: none; padding-top: 0; }
+
+/* Minimise the week to one day, or show every day again. */
+.week-size { margin-left: auto; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--kesar); font: inherit; font-size: 14px; font-weight: 800; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
