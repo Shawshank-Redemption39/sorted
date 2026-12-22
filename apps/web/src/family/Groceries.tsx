@@ -96,7 +96,7 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
   const { run, busy, error: runError } = useRun();
   const [typing, setTyping] = useState("");
   // `base`: the thing a kind belongs to ("Chicken"), so "Which chicken?" stays while its kinds are tried.
-  const [term, setTerm] = useState<{ label: string; q: string; base?: { itemId: string; name: string } }>({ label: "Buy again", q: "" });
+  const [term, setTerm] = useState<{ label: string; q: string; base?: { itemId: string; name: string }; row?: { id: string; itemId: string | null } }>({ label: "Buy again", q: "" });
   const [card, setCard] = useState<ShopProduct | null>(null);
   // Suggestions drop down while the person types; the one they tap goes first on the shelf.
   const [hint, setHint] = useState("");
@@ -144,7 +144,7 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
   useEffect(() => setOnly((o) => ({ ...o, brand: "" })), [term.q]);
 
   // ---- The cart: a tap shows at once; Zepto is told a moment later, once for however many taps. ----
-  const [want, setWant] = useState<Record<string, { n: number; p: ShopProduct }>>({}); // how many of a product the person has asked for, not yet confirmed
+  const [want, setWant] = useState<Record<string, { n: number; p: ShopProduct; row?: { id: string; itemId: string | null } }>>({}); // how many of a product the person has asked for, not yet confirmed; row is the list item it fulfils
   const wantRef = useRef(want);
   wantRef.current = want;
   const linesRef = useRef(z.lines);
@@ -157,7 +157,7 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
       if (!w) return;
       const line = linesRef.current.find((l) => l.variant_id === id);
       const { bought: _b, ...product } = w.p;
-      const r = w.n > 0 ? await zeptoTap(household, "put", { product, quantity: w.n, wanted: line?.wanted ?? w.p.name }) : await zeptoTap(household, "remove", { line: line?.id, variant: id });
+      const r = w.n > 0 ? await zeptoTap(household, "put", { product, quantity: w.n, wanted: line?.wanted ?? w.p.name, list_row: w.row?.id, item_id: w.row?.itemId ?? null }) : await zeptoTap(household, "remove", { line: line?.id, variant: id });
       if (!r.ok) setError(r.error);
       await refresh();
       // Nothing newer was tapped meanwhile: the cart Zepto confirmed is the one to show.
@@ -169,7 +169,7 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
   };
   const setQty = (p: ShopProduct, n: number) => {
     setError(null);
-    setWant((w) => ({ ...w, [p.variantId]: { n, p } }));
+    setWant((w) => ({ ...w, [p.variantId]: { n, p, row: term.row } }));
     clearTimeout(timers.current[p.variantId]);
     timers.current[p.variantId] = setTimeout(() => send(p.variantId), 300);
   };
@@ -278,7 +278,7 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
     setPicked(null);
     const label = nameWithKind(base.name, kind);
     setTyping(label);
-    setTerm({ label, q: kind.q, base });
+    setTerm({ label, q: kind.q, base, ...(term.row ? { row: term.row } : {}) });
     (document.activeElement as HTMLElement | null)?.blur();
   };
   const shelfKinds = term.base ? kindsFor(term.base.itemId) : null;
@@ -491,7 +491,7 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
                 onClick={() => {
                   setTyping("");
                   const k = !kindOf(r) && kindsFor(r.item_id);
-                  setTerm({ label: plain(r.name), q: rowQuery(r), ...(k && r.item_id ? { base: { itemId: r.item_id, name: plain(r.name) } } : {}) });
+                  setTerm({ label: plain(r.name), q: rowQuery(r), row: { id: r.id, itemId: r.item_id }, ...(k && r.item_id ? { base: { itemId: r.item_id, name: plain(r.name) } } : {}) });
                 }}
               >
                 {plain(r.name)}
@@ -514,7 +514,7 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
             onChange={(e) => {
               const k = shelfKinds.kinds.find((x) => x.key === e.target.value);
               if (k) pickKind(term.base!, k);
-              else setTerm({ label: term.base!.name, q: term.base!.name.toLowerCase(), base: term.base });
+              else setTerm({ label: term.base!.name, q: term.base!.name.toLowerCase(), base: term.base, ...(term.row ? { row: term.row } : {}) });
             }}
           >
             <option value="">Any kind</option>

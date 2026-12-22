@@ -136,6 +136,7 @@ export interface ListRow {
   bought_at: IsoDateTime | null;
   bought_by: string | null;
   waiting?: boolean; // the cook asked for it and the family hasn't said yes yet; not ordered until they do
+  in_cart?: boolean; // an open (unpaid) Zepto cart line already covers this row, so it's no longer "to buy"
 }
 
 export interface HomeEvent {

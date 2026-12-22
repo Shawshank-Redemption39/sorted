@@ -11,7 +11,8 @@ import { friendlyError } from "../lib/supabase";
 export function FamilyNav() {
   const { householdId } = useSession();
   const f = useFacts(householdId).data;
-  return <BottomNav listCount={f?.list.filter((r) => !r.bought_at).length} />;
+  // The number matches the "still to buy" box in Groceries: list items not bought and not yet in the cart.
+  return <BottomNav listCount={f?.list.filter((r) => !r.bought_at && !r.in_cart).length} />;
 }
 
 /** Run a database function, refresh the home, and show a toast or the error. */

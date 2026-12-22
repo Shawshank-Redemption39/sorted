@@ -376,7 +376,7 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
         await d.rpc("zepto_srv_usual_put", { p_household: household, p_key: usualKey({ item_id: old?.item_id ?? null, name: wantedName }), p_variant: body.always ? p.variantId : null, p_name: p.name, p_by: member.name });
       }
       const usual = body.always === true || (body.always !== false && (p as { why?: string }).why === "Bought before");
-      await d.rpc("zepto_srv_line_put", { p_household: household, p_line: old?.id ?? null, p_row: lineRow(p, { wanted: str(body.wanted) || undefined, quantity, usual }), p_added_by: old?.added_by === "Sorted" && old.variant_id === p.variantId ? "Sorted" : member.name });
+      await d.rpc("zepto_srv_line_put", { p_household: household, p_line: old?.id ?? null, p_row: lineRow(p, { wanted: str(body.wanted) || undefined, quantity, usual, list_row: str(body.list_row) || old?.list_row || undefined, item_id: str(body.item_id) || old?.item_id || undefined }), p_added_by: old?.added_by === "Sorted" && old.variant_id === p.variantId ? "Sorted" : member.name });
       return {};
     }
 

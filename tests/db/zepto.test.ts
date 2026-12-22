@@ -245,6 +245,26 @@ describe("the cart", () => {
     expect(zepto.cart.get("v-own-chips")).toBe(2);
   });
 
+  it("a pack chosen for a list item links to that item, so paying it off clears it from the list", async () => {
+    // Potato is on the list but the fill put nothing in the cart for it, like okra waiting for a pack choice.
+    await as(db, priya, `select public.add_to_list($1, '[{"name":"Potato"}]')`, [sharma]);
+    const row = (await db.query("select id from public.shopping_items where household_id = $1 and name = 'Potato' and bought_at is null and removed_at is null", [sharma])).rows[0];
+    expect((await facts()).lines.some((l: any) => l.list_row === row.id)).toBe(false); // nothing covers it yet
+    const homeRow = async () => ((await as(db, priya, "select public.home_facts($1) as f", [sharma]))[0].f.list as any[]).find((r) => r.id === row.id);
+    expect((await homeRow()).in_cart).toBe(false); // the Groceries tab counts it as still to buy
+    const s = await tap({ action: "search", q: "potato" });
+    const pack = s.products.find((p: any) => p.variantId === "v-potato-1kg");
+    // The Groceries screen sends the list row the chosen pack is for.
+    expect(await tap({ action: "put", product: pack, quantity: 1, wanted: "Potato", list_row: row.id, item_id: null })).toEqual({ ok: true });
+    const line = (await facts()).lines.find((l: any) => l.variant_id === "v-potato-1kg");
+    expect(line.list_row).toBe(row.id); // the new cart line now covers the list row, so it leaves the "still to buy" box
+    expect((await homeRow()).in_cart).toBe(true); // ...and the tab's number stops counting it
+    // Clean up fully: back to exactly the list and cart the next tests expect.
+    await tap({ action: "remove", line: line.id });
+    await db.query("delete from public.zepto_cart_lines where household_id = $1 and variant_id = 'v-potato-1kg'", [sharma]);
+    await db.query("delete from public.shopping_items where id = $1", [row.id]);
+  });
+
   it("another home can neither see nor change this cart", async () => {
     expect(await refused(db, anil, "select public.zepto_facts($1)", [sharma])).toBeTruthy();
     expect(await as(db, anil, "select * from public.zepto_cart_lines")).toEqual([]);
