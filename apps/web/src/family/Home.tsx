@@ -6,7 +6,7 @@ import { Link } from "react-router-dom";
 import { Icon, useToast } from "../components/ui";
 import { Plates } from "../components/Plate";
 import { rpc, useFacts } from "../lib/data";
-import { homeSummary, ist, mealsToRate, notesFor, notesLine, payDue, peopleFor, pronouns, rupeesText, monthName, type DayCards, type HomeFacts, type MealCard, type MealState } from "../lib/engines";
+import { dayApproval, homeSummary, ist, mealsToRate, notesFor, notesLine, payDue, peopleFor, pronouns, rupeesText, monthName, type DayCards, type HomeFacts, type MealCard, type MealState } from "../lib/engines";
 import { DishLinks, FamilyNav, RateDish, SettingsGear, capital, useRun } from "./common";
 import { checkMessage, todayMenu } from "../../../../packages/engines/src/conversation/cook.ts";
 import { useSession } from "../lib/session";
@@ -22,7 +22,9 @@ export const TONE: Record<MealState, "go" | "wait" | "act" | "off"> = {
   ready: "go",
   with_cook: "wait",
   cooking: "wait",
+  in_cart: "go",
   cooked: "go",
+  not_cooked: "off",
   no_cooking: "off",
 };
 
@@ -144,12 +146,21 @@ function DayCard({ title, day, cook, action }: { title: string; day: DayCards; c
   const f = useFacts(householdId).data!;
   const off = day.cards.length && day.cards.every((c) => c.state === "not_picked" && /is off|on leave/.test(c.line));
   const yours = day.cards.some((c) => c.state === "check_yourself");
+  const approval = off ? null : dayApproval(day.cards.map((c) => c.meal));
   return (
     <>
       <div className="card">
         <div className="card-head">
           <span className="label">{title === "Today" ? "Today's menu" : title}{peopleLine(f, day)}</span>
-          <Link to="/week">Week</Link>
+          {approval?.by ? (
+            <span className="pill go">✓ Approved by {approval.by}</span>
+          ) : approval?.waiting ? (
+            <Link className="pill wait" to={`/tomorrow/${day.date}`}>
+              Needs an Approve
+            </Link>
+          ) : (
+            <Link to="/week">Week</Link>
+          )}
         </div>
         {off ? (
           <p className="muted">{day.cards[0]!.line}. Nothing to plan with {cook}.</p>
@@ -174,6 +185,8 @@ function DayCard({ title, day, cook, action }: { title: string; day: DayCards; c
 
 export function MealLine({ c, f }: { c: MealCard; f: HomeFacts }) {
   const tone = TONE[c.state];
+  const { householdId } = useSession();
+  const { run, busy, error } = useRun();
   const canChange = !c.locked && c.state !== "cooked";
   const notes = notesLine(notesFor(f, c.meal.date, c.meal.meal), peopleFor(f, c.meal), c.meal.meal);
   return (
@@ -189,7 +202,33 @@ export function MealLine({ c, f }: { c: MealCard; f: HomeFacts }) {
           )}
         </span>
         <DishLinks m={c.meal} />
-        <span className={`line${tone === "act" ? " act" : tone === "go" ? " go" : ""}`}>{c.line}</span>
+        {!c.askCooked && (
+          <span className={`line${tone === "act" ? " act" : tone === "go" ? " go" : ""}`}>
+            {c.line}
+            {c.canUndoCooked && (
+              <>
+                {" "}
+                <button className="linkish" disabled={busy} onClick={() => run("undo_cooked", { p_household: householdId, p_date: c.meal.date, p_meal: c.meal.meal })}>
+                  Undo
+                </button>
+              </>
+            )}
+          </span>
+        )}
+        {c.askCooked && (
+          <div className="ask-cooked">
+            <b>Was {c.meal.meal} cooked?</b>
+            <div className="row2">
+              <button className="btn sm" disabled={busy} onClick={() => run("say_cooked", { p_household: householdId, p_date: c.meal.date, p_meal: c.meal.meal, p_cooked: true })}>
+                Yes
+              </button>
+              <button className="btn sm secondary" disabled={busy} onClick={() => run("say_cooked", { p_household: householdId, p_date: c.meal.date, p_meal: c.meal.meal, p_cooked: false })}>
+                No
+              </button>
+            </div>
+          </div>
+        )}
+        {error && <span className="error">{error}</span>}
         {notes && c.state !== "no_cooking" && <span className="line">{capital(notes)}</span>}
       </div>
     </div>

@@ -191,7 +191,7 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
   const count = z.lines.reduce((n, l) => n + l.quantity, 0) + changed.reduce((n, [id, w]) => n + w.n - (lineOf.get(id)?.quantity ?? 0), 0);
 
   const covered = new Set(z.lines.map((l) => l.list_row));
-  const notInCart = f.list.filter((r) => !r.bought_at && !covered.has(r.id));
+  const notInCart = f.list.filter((r) => !r.bought_at && !covered.has(r.id) && !r.in_cart && !r.ordered);
   // What the cook asked for on WhatsApp waits for a family member's OK, in its own box. The rest is the list.
   const asked = notInCart.filter((r) => r.waiting);
   const toBuy = notInCart.filter((r) => !r.waiting);

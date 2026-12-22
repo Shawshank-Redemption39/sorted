@@ -625,3 +625,11 @@ a.item { text-decoration: none; color: inherit; }
 .card.approved .link { align-self: flex-start; padding: 0; }
 
 .approve-card .link.center { display: block; text-align: center; margin-top: 2px; font-size: 14px; }
+
+/* Today's day cards: "Was it cooked?" after mealtime, and Undo on the answer. */
+.ask-cooked { margin-top: 6px; padding: 10px 12px; border-radius: 14px; background: var(--act-light); display: flex; flex-direction: column; gap: 8px; }
+.ask-cooked b { font-size: 14.5px; }
+.ask-cooked .row2 { display: flex; gap: 8px; }
+.ask-cooked .row2 .btn { flex: 1; }
+.linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--muted); text-decoration: underline; cursor: pointer; }
+a.pill { text-decoration: none; }

@@ -8,7 +8,8 @@ import { useRun } from "./common";
  */
 export function CookAsks({ f }: { f: HomeFacts }) {
   const { run, busy, error } = useRun();
-  const waiting = f.list.filter((r) => r.waiting && !r.bought_at);
+  // Already in the Zepto cart or ordered: someone at home took it, so there is nothing to approve.
+  const waiting = f.list.filter((r) => r.waiting && !r.bought_at && !r.in_cart && !r.ordered);
   if (!waiting.length) return null;
   const cook = f.cook?.name ?? "Your cook";
   const today = ist(new Date()).date;

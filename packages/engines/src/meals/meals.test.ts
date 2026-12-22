@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cookCanCheck, homeSummary, isLocked, mealCard, mealState, missingForDay, pickDay, planDays } from "./meals.ts";
+import { cookCanCheck, dayApproval, homeSummary, isLocked, mealCard, mealState, missingForDay, pickDay, planDays } from "./meals.ts";
 import { at, D, meal, row, sharma } from "./fixtures.ts";
 
 const ctx = (now: Date, f = sharma()) => ({ now, schedule: f.schedule, list: f.list, cookPresent: false });
@@ -43,6 +43,62 @@ describe("meal states", () => {
     expect(mealState(m, ctx(at(16, "10:40")))).toBe("with_cook");
     expect(isLocked(m, at(16, "11:02"))).toBe(true);
     expect(mealState({ ...m, started_at: at(16, "10:45").toISOString() }, ctx(at(16, "10:46")))).toBe("cooking");
+  });
+});
+
+describe("today's day cards say where each day stands", () => {
+  const checked = { checked_at: at(16, "10:40").toISOString(), checked_by: "cook" as const };
+
+  it("an item in the Zepto cart is no longer needed; ordered and waiting for payment says so; then bought", () => {
+    const m = meal(D(17), "dinner", ["aloo_gobi"], checked);
+    const okra = { ...row("Okra", "okra", D(17), ["dinner"]), in_cart: true };
+    const f = sharma([m], [okra]);
+    let card = mealCard(f, m, at(16, "20:00"));
+    expect(card.state).toBe("in_cart");
+    expect(card.line).toBe("Okra is in your Zepto cart");
+    expect(card.missing).toEqual([]);
+    expect(homeSummary(f, at(16, "20:00")).headline).not.toMatch(/Buy/);
+    okra.in_cart = false;
+    (okra as { ordered?: boolean }).ordered = true;
+    expect(mealCard(f, m, at(16, "20:05")).line).toBe("Okra is ordered on Zepto, waiting for payment");
+    okra.bought_at = at(16, "20:10").toISOString();
+    card = mealCard(f, m, at(16, "20:11"));
+    expect(card.state).toBe("ready");
+    expect(card.line).toBe("Okra is bought. Thursday dinner is sorted");
+  });
+
+  it("after mealtime, if the cook didn't say done, the home is asked whether it was cooked", () => {
+    const m = meal(D(16), "dinner", ["rajma"], { ...checked, with_cook_at: at(16, "10:31").toISOString() });
+    expect(mealCard(sharma([m]), m, at(16, "20:00")).askCooked).toBe(false);
+    expect(mealCard(sharma([m]), m, at(16, "21:40")).askCooked).toBe(true);
+    // Tomorrow's food is never asked about.
+    const thu = meal(D(17), "dinner", ["rajma"]);
+    expect(mealCard(sharma([thu]), thu, at(16, "23:00")).askCooked).toBe(false);
+  });
+
+  it("the answer is shown with who said it and when, and can be undone the same day", () => {
+    const base = meal(D(16), "dinner", ["rajma"], { started_at: at(16, "19:00").toISOString() });
+    const yes = { ...base, cooked_at: at(16, "22:05").toISOString(), cooked_by: "Veer" };
+    let card = mealCard(sharma([yes]), yes, at(16, "22:06"));
+    expect(card.line).toBe("Cooked · Veer said so at 10:05 PM");
+    expect(card.askCooked).toBe(false);
+    expect(card.canUndoCooked).toBe(true);
+    const no = { ...base, not_cooked_at: at(16, "22:05").toISOString(), not_cooked_by: "Veer" };
+    card = mealCard(sharma([no]), no, at(16, "22:06"));
+    expect(card.state).toBe("not_cooked");
+    expect(card.line).toBe("Not cooked · Veer said so at 10:05 PM");
+    const cook = { ...base, cooked_at: at(16, "13:40").toISOString() };
+    card = mealCard(sharma([cook]), cook, at(16, "14:00"));
+    expect(card.line).toBe("Cooked · Rekha said done at 1:40 PM");
+    expect(card.canUndoCooked).toBe(false);
+  });
+
+  it("each day says who approved it, or that it needs an Approve", () => {
+    const a = meal(D(17), "lunch", ["rajma"], { approved_by_id: "M1", approved_by: "Veer" });
+    const b = meal(D(17), "dinner", ["aloo_gobi"], { approved_by_id: "M1", approved_by: "Veer" });
+    expect(dayApproval([a, b])).toEqual({ by: "Veer", waiting: false });
+    expect(dayApproval([a, { ...b, approved_by_id: null, approved_by: null }])).toEqual({ by: null, waiting: true });
+    expect(dayApproval([meal(D(17), "lunch", [])])).toBeNull();
   });
 });
 

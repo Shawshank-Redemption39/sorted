@@ -12,7 +12,7 @@ export function FamilyNav() {
   const { householdId } = useSession();
   const f = useFacts(householdId).data;
   // The number matches the "still to buy" box in Groceries: list items not bought and not yet in the cart.
-  return <BottomNav listCount={f?.list.filter((r) => !r.bought_at && !r.in_cart).length} />;
+  return <BottomNav listCount={f?.list.filter((r) => !r.bought_at && !r.in_cart && !r.ordered).length} />;
 }
 
 /** Run a database function, refresh the home, and show a toast or the error. */

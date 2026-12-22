@@ -3,7 +3,7 @@
 // can never drift from what actually happened.
 
 import type { CookSchedule, HomeFacts, Ingredient, IsoDate, ListRow, Meal, MealRow, Missing } from "../../../shared/src/index.ts";
-import { checkDeadline, dayLabel, ist, isCookDay, MEAL_ORDER, nextCookingDay, neededBy, whenLabel } from "../days/days.ts";
+import { atIst, checkDeadline, dayLabel, ist, isCookDay, MEAL_ORDER, nextCookingDay, neededBy, whenLabel } from "../days/days.ts";
 
 export type MealState =
   | "not_picked" // nothing chosen
@@ -11,10 +11,12 @@ export type MealState =
   | "check_yourself" // picked late, or she never checked: the family checks from the list
   | "all_there" // checked, nothing missing
   | "needs_buying" // checked, something to buy
+  | "in_cart" // checked; what's missing is in the Zepto cart or ordered, not paid yet
   | "ready" // everything that was missing is bought
   | "with_cook" // she fetched today's menu
   | "cooking" // she tapped Shuru, or 30 minutes passed: locked
-  | "cooked" // she tapped Ho gaya
+  | "cooked" // she tapped Ho gaya, or someone at home said it was cooked
+  | "not_cooked" // someone at home said it wasn't cooked
   | "no_cooking"; // eating out, away, family cooks, cook on leave
 
 /** A meal locks when she taps Shuru, or 30 minutes after she fetched today's menu. */
@@ -39,6 +41,9 @@ export function cookPresent(f: Pick<HomeFacts, "last_cook_message_at">, now: Dat
   return last !== null && now.getTime() - last < PRESENT_FOR_MS;
 }
 
+/** Still to buy: not bought, and not already in the Zepto cart or an order. */
+export const toBuy = (r: ListRow): boolean => !r.bought_at && !r.in_cart && !r.ordered;
+
 /** Shopping rows that belong to this meal. */
 export function rowsForMeal(m: Pick<MealRow, "date" | "meal">, list: ListRow[]): ListRow[] {
   return list.filter((r) => r.for_date === m.date && r.for_meals.includes(m.meal));
@@ -54,6 +59,7 @@ export interface StateContext {
 export function mealState(m: MealRow, c: StateContext): MealState {
   if (m.no_cooking) return "no_cooking";
   if (m.cooked_at) return "cooked";
+  if (m.not_cooked_at) return "not_cooked";
   if (isLocked(m, c.now)) return "cooking";
   if (m.with_cook_at && m.dishes.length) return "with_cook";
   if (!m.dishes.length) return "not_picked";
@@ -62,7 +68,8 @@ export function mealState(m: MealRow, c: StateContext): MealState {
   const checked = t(m.checked_at);
   if (checked !== null && checked >= picked) {
     const rows = rowsForMeal(m, c.list);
-    if (rows.some((r) => !r.bought_at)) return "needs_buying";
+    if (rows.some(toBuy)) return "needs_buying";
+    if (rows.some((r) => !r.bought_at)) return "in_cart";
     return rows.length ? "ready" : "all_there";
   }
   const sent = t(m.check_sent_at);
@@ -153,6 +160,31 @@ export interface MealCard {
   locked: boolean;
   missing: ListRow[]; // still to buy for this meal
   ingredients: Ingredient[];
+  askCooked: boolean; // after mealtime, nobody has said whether it was cooked: ask the home
+  canUndoCooked: boolean; // someone at home answered today; they can take it back
+}
+
+/** When to ask "Was it cooked?" if nobody has said: a while after the meal. */
+export function askCookedAt(m: Pick<MealRow, "date" | "meal">, schedule: CookSchedule | null): Date {
+  const usual: Record<string, string> = { breakfast: "10:30", lunch: "14:30", dinner: "21:30" };
+  let at = atIst(m.date, usual[m.meal] ?? "21:30");
+  const visit = schedule ? (m.meal === "dinner" && schedule.second_arrives_at ? schedule.second_arrives_at : schedule.arrives_at) : null;
+  if (visit) {
+    const after = new Date(atIst(m.date, visit).getTime() + 2 * 3600_000);
+    if (after > at) at = after;
+  }
+  return at;
+}
+
+const ASK_COOKED: MealState[] = ["waiting_check", "check_yourself", "all_there", "needs_buying", "in_cart", "ready", "with_cook", "cooking"];
+
+/** Who stands behind a day's food: the person who approved it, or that it still needs an Approve. */
+export function dayApproval(meals: MealRow[]): { by: string | null; waiting: boolean } | null {
+  const food = meals.filter((m) => m.dishes.length && !m.no_cooking);
+  if (!food.length) return null;
+  if (food.some(needsApproval)) return { by: null, waiting: !food.some((m) => m.cooked_at || m.started_at) };
+  const names = [...new Set(food.map((m) => m.approved_by).filter((x): x is string => Boolean(x)))];
+  return names.length ? { by: listWords(names), waiting: false } : null;
 }
 
 export function mealCard(f: HomeFacts, m: MealRow, now: Date): MealCard {
@@ -163,7 +195,8 @@ export function mealCard(f: HomeFacts, m: MealRow, now: Date): MealCard {
   const day = dayLabel(m.date, today);
   const title = m.date === today ? `Today's ${m.meal}` : `${day} ${m.meal}`;
   const deadline = f.schedule ? checkDeadline(m.date, f.schedule) : null;
-  const missing = rowsForMeal(m, f.list).filter((r) => !r.bought_at);
+  const rows = rowsForMeal(m, f.list);
+  const missing = rows.filter(toBuy);
   const away = f.schedule && !isCookDay(m.date, f.schedule);
   let line: string;
   switch (state) {
@@ -187,9 +220,18 @@ export function mealCard(f: HomeFacts, m: MealRow, now: Date): MealCard {
       line = `${listWords(names)} ${names.length > 1 ? "are" : "is"} needed${by ? `. Buy by ${by}` : ""}`;
       break;
     }
-    case "ready":
-      line = `${title} is sorted`;
+    case "in_cart": {
+      const cart = rows.filter((r) => !r.bought_at && r.in_cart).map((r) => r.name);
+      const ordered = rows.filter((r) => !r.bought_at && !r.in_cart && r.ordered).map((r) => r.name);
+      const be = (n: string[]) => (n.length > 1 ? "are" : "is");
+      line = [cart.length ? `${listWords(cart)} ${be(cart)} in your Zepto cart` : "", ordered.length ? `${listWords(ordered)} ${be(ordered)} ordered on Zepto, waiting for payment` : ""].filter(Boolean).join(". ");
       break;
+    }
+    case "ready": {
+      const bought = rows.map((r) => r.name);
+      line = `${listWords(bought)} ${bought.length > 1 ? "are" : "is"} bought. ${title} is sorted`;
+      break;
+    }
     case "with_cook":
       line = `${cook} has today's menu`;
       break;
@@ -197,13 +239,19 @@ export function mealCard(f: HomeFacts, m: MealRow, now: Date): MealCard {
       line = m.started_at ? `${cook} started at ${clockOf(m.started_at)}. This meal can't be changed now` : "On the stove. This meal can't be changed now";
       break;
     case "cooked":
-      line = "Cooked";
+      line = m.cooked_by ? `Cooked · ${m.cooked_by} said so at ${clockOf(m.cooked_at!)}` : `Cooked · ${cook} said done at ${clockOf(m.cooked_at!)}`;
+      break;
+    case "not_cooked":
+      line = `Not cooked · ${m.not_cooked_by ?? "Someone at home"} said so at ${clockOf(m.not_cooked_at!)}`;
       break;
     case "no_cooking":
       line = noCookingWords(m.no_cooking!, cook);
       break;
   }
-  return { meal: m, state, title, line, locked: isLocked(m, now), missing, ingredients: ingredientsOf(m.dishes) };
+  const askCooked = m.date === today && m.dishes.length > 0 && ASK_COOKED.includes(state) && now >= askCookedAt(m, f.schedule);
+  const answered = m.cooked_by ? m.cooked_at : m.not_cooked_at;
+  const canUndoCooked = Boolean(answered && (m.cooked_by || m.not_cooked_at) && ist(new Date(answered)).date === today);
+  return { meal: m, state, title, line, locked: isLocked(m, now) || state === "not_cooked", missing, ingredients: ingredientsOf(m.dishes), askCooked, canUndoCooked };
 }
 
 export function noCookingWords(reason: string, cook: string): string {

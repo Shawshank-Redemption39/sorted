@@ -113,6 +113,9 @@ export interface MealRow {
   menu_sent_at: IsoDateTime | null; // last menu (or change) she was sent
   started_at: IsoDateTime | null; // she tapped Shuru
   cooked_at: IsoDateTime | null; // she tapped Ho gaya
+  cooked_by?: string | null; // someone at home said it was cooked (null: the cook said done)
+  not_cooked_at?: IsoDateTime | null; // someone at home said it was not cooked
+  not_cooked_by?: string | null;
   people?: number; // how many eat: the home's number, less who is out, plus guests
   keep_food?: number; // people coming late: keep their food
   spice?: Spice | null; // how spicy the family asked for; null is as usual
@@ -137,6 +140,7 @@ export interface ListRow {
   bought_by: string | null;
   waiting?: boolean; // the cook asked for it and the family hasn't said yes yet; not ordered until they do
   in_cart?: boolean; // an open (unpaid) Zepto cart line already covers this row, so it's no longer "to buy"
+  ordered?: boolean; // in a Zepto order waiting for payment
 }
 
 export interface HomeEvent {
