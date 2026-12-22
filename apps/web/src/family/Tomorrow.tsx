@@ -4,7 +4,8 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ErrorNote, Top } from "../components/ui";
-import { Plate } from "../components/Plate";
+import "./more.css";
+import { Ing, Plate } from "../components/Plate";
 import { useFacts } from "../lib/data";
 import { checkDeadline, cookCanCheck, dayLabel, dayName, needsApproval, dishWithAmounts, ingredientAmount, isCookDay, ist, mealsOfDay, neededBy, planDays, pronouns, whenLabel, type HomeFacts, type Ingredient, type Meal, type MealRow } from "../lib/engines";
 import { useSession } from "../lib/session";
@@ -71,18 +72,24 @@ export function Tomorrow() {
             {m.no_cooking ? (
               <p className="muted">No cooking.</p>
             ) : m.dishes.length ? (
-              m.dishes.map((d) => {
-                const amt = amountOf(m, d, people);
-                return (
-                  <div key={d.position} className="row tdish">
-                    <Plate name={d.name} size={48} />
-                    <div className="grow stack tight">
+              <>
+                <div className="meal-hero" aria-hidden="true">
+                  {m.dishes.slice(0, 3).map((d, i) => (
+                    <span key={d.position} className="mh-plate" style={{ zIndex: 3 - i }}>
+                      <Plate name={d.name} size={m.dishes.length > 1 ? 96 : 120} />
+                    </span>
+                  ))}
+                </div>
+                {m.dishes.map((d) => {
+                  const amt = amountOf(m, d, people);
+                  return (
+                    <div key={d.position} className="tdish stack tight">
                       <span className="name">{capital(d.name)}</span>
                       {amt && <span className="small muted">About {amt}</span>}
                     </div>
-                  </div>
-                );
-              })
+                  );
+                })}
+              </>
             ) : (
               <Link className="btn secondary" to={`/pick/${date}/${m.meal}`}>
                 Pick {m.meal}
@@ -179,12 +186,13 @@ export function TomorrowNeeds() {
           {items.map((r) => {
             const h = have.includes(key(r.i));
             return (
-              <div key={key(r.i)} className={`item${h ? " off" : ""}`}>
+              <div key={key(r.i)} className={`item check-row${h ? " off" : ""}`}>
+                <Ing id={r.i.item_id} name={r.i.name} size={36} />
                 <span className="grow stack tight">
                   <span className="name">{capital(r.i.name)}</span>
                   {r.amount && <span className="sub">about {r.amount}</span>}
                 </span>
-                <button className={`btn sm ${h ? "secondary" : "ghost"}`} aria-pressed={h} onClick={() => setHave((x) => (h ? x.filter((k) => k !== key(r.i)) : [...x, key(r.i)]))}>
+                <button className={`btn sm have-btn${h ? " on" : " secondary"}`} aria-pressed={h} onClick={() => setHave((x) => (h ? x.filter((k) => k !== key(r.i)) : [...x, key(r.i)]))}>
                   {h ? "Have it ✓" : "We have it"}
                 </button>
               </div>
@@ -192,7 +200,10 @@ export function TomorrowNeeds() {
           })}
         </div>
       ) : (
-        <p className="muted">Everything these dishes need is already on your list.</p>
+        <div className="card approved">
+          <span className="tick" aria-hidden="true">✓</span>
+          <span>Everything these dishes need is already on your list. Tap Done.</span>
+        </div>
       )}
       <ErrorNote error={error} />
       <div className="bottom-bar">

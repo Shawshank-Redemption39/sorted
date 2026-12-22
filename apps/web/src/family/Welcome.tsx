@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ErrorNote, Top } from "../components/ui";
+import { Ing, Plate } from "../components/Plate";
 import { rpc } from "../lib/data";
 import { formatHouseCode, normalizeHouseCode, normalizeUsername } from "../lib/engines";
 import { rememberHomeName, useSession } from "../lib/session";
@@ -10,10 +11,10 @@ export function Welcome() {
   const [params] = useSearchParams();
   const code = params.get("code");
   return (
-    <div className="page no-nav">
+    <div className="page no-nav welcome">
+      <WelcomeArt />
       <div className="hero">
-        <div className="logo">S</div>
-        <h2>Your kitchen, sorted.</h2>
+        <h2 className="display">Your kitchen, sorted.</h2>
         <p className="muted">You pick the food in the app. Your cook checks the ingredients on WhatsApp during the visit. You buy what's missing. No more last-minute phone call.</p>
       </div>
       <div style={{ flex: 1 }} />
@@ -29,6 +30,21 @@ export function Welcome() {
           Main cook hoon · I'm the cook
         </Link>
       </div>
+    </div>
+  );
+}
+
+/** Three plates and a few ingredients floating over the page: what Sorted is about, before any words. */
+export function WelcomeArt({ small }: { small?: boolean }) {
+  return (
+    <div className={`welcome-art${small ? " small" : ""}`} aria-hidden="true">
+      <span className="wa-p p1"><Plate name="Dal tadka" id="dal_tadka" size={small ? 120 : 168} /></span>
+      <span className="wa-p p2"><Plate name="Aloo paratha" id="aloo_paratha" size={small ? 92 : 124} /></span>
+      <span className="wa-p p3"><Plate name="Rajma" id="rajma" size={small ? 100 : 136} /></span>
+      <span className="wa-i i1"><Ing name="tomato" size={small ? 40 : 54} /></span>
+      <span className="wa-i i2"><Ing name="green_chilli" size={small ? 36 : 48} /></span>
+      <span className="wa-i i3"><Ing name="onion" size={small ? 38 : 50} /></span>
+      <span className="wa-i i4"><Ing name="coriander_leaves" size={small ? 40 : 52} /></span>
     </div>
   );
 }
@@ -156,8 +172,8 @@ export function Waiting() {
   const nav = useNavigate();
   return (
     <div className="page no-nav">
+      <WelcomeArt small />
       <div className="hero">
-        <div className="logo">⏳</div>
         <h2>Waiting for the admin</h2>
         <p className="muted">
           We've asked {waiting[0]?.household_name ? <b>{waiting[0].household_name}</b> : "the home"}'s admin to let you in as <b>{waiting[0]?.username}</b>. This page opens by itself once they approve.

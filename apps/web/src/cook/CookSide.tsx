@@ -1,6 +1,6 @@
 // The cook's side of the app. Chosen at sign-in: she arrives here from her WhatsApp login link,
 // or by tapping "I'm the cook" on the welcome screen.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { Icon, Spinner } from "../components/ui";
 import { rpc } from "../lib/data";
@@ -16,6 +16,7 @@ import { Leave } from "./Leave";
 import { MereGhar } from "./MereGhar";
 import { Hisaab } from "./Hisaab";
 import { CookSettings } from "./CookSettings";
+import "./cook.css";
 
 
 type LinkState = "none" | "working" | "old" | "locked";
@@ -117,16 +118,16 @@ function Login({ problem }: { problem: LinkState }) {
   const nav = useNavigate();
   const number = (import.meta.env.VITE_SORTED_WHATSAPP as string | undefined)?.replace(/\D/g, "");
   return (
-    <div className="page no-nav">
+    <div className="page no-nav cook-login">
       <div className="hero">
-        <div className="logo">S</div>
-        <span className="small muted">{t("cook_app")}</span>
+        <img src={`${import.meta.env.BASE_URL ?? "/"}icon.svg`} alt="" aria-hidden="true" />
         <h2>{t("hello")}</h2>
+        <span className="small muted">{t("cook_app")}</span>
       </div>
       {problem === "old" && <div className="error">{t("login_old")}</div>}
       {problem === "locked" && <div className="error">{t("login_locked")}</div>}
       <div className="card">
-        <div className="section-title">{t("language")}</div>
+        <span className="label">{t("language")}</span>
         <LanguageChips />
       </div>
       <div className="card">
@@ -145,6 +146,27 @@ function Login({ problem }: { problem: LinkState }) {
       <button className="btn ghost" onClick={() => nav("/")}>
         {t("im_family")}
       </button>
+    </div>
+  );
+}
+
+/** The top of each tab: the small line above, the big orange title, and the settings circle. */
+export function CookHead({ over, title, sub, gear }: { over?: string; title: ReactNode; sub?: string; gear?: boolean }) {
+  const { t } = useWords();
+  return (
+    <div className="cook-head">
+      <div className="stack tight grow">
+        {over && <span className="when">{over}</span>}
+        <h1>
+          {title}
+          {sub && <span className="h1-sub">{sub}</span>}
+        </h1>
+      </div>
+      {gear && (
+        <NavLink className="round-btn" to="/cook/settings" aria-label={t("settings")}>
+          <Icon name="settings" />
+        </NavLink>
+      )}
     </div>
   );
 }

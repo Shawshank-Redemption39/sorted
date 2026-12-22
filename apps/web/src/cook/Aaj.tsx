@@ -1,11 +1,11 @@
 // Aaj: every home she cooks in today, in visit order.
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Icon, Sheet, useToast } from "../components/ui";
+import { Sheet, useToast } from "../components/ui";
 import { isCookDay, ist, mealsOfDay, nextDay, type CookMealRow } from "../lib/engines";
 import { asHome, cookTap, useCookFacts, useRefreshCook } from "./data";
 import { RanOutSheet } from "./MealScreen";
-import { CookNav } from "./CookSide";
+import { CookHead, CookNav } from "./CookSide";
 import { PendingHomes } from "./MereGhar";
 import { MealCard } from "./parts";
 import { useWords } from "./words";
@@ -65,17 +65,7 @@ export function Aaj() {
 
   return (
     <div className="page">
-      <div className="top">
-        <div className="stack tight">
-          <span className="small muted">{w.dayTitle(today)}</span>
-          <h1>{w.t("hello")}</h1>
-        </div>
-        <div className="right">
-          <Link className="back" to="/cook/settings" aria-label={w.t("settings")}>
-            <Icon name="settings" />
-          </Link>
-        </div>
-      </div>
+      <CookHead over={w.dayTitle(today)} title={w.t("hello")} gear />
       <PendingHomes />
       {f.homes.length === 0 ? (
         f.pending.length === 0 && <div className="note">{w.t("no_homes")}</div>
@@ -88,20 +78,19 @@ export function Aaj() {
           <button className="btn secondary" onClick={() => setNeed(f.homes.length === 1 ? f.homes[0]!.household.id : "pick")}>
             {w.t("need_to_buy")}
           </button>
-          <Link className="card flat job" to="/cook/kal">
+          <Link className="card job" to="/cook/kal">
             <div className="row between">
               <div className="stack tight">
-                <b>{w.t("tomorrow_menu")}</b>
+                <span className="job-home">{w.t("tomorrow_menu")}</span>
                 <span className="small muted">{[decided ? w.t("decided_n", { n: decided }) : null, waiting ? w.t("waiting_n", { n: waiting }) : null].filter(Boolean).join(" · ")}</span>
               </div>
-              <span className="go-link">{w.t("see_tomorrow")} ›</span>
             </div>
           </Link>
         </>
       )}
       {need === "pick" && (
         <Sheet onClose={() => setNeed(null)}>
-          <h2>{w.t("need_to_buy")}</h2>
+          <h3>{w.t("need_to_buy")}</h3>
           {f.homes.map((h) => (
             <button key={h.household.id} className="btn secondary" onClick={() => setNeed(h.household.id)}>
               {h.household.name}

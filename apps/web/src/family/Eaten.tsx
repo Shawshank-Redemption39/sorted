@@ -29,6 +29,9 @@ export function Eaten() {
         <div className="card">
           <h3>Nothing to add up yet</h3>
           <span className="small muted">Once meals planned in Sorted are eaten, this shows calories and protein per person for the last 7 days.</span>
+          <Link className="btn sm" to="/week" style={{ alignSelf: "flex-start" }}>
+            See this week's food
+          </Link>
         </div>
       ) : (
         <>
@@ -69,7 +72,7 @@ export function Eaten() {
             <div className="card tip">
               <h3>Protein was low on {lowProtein} days</h3>
               <span className="small">Dal, paneer, chana, rajma or eggs at dinner would fix most of it.</span>
-              <Link className="btn" to="/pick">
+              <Link className="btn" to="/pick?protein=1">
                 Pick a protein dish
               </Link>
             </div>

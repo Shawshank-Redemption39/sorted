@@ -7,7 +7,9 @@ export function Top({ title, back, right }: { title?: ReactNode; back?: string |
     <div className="top">
       {back && (
         <button className="back" aria-label="Back" onClick={() => (back === true ? (window.history.state?.idx > 0 ? nav(-1) : nav("/")) : nav(back))}>
-          ‹
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M14.5 5.5 8 12l6.5 6.5" />
+          </svg>
         </button>
       )}
       {title && <h1>{title}</h1>}
@@ -46,7 +48,7 @@ export function BottomNav({ listCount }: { listCount?: number }) {
   const inside = (paths: string[]) => (paths.some((p) => pathname === p || pathname.startsWith(p + "/")) ? "active" : undefined);
   return (
     <nav className="nav three" aria-label="Main">
-      <NavLink to="/" end className={inside(["/eat"])}>
+      <NavLink to="/" end className={inside(["/eat", "/money", "/settings", "/dish", "/tomorrow"])}>
         <Icon name="home" />
         Today
       </NavLink>
@@ -111,6 +113,41 @@ export function Sheet({ onClose, children }: { onClose: () => void; children: Re
         {children}
       </div>
     </div>
+  );
+}
+
+/** Ask once before something that can't be taken back. The sheet says what will happen, in words,
+ *  and the safe choice is always the bigger, easier one to reach. */
+export function ConfirmSheet({
+  title,
+  body,
+  yes,
+  no = "Cancel",
+  danger,
+  busy,
+  onYes,
+  onClose,
+}: {
+  title: string;
+  body?: ReactNode;
+  yes: string;
+  no?: string;
+  danger?: boolean;
+  busy?: boolean;
+  onYes: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <Sheet onClose={onClose}>
+      <h3>{title}</h3>
+      {body && <div className="muted">{body}</div>}
+      <button className={`btn${danger ? " danger" : ""}`} disabled={busy} onClick={onYes}>
+        {busy ? "One moment…" : yes}
+      </button>
+      <button className="btn secondary" onClick={onClose}>
+        {no}
+      </button>
+    </Sheet>
   );
 }
 

@@ -1,25 +1,59 @@
-// The little steel plate beside every dish, drawn the way the approved mockups draw it: a steel
-// rim, the food's colour in the middle and a few flecks. The colours come from the dish's name,
-// so dal looks like dal and rice like rice. It is decoration only; the dish name is always beside it.
+// Food pictures. Three kinds, all on the same orange stoneware:
+//  - a top-down photo of the dish on its plate (img/plate), for the dishes that have one,
+//  - an editorial photo of the dish on a table (img/photo), for the big picture on a dish's screen,
+//  - an ingredient cut out on its own (img/ing), for the rows of what a dish uses.
+// Anything without a photo gets the same stoneware plate, drawn, with the food's colour in the
+// middle (chosen from the dish's name, so dal looks like dal and rice like rice). Pictures are
+// decoration only: the dish's name is always written beside them.
 import { useId } from "react";
+
+const BASE = (import.meta.env.BASE_URL ?? "/") + "img/";
+const PLATES = new Set(["aloo_paratha", "chicken_biryani", "chole", "curd_rice", "dal_tadka", "palak_paneer", "rajma"]);
+const PHOTOS = new Set([
+  "aloo_matar", "aloo_paratha", "chicken_biryani", "chicken_curry", "chole", "curd_rice", "dal_tadka", "egg_bhurji", "egg_curry", "kanda_poha",
+  "khichdi", "lemon_rice", "masala_omelette", "mix_veg", "palak_paneer", "rajma", "upma", "veg_pulao", "veg_sandwich",
+]);
+const INGS = new Set([
+  "atta", "butter", "capsicum", "carrot", "chicken", "coriander_leaves", "curd", "egg", "garlic", "ghee", "ginger", "green_chilli", "green_peas",
+  "lemon", "milk", "onion", "paneer", "potato", "rajma", "rice", "spinach", "tomato", "toor_dal",
+]);
+// Names people type that mean an item we have a picture of.
+const ING_ALIASES: Record<string, string> = { coriander: "coriander_leaves", dhaniya: "coriander_leaves", eggs: "egg", anda: "egg", aloo: "potato", pyaaz: "onion", pyaz: "onion", tamatar: "tomato", dahi: "curd", palak: "spinach", matar: "green_peas", peas: "green_peas", chawal: "rice", basmati_rice: "rice", toor: "toor_dal", arhar_dal: "toor_dal", mirchi: "green_chilli", adrak: "ginger", lehsun: "garlic", doodh: "milk", nimbu: "lemon", gajar: "carrot", shimla_mirch: "capsicum" };
+
+export const slug = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_|_$/g, "");
+
+/** A catalog dish id, or the dish's name made into one ("Dal tadka" is dal_tadka). */
+const dishId = (name: string, id?: string | null) => (id && (PLATES.has(id) || PHOTOS.has(id)) ? id : slug(name));
+export const platePhoto = (name: string, id?: string | null) => (PLATES.has(dishId(name, id)) ? `${BASE}plate/${dishId(name, id)}.webp` : null);
+export const tablePhoto = (name: string, id?: string | null) => (PHOTOS.has(dishId(name, id)) ? `${BASE}photo/${dishId(name, id)}.webp` : null);
+export function ingPhoto(idOrName: string): string | null {
+  const s = slug(idOrName);
+  const k = INGS.has(s) ? s : ING_ALIASES[s] ?? (INGS.has(s.replace(/s$/, "")) ? s.replace(/s$/, "") : null);
+  return k ? `${BASE}ing/${k}.webp` : null;
+}
 
 type Look = { from: string; to: string; flecks: string; kind?: "roti" | "rice" };
 
 const LOOKS: { match: RegExp; look: Look }[] = [
-  { match: /roti|chapati|chapatti|phulka|paratha|parantha|naan|puri|poori|thepla|bhakri|kulcha|bhatura/, look: { from: "#E9C58A", to: "#C99857", flecks: "#9A6431", kind: "roti" } },
-  { match: /fried rice|pulao|pulav|biryani|khichdi|tehri/, look: { from: "#E07A2E", to: "#B85619", flecks: "#FFF3DF" } },
-  { match: /rice|chawal|bhaat|bhat|idli|upma|poha|curd|dahi|raita/, look: { from: "#FBF7EE", to: "#E7DFCC", flecks: "#C9BFA8", kind: "rice" } },
-  { match: /kadhi|sambar|sambhar|rasam/, look: { from: "#F2C94C", to: "#D69E1E", flecks: "#3F7D3A" } },
-  { match: /rajma|chole|chana|chhole|makhani|masoor|lobia/, look: { from: "#D0582E", to: "#9E3A1A", flecks: "#FFF3DF" } },
-  { match: /paneer|kofta|korma|malai|egg|anda/, look: { from: "#F1E4C8", to: "#DCC9A2", flecks: "#C1522F" } },
-  { match: /palak|saag|methi|bhindi|beans|lauki|tori|turai|karela|salad|green|cabbage|patta/, look: { from: "#6FA048", to: "#3F7D3A", flecks: "#E8F0D8" } },
-  { match: /dal|daal|toor|moong|arhar/, look: { from: "#E8B54A", to: "#B87400", flecks: "#3F7D3A" } },
-  { match: /aloo|gobi|potato|baingan|kaddu|sabzi|bhaji|poriyal|fry/, look: { from: "#D9A441", to: "#B07A22", flecks: "#4C8A3A" } },
+  { match: /roti|chapati|chapatti|phulka|paratha|parantha|naan|puri|poori|thepla|bhakri|kulcha|bhatura/, look: { from: "#EDCB8E", to: "#C99857", flecks: "#8F5A2B", kind: "roti" } },
+  { match: /fried rice|pulao|pulav|biryani|khichdi|tehri/, look: { from: "#EBA04F", to: "#C8742C", flecks: "#FFF3DF" } },
+  { match: /rice|chawal|bhaat|bhat|idli|upma|poha|curd|dahi|raita/, look: { from: "#FFFDF6", to: "#EDE5D2", flecks: "#C9BFA8", kind: "rice" } },
+  { match: /kadhi|sambar|sambhar|rasam/, look: { from: "#F4CF5A", to: "#D9A12A", flecks: "#476343" } },
+  { match: /rajma|chole|chana|chhole|makhani|masoor|lobia/, look: { from: "#A9432A", to: "#6E2414", flecks: "#F7E7CF" } },
+  { match: /paneer|kofta|korma|malai|egg|anda/, look: { from: "#F6E9CB", to: "#E2CD9F", flecks: "#B5532F" } },
+  { match: /palak|saag|methi|bhindi|beans|lauki|tori|turai|karela|salad|green|cabbage|patta/, look: { from: "#6F9A4A", to: "#3F6235", flecks: "#EAF1DA" } },
+  { match: /dal|daal|toor|moong|arhar/, look: { from: "#F0BE4E", to: "#C98714", flecks: "#476343" } },
+  { match: /aloo|gobi|potato|baingan|kaddu|sabzi|bhaji|poriyal|fry/, look: { from: "#E2AE48", to: "#B9812A", flecks: "#4E7A3A" } },
 ];
 const OTHERS: Look[] = [
-  { from: "#E07A2E", to: "#B85619", flecks: "#FFF3DF" },
-  { from: "#D9A441", to: "#B07A22", flecks: "#4C8A3A" },
-  { from: "#D0582E", to: "#9E3A1A", flecks: "#FFF3DF" },
+  { from: "#EBA04F", to: "#C8742C", flecks: "#FFF3DF" },
+  { from: "#E2AE48", to: "#B9812A", flecks: "#4E7A3A" },
+  { from: "#A9432A", to: "#6E2414", flecks: "#F7E7CF" },
 ];
 
 function lookFor(name: string): Look {
@@ -31,43 +65,72 @@ function lookFor(name: string): Look {
   return OTHERS[h % OTHERS.length]!;
 }
 
-export function Plate({ name, size = 44 }: { name: string; size?: number }) {
-  const id = useId().replace(/:/g, "");
+// Speckles in the glaze, fixed so the same plate always looks the same.
+const SPECKS = [[9, 14], [14, 7], [22, 4.6], [31, 6], [38, 11], [42.5, 19], [43, 29], [39, 37], [31, 42.6], [21, 43.4], [12, 39], [6, 31], [5.4, 22], [17, 10.5], [36, 15.5], [40, 33.5], [26, 43], [8.6, 26]];
+
+/** The orange stoneware plate with food on it: the dish's own photo if there is one, else drawn. */
+export function Plate({ name, id, size = 44, ings }: { name: string; id?: string | null; size?: number; ings?: (string | null | undefined)[] }) {
+  const src = platePhoto(name, id);
+  if (src) return <img className="plate plate-img" src={src} width={size} height={size} alt="" aria-hidden="true" loading="lazy" decoding="async" />;
+  // A table photo, set into the stoneware: the food in the well, the glazed rim round it.
+  const photo = tablePhoto(name, id);
+  if (photo)
+    return (
+      <span className="plate plate-photo" style={{ width: size, height: size }} aria-hidden="true">
+        <img src={photo} alt="" loading="lazy" decoding="async" />
+      </span>
+    );
+  // The dish's main ingredient (one we have a picture of) sits on the drawn food, so plates differ.
+  const top = (ings ?? []).map((i) => (i ? ingPhoto(i) : null)).find(Boolean) ?? null;
+  return <DrawnPlate name={name} size={size} top={top} />;
+}
+
+function DrawnPlate({ name, size, top }: { name: string; size: number; top?: string | null }) {
+  const uid = useId().replace(/:/g, "");
   const look = lookFor(name);
   return (
     <svg className="plate" width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
       <defs>
-        <radialGradient id={`f${id}`} cx="40%" cy="35%" r="70%">
+        <radialGradient id={`g${uid}`} cx="45%" cy="40%" r="62%">
+          <stop offset="0" stopColor="#C8693F" />
+          <stop offset=".72" stopColor="#B5532F" />
+          <stop offset=".86" stopColor="#CB7149" />
+          <stop offset="1" stopColor="#93401F" />
+        </radialGradient>
+        <radialGradient id={`w${uid}`} cx="50%" cy="46%" r="55%">
+          <stop offset="0" stopColor="#BE5C36" />
+          <stop offset=".85" stopColor="#A94A27" />
+          <stop offset="1" stopColor="#8A3A1C" />
+        </radialGradient>
+        <radialGradient id={`f${uid}`} cx="40%" cy="35%" r="70%">
           <stop offset="0" stopColor={look.from} />
           <stop offset="1" stopColor={look.to} />
         </radialGradient>
-        <linearGradient id={`s${id}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#fff" />
-          <stop offset=".45" stopColor="#D9D6CF" />
-          <stop offset="1" stopColor="#A9A59C" />
-        </linearGradient>
       </defs>
-      <circle cx="24" cy="24" r="22" fill={`url(#s${id})`} />
+      <circle cx="24" cy="24" r="23" fill={`url(#g${uid})`} />
+      {SPECKS.map(([x, y], i) => (
+        <circle key={i} cx={x} cy={y} r={i % 3 ? 0.42 : 0.6} fill="#5A2410" opacity=".35" />
+      ))}
+      <circle cx="24" cy="24" r="16.8" fill={`url(#w${uid})`} />
       {look.kind === "roti" ? (
         <>
-          <circle cx="24" cy="24" r="19.5" fill="#F4F2EC" />
-          <circle cx="24" cy="24" r="16" fill={`url(#f${id})`} />
-          {[[26.8, 17.6], [26.9, 26.7], [30.4, 19.2], [19, 24.6], [29.6, 33.5]].map(([x, y], i) => (
-            <ellipse key={i} cx={x} cy={y} rx="2" ry="1.2" fill={look.flecks} opacity=".5" />
+          <circle cx="24" cy="24.4" r="14.2" fill={`url(#f${uid})`} />
+          {[[26.8, 18.6], [27.9, 27.7], [30.4, 21.2], [19.4, 24.6], [23, 31.5], [20.5, 18.5]].map(([x, y], i) => (
+            <ellipse key={i} cx={x} cy={y} rx="1.9" ry="1.1" fill={look.flecks} opacity=".45" />
           ))}
         </>
       ) : (
         <>
-          <circle cx="24" cy="24" r="18.5" fill="#B8B4AB" />
-          <circle cx="24" cy="24.6" r="17" fill={`url(#f${id})`} />
+          <circle cx="24" cy="24.6" r="14.6" fill={`url(#f${uid})`} />
           {look.kind === "rice"
-            ? [[26.7, 13.3, 104], [36, 23.5, 142], [23.8, 30, 161], [27.5, 28.9, 80], [17.7, 30.4, 130], [24.9, 35, 77], [31.8, 22.4, 128], [15, 21, 40]].map(([x, y, r], i) => (
-                <ellipse key={i} cx={x} cy={y} rx="1.7" ry="0.7" fill={i % 3 ? "#fff" : look.flecks} transform={`rotate(${r} ${x} ${y})`} />
+            ? [[26.7, 15.3, 104], [34, 23.5, 142], [23.8, 30, 161], [27.5, 26.9, 80], [17.7, 28.4, 130], [24.9, 34, 77], [31.8, 29.4, 128], [16, 21, 40], [21, 18, 15]].map(([x, y, r], i) => (
+                <ellipse key={i} cx={x} cy={y} rx="1.6" ry="0.65" fill={i % 3 ? "#fff" : look.flecks} transform={`rotate(${r} ${x} ${y})`} />
               ))
-            : [[23.7, 29, 1.1], [26, 18.3, 1.45], [20.3, 28.7, 1.8], [29.8, 25.4, 1.8], [16.5, 21, 1.1]].map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={r} fill={look.flecks} opacity=".85" />)}
-          <ellipse cx="17" cy="15" rx="6" ry="2.4" fill="#fff" opacity=".22" transform="rotate(-30 17 15)" />
+            : [[23.7, 29, 1.1], [26, 19.3, 1.4], [20.3, 27.7, 1.7], [29.8, 25.4, 1.7], [17.5, 21, 1.1], [30, 31, 0.9]].map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={r} fill={look.flecks} opacity=".85" />)}
         </>
       )}
+      {top && <image href={top} x="13.5" y="14" width="21" height="21" opacity=".96" style={{ filter: "drop-shadow(0 1.2px 1px rgba(60,25,8,.35))" }} />}
+      <ellipse cx="15.5" cy="12.5" rx="7" ry="2.2" fill="#fff" opacity=".16" transform="rotate(-38 15.5 12.5)" />
     </svg>
   );
 }
@@ -80,6 +143,47 @@ export function Plates({ names, size = 44 }: { names: string[]; size?: number })
       {names.slice(0, 3).map((n, i) => (
         <Plate key={i} name={n} size={size} />
       ))}
+    </span>
+  );
+}
+
+/** The big picture at the top of a dish: the table photo if there is one, else the plate floating
+ *  over the page with what goes into it scattered round. */
+export function DishHero({ name, id, items }: { name: string; id?: string | null; items: string[] }) {
+  const photo = tablePhoto(name, id);
+  if (photo) {
+    return (
+      <div className="dish-hero photo">
+        <img src={photo} alt="" aria-hidden="true" decoding="async" />
+      </div>
+    );
+  }
+  const around = items.map((i) => ingPhoto(i)).filter((x): x is string => !!x).slice(0, 4);
+  const spots = [
+    [12, 22, 21, -8],
+    [84, 18, 19, 12],
+    [86, 78, 22, -14],
+    [14, 80, 18, 9],
+  ];
+  return (
+    <div className="dish-hero drawn" aria-hidden="true">
+      <div className="float">
+        <Plate name={name} id={id} size={220} />
+      </div>
+      {around.map((src, i) => (
+        <img key={src} className="bit" src={src} alt="" style={{ left: `${spots[i]![0]}%`, top: `${spots[i]![1]}%`, width: `${spots[i]![2]}%`, rotate: `${spots[i]![3]}deg`, animationDelay: `${-i * 1.3}s` }} />
+      ))}
+    </div>
+  );
+}
+
+/** One ingredient: its cut-out photo, else a small stoneware dish with its first letter. */
+export function Ing({ id, name, size = 40 }: { id?: string | null; name: string; size?: number }) {
+  const src = (id && ingPhoto(id)) || ingPhoto(name);
+  if (src) return <img className="ing-img" src={src} width={size} height={size} alt="" aria-hidden="true" loading="lazy" decoding="async" />;
+  return (
+    <span className="ing-dish" style={{ width: size, height: size, fontSize: size * 0.4 }} aria-hidden="true">
+      {name.trim().charAt(0).toUpperCase()}
     </span>
   );
 }

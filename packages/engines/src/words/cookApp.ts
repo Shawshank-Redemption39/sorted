@@ -159,7 +159,17 @@ const WORDS = {
   check_title: ["{day} ke liye check kar lijiye", "{day} के लिए चेक कर लीजिए", "{day} ಗಾಗಿ ಚೆಕ್ ಮಾಡಿ", "{day} కోసం చెక్ చేయండి", "{day} को लागि जाँच गर्नुहोस्", "{day} खातिर चेक कर लीं", "Check for {day}"],
   all_there: ["Sab hai", "सब है", "ಎಲ್ಲಾ ಇದೆ", "అన్నీ ఉన్నాయి", "सबै छ", "सब बा", "Everything is there"],
   send_n: ["Bhej do · {n} cheez", "भेज दो · {n} चीज़", "ಕಳುಹಿಸಿ · {n} ಸಾಮಾನು", "పంపండి · {n} సామాన్లు", "पठाउनुहोस् · {n} सामान", "भेज दीं · {n} चीज", "Send · {n} items"],
-  cant_come: ["Nahi aa paungi? Chhutti batao", "नहीं आ पाऊँगी? छुट्टी बताओ", "ಬರಲು ಆಗುವುದಿಲ್ಲವೇ? ರಜೆ ತಿಳಿಸಿ", "రాలేరా? సెలవు చెప్పండి", "आउन सक्नुहुन्न? बिदा भन्नुहोस्", "ना आ पाइब? छुट्टी बताईं", "Can't come? Tell them"],
+  // No gendered verb: "aa sakte" is the polite "aap" form for anyone.
+  cant_come: ["Nahi aa sakte? Chhutti batao", "नहीं आ सकते? छुट्टी बताओ", "ಬರಲು ಆಗುವುದಿಲ್ಲವೇ? ರಜೆ ತಿಳಿಸಿ", "రాలేరా? సెలవు చెప్పండి", "आउन सक्नुहुन्न? बिदा भन्नुहोस्", "ना आ सकेनी? छुट्टी बताईं", "Can't come? Tell them"],
+  leave_seen: [
+    "Ghar walon ko abhi dikh gaya. Badalna ho to ghar walon se baat kijiye.",
+    "घर वालों को अभी दिख गया। बदलना हो तो घर वालों से बात कीजिए।",
+    "ಮನೆಯವರಿಗೆ ಈಗಲೇ ಕಾಣಿಸುತ್ತದೆ. ಬದಲಾಯಿಸಬೇಕಾದರೆ ಮನೆಯವರ ಜೊತೆ ಮಾತಾಡಿ.",
+    "ఇంటివాళ్లకు ఇప్పుడే కనిపిస్తుంది. మార్చాలంటే ఇంటివాళ్లతో మాట్లాడండి.",
+    "घरका मान्छेले अहिल्यै देख्नुहुन्छ। बदल्नु परे घरका मान्छेसँग कुरा गर्नुहोस्।",
+    "घर वालन के अबहीं लउक गइल। बदले के होखे त घर वालन से बात करीं।",
+    "The family can see it now. To change it, talk to the family.",
+  ],
   menu_changed_retry: ["Menu badal gaya. Dobara dekh lijiye.", "मेनू बदल गया। दोबारा देख लीजिए।", "ಮೆನು ಬದಲಾಗಿದೆ. ಮತ್ತೆ ನೋಡಿ.", "మెనూ మారింది. మళ్లీ చూడండి.", "मेनु फेरियो। फेरि हेर्नुहोस्।", "मेनू बदल गइल। फेर से देख लीं।", "The menu changed. Please look again."],
 
   // ---------- Chhutti ----------
@@ -255,6 +265,18 @@ const WORDS = {
   read_aloud_sub: ["Menu padh ke sunaye", "मेनू पढ़ के सुनाए", "ಮೆನು ಓದಿ ಹೇಳುತ್ತದೆ", "మెనూ చదివి వినిపిస్తుంది", "मेनु पढेर सुनाउँछ", "मेनू पढ़ के सुनाई", "Reads the menu out to you"],
   whatsapp_linked: ["WhatsApp juda hua", "WhatsApp जुड़ा हुआ", "WhatsApp ಸೇರಿದೆ", "WhatsApp కలిసి ఉంది", "WhatsApp जोडिएको छ", "WhatsApp जुड़ल बा", "WhatsApp linked"],
   sign_out: ["Logout", "लॉगआउट", "ಲಾಗೌಟ್", "లాగౌట్", "लगआउट", "लॉगआउट", "Log out"],
+  meal_not_found: ["Yeh khana nahi mila", "यह खाना नहीं मिला", "ಈ ಊಟ ಸಿಗಲಿಲ್ಲ", "ఈ భోజనం దొరకలేదు", "यो खाना भेटिएन", "ई खाना ना मिलल", "This meal wasn't found"],
+  meal_not_found_how: [
+    "Link purana ho sakta hai. Aaj ka kaam yahan dekhiye.",
+    "लिंक पुराना हो सकता है। आज का काम यहाँ देखिए।",
+    "ಲಿಂಕ್ ಹಳೆಯದಿರಬಹುದು. ಇಂದಿನ ಕೆಲಸ ಇಲ್ಲಿ ನೋಡಿ.",
+    "లింక్ పాతది కావచ్చు. ఈరోజు పని ఇక్కడ చూడండి.",
+    "लिंक पुरानो हुन सक्छ। आजको काम यहाँ हेर्नुहोस्।",
+    "लिंक पुरान हो सकेला। आज के काम इहाँ देखीं।",
+    "The link may be old. See today's cooking here.",
+  ],
+  hidden_n: ["{n} ghar chhupaye", "{n} घर छुपाए", "{n} ಮನೆ ಮರೆಮಾಡಲಾಗಿದೆ", "{n} ఇళ్లు దాచారు", "{n} घर लुकाइएको", "{n} घर छुपावल", "{n} hidden"],
+  show_again: ["Dikhao", "दिखाओ", "ತೋರಿಸಿ", "చూపించు", "देखाउनुहोस्", "देखाईं", "Show"],
   error_generic: ["Kuch gadbad ho gayi. Dobara kijiye.", "कुछ गड़बड़ हो गई। दोबारा कीजिए।", "ಏನೋ ತಪ್ಪಾಗಿದೆ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.", "ఏదో తప్పు జరిగింది. మళ్లీ ప్రయత్నించండి.", "केही गडबड भयो। फेरि गर्नुहोस्।", "कुछ गड़बड़ हो गइल। फेर से करीं।", "Something went wrong. Please try again."],
   offline: ["Internet nahi hai.", "इंटरनेट नहीं है।", "ಇಂಟರ್ನೆಟ್ ಇಲ್ಲ.", "ఇంటర్నెట్ లేదు.", "इन्टरनेट छैन।", "इंटरनेट नइखे।", "No internet right now."],
   back: ["Peeche", "पीछे", "ಹಿಂದೆ", "వెనక్కి", "पछाडि", "पीछे", "Back"],

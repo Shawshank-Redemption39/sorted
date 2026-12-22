@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ErrorNote, Top, useToast } from "../components/ui";
+import { ErrorNote, Spinner, Top, useToast } from "../components/ui";
 import { useCatalog, useFacts } from "../lib/data";
 import { kindOf, kindsFor, kindsForWord, nameWithKind, paiseText, type HomeFacts, type Kind, type ZeptoFacts, type ZeptoLine, type ZeptoProduct } from "../lib/engines";
 import { useSession } from "../lib/session";
@@ -15,6 +15,7 @@ import { savedShelf, saveShelf, useRefreshZepto, useZepto, zeptoTap } from "../l
 import { FamilyNav, useRun } from "./common";
 import { Address, Connect, IconSearch, Thumb, lineTotal, perUnit, useTap } from "./Zepto";
 import { ProductCard } from "./ProductCard";
+import { ListBody } from "./List";
 import "./zepto.css";
 
 // `rating` (0 to 5) and `ratingCount` are there only when Zepto sends them.
@@ -59,6 +60,10 @@ const rowQuery = (r: { item_id: string | null; name: string }) => kindOf(r)?.q ?
 const asQuery = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
 const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 
+// Every home is offered Zepto ordering. Setting VITE_ZEPTO=0 at build time hides the offer again
+// (a connected home still sees its shop).
+const INVITE = import.meta.env.VITE_ZEPTO !== "0";
+
 export function Groceries() {
   const { householdId } = useSession();
   const f = useFacts(householdId).data;
@@ -67,25 +72,100 @@ export function Groceries() {
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
   const [changingAddress, setChangingAddress] = useState(false);
-  if (!f || !z)
+  if (!f)
     return (
       <div className="page">
-        {zq.error ? <div className="error">{friendlyError(zq.error)}</div> : null}
+        <Spinner />
         <FamilyNav />
       </div>
     );
+  const failed = params.get("zepto") === "failed";
+  // Without Zepto (not connected, signed out, or Zepto can't be reached right now) the tab is the
+  // shopping list itself, with Zepto offered in one small card. The tab's number counts this list.
+  if (!z || ((!z.connected || z.needs_signin) && !failed))
+    return (
+      <div className="page">
+        <Top title="Groceries" />
+        {zq.error ? (
+          <div className="note">
+            Zepto can't be reached right now, so here is your list.{" "}
+            <button className="link" onClick={() => void zq.refetch()}>
+              Try Zepto again
+            </button>
+          </div>
+        ) : z ? (
+          <ZeptoInvite f={f} z={z} />
+        ) : null}
+        {z || zq.error ? <ListBody f={f} cart={false} /> : <Spinner />}
+        <FamilyNav />
+      </div>
+    );
+  const purple = failed || !z.has_address || changingAddress;
   return (
-    <div className="page">
+    <div className={`page${purple ? " zp-purple" : ""}`}>
       <div className="zp">
-        {!z.connected || z.needs_signin ? (
-          <Connect f={f} z={z} failed={params.get("zepto") === "failed"} onBack={() => nav("/list")} onDone={() => setParams({}, { replace: true })} />
+        {failed ? (
+          <Connect f={f} z={z} failed onBack={() => setParams({}, { replace: true })} onDone={() => setParams({}, { replace: true })} />
         ) : !z.has_address || changingAddress ? (
-          <Address f={f} first={!z.has_address} onBack={() => (z.has_address ? setChangingAddress(false) : nav("/kitchen"))} onClose={() => setChangingAddress(false)} />
+          <Address f={f} first={!z.has_address} onBack={() => (z.has_address ? setChangingAddress(false) : nav("/list"))} onClose={() => setChangingAddress(false)} />
         ) : (
           <Shop f={f} z={z} onAddress={() => setChangingAddress(true)} />
         )}
       </div>
       <FamilyNav />
+    </div>
+  );
+}
+
+/** Zepto, offered on the list in one small card. "Not now" folds it to a line; it never nags. */
+function ZeptoInvite({ f, z }: { f: HomeFacts; z: ZeptoFacts }) {
+  const key = `sorted-zepto-later-${f.household.id}`;
+  const [later, setLater] = useState(() => localStorage.getItem(key) === "1");
+  if (!INVITE && !z.needs_signin) return null;
+  if (z.needs_signin)
+    return (
+      <div className="zp-invite" role="region" aria-label="Zepto">
+        <span className="zp-logo sm">z</span>
+        <span className="grow">
+          <strong>Zepto needs you to sign in again</strong>
+          <span className="zp-sub">Your Zepto sign-in ran out. Sign in once more to keep ordering.</span>
+        </span>
+        <Link className="zp-add" to="/zepto">
+          Sign in
+        </Link>
+      </div>
+    );
+  if (later)
+    return (
+      <p className="zp-cap" style={{ textAlign: "left", padding: "0 2px" }}>
+        Want things delivered in minutes?{" "}
+        <Link className="zp-link" to="/zepto">
+          Connect Zepto
+        </Link>
+      </p>
+    );
+  return (
+    <div className="zp-invite" role="region" aria-label="Zepto">
+      <span className="zp-logo sm">z</span>
+      <span className="grow">
+        <strong>Order this list on Zepto</strong>
+        <span className="zp-sub">Sorted fills your Zepto cart. You see the bill and pay Zepto yourself.</span>
+      </span>
+      <span className="acts">
+        <Link className="zp-add" to="/zepto">
+          Connect
+        </Link>
+        <button
+          className="zp-link"
+          style={{ fontSize: 13, color: "var(--muted)", padding: "8px 4px 0" }}
+          onClick={() => {
+            localStorage.setItem(key, "1");
+            setLater(true);
+          }}
+        >
+          Not now
+        </button>
+      </span>
     </div>
   );
 }
@@ -351,7 +431,7 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
     <>
       <Top title="Groceries" />
       <span className="zp-sub" style={{ marginTop: -6 }}>
-        Zepto's live prices, delivered in minutes to {z.address_label ?? "your Zepto address"}.{" "}
+        Zepto's live prices. Arrives in minutes at {z.address_label ?? "your Zepto address"}.{" "}
         <button className="zp-link" onClick={onAddress}>
           Change
         </button>
@@ -610,7 +690,16 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
           </div>
         )}
       </div>
-      {shelf.error ? <div className="error">{friendlyError(shelf.error)}</div> : null}
+      {shelf.error ? (
+        <div className="zp-card pad zp-empty">
+          <span className="error" style={{ alignSelf: "stretch" }}>
+            {friendlyError(shelf.error)}
+          </span>
+          <button className="zp-add solid" onClick={() => void shelf.refetch()}>
+            Ask Zepto again
+          </button>
+        </div>
+      ) : null}
       {shelf.isPending && (
         <div className="zp-grid" aria-hidden="true">
           {[0, 1, 2, 3].map((n) => (
@@ -618,11 +707,27 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
           ))}
         </div>
       )}
-      {!loading && !shelf.error && all.length === 0 && <div className="zp-card pad zp-sub">Zepto has nothing for "{term.label}" near you right now. Try another word or an aisle.</div>}
+      {!loading && !shelf.error && all.length === 0 && (
+        <div className="zp-card pad zp-empty">
+          <span className="zp-sub">Zepto has nothing for "{term.label}" near you right now. Try another word, or an aisle above.</span>
+          {term.q !== AISLES[1]![1] && (
+            <button
+              className="zp-add solid"
+              onClick={() => {
+                setTyping("");
+                setPicked(null);
+                setTerm({ label: AISLES[1]![0], q: AISLES[1]![1] });
+              }}
+            >
+              Show vegetables
+            </button>
+          )}
+        </div>
+      )}
       {!loading && all.length > 0 && products.length === 0 && (
-        <div className="zp-card pad zp-sub">
-          Nothing here matches those filters.{" "}
-          <button className="zp-link" onClick={() => setOnly({ stock: false, offer: false, four: false, mine: false, brand: "" })}>
+        <div className="zp-card pad zp-empty">
+          <span className="zp-sub">Nothing here matches those filters.</span>
+          <button className="zp-add solid" onClick={() => setOnly({ stock: false, offer: false, four: false, mine: false, brand: "" })}>
             Clear filters
           </button>
         </div>
@@ -687,7 +792,12 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
           </Link>
         </>
       ) : (
-        <p className="zp-cap">Your cart is empty. Every evening at 7, Sorted also adds what tomorrow's food is short of.</p>
+        <p className="zp-cap">
+          Your Zepto cart is empty. Tap Add on anything above. Every evening at 7, Sorted also adds what tomorrow's food is short of.{" "}
+          <Link className="zp-link" to="/list">
+            See the shopping list
+          </Link>
+        </p>
       )}
       {card && (
         <ProductCard

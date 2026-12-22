@@ -5,7 +5,7 @@ import { rpc, useCatalog, useFacts, useHomeDishes, useRefreshFacts, type Catalog
 import { addDays, checkDeadline, dayLabel, dayName, homeSummary, ist, isCookDay, isLocked, mealsOfDay, normalizeName, notesFor, planDays, pronouns, shortDay, whenLabel, type HomeFacts, type Meal, type NoCooking } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { capital, isNotAgain } from "./common";
-import { Plate } from "../components/Plate";
+import { Plate, tablePhoto } from "../components/Plate";
 import { plateFor, rupees, useFood } from "../lib/food";
 import { friendlyError } from "../lib/supabase";
 
@@ -24,6 +24,7 @@ export function dishMatches(d: DishOption, search: string): boolean {
 
 /** /pick with no day: open the day the family should pick for now. */
 export function PickStart() {
+  const { search } = useLocation();
   const { householdId } = useSession();
   const f = useFacts(householdId).data;
   if (!f) return null;
@@ -31,7 +32,7 @@ export function PickStart() {
   const soon = s.soon.find((d) => d.cards.some((c) => c.state === "not_picked"));
   const day = soon ?? s.next;
   const meal = day.cards.find((c) => c.state === "not_picked")?.meal.meal ?? day.cards[0]?.meal.meal ?? "lunch";
-  return <Navigate to={`/pick/${day.date}/${meal}`} replace />;
+  return <Navigate to={`/pick/${day.date}/${meal}${search}`} replace />;
 }
 
 export function Pick() {
@@ -54,7 +55,10 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
   // Approved by someone else: a change goes to them to OK (the database checks this too).
   const approver = row && row.approved_by_id && row.approved_by_id !== f.me?.id && (f.members ?? []).some((x) => x.id === row.approved_by_id) ? capital(row.approved_by ?? "them") : null;
   // From Today's "Pick {Day}'s food": lunch, then dinner, then "Approve {Day}?". Picking never approves.
-  const flow = new URLSearchParams(useLocation().search).has("flow");
+  const params = new URLSearchParams(useLocation().search);
+  const flow = params.has("flow");
+  // From "What we ate": protein was low, so the richest dishes come first.
+  const [protein, setProtein] = useState(params.has("protein"));
   const flowNext = flow ? (f.schedule?.meals.length ? f.schedule.meals : (["lunch", "dinner"] as Meal[])).find((m, i, all) => i > all.indexOf(meal)) : undefined;
   const waitsForApprove = !row?.approved_by_id && planDays(f, now).includes(date);
   const startKeys = (row?.dishes ?? []).map((d) => (d.home_dish_id ? `h:${d.home_dish_id}` : `d:${d.dish_id}`));
@@ -74,8 +78,16 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
   const shown = useMemo(() => {
     const q = normalizeName(ALIASES[normalizeName(search)] ?? search);
     const list = q ? all.filter((d) => dishMatches(d, search)) : all.filter((d) => d.own || d.meals.includes(meal));
+    // The home's usual dishes first, then the ones with photos, then the rest A to Z.
+    const regular = new Set(f.household.regulars ?? []);
+    const rank = (d: DishOption) => (d.own ? 0 : d.dish_id && regular.has(d.dish_id) ? 1 : tablePhoto(d.name, d.dish_id) ? 2 : 3);
+    if (!q) list.sort((a, b) => rank(a) - rank(b));
+    if (protein && food) {
+      const g = (d: DishOption) => plateFor(food, { dish_id: d.dish_id, ingredients: d.ingredients }, 1).protein;
+      list.sort((a, b) => g(b) - g(a));
+    }
     return list.slice(0, q ? 60 : 200);
-  }, [all, search, meal]);
+  }, [all, search, meal, protein, food, f.household.regulars]);
 
   const who = useWho(f, date, meal);
   const notes = who.notes;
@@ -86,7 +98,7 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
     if (!food) return null;
     const p = plateFor(food, { dish_id: d.dish_id, ingredients: d.ingredients }, people);
     if (!p.kcal) return null;
-    return `For ${people}${p.cost != null ? ` · about ${rupees(p.cost * people)}` : ""} · ${p.kcal} kcal a plate`;
+    return `${p.kcal} kcal${protein ? ` · ${Math.round(p.protein)} g protein` : ""}${p.cost != null ? ` · ₹${Math.round(p.cost * people)}` : ""}`;
   };
   const total = (() => {
     if (!food || !chosen.length) return null;
@@ -158,25 +170,31 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
   const days = Array.from({ length: 9 }, (_, i) => addDays(today, i));
   return (
     <div className="page">
-      <Top back title="Pick food" />
+      <Top back />
+      <h2 className="pick-title">
+        {flow ? "Pick " : "Pick for "}
+        {dayLabel(date, today)} {meal}
+      </h2>
       <div className="days">
         {days.map((d) => {
           const offDay = f.schedule && !isCookDay(d, f.schedule);
           return (
-            <button key={d} className={`day${d === date ? " on" : ""}${offDay ? " off" : ""}`} onClick={() => nav(`/pick/${d}/${meal}`, { replace: true })}>
+            <button key={d} className={`day${d === date ? " on" : ""}${offDay ? " off" : ""}`} aria-pressed={d === date} onClick={() => nav(`/pick/${d}/${meal}`, { replace: true })}>
               <div className="d">{d === today ? "Today" : shortDay(d)}</div>
               <div className="n">{Number(d.slice(8))}</div>
             </button>
           );
         })}
       </div>
-      <div className="chips">
-        {meals.map((m) => (
-          <Chip key={m} on={m === meal} onClick={() => nav(`/pick/${date}/${m}`, { replace: true })}>
-            {m[0]!.toUpperCase() + m.slice(1)}
-          </Chip>
-        ))}
-      </div>
+      {meals.length > 1 && (
+        <div className="chips">
+          {meals.map((m) => (
+            <Chip key={m} on={m === meal} onClick={() => nav(`/pick/${date}/${m}${flow ? "?flow=1" : ""}`, { replace: true })}>
+              {m[0]!.toUpperCase() + m.slice(1)}
+            </Chip>
+          ))}
+        </div>
+      )}
       <div className={late && cookComes && date !== today ? "note" : "small muted"}>{when}</div>
       {approver && !locked && (
         <div className="note">
@@ -191,6 +209,68 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
         </div>
       ) : (
         <>
+          <div className="card your-plate" aria-live="polite">
+            {chosen.length ? (
+              <>
+                <div className="yp-plates">
+                  {chosen.slice(0, 4).map((k) => {
+                    const d = byKey.get(k);
+                    return d ? <Plate key={k} name={d.name} id={d.dish_id} size={chosen.length > 2 ? 64 : 78} /> : null;
+                  })}
+                </div>
+                <div className="picked">
+                  {chosen.map((k) => (
+                    <button key={k} type="button" className="chip on-plate" onClick={() => setChosen(chosen.filter((x) => x !== k))} aria-label={`Take ${byKey.get(k)?.name ?? "this dish"} off`}>
+                      {byKey.get(k)?.name ?? "…"} <span aria-hidden="true">×</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <div className="row">
+                <span className="plate-empty" style={{ width: 64, height: 64 }} />
+                <p className="muted small grow">{row?.no_cooking ? "Marked as no cooking. Picking a dish undoes that." : "Nothing on the plate yet. Tap Roti, Rice or Dal, then pick a main below."}</p>
+              </div>
+            )}
+          </div>
+
+          <div className="chips staples-row">
+            {staples.map((d) => (
+              <Chip key={d.key} on={chosen.includes(d.key)} onClick={() => toggle(d.key)}>
+                {chosen.includes(d.key) ? "✓ " : "+ "}
+                {STAPLE_LABEL[d.dish_id ?? ""] ?? d.name}
+              </Chip>
+            ))}
+          </div>
+
+          <input className="input search" placeholder="Search dishes or an ingredient (paneer, aloo…)" aria-label="Search dishes" value={search} onChange={(e) => setSearch(e.target.value)} />
+          {protein && (
+            <div className="row between note">
+              <span>Dishes with the most protein first.</span>
+              <button className="link" onClick={() => setProtein(false)}>
+                Show all
+              </button>
+            </div>
+          )}
+          <div className="dish-tiles">
+            {catalog.isLoading && <p className="muted">Loading dishes…</p>}
+            {shown.map((d) => (
+              <DishTile key={d.key} d={d} facts={facts(d)} notAgain={isNotAgain(f, d)} on={chosen.includes(d.key)} onClick={() => toggle(d.key)} />
+            ))}
+            {!catalog.isLoading && !shown.length && (
+              <div className="card flat no-match">
+                <p className="muted">No dish called “{search}” yet.</p>
+                <button className="btn sm secondary" onClick={() => setAdding(true)}>
+                  Add “{search}” as your own dish
+                </button>
+              </div>
+            )}
+          </div>
+          <button className="btn secondary" onClick={() => setAdding(true)}>
+            + Add your own dish
+          </button>
+
+          <Eating f={f} who={who} people={people} spice={spice} setSpice={setSpice} when={date === today ? "today" : dayLabel(date, today)} cook={cook} />
           <div className="card not-cooking">
             <span className="label">Not cooking this {meal}?</span>
             <div className="chips">
@@ -201,50 +281,6 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
             </div>
           </div>
 
-          <Eating f={f} who={who} people={people} spice={spice} setSpice={setSpice} when={date === today ? "today" : dayLabel(date, today)} cook={cook} />
-          <div className="card staples">
-            <span className="label">Everyday staples, one tap</span>
-            <div className="chips">
-              {staples.map((d) => (
-                <Chip key={d.key} on={chosen.includes(d.key)} onClick={() => toggle(d.key)}>
-                  {chosen.includes(d.key) ? "✓ " : "+ "}
-                  {STAPLE_LABEL[d.dish_id ?? ""] ?? d.name}
-                </Chip>
-              ))}
-            </div>
-          </div>
-
-          <div className="card">
-            <div className="row between">
-              <h3>
-                {dayLabel(date, today)} {meal}
-              </h3>
-              <span className="small muted">{people} people</span>
-            </div>
-            {chosen.length ? (
-              <div className="picked">
-                {chosen.map((k) => (
-                  <Chip key={k} on={false} onClick={() => setChosen(chosen.filter((x) => x !== k))}>
-                    {byKey.get(k)?.name ?? "…"} ✕
-                  </Chip>
-                ))}
-              </div>
-            ) : (
-              <p className="muted small">Add roti, rice or dal above, then pick a main below.</p>
-            )}
-            {row?.no_cooking && <p className="small muted">Marked as no cooking. Picking a dish undoes that.</p>}
-          </div>
-
-          <input className="input" placeholder="Search dishes or an ingredient (paneer, aloo…)" value={search} onChange={(e) => setSearch(e.target.value)} />
-          <button className="btn sm secondary" onClick={() => setAdding(true)}>
-            + Add your own dish
-          </button>
-          <div className="stack">
-            {catalog.isLoading && <p className="muted">Loading dishes…</p>}
-            {shown.map((d) => (
-              <DishRow key={d.key} d={d} facts={facts(d)} notAgain={isNotAgain(f, d)} on={chosen.includes(d.key)} onClick={() => toggle(d.key)} />
-            ))}
-          </div>
           <ErrorNote error={error} />
           {total && <div className="bar-space" />}
           <div className="bottom-bar">
@@ -422,18 +458,19 @@ function Eating({ f, who, people, spice, setSpice, when, cook }: { f: HomeFacts;
   );
 }
 
-function DishRow({ d, on, notAgain, facts, onClick }: { d: DishOption; on: boolean; notAgain?: boolean; facts: string | null; onClick: () => void }) {
+/** A dish as its plate: tap to put it on (or take it off) this meal. */
+function DishTile({ d, on, notAgain, facts, onClick }: { d: DishOption; on: boolean; notAgain?: boolean; facts: string | null; onClick: () => void }) {
+  const ings = d.ingredients.length ? d.ingredients.map((i) => i.name.replace(/ \(.*\)$/, "")).slice(0, 3).join(", ") : "No ingredient list";
   return (
-    <button className={`dish card-dish${on ? " on" : ""}`} aria-pressed={on} onClick={onClick}>
-      <Plate name={d.name} size={48} />
-      <span className="grow stack tight">
-        <span className="name">{d.name}</span>
-        {d.own && <span className="why">Your own dish</span>}
-        {notAgain && <span className="why warn">Someone said “not again”</span>}
-        {facts && <span className="facts">{facts}</span>}
-        <span className="ings">{d.ingredients.length ? d.ingredients.map((i) => i.name.replace(/ \(.*\)$/, "")).join(", ") : "No ingredient list"}</span>
+    <button className={`dtile${on ? " on" : ""}`} aria-pressed={on} onClick={onClick} title={ings}>
+      <span className="pv">
+        <Plate name={d.name} id={d.dish_id} size={120} ings={d.ingredients.map((i) => i.item_id)} />
+        <span className="tick round">{on && <Icon name="check" />}</span>
       </span>
-      <span className="tick round">{on && <Icon name="check" />}</span>
+      <b>{d.name}</b>
+      {d.own && <small className="why">Your own dish</small>}
+      {notAgain && <small className="why warn">Someone said “not again”</small>}
+      <small>{facts ?? ings}</small>
     </button>
   );
 }

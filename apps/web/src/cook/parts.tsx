@@ -1,6 +1,7 @@
 // Pieces the cook's screens share: a meal card, the supplies line, the three-way item tile.
 import { Link } from "react-router-dom";
 import type { CookHomeFacts, CookMealRow, Ingredient } from "../lib/engines";
+import { Ing, Plates } from "../components/Plate";
 import { changedSinceSeen } from "./data";
 import { useWords } from "./words";
 
@@ -11,8 +12,8 @@ export function SuppliesLine({ meal }: { meal: CookMealRow }) {
   const came = meal.supplies.filter((s) => s.bought);
   const name = (s: { item_id: string | null; name: string }) => w.item({ item_id: s.item_id, name: s.name, names: namesOf(meal, s.item_id) });
   if (waiting.length) return <div className="line act">{w.t("not_arrived", { items: w.list(waiting.map(name)) })}</div>;
-  if (came.length) return <div className="line go">✓ {w.t("arrived", { items: w.list(came.map(name)) })}</div>;
-  if (meal.checked_at && meal.dishes.length) return <div className="line go">✓ {w.t("all_supplies")}</div>;
+  if (came.length) return <div className="line go">{w.t("arrived", { items: w.list(came.map(name)) })}</div>;
+  if (meal.checked_at && meal.dishes.length) return <div className="line go">{w.t("all_supplies")}</div>;
   return null;
 }
 
@@ -37,17 +38,22 @@ export function MealCard({ home, meal, to, showState = true }: { home: CookHomeF
         {decided ? ` · ${w.t("people", { n: meal.people ?? home.household.eaters })}` : ""}
         {decided && meal.spice ? ` · ${w.t(`spice_${meal.spice}`)}` : ""}
       </div>
-      {meal.no_cooking ? (
-        <div className="job-dishes muted">{w.t("no_cooking")}</div>
-      ) : decided ? (
-        <div className="job-dishes">{meal.dishes.map((d) => w.dish(d)).join(", ")}</div>
-      ) : (
-        <>
-          <div className="job-dishes muted">{w.t("not_decided")}</div>
-          <div className="line">{w.t("shows_when_decided")}</div>
-        </>
-      )}
-      {decided && changedSinceSeen(meal.id, meal.picked_at) && !meal.started_at && <div className="line act">● {w.t("menu_changed")}</div>}
+      <div className="job-food">
+        <Plates names={decided ? meal.dishes.map((d) => d.name) : []} size={56} />
+        <div className="stack tight grow">
+          {meal.no_cooking ? (
+            <div className="job-dishes muted">{w.t("no_cooking")}</div>
+          ) : decided ? (
+            <div className="job-dishes">{meal.dishes.map((d) => w.dish(d)).join(", ")}</div>
+          ) : (
+            <>
+              <div className="job-dishes muted">{w.t("not_decided")}</div>
+              <div className="line">{w.t("shows_when_decided")}</div>
+            </>
+          )}
+        </div>
+      </div>
+      {decided && changedSinceSeen(meal.id, meal.picked_at) && !meal.started_at && <div className="line act">{w.t("menu_changed")}</div>}
       {decided && <SuppliesLine meal={meal} />}
     </>
   );
@@ -68,6 +74,9 @@ export function ItemTile({ item, state, onChange }: { item: Ingredient; state: I
   const w = useWords();
   return (
     <button type="button" className={`tile ${state}`} onClick={() => onChange(NEXT[state])} aria-label={`${w.item(item)}: ${w.t(`item_${state}`)}`}>
+      <span className="tile-pic">
+        <Ing id={item.item_id} name={item.name} size={38} />
+      </span>
       <span className="tile-name">{w.item(item)}</span>
       <span className="tile-state">{w.t(`item_${state}`)}</span>
     </button>

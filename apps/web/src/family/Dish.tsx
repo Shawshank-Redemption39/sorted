@@ -1,9 +1,10 @@
 // One dish in one meal: what it uses, leaving something out or adding something (this meal
 // only, or always for this home), what the cook will be told, and after the meal, how it was.
-// No photos anywhere: the dish is its name and its ingredients.
+// The dish leads with its picture: a table photo, or its stoneware plate with what goes into it.
 import { Fragment, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Chip, ErrorNote, Top } from "../components/ui";
+import { Chip, ErrorNote, Top, useToast } from "../components/ui";
+import { DishHero, Ing } from "../components/Plate";
 import { useCatalog, useFacts } from "../lib/data";
 import { dayLabel, isLocked, ist, menuLine, normalizeName, peopleFor, pronouns, type FamilyDish, type HomeFacts, type Ingredient, type MealRow } from "../lib/engines";
 import { useSession } from "../lib/session";
@@ -23,6 +24,8 @@ export function Dish() {
   const { mealId, position } = useParams() as { mealId: string; position: string };
   const { householdId } = useSession();
   const f = useFacts(householdId).data;
+  // Lives here, not in the dish below: saving reloads the dish, and the "Saved" note must stay.
+  const saved = useToast();
   if (!f) return <div className="page" />;
   const m = f.meals.find((x) => x.id === mealId);
   const d = m?.dishes.find((x) => x.position === Number(position)) as FamilyDish | undefined;
@@ -34,10 +37,15 @@ export function Dish() {
       </div>
     );
   }
-  return <DishInner key={`${m.id}-${d.position}-${m.picked_at}`} f={f} m={m} d={d} />;
+  return (
+    <>
+      <DishInner key={`${m.id}-${d.position}-${m.picked_at}`} f={f} m={m} d={d} onSaved={(text) => saved.show({ text })} />
+      {saved.node}
+    </>
+  );
 }
 
-function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
+function DishInner({ f, m, d, onSaved }: { f: HomeFacts; m: MealRow; d: FamilyDish; onSaved: (text: string) => void }) {
   const now = new Date();
   const today = ist(now).date;
   const cook = cookOf(f);
@@ -77,8 +85,8 @@ function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
   const preview: MealRow = { ...m, dishes: m.dishes.map((x) => (x.position === d.position ? { ...d, left_out: base.filter((i) => out.includes(keyOf(i))) } : x)) };
   const when = `${m.date === today ? "Today's" : `${dayLabel(m.date, today)}'s`} ${m.meal}`;
 
-  const save = () =>
-    run(
+  const save = async () => {
+    const ok = await run(
       "save_dish_change",
       {
         p_household: f.household.id,
@@ -90,16 +98,35 @@ function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
         p_added: added.map((a) => (a.item_id ? { item_id: a.item_id } : { name: a.name })),
         p_always: always,
       },
-      always ? `Saved for every ${d.name.toLowerCase()} from now on. ${cook} sees it.` : `Saved for ${when.toLowerCase()}. ${cook} sees it.`,
     );
+    if (ok) onSaved(always ? `Saved for every ${d.name.toLowerCase()} from now on. ${cook} sees it.` : `Saved for ${when.toLowerCase()}. ${cook} sees it.`);
+  };
+
+  const people1 = people === 1 ? "person" : "people";
+  const macro = (p: Plate) => `${p.kcal} kcal · ${Math.round(p.protein)} g protein · ${Math.round(p.carbs)} g carbs · ${Math.round(p.fat)} g fat`;
+  const differs = changed && wasPlate && nowPlate && (wasPlate.kcal !== nowPlate.kcal || wasPlate.cost !== nowPlate.cost);
+  const Cook = cook[0]!.toUpperCase() + cook.slice(1);
 
   return (
-    <div className="page no-nav">
-      <Top back title={d.name} />
-      <span className="small muted">
-        {when} · for {peopleFor(f, m)} {peopleFor(f, m) === 1 ? "person" : "people"}
-        {m.picked_by ? ` · picked by ${m.picked_by}` : ""}
-      </span>
+    <div className="page no-nav dish-page">
+      <Top back />
+      <DishHero name={d.name} id={d.dish_id} items={base.map((i) => i.item_id ?? i.name)} />
+
+      <div className="dish-title">
+        <span className="kicker">
+          {when} · for {people} {people1}
+          {m.picked_by ? ` · picked by ${m.picked_by}` : ""}
+        </span>
+        <h2>{d.name}</h2>
+        {nowPlate && (
+          <span className="macros">
+            {macro(nowPlate)}
+            <br />
+            {nowPlate.cost != null ? `About ${rupees(nowPlate.cost)} a plate` : "A plate, one person"}
+          </span>
+        )}
+        {differs && <span className="was">Was {macro(wasPlate!)}{wasPlate!.cost != null ? ` · about ${rupees(wasPlate!.cost)}` : ""}</span>}
+      </div>
 
       {m.cooked_at && (
         <div className="card">
@@ -107,15 +134,15 @@ function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
           <RateDish f={f} m={m} position={d.position} onRate={(r) => run("rate_dish", { p_meal: m.id, p_position: d.position, p_rating: r })} />
           {d.made && (
             <span className="line">
-              {cook[0]!.toUpperCase() + cook.slice(1)} said {pronouns(f.cook?.gender).they} made {MADE[d.made]}.
+              {Cook} said {pronouns(f.cook?.gender).they} made {MADE[d.made]}.
             </span>
           )}
           <span className="small muted">Only “Loved it” reaches {cook}, as a count. Dislikes stay at home and shape what Sorted suggests.</span>
         </div>
       )}
 
-      <div className="section-title">What it uses</div>
-      <div className="card">
+      <div className="section-title">What it uses{!locked && base.length ? " · tap Leave out on anything you don't want" : ""}</div>
+      <div className="card ingr-card">
         {ROLES.map(([role, title]) => {
           const group = base.filter((i) => (i.role ?? "main") === role);
           if (!group.length) return null;
@@ -126,14 +153,16 @@ function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
                 const isOut = out.includes(keyOf(i));
                 return (
                   <div key={keyOf(i)} className={`ingr${isOut ? " out" : ""}`}>
-                    <span className="grow name">{i.name}</span>
-                    <span className="amt">{amountOf(i)}</span>
+                    <Ing id={i.item_id} name={i.name} size={44} />
+                    <span className="grow stack tight">
+                      <span className="name">{i.name}</span>
+                      <span className="amt">{isOut ? "Left out" : amountOf(i)}</span>
+                    </span>
                     {!locked && (
-                      <button className="btn sm ghost" style={{ width: "auto" }} onClick={() => setOut(isOut ? out.filter((k) => k !== keyOf(i)) : [...out, keyOf(i)])}>
+                      <button className={`mini${isOut ? " back-in" : ""}`} onClick={() => setOut(isOut ? out.filter((k) => k !== keyOf(i)) : [...out, keyOf(i)])}>
                         {isOut ? "Add back" : "Leave out"}
                       </button>
                     )}
-                    {locked && isOut && <span className="small muted">Left out</span>}
                   </div>
                 );
               })}
@@ -142,12 +171,13 @@ function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
         })}
         {added.map((i) => (
           <div key={keyOf(i)} className="ingr">
-            <span className="grow name">
-              {i.name} <span className="small muted">· added</span>
+            <Ing id={i.item_id} name={i.name} size={44} />
+            <span className="grow stack tight">
+              <span className="name">{i.name}</span>
+              <span className="amt">{amountOf(i) ? `${amountOf(i)} · added` : "Added by you"}</span>
             </span>
-            <span className="amt">{amountOf(i)}</span>
             {!locked && (
-              <button className="btn sm ghost" style={{ width: "auto" }} onClick={() => setAdded(added.filter((a) => keyOf(a) !== keyOf(i)))}>
+              <button className="mini" onClick={() => setAdded(added.filter((a) => keyOf(a) !== keyOf(i)))}>
                 Remove
               </button>
             )}
@@ -155,10 +185,11 @@ function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
         ))}
         {fats.map((l) => (
           <div key={l.item_id} className="ingr">
-            <span className="grow name">
-              {l.name} <span className="small muted">· in the tadka</span>
+            <Ing id={l.item_id} name={l.name} size={44} />
+            <span className="grow stack tight">
+              <span className="name">{l.name}</span>
+              <span className="amt">{amountText(l)} · in the tadka</span>
             </span>
-            <span className="amt">{amountText(l)}</span>
           </div>
         ))}
         {everyday.length > 0 && (
@@ -169,90 +200,88 @@ function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
             </span>
           </div>
         )}
-        {!base.length && !added.length && <p className="muted small">No ingredient list for this dish yet.</p>}
-        <span className="small muted">
-          Amounts for {people} {people === 1 ? "person" : "people"}, estimated from {d.dish_id ? "Sorted's recipe" : "your list"}. Salt and everyday masalas are never on the shopping list.
-        </span>
+        {!base.length && !added.length && <p className="muted small">No ingredient list for this dish yet. Add the main things below, so {cook} knows what to check.</p>}
+        {!locked && (
+          <div className="add-ing">
+            <input id="add-ing" className="input search" placeholder="Add an ingredient" aria-label="Add an ingredient" value={q} onChange={(e) => setQ(e.target.value)} />
+            {(matches.length > 0 || q.trim()) && (
+              <div className="chips">
+                {matches.map((i) => (
+                  <Chip
+                    key={i.id}
+                    onClick={() => {
+                      setAdded([...added, { item_id: i.id, name: i.name, names: i.names }]);
+                      setQ("");
+                    }}
+                  >
+                    + {i.name}
+                  </Chip>
+                ))}
+                {q.trim() && !matches.some((x) => normalizeName(x.name) === normalizeName(q)) && (
+                  <Chip
+                    onClick={() => {
+                      setAdded([...added, { item_id: null, name: q.trim(), names: [] }]);
+                      setQ("");
+                    }}
+                  >
+                    + "{q.trim()}"
+                  </Chip>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
-
-      {nowPlate && <PlateCard now={nowPlate} was={changed ? wasPlate : null} own={!d.dish_id} />}
+      <span className="small muted foot">
+        Amounts for {people} {people1}, from {d.dish_id ? "Sorted's recipe" : "your list"}. Salt and everyday masalas are never on the shopping list. Estimates use India's food tables (IFCT 2017) and {nowPlate?.lines.some((l) => l.zeptoPrice) ? "your Zepto prices where known" : "typical city prices"}
+        {!d.dish_id ? "; your own dish, so amounts are a guess" : ""}.{nowPlate?.unknown.length ? ` Not counted: ${nowPlate.unknown.join(", ")}.` : ""}
+      </span>
 
       {locked ? (
-        <div className="note">{m.cooked_at ? "This meal is cooked." : `${cook[0]!.toUpperCase() + cook.slice(1)} has started cooking. This dish can't be changed now.`}</div>
-      ) : (
+        <div className="note">{m.cooked_at ? "This meal is cooked." : `${Cook} has started cooking. This dish can't be changed now.`}</div>
+      ) : changed ? (
         <>
-          <div className="field">
-            <label htmlFor="add-ing">Add an ingredient</label>
-            <input id="add-ing" className="input" placeholder="Type an ingredient" value={q} onChange={(e) => setQ(e.target.value)} />
-            <div className="chips">
-              {matches.map((i) => (
-                <Chip
-                  key={i.id}
-                  onClick={() => {
-                    setAdded([...added, { item_id: i.id, name: i.name, names: i.names }]);
-                    setQ("");
-                  }}
-                >
-                  + {i.name}
-                </Chip>
-              ))}
-              {q.trim() && !matches.some((x) => normalizeName(x.name) === normalizeName(q)) && (
-                <Chip
-                  onClick={() => {
-                    setAdded([...added, { item_id: null, name: q.trim(), names: [] }]);
-                    setQ("");
-                  }}
-                >
-                  + "{q.trim()}"
-                </Chip>
-              )}
-            </div>
-          </div>
-
           <div className="card">
-            <span className="label">Keep this change</span>
+            <span className="label">Keep this change for</span>
             <div className="row two">
               <button className={`choice${!always ? " on" : ""}`} onClick={() => setAlways(false)}>
                 {when} only
               </button>
               <button className={`choice${always ? " on" : ""}`} onClick={() => setAlways(true)}>
-                Always for {f.household.name}
+                Every time, at {f.household.name}
               </button>
             </div>
           </div>
           <div className="script">
-            <span className="small muted">{cook[0]!.toUpperCase() + cook.slice(1)}'s menu will say:</span>
+            <span className="small muted">{Cook}'s menu will say:</span>
             <br />“{menuLine(f, preview)}”
           </div>
           <ErrorNote error={error} />
-          <button className="btn" disabled={!changed || busy} onClick={save}>
-            {busy ? "Saving…" : `Save, ${cook} sees it`}
-          </button>
-          <Link className="link center" to={`/pick/${m.date}/${m.meal}`}>
-            Change the whole meal instead
+          <div className="bottom-bar">
+            <button className="btn" disabled={busy} onClick={save}>
+              {busy ? "Saving…" : `Save, ${cook} sees it`}
+            </button>
+            <button
+              className="btn ghost"
+              onClick={() => {
+                setOut(startOut);
+                setAdded(startAdded);
+                setAlways(!d.this_meal_only);
+              }}
+            >
+              Undo my changes
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <ErrorNote error={error} />
+          <Link className="btn secondary" to={`/pick/${m.date}/${m.meal}`}>
+            Change the whole {m.meal}
           </Link>
         </>
       )}
       {toast.node}
-    </div>
-  );
-}
-
-/** "Now about ₹170 · 455 kcal a plate", with what it was before an unsaved change. */
-function PlateCard({ now, was, own }: { now: Plate; was: Plate | null; own: boolean }) {
-  const line = (p: Plate) => `${p.cost != null ? `about ${rupees(p.cost)} · ` : ""}${p.kcal} kcal · ${Math.round(p.protein)} g protein`;
-  const differs = was && (was.kcal !== now.kcal || was.cost !== now.cost);
-  return (
-    <div className="card">
-      <b>
-        {differs ? "Now " : ""}
-        {line(now)} a plate
-      </b>
-      {differs && <span className="small muted">was {line(was)}</span>}
-      <span className="small muted">
-        Estimate{own ? " (your own dish: amounts guessed)" : ""}: Indian food tables (IFCT 2017) and {now.lines.some((l) => l.zeptoPrice) ? "your Zepto prices where known, else typical prices" : "typical city prices"}.
-        {now.unknown.length ? ` Not counted: ${now.unknown.join(", ")}.` : ""}
-      </span>
     </div>
   );
 }

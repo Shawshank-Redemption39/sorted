@@ -19,7 +19,7 @@ export default defineConfig({
         short_name: "Sorted",
         description: "Pick the food, your cook checks it on WhatsApp, you buy what is missing. No morning phone call.",
         theme_color: "#B5532F",
-        background_color: "#F6EDE3",
+        background_color: "#F6F3EC",
         display: "standalone",
         start_url: base,
         scope: base,

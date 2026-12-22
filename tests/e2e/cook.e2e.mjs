@@ -110,7 +110,7 @@ await page.getByText("Sharma ghar: Check ho gaya").waitFor();
 await see("abhi nahi aaya");
 
 // Chhutti.
-await page.getByText("Nahi aa paungi?").click();
+await page.getByText("Nahi aa sakte?").click();
 await page.getByRole("button", { name: /Mehta ghar/ }).click();
 await shot("chhutti");
 await tap("Chhutti bhej do");

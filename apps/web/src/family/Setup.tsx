@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Chip, ErrorNote, Sheet, Stepper, Top } from "../components/ui";
-import { Plate } from "../components/Plate";
+import { Plate, tablePhoto } from "../components/Plate";
 import { rpc, useCatalog, useFacts, useRefreshFacts } from "../lib/data";
 import { clock, fitsDiet, pronouns, type CookGender, type HomeDiet, type HomeFacts, type Meal, type Weekday } from "../lib/engines";
 import { SORTED_WHATSAPP, shortHomeName } from "./Tour";
@@ -24,7 +24,7 @@ export function Setup() {
   return step === "2" ? <StepCook facts={facts.data} /> : <StepHome facts={facts.data} />;
 }
 
-const STEPS = 4;
+const STEPS = 5;
 
 function Progress({ step }: { step: number }) {
   return (
@@ -34,7 +34,7 @@ function Progress({ step }: { step: number }) {
           <span key={i} className={i <= step ? "on" : ""} />
         ))}
       </div>
-      <span className="small muted">Step {step} of {STEPS}</span>
+      <span className="small muted">{step === STEPS ? "Last step" : `Step ${step} of ${STEPS}`}</span>
     </div>
   );
 }
@@ -77,7 +77,9 @@ function StepHome({ facts }: { facts: HomeFacts }) {
     <div className="page no-nav">
       <div className="top">
         <button className="back" aria-label="Back" onClick={() => setStartOver(true)}>
-          ‹
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M14.5 5.5 8 12l6.5 6.5" />
+          </svg>
         </button>
       </div>
       <Progress step={1} />
@@ -319,11 +321,14 @@ function StepTaste({ facts }: { facts: HomeFacts }) {
       {!edit && <Progress step={2} />}
       <h2>How does your home eat?</h2>
       <p className="muted">Sorted only suggests dishes that fit.</p>
-      <div className="chips">
+      <div className="diet-grid" role="radiogroup" aria-label="How your home eats">
         {DIETS.map(([d, l]) => (
-          <Chip key={d} on={diet === d} onClick={() => setDiet(d)}>
-            {l}
-          </Chip>
+          <button key={d} type="button" role="radio" aria-checked={diet === d} className={`dish-tile${diet === d ? " on" : ""}`} onClick={() => setDiet(d)}>
+            <Plate name={DIET_DISH[d][0]} id={DIET_DISH[d][1]} size={84} />
+            <span className="n">{l}</span>
+            <span className="sub">{DIET_SUB[d]}</span>
+            {diet === d && <span className="tick" aria-hidden="true">✓</span>}
+          </button>
         ))}
       </div>
       {diet !== "jain" && (
@@ -342,6 +347,10 @@ function StepTaste({ facts }: { facts: HomeFacts }) {
   );
 }
 
+/** A dish that shows each way of eating, on its plate. */
+const DIET_DISH: Record<HomeDiet, [string, string]> = { veg: ["Palak paneer", "palak_paneer"], jain: ["Dal tadka", "dal_tadka"], egg: ["Egg curry", "egg_curry"], nonveg: ["Chicken biryani", "chicken_biryani"] };
+const DIET_SUB: Record<HomeDiet, string> = { veg: "No egg, meat or fish", jain: "No roots, onion or garlic", egg: "Veg, and eggs too", nonveg: "Chicken, mutton, fish" };
+
 /** Step 3: the 3 to 5 dishes the cook makes often. Sorted suggests from these first. */
 function StepDishes({ facts }: { facts: HomeFacts }) {
   const nav = useNavigate();
@@ -357,12 +366,18 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
     () =>
       (catalog.data?.dishes ?? []).filter(
         (d) => d.dish_id && d.diet && (d.meals.includes("lunch") || d.meals.includes("dinner")) && !(d.tags ?? []).includes("side") && fitsDiet({ diet: d.diet, jain_safe: Boolean(d.jain_safe), has_onion_garlic: Boolean(d.has_onion_garlic) }, home),
-      ),
+      )
+        // Everyday favourites (the ones with photos) first, then the rest A to Z.
+        .sort((a, b) => Number(Boolean(tablePhoto(b.name, b.dish_id))) - Number(Boolean(tablePhoto(a.name, a.dish_id)))),
     [catalog.data, home.diet, home.no_onion_garlic],
   );
   // While searching, dishes already picked stay in the list, so a tick is never hidden.
   const shown = search.trim() ? dishes.filter((d) => picked.includes(d.dish_id!) || dishMatches(d, search)) : dishes;
-  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length >= 5 ? p : [...p, id]));
+  const [full, setFull] = useState(false);
+  const toggle = (id: string) => {
+    setFull(!picked.includes(id) && picked.length >= 5);
+    setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length >= 5 ? p : [...p, id]));
+  };
   async function save() {
     setBusy(true);
     setError(null);
@@ -389,7 +404,7 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
           const on = picked.includes(d.dish_id!);
           return (
             <button key={d.key} className={`dish-tile${on ? " on" : ""}`} aria-pressed={on} onClick={() => toggle(d.dish_id!)}>
-              <Plate name={d.name} size={64} />
+              <Plate name={d.name} id={d.dish_id} size={72} />
               <span className="n">{d.name}</span>
               {on && <span className="tick" aria-hidden="true">✓</span>}
             </button>
@@ -399,7 +414,7 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
       {!edit && picked.length > 0 && <DishesPlan names={picked.map((id) => dishes.find((d) => d.dish_id === id)?.name ?? "").filter(Boolean)} />}
       <ErrorNote error={error} />
       <div className="bottom-bar">
-        <span className="small muted center">{picked.length} of 5 picked</span>
+        <span className={`small center ${full ? "warn-line" : "muted"}`}>{full ? "That's 5. Take one off to pick another." : picked.length < 3 ? `${picked.length} of 5 picked · pick at least 3` : `${picked.length} of 5 picked`}</span>
         <button className="btn" disabled={busy || picked.length < 3} onClick={save}>
           Next
         </button>
@@ -418,18 +433,24 @@ function StepLink({ facts }: { facts: HomeFacts }) {
   return (
     <div className="page no-nav">
       <Top back="/setup/2" />
+      <Progress step={5} />
       <h2>Send {cook} the link</h2>
       <p className="muted">One tap opens WhatsApp with a short, polite message. {cook} taps the link inside and presses send. That's all.</p>
       <CookVisit cook={cook === "your cook" ? "Your cook" : cook} word={shortHomeName(facts.household.name)} />
       {text ? <div className="script">{text}</div> : <div className="note">Sorted's WhatsApp number isn't set in this copy of the app yet.</div>}
+      {text && !to && (
+        <div className="note">
+          No WhatsApp number is saved for {cook}, so WhatsApp will ask who to send it to. <Link to="/setup/2">Add {cook}'s number</Link> to send it straight to {cook}.
+        </div>
+      )}
       <div className="bottom-bar">
         {text && (
           <a className="btn" href={`https://wa.me/${to}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" onClick={() => { localStorage.setItem(cookLinkSentKey(facts.household.id), "1"); setTimeout(done, 400); }}>
             Send on WhatsApp
           </a>
         )}
-        <button className="btn ghost" onClick={done}>
-          Send link later
+        <button className={text ? "btn ghost" : "btn"} onClick={done}>
+          {text ? "Send link later" : "Continue"}
         </button>
       </div>
     </div>

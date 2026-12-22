@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { WelcomeArt } from "./Welcome";
 import { useNavigate } from "react-router-dom";
 import QRCode from "qrcode";
 import { Top } from "../components/ui";
@@ -39,7 +40,8 @@ export function Tour() {
   const first = open[0];
   return (
     <div className="page no-nav story">
-      <div className="brand-mark">You're set :)</div>
+      <WelcomeArt small />
+      <div className="brand-mark">You're set.</div>
       <DaysRule first={days} second={second} later={addDays(days[days.length - 1] ?? today, 1)} />
       <p className="muted center">So {cook} can check the kitchen a day early.</p>
       <div className="bottom-bar">

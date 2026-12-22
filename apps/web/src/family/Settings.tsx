@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Chip, ErrorNote, Sheet, Top, useToast } from "../components/ui";
+import { Chip, ConfirmSheet, ErrorNote, Icon, Sheet, Top, useToast, type IconName } from "../components/ui";
 import { rpc, useFacts, usePeople, useRefreshFacts } from "../lib/data";
 import { addDays, clock, formatHouseCode, ist, shortDay, type Weekday } from "../lib/engines";
 import { useSession } from "../lib/session";
@@ -8,6 +8,7 @@ import { friendlyError } from "../lib/supabase";
 import { CookForm } from "./Setup";
 import { openFeedback } from "./Feedback";
 import { useZepto } from "../lib/zepto";
+import "./more.css";
 
 const DAY_NAMES: Record<Weekday, string> = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
 
@@ -27,6 +28,9 @@ export function Settings() {
   const [error, setError] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [menu, setMenu] = useState<Person | null>(null);
+  // Anything that can't be taken back asks once first, saying what will happen.
+  const [confirm, setConfirm] = useState<{ title: string; body: string; yes: string; danger?: boolean; go: () => Promise<unknown> } | null>(null);
+  const [confirming, setConfirming] = useState(false);
   if (!f) return <div className="page" />;
   const today = ist(new Date()).date;
   const cook = f.cook?.name ?? "Your cook";
@@ -76,6 +80,9 @@ export function Settings() {
           <span className="code">{formatHouseCode(f.household.house_code)}</span>
           <span className="small muted">house code</span>
         </div>
+        <span className="small muted link-text" aria-label="The link">
+          {link}
+        </span>
         <a className="btn" href={`https://wa.me/?text=${encodeURIComponent(joinShareText(f.household.name, f.household.house_code))}`} target="_blank" rel="noreferrer">
           Share on WhatsApp
         </a>
@@ -83,7 +90,18 @@ export function Settings() {
           Copy link
         </button>
         {isAdmin && (
-          <button className="link" onClick={() => run("reset_house_code", { p_household: f.household.id }, "New link made. The old one stops working.")}>
+          <button
+            className="link"
+            style={{ alignSelf: "flex-start" }}
+            onClick={() =>
+              setConfirm({
+                title: "Make a new link?",
+                body: "The link and house code you shared before stop working at once. People already in the home stay in. Anyone who hasn't joined yet needs the new link.",
+                yes: "Make a new link",
+                go: () => run("reset_house_code", { p_household: f.household.id }, "New link made. The old one stops working."),
+              })
+            }
+          >
             Make a new link
           </button>
         )}
@@ -97,7 +115,18 @@ export function Settings() {
               <button className="btn sm" onClick={() => run("approve_member", { p_member_id: p.id }, `${p.username} is in`)}>
                 Let in
               </button>
-              <button className="btn sm ghost" onClick={() => run("remove_member", { p_member_id: p.id }, `${p.username} declined`)}>
+              <button
+                className="btn sm ghost"
+                onClick={() =>
+                  setConfirm({
+                    title: `Decline ${p.username}?`,
+                    body: `${p.username} won't get in. If this was a mistake, they can ask again with your home's link.`,
+                    yes: "Decline",
+                    danger: true,
+                    go: () => run("remove_member", { p_member_id: p.id }, `${p.username} declined`),
+                  })
+                }
+              >
                 Decline
               </button>
             </div>
@@ -105,7 +134,7 @@ export function Settings() {
         ))}
 
       <div className="section-title">People in {f.household.name}</div>
-      <div className="card flat">
+      <div className="card list">
         {inHome.map((p) => {
           const me = p.id === active?.id;
           const canAct = me || canRemove(p) || (isAdmin && p.role !== "admin");
@@ -129,11 +158,11 @@ export function Settings() {
             </div>
           );
         })}
-        {!waiting.length && !isAdmin && <span className="small muted">Ask an admin to let new people in.</span>}
+        {!waiting.length && !isAdmin && <span className="small muted people-hint">Ask an admin to let new people in.</span>}
       </div>
 
       <div className="section-title">Your cook</div>
-      <div className="card">
+      <div className="card cook-card">
         {f.cook && f.schedule ? (
           <>
             <div className="row between">
@@ -187,7 +216,9 @@ export function Settings() {
                   );
                 })}
               </div>
-              <span className="small muted">{cook} can also change it by sending "English" or "Hinglish". More languages are coming.</span>
+              <span className="small muted">
+                Sorted's WhatsApp messages come in Hinglish or English for now. {cook} can switch by sending "English" or "Hinglish". The cook app itself reads in seven languages, which {cook} picks there.
+              </span>
             </div>
           </>
         ) : (
@@ -198,38 +229,50 @@ export function Settings() {
       </div>
 
       <div className="section-title">More</div>
-      <div className="card flat">
-        <Link className="item" to="/zepto">
-          <span className="grow name">Zepto</span>
-          <span className="sub">{z?.connected && !z.needs_signin ? "Connected" : "Not connected · Connect"} ›</span>
-        </Link>
-        <Link className="item" to="/setup/taste?edit">
-          <span className="grow name">Taste and diet</span>
-          <span className="sub">›</span>
-        </Link>
-        <Link className="item" to="/kitchen">
-          <span className="grow name">Kitchen</span>
-          <span className="sub">›</span>
-        </Link>
-        <Link className="item" to="/money">
-          <span className="grow name">{cook}'s salary</span>
-          <span className="sub">›</span>
-        </Link>
+      <div className="card list">
+        {(
+          [
+            ["/zepto", "basket", "Zepto", z?.connected && !z.needs_signin ? "Connected" : "Not connected · Connect"],
+            ["/setup/taste?edit", "heart", "Taste and diet", "What your home eats"],
+            ["/kitchen", "kitchen", "Kitchen", "Shopping list and what's at home"],
+            ["/money", "rupee", `${cook}'s pay`, "Monthly pay and the food budget"],
+          ] as [string, IconName, string, string][]
+        ).map(([to, icon, name, sub]) => (
+          <Link key={to} className="item more-row" to={to}>
+            <span className="more-ic">
+              <Icon name={icon} />
+            </span>
+            <span className="grow stack tight">
+              <span className="name">{name}</span>
+              <span className="sub">{sub}</span>
+            </span>
+            <span className="chev" aria-hidden="true" />
+          </Link>
+        ))}
       </div>
 
       <div className="section-title">This phone</div>
-      <div className="card">
-        <Link className="link" to="/tour">
-          Replay the tour
+      <div className="card list">
+        <Link className="item more-row" to="/tour">
+          <span className="grow stack tight">
+            <span className="name">Replay the tour</span>
+            <span className="sub">How Sorted plans two days ahead</span>
+          </span>
+          <span className="chev" aria-hidden="true" />
         </Link>
-        <button className="link" onClick={openFeedback} style={{ textAlign: "left" }}>
-          Send feedback about the app
+        <button className="item more-row plain" onClick={openFeedback}>
+          <span className="grow stack tight">
+            <span className="name">Send feedback about the app</span>
+            <span className="sub">Or hold a blank part of any screen for three seconds</span>
+          </span>
+          <span className="chev" aria-hidden="true" />
         </button>
-        <span className="small muted">Or hold a blank part of any screen for three seconds.</span>
-        <button className="link" onClick={() => setSigningOut(true)} style={{ textAlign: "left" }}>
-          Sign out on this phone
+        <button className="item more-row plain" onClick={() => setSigningOut(true)}>
+          <span className="grow stack tight">
+            <span className="name out">Sign out on this phone</span>
+            <span className="sub">Signed in as {active?.username}. Come back with the same name and the house code.</span>
+          </span>
         </button>
-        <span className="small muted">Signed in as {active?.username}. Use the same name and the house code to come back.</span>
       </div>
 
       {menu && (
@@ -262,7 +305,20 @@ export function Settings() {
                 </button>
               )}
               {canRemove(menu) && (
-                <button className="btn danger" onClick={() => run("remove_member", { p_member_id: menu.id }, `${menu.username} removed`)}>
+                <button
+                  className="btn danger"
+                  onClick={() => {
+                    const who = menu;
+                    setMenu(null);
+                    setConfirm({
+                      title: `Remove ${who.username}?`,
+                      body: `${who.username} stops seeing ${f.household.name}'s food on every phone, straight away. To come back they ask again with your home's link, and an admin lets them in.`,
+                      yes: `Remove ${who.username}`,
+                      danger: true,
+                      go: () => run("remove_member", { p_member_id: who.id }, `${who.username} removed`),
+                    });
+                  }}
+                >
                   Remove from home
                 </button>
               )}
@@ -286,6 +342,22 @@ export function Settings() {
             Stay signed in
           </button>
         </Sheet>
+      )}
+      {confirm && (
+        <ConfirmSheet
+          title={confirm.title}
+          body={confirm.body}
+          yes={confirm.yes}
+          danger={confirm.danger}
+          busy={confirming}
+          onClose={() => setConfirm(null)}
+          onYes={async () => {
+            setConfirming(true);
+            await confirm.go();
+            setConfirming(false);
+            setConfirm(null);
+          }}
+        />
       )}
       {toast.node}
     </div>

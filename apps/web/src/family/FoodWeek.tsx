@@ -3,7 +3,8 @@
 // estimate, and labelled so); Zepto orders paid this week are the real amounts.
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ErrorNote } from "../components/ui";
+import { ConfirmSheet, ErrorNote } from "../components/ui";
+import { Plate } from "../components/Plate";
 import { useFacts } from "../lib/data";
 import { addDays, ist, weekStart } from "../lib/engines";
 import { rupees, useFood, useFoodBudget, useMealsBetween, weekSpend } from "../lib/food";
@@ -22,9 +23,10 @@ export function FoodWeek() {
   const z = useZepto(householdId).data;
   const budget = useFoodBudget(householdId);
   const qc = useQueryClient();
-  const { run, error, busy } = useRun();
+  const { run, error, busy, toast } = useRun();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
+  const [removing, setRemoving] = useState(false);
   if (!f || !food || !meals) return null;
 
   const people = f.household.eaters;
@@ -56,19 +58,19 @@ export function FoodWeek() {
 
   return (
     <>
-      <span className="small muted">
-        {f.household.name} · {dm(start)} to {dm(end)}
-      </span>
+      <div className="section-title">
+        Food this week · {dm(start)} to {dm(end)}
+      </div>
       <div className="card">
-        <span className="label">Food this week</span>
+        <span className="label">{done.rupees ? "Cooked so far" : planned.rupees ? "Nothing cooked yet · planned" : "Nothing cooked or planned yet"}</span>
         <div className="row" style={{ alignItems: "baseline", gap: 8 }}>
-          <span className="amount">about {rupees(done.rupees)}</span>
+          <span className="amount">about {rupees(done.rupees || planned.rupees)}</span>
           {limit ? <span className="small muted">of {rupees(limit)}</span> : null}
         </div>
         {limit ? (
           <div className="budget-bar" aria-label={`${Math.round(pct)}% of the week's budget used`}>
             <i className={done.rupees > limit ? "over" : ""} style={{ width: `${pct}%` }} />
-            <i style={{ width: `${plannedPct}%`, background: "#b9b1a2" }} />
+            <i style={{ width: `${plannedPct}%`, background: "var(--peach)" }} />
           </div>
         ) : null}
         <span className="small">
@@ -86,10 +88,22 @@ export function FoodWeek() {
               </button>
             </div>
           ) : (
-            <button className="link" onClick={() => (setValue(limit ? String(limit) : ""), setEditing(true))}>
-              {limit ? "Change the weekly budget" : "Set a weekly food budget"}
-            </button>
+            <div className="row wrap" style={{ gap: 18 }}>
+              <button className="link" onClick={() => (setValue(limit ? String(limit) : ""), setEditing(true))}>
+                {limit ? "Change the weekly budget" : "Set a weekly food budget"}
+              </button>
+              {limit ? (
+                <button className="link" onClick={() => setRemoving(true)}>
+                  Remove the budget
+                </button>
+              ) : null}
+            </div>
           ))}
+        {editing && (
+          <button className="link" style={{ alignSelf: "flex-start" }} onClick={() => setEditing(false)}>
+            Cancel
+          </button>
+        )}
         <ErrorNote error={error} />
       </div>
 
@@ -104,12 +118,30 @@ export function FoodWeek() {
           <b>{stillPlanned}</b>
         </div>
         {favourite && (
-          <div className="kv">
+          <div className="kv" style={{ alignItems: "center" }}>
             <span>Family favourite</span>
-            <b>{favourite}</b>
+            <span className="row" style={{ gap: 10 }}>
+              <Plate name={favourite} size={36} />
+              <b>{favourite}</b>
+            </span>
           </div>
         )}
       </div>
+      {removing && (
+        <ConfirmSheet
+          title="Remove the weekly budget?"
+          body="Spending still shows here, just without a limit to compare it with. You can set a budget again any time."
+          yes="Remove the budget"
+          danger
+          busy={busy}
+          onClose={() => setRemoving(false)}
+          onYes={async () => {
+            await save(null);
+            setRemoving(false);
+          }}
+        />
+      )}
+      {toast.node}
     </>
   );
 }

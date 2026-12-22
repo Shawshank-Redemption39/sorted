@@ -1,8 +1,10 @@
 // Kal: the next cooking day for every home, updating as each family decides, with the check.
-import { Link } from "react-router-dom";
+import { useEffect } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useToast } from "../components/ui";
 import { addDays, ist, mealsOfDay, nextDay, type CookMealRow } from "../lib/engines";
 import { asHome, useCookFacts } from "./data";
-import { CookNav } from "./CookSide";
+import { CookHead, CookNav } from "./CookSide";
 import { MealCard } from "./parts";
 import { useWords } from "./words";
 
@@ -14,6 +16,16 @@ export function toCheck(meals: CookMealRow[]): CookMealRow[] {
 export function Kal() {
   const w = useWords();
   const f = useCookFacts().data;
+  const loc = useLocation();
+  const nav = useNavigate();
+  const toast = useToast();
+  // Back from the check: say the family was told, once, then forget it so a refresh doesn't repeat it.
+  const told = (loc.state as { told?: boolean } | null)?.told;
+  useEffect(() => {
+    if (!told) return;
+    toast.show({ text: w.t("family_told") });
+    nav(loc.pathname, { replace: true, state: null });
+  }, [told]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!f) return <div className="page" />;
   const now = new Date();
   const today = ist(now).date;
@@ -21,12 +33,7 @@ export function Kal() {
 
   return (
     <div className="page">
-      <div className="top">
-        <div className="stack tight">
-          <span className="small muted">{w.dayTitle(tomorrow)}</span>
-          <h1>{w.t("tomorrow_menu")}</h1>
-        </div>
-      </div>
+      <CookHead over={w.dayTitle(tomorrow)} title={w.t("tomorrow_menu")} gear />
       {f.homes.length === 0 && <div className="note">{w.t("no_homes")}</div>}
       {f.homes.map((h) => {
         const home = asHome(h, f.now);
@@ -49,7 +56,7 @@ export function Kal() {
                 {h.household.name}: {w.t("check_supplies")}
               </Link>
             ) : picked.length > 0 ? (
-              <div className="line go center">
+              <div className="pill go big">
                 ✓ {h.household.name}: {w.t("checked")}
               </div>
             ) : null}
@@ -58,9 +65,10 @@ export function Kal() {
       })}
       {f.homes.length > 0 && (
         <Link className="btn ghost" to="/cook/leave">
-          {w.t("cant_come")} ›
+          {w.t("cant_come")}
         </Link>
       )}
+      {toast.node}
       <CookNav />
     </div>
   );

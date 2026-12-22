@@ -2,7 +2,9 @@
 // suggested dishes with comments, and a thank-you for the cook. (These used to be a tab of their
 // own, "The Table"; it did much the same job as Week, so it was folded in.)
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { Chip, ErrorNote, Sheet, Stepper } from "../components/ui";
+import { Plate } from "../components/Plate";
 import { useCatalog, useFacts, useHomeDishes, type DishOption } from "../lib/data";
 import { addDays, dayLabel, isCookDay, ist, normalizeName, pronouns, shortDay, type HomeFacts, type Meal, type NoteKind, type Suggestion } from "../lib/engines";
 import { cookOf, isNotAgain, useRun } from "./common";
@@ -15,9 +17,9 @@ export function Suggestions({ f }: { f: HomeFacts }) {
   const decided = (f.suggestions ?? []).filter((s) => s.status === "added");
   return (
     <>
-      <div className="row between">
+      <div className="row between sugg-head">
         <div className="section-title">Suggestions from home</div>
-        <button className="btn sm ghost" style={{ width: "auto" }} onClick={() => setSuggesting(true)}>
+        <button className="btn sm secondary" style={{ width: "auto" }} onClick={() => setSuggesting(true)}>
           + Suggest a dish
         </button>
       </div>
@@ -26,11 +28,14 @@ export function Suggestions({ f }: { f: HomeFacts }) {
         <SuggestionCard key={s.id} f={f} s={s} today={today} />
       ))}
       {decided.map((s) => (
-        <div key={s.id} className="card flat">
-          <b>{s.name}</b>
-          <span className="line go">
-            In the plan for {dayLabel(s.date, today)} {s.meal} · {s.decided_by ?? "someone"} added it
-          </span>
+        <div key={s.id} className="card flat row">
+          <Plate name={s.name} size={48} />
+          <div className="grow stack tight">
+            <b>{s.name}</b>
+            <span className="line go">
+              In the plan for {dayLabel(s.date, today)} {s.meal} · {s.decided_by ?? "someone"} added it
+            </span>
+          </div>
         </div>
       ))}
       {suggesting && <SuggestSheet f={f} onClose={() => setSuggesting(false)} />}
@@ -43,11 +48,15 @@ export function ThankCook({ f }: { f: HomeFacts }) {
   const { run, error, toast, busy } = useRun();
   const cook = cookOf(f);
   return (
-    <div className="card">
+    <div className="card thank">
       <h3>Thank {cook}</h3>
       <span className="small muted">{cook[0]!.toUpperCase() + cook.slice(1)} sees how many thank-yous came from {f.household.name} this month, in {pronouns(f.cook?.gender).their} Hisaab. Never a message from Sorted.</span>
-      {f.thanks?.mine_today ? (
-        <span className="line go">✓ You thanked {pronouns(f.cook?.gender).them} today</span>
+      {!f.cook ? (
+        <Link className="btn secondary" to="/settings/cook">
+          Add your cook first
+        </Link>
+      ) : f.thanks?.mine_today ? (
+        <span className="line go">You thanked {pronouns(f.cook?.gender).them} today</span>
       ) : (
         <button className="btn secondary" disabled={busy || !f.cook} onClick={() => run("thank_cook", { p_household: f.household.id }, `Thank-you sent to ${cook}`)}>
           Thank {cook}
@@ -65,13 +74,16 @@ function SuggestionCard({ f, s, today }: { f: HomeFacts; s: Suggestion; today: s
   const [text, setText] = useState("");
   const mine = s.by_id === f.me?.id;
   return (
-    <div className="card">
-      <div className="stack tight">
+    <div className="card sugg">
+      <div className="row">
+        <Plate name={s.name} size={56} />
+        <div className="grow stack tight">
         <h3>{s.name}</h3>
         <span className="small muted">
           {dayLabel(s.date, today)} {s.meal} · {mine ? "you" : (s.by ?? "someone")} suggested
           {isNotAgain(f, s) ? " · someone said “not again” to this lately" : ""}
         </span>
+        </div>
       </div>
       {s.comments.map((c) => (
         <div key={c.id} className="comment">
@@ -85,7 +97,7 @@ function SuggestionCard({ f, s, today }: { f: HomeFacts; s: Suggestion; today: s
           Comment
         </button>
       </div>
-      <button className="btn sm" disabled={busy} onClick={() => run("add_suggestion_to_plan", { p_suggestion: s.id }, `${s.name} is in the plan`)}>
+      <button className="btn sm secondary" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={() => run("add_suggestion_to_plan", { p_suggestion: s.id }, `${s.name} is in the plan`)}>
         Add to plan
       </button>
       {(mine || f.me?.role === "admin") && (
@@ -135,11 +147,13 @@ function SuggestSheet({ f, onClose }: { f: HomeFacts; onClose: () => void }) {
           </Chip>
         ))}
       </div>
-      <input className="input" placeholder="Search dishes" value={q} onChange={(e) => setQ(e.target.value)} />
+      <input className="input search" placeholder="Search dishes" value={q} onChange={(e) => setQ(e.target.value)} />
+      <span className="small muted">Tap a dish to suggest it for {dayLabel(date, today)} {meal}.</span>
       <ErrorNote error={error} />
       <div className="stack">
         {shown.map((d) => (
           <button key={d.key} className="dish" disabled={busy} onClick={() => suggest(d)}>
+            <Plate name={d.name} id={d.dish_id} size={44} />
             <span className="grow stack tight">
               <span className="name">
                 {d.name}

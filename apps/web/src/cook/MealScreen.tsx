@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ErrorNote, Sheet, Top, useToast } from "../components/ui";
 import { useCatalog } from "../lib/data";
+import { Ing, Plate } from "../components/Plate";
 import { supabase } from "../lib/supabase";
 import { ingredientsOf, isCookDay, ist, mealsOfDay, normalizeName, type CookDish, type CookMealRow, type Ingredient, type Made, type Meal, type TapMissing } from "../lib/engines";
 import { asHome, cookTap, markSeen, useCookFacts, useRefreshCook } from "./data";
@@ -65,7 +66,7 @@ export function MealScreen() {
 
   return (
     <div className="page no-nav">
-      <Top back="/cook" title={h.household.name} right={f.cook.read_aloud && canSpeak() && decided ? <button className="btn sm ghost" onClick={readOut}>🔊 {w.t("listen")}</button> : undefined} />
+      <Top back="/cook" title={h.household.name} right={f.cook.read_aloud && canSpeak() && decided ? <button className="btn sm secondary" onClick={readOut}><SpeakerIcon /> {w.t("listen")}</button> : undefined} />
       <div className="job-when">
         {dayWord} · {w.meal(meal.meal)} · {h.schedule.arrives_at}
         {decided ? ` · ${w.t("people", { n: meal.people ?? h.household.eaters })}` : ""}
@@ -140,13 +141,29 @@ export function MealScreen() {
   );
 }
 
+/** A link to a meal that isn't there (an old link, or a home she no longer cooks for). */
 function NotHere() {
   const w = useWords();
   return (
     <div className="page no-nav">
       <Top back="/cook" />
-      <div className="note">{w.t("not_decided")}</div>
+      <h2>{w.t("meal_not_found")}</h2>
+      <p className="cook-lead muted">{w.t("meal_not_found_how")}</p>
+      <div className="bottom-bar">
+        <Link className="btn" to="/cook" replace>
+          {w.t("tab_today")}
+        </Link>
+      </div>
     </div>
+  );
+}
+
+function SpeakerIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+      <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />
+    </svg>
   );
 }
 
@@ -167,8 +184,11 @@ function DishCard({ dish }: { dish: CookDish }) {
     },
   });
   return (
-    <div className="card">
-      <div className="dish-name">{w.dish(dish)}</div>
+    <div className="card cook-dish">
+      <div className="dish-top">
+        <Plate name={dish.name} id={dish.dish_id} size={84} />
+        <div className="dish-name grow">{w.dish(dish)}</div>
+      </div>
       {(dish.left_out ?? []).length > 0 && <div className="line act">{w.t("leave_out", { items: w.list((dish.left_out ?? []).map(w.item)) })}</div>}
       {!open || !full.data ? (
         <>
@@ -178,6 +198,7 @@ function DishCard({ dish }: { dish: CookDish }) {
               <div className="row wrap">
                 {dish.ingredients.map((i) => (
                   <span className="ing" key={itemKey(i)}>
+                    <Ing id={i.item_id} name={i.name} size={28} />
                     {w.item(i)}
                   </span>
                 ))}
@@ -186,7 +207,7 @@ function DishCard({ dish }: { dish: CookDish }) {
           )}
           {dish.dish_id && (
             <button type="button" className="go-link left" onClick={() => setOpen(true)}>
-              {w.t("full_recipe")} ›
+              {w.t("full_recipe")}
             </button>
           )}
         </>
@@ -198,6 +219,7 @@ function DishCard({ dish }: { dish: CookDish }) {
               <div className="row wrap">
                 {full.data[role].map((i) => (
                   <span className="ing" key={itemKey(i)}>
+                    <Ing id={i.item_id} name={i.name} size={28} />
                     {w.item(i)}
                   </span>
                 ))}
@@ -216,7 +238,7 @@ function MadeSheet({ dishes, busy, error, onClose, onSend }: { dishes: CookDish[
   const [made, setMade] = useState<Made[]>(() => dishes.map(() => "same"));
   return (
     <Sheet onClose={onClose}>
-      <h2>{w.t("how_much")}</h2>
+      <h3>{w.t("how_much")}</h3>
       {dishes.map((d, i) => (
         <div className="stack tight" key={d.position}>
           <b>{w.dish(d)}</b>
@@ -275,7 +297,7 @@ export function RanOutSheet({
   const missing: TapMissing[] = shown.filter((i) => (marks[itemKey(i)] ?? "have") !== "have").map((i) => ({ item_id: i.item_id, name: i.name, status: marks[itemKey(i)] as "out" | "low" }));
   return (
     <Sheet onClose={onClose}>
-      <h2>{title ?? w.t("what_ran_out")}</h2>
+      <h3>{title ?? w.t("what_ran_out")}</h3>
       {home && <p className="small muted">{home}</p>}
       {shown.length > 0 && <p className="small muted">{w.t("tap_to_mark")}</p>}
       <div className="tiles">

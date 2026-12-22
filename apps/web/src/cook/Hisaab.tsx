@@ -5,7 +5,7 @@ import { ErrorNote, useToast } from "../components/ui";
 import { rpc } from "../lib/data";
 import { ist, type CookHomeFacts, type PayMonth } from "../lib/engines";
 import { useCookFacts, useRefreshCook } from "./data";
-import { CookNav } from "./CookSide";
+import { CookHead, CookNav } from "./CookSide";
 import { rupees, useWords } from "./words";
 
 export function Hisaab() {
@@ -36,26 +36,17 @@ export function Hisaab() {
 
   return (
     <div className="page">
-      <div className="top">
-        <div className="stack tight">
-          <span className="small muted">
-            {w.t("tab_pay")} · {w.monthName(month)}
-          </span>
-          <h1>
-            {rupees(total)} <span className="h1-sub">{w.t("this_month")}</span>
-          </h1>
-        </div>
-      </div>
+      <CookHead over={`${w.t("tab_pay")} · ${w.monthName(month)}`} title={<span className="cook-total">{rupees(total)}</span>} sub={w.t("this_month")} gear />
       <ErrorNote error={error} />
       {f.homes.map((h) => (
         <HomePayCard key={h.household.id} home={h} thisMonth={month} onTick={(m, on) => run("cook_pay_received", { p_household: h.household.id, p_month: m, p_on: on })} />
       ))}
       <div className="card">
         <label htmlFor="upi">
-          <b>{w.t("upi_title")}</b>
+          <h3>{w.t("upi_title")}</h3>
         </label>
         <span className="small muted">{w.t("upi_why")}</span>
-        <div className="row">
+        <div className="upi-row">
           <input id="upi" className="input" placeholder="naam@bank" autoCapitalize="none" autoCorrect="off" value={upiValue} onChange={(e) => setUpi(e.target.value)} />
           <button className="btn sm" disabled={upi === null || upi.trim() === (f.cook.upi_id ?? "")} onClick={async () => (await run("cook_save_settings", { p_upi_id: upiValue }, w.t("saved"))) && setUpi(null)}>
             {w.t("save")}
@@ -102,7 +93,7 @@ function MonthRow({ m, current, onTick }: { m: PayMonth; current: boolean; onTic
         </b>
         <span className="small muted">{work}</span>
         {m.received_at ? (
-          <span className="line go">✓ {w.t("got_it")}</span>
+          <span className="pill go">✓ {w.t("got_it")}</span>
         ) : m.paid_at ? (
           <span className="line act">{w.t(m.method === "cash" ? "paid_by_cash" : "paid_by_upi")}</span>
         ) : !current ? (

@@ -80,7 +80,7 @@ export function Glance({ f }: { f: HomeFacts }) {
         {budget ? (
           <div className="budget-bar">
             <i className={s.done.rupees > budget ? "over" : ""} style={{ width: `${pct}%` }} />
-            <i style={{ width: `${plannedPct}%`, background: "#b9b1a2" }} />
+            <i style={{ width: `${plannedPct}%`, background: "var(--peach)" }} />
           </div>
         ) : null}
         <span className="small muted">

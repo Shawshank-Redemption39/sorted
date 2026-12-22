@@ -4,7 +4,7 @@ import { CookAsks } from "./CookAsks";
 import { ApproveFood } from "./ApproveFood";
 import { Link } from "react-router-dom";
 import { Icon, useToast } from "../components/ui";
-import { Plates } from "../components/Plate";
+import { Plate, Plates } from "../components/Plate";
 import { rpc, useFacts } from "../lib/data";
 import { dayApproval, homeSummary, ist, mealsToRate, notesFor, notesLine, payDue, peopleFor, pronouns, rupeesText, monthName, type DayCards, type HomeFacts, type MealCard, type MealState } from "../lib/engines";
 import { DishLinks, FamilyNav, RateDish, SettingsGear, capital, useRun } from "./common";
@@ -53,10 +53,14 @@ export function Home() {
     const d = [...s.soon, s.next].find((x) => x.cards.some((c) => c.state === "check_yourself" || c.state === "not_picked"));
     const unpicked = d?.cards.find((c) => c.state === "not_picked");
     action = unpicked ? { to: `/pick/${d!.date}/${unpicked.meal.meal}`, label: `Pick ${d!.label}'s food`, date: d!.date } : { to: `/check/${d!.date}`, label: "Check the ingredients", date: d!.date };
-  } else if (s.headline.startsWith("Pick")) {
-    const d = [...s.soon, s.next].find((x) => x.cards.some((c) => c.state === "not_picked")) ?? s.next;
-    const first = d.cards.find((c) => c.state === "not_picked");
-    action = { to: `/pick/${d.date}/${first?.meal.meal ?? "lunch"}`, label: `Pick ${d.label}'s food`, date: d.date };
+  } else if (s.headline.startsWith("Pick") || s.headline.startsWith("Approve")) {
+    // The button always names the same day as the headline above it.
+    const named = [...s.soon, s.next].find((x) => s.headline.includes(`${x.label}'s`));
+    const d = named ?? [...s.soon, s.next].find((x) => x.cards.some((c) => c.state === "not_picked")) ?? s.next;
+    const first = d.cards.find((c) => c.state === "not_picked") ?? d.cards[0];
+    action = s.headline.startsWith("Approve")
+      ? { to: `/tomorrow/${d.date}`, label: `Look and approve`, date: d.date }
+      : { to: `/pick/${d.date}/${first?.meal.meal ?? "lunch"}?flow=1`, label: `Start with ${first?.meal.meal ?? "lunch"}`, date: d.date };
   }
 
   const days: DayCards[] = [{ date: ist(now).date, label: "Today", cards: s.today, deadline: null }, ...s.soon, s.next];
@@ -73,9 +77,15 @@ export function Home() {
         </div>
         <SettingsGear />
       </div>
+      <FocusMeal days={days} focusDate={action?.date ?? null} />
       <div className="headline">
-        <span className="kicker">{ist(now).date === s.next.date ? "Today" : "Next up"}</span>
         <h1 className="big">{marked(s.headline)}</h1>
+        {!action && <span className="sub">{s.headline.includes("sorted") ? "Nothing needs you right now. Tap a plate to see what goes into it." : "Tap a plate to see what goes into it."}</span>}
+        {action && (
+          <Link className="btn" to={action.to}>
+            {action.label}
+          </Link>
+        )}
       </div>
 
       <FirstPrompts f={f} />
@@ -98,15 +108,10 @@ export function Home() {
 
       {days.map((d, i) => (
         <Fragment key={`${d.date}-${i}`}>
-          <DayCard title={d.label} day={d} cook={cook} action={action && i === days.findIndex((x) => x.date === action!.date) ? action : null} />
+          <DayCard title={d.label} day={d} cook={cook} action={null} />
           {i === 0 && <Glance f={f} />}
         </Fragment>
       ))}
-      {action && !days.some((d) => d.date === action!.date) && (
-        <Link className="btn" to={action.to}>
-          {action.label}
-        </Link>
-      )}
 
       <RateMeals facts={f} />
 
@@ -138,6 +143,65 @@ export function Home() {
       {toast.node}
       <FamilyNav />
     </div>
+  );
+}
+
+/** The next meal that still matters, as plates floating over the page: today's next meal until it's
+ *  cooked, then the next day's. Tap a plate for the dish; an empty plate goes to pick the food. */
+function FocusMeal({ days, focusDate }: { days: DayCards[]; focusDate: string | null }) {
+  const all = days.flatMap((d) => d.cards.map((c) => ({ d, c })));
+  const live = ({ c }: { c: MealCard }) => c.state !== "cooked" && c.state !== "no_cooking";
+  // Today's next meal if it has food; else the day the headline asks about; else the next meal with food.
+  const hit =
+    all.find((x) => x.d.label === "Today" && live(x) && x.c.meal.dishes.length) ??
+    (focusDate ? all.find((x) => x.d.date === focusDate && x.c.state === "not_picked") ?? all.find((x) => x.d.date === focusDate) : undefined) ??
+    all.find((x) => live(x) && x.c.meal.dishes.length) ??
+    all.find(live) ??
+    all[0];
+  if (!hit) return null;
+  const { d, c } = hit;
+  const dishes = c.state === "no_cooking" ? [] : c.meal.dishes;
+  const when = `${d.label === "Today" ? "Today's" : `${d.label}'s`} ${c.meal.meal}`;
+  const spots: Record<number, [number, number, number][]> = {
+    1: [[50, 4, 168]],
+    2: [[30, 16, 136], [72, 0, 150]],
+    3: [[20, 24, 112], [52, 0, 132], [82, 20, 116]],
+  };
+  const at = spots[Math.min(3, dishes.length)] ?? [];
+  return (
+    <section className="focus" aria-label={when}>
+      <div className="float-plates" style={{ height: dishes.length ? Math.max(...at.map(([, top, size]) => top + size)) + 36 : 196 }}>
+        {dishes.slice(0, 3).map((x, i) => {
+          const [left, top, size] = at[i]!;
+          const body = (
+            <>
+              <Plate name={x.name} id={(x as { dish_id?: string | null }).dish_id} size={size} />
+              <b>{x.name}</b>
+            </>
+          );
+          const style = { left: `${left}%`, top, animationDelay: `${-i * 1.7}s`, animationDuration: `${6 + i * 0.7}s` };
+          return c.meal.id ? (
+            <Link key={x.position} className="fp" style={style} to={`/dish/${c.meal.id}/${x.position}`} aria-label={`${x.name}: what goes into it`}>
+              {body}
+            </Link>
+          ) : (
+            <span key={x.position} className="fp" style={style}>
+              {body}
+            </span>
+          );
+        })}
+        {!dishes.length && (
+          <Link className="fp empty-plate" style={{ left: "50%", top: 6 }} to={c.state === "no_cooking" ? "/week" : `/pick/${c.meal.date}/${c.meal.meal}`}>
+            <span className="plate-empty big" />
+            <b>{c.state === "no_cooking" ? "No cooking" : "Not picked yet"}</b>
+          </Link>
+        )}
+      </div>
+      <div className="focus-when">
+        <span>{capital(when)}</span>
+        <span className={`line${TONE[c.state] === "act" ? " act" : TONE[c.state] === "go" ? " go" : ""}`}>{c.line}</span>
+      </div>
+    </section>
   );
 }
 

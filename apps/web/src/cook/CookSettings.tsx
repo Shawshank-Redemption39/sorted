@@ -35,7 +35,7 @@ export function CookSettings() {
     <div className="page no-nav">
       <Top back="/cook" title={w.t("settings")} />
       <div className="card">
-        <div className="section-title">{w.t("language")}</div>
+        <span className="label">{w.t("language")}</span>
         <LanguageChips />
       </div>
       {canSpeak() && (
@@ -48,10 +48,10 @@ export function CookSettings() {
         </button>
       )}
       <div className="card flat">
-        <b>
+        <span className="line go">
           {w.t("whatsapp_linked")}
           {f.cook.phone_tail ? ` · ••••• ••${f.cook.phone_tail}` : ""}
-        </b>
+        </span>
         <span className="small muted">{w.t("never_first")}</span>
       </div>
       <div style={{ flex: 1 }} />

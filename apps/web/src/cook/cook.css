@@ -1,0 +1,64 @@
+/* The cook's side: the family's stoneware look, lighter. Big words, big buttons, one thing to do
+   per screen. Pictures of the food and of each ingredient so nothing needs reading twice. */
+
+/* Header: the day small, "Namaste ji" big in orange, settings in a white circle. */
+.cook-head { display: flex; align-items: flex-start; gap: 12px; padding-top: 4px; }
+.cook-head .when { font-size: 15px; font-weight: 700; color: var(--muted); }
+.cook-head h1 { font-size: 40px; line-height: 0.98; letter-spacing: -0.035em; margin-top: 4px; }
+.cook-head h1 .h1-sub { display: block; font-size: 16px; font-weight: 700; letter-spacing: 0; color: var(--muted); margin-top: 6px; }
+.round-btn {
+  margin-left: auto; flex: none; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center;
+  background: #fff; color: var(--mud); text-decoration: none; box-shadow: 0 6px 16px rgba(70, 40, 20, 0.12), var(--ring);
+}
+.round-btn:active { transform: scale(0.95); }
+
+/* Login */
+.cook-login .hero { align-items: center; text-align: center; padding-top: 24px; gap: 10px; }
+.cook-login .hero img { width: 112px; height: 112px; filter: drop-shadow(0 20px 26px rgba(70, 48, 24, 0.25)); animation: cook-bob 6s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate; }
+.cook-login .hero h2 { font-size: 46px; line-height: 0.96; letter-spacing: -0.04em; }
+.cook-login .hero .small { font-weight: 700; }
+@keyframes cook-bob { from { transform: translateY(-5px) rotate(-2deg); } to { transform: translateY(6px) rotate(2deg); } }
+@media (prefers-reduced-motion: reduce) { .cook-login .hero img { animation: none; } }
+
+/* A meal card: home and time on top, the food's plates beside the dish names. */
+.cook .card.job { padding: 18px; }
+.job-food { display: flex; align-items: center; gap: 14px; margin-top: 4px; }
+.job-food .plates .plate + .plate { margin-left: -26px; }
+.job-food .job-dishes { margin-top: 0; }
+.cook .card.job .plate-empty { background: transparent; }
+.cook a.card.job { position: relative; padding-right: 44px; }
+.cook a.card.job::after { content: ""; position: absolute; right: 20px; top: 50%; width: 9px; height: 9px; border-right: 2.5px solid var(--mud); border-top: 2.5px solid var(--mud); transform: translateY(-50%) rotate(45deg); border-radius: 1px; }
+
+/* One dish on the meal screen: a big plate, the name, then what it needs as picture pills. */
+.cook-dish { gap: 14px; }
+.cook-dish .dish-top { display: flex; align-items: center; gap: 16px; }
+.cook-dish .dish-name { font-size: 24px; }
+.cook-dish .needs .row { gap: 8px; }
+.cook .ing { min-height: 40px; }
+.cook .ing .ing-img, .ing .ing-dish { margin: -2px 0; }
+
+/* The three-way tiles: the ingredient's picture in the corner. */
+.cook .tile { position: relative; padding-right: 56px; min-height: 84px; }
+.cook .tile .tile-pic { position: absolute; right: 10px; top: 12px; }
+.cook .tile.out .ing-img { filter: drop-shadow(0 4px 6px rgba(40, 14, 4, 0.4)); }
+
+/* Leave sent / all done: a big calm tick. */
+.cook-done { align-items: center; text-align: center; padding-top: 48px; }
+.cook-done .big-tick { width: 96px; height: 96px; border-radius: 50%; background: var(--sage); color: #fff; display: grid; place-items: center; box-shadow: 0 18px 34px -14px rgba(50, 80, 45, 0.7); }
+.cook-done .big-tick svg { width: 46px; height: 46px; }
+.cook-done h2 { font-size: 38px; }
+
+/* Hidden homes: a quiet line to bring them back. */
+.hidden-line { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14.5px; font-weight: 600; color: var(--muted); }
+
+/* Hisaab: the month's total big. */
+.cook-total { font-size: 46px; font-weight: 900; letter-spacing: -0.04em; line-height: 1; color: var(--mud); font-variant-numeric: tabular-nums; }
+.cook .card .amount { font-size: 28px; }
+.upi-row { display: flex; gap: 8px; align-items: center; }
+.upi-row .input { flex: 1; min-width: 0; }
+
+/* The home choice on the leave screen and read aloud: a big switch row. */
+.cook .dish .tick { font-size: 15px; font-weight: 900; }
+.cook .pay-month .pill { align-self: flex-start; margin-top: 4px; }
+.cook-head h1 .cook-total { display: block; }
+.cook .cook-dish .go-link.left { align-self: flex-start; }

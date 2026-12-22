@@ -1,0 +1,51 @@
+/* Week, Approve, Check, Money and Profile: the few pieces they need beyond styles.css. */
+
+/* Week: the meals' plates a little bigger than on Today. */
+.week-day .meal .plate { width: 52px; height: 52px; }
+.week-day .meal .plate-empty { width: 52px !important; height: 52px !important; }
+.week-day .meal .plates .plate + .plate { margin-left: -22px; }
+.week-day .tag.suggested { flex: none; }
+.fold > summary::after { color: var(--mud); }
+
+/* Approve {Day}: the meal's plates lead, overlapping, then the names and amounts. */
+.meal-hero { display: flex; align-items: center; justify-content: center; padding: 6px 0 2px; }
+.mh-plate { position: relative; display: block; filter: drop-shadow(0 14px 16px rgba(70, 48, 24, 0.22)); }
+.mh-plate + .mh-plate { margin-left: -26px; }
+.mh-plate .plate { filter: none; }
+.tdish { padding: 8px 0 0; border-top: 1px solid var(--line); }
+.meal-hero + .tdish { border-top: 0; }
+.tdish .name { font-size: 17px; }
+
+/* Rows with an ingredient picture: Check and Going in your cart. */
+.check-row { gap: 12px; }
+.check-row .toggle2 { flex: none; }
+.check-row .toggle2 button { padding: 6px 10px; font-size: 13.5px; min-height: 40px; }
+.item.off .ing-img, .item.off .ing-dish { opacity: 0.4; filter: grayscale(1); }
+.btn.have-btn.on { background: var(--sage-light); color: var(--sage); box-shadow: none; }
+
+/* Money: two-part budget bar (spent, then still planned) side by side. */
+.budget-bar { display: flex; }
+.budget-bar i { flex: none; border-radius: 0; }
+.budget-bar i:first-child { border-radius: 999px 0 0 999px; }
+
+/* Profile: the link written out, and the More rows with an icon. */
+.link-text { word-break: break-all; font-size: 13px; line-height: 1.35; user-select: all; -webkit-user-select: all; }
+.more-row { gap: 14px; }
+.more-ic { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--cream); color: var(--mud); }
+.chev { flex: none; width: 9px; height: 9px; border-right: 2.2px solid var(--faint); border-top: 2.2px solid var(--faint); transform: rotate(45deg); margin-right: 6px; }
+.week-day .card > .row.between + .meal { border-top: 0; padding-top: 4px; }
+/* A white button on a white card disappears: inside cards the second choice is a cream pill. */
+.page .week-day .btn.secondary, .page .card.sugg .btn.secondary, .card.invite .btn.secondary, .card.cook-card .btn.secondary, .card.thank .btn.secondary { background: var(--cream); box-shadow: none; }
+.page .card.week-ok .btn.secondary { background: var(--cream); box-shadow: none; }
+.sugg-head { margin-top: 8px; }
+.sugg-head .section-title { margin: 0; }
+.btn.have-btn { flex: none; min-height: 40px; padding: 6px 14px; }
+.btn.have-btn.secondary { background: var(--cream); box-shadow: none; }
+.people-hint { padding: 4px 0 12px; }
+.card .item.plain { width: 100%; background: none; border: 0; border-top: 1px solid var(--line); text-align: left; cursor: pointer; color: inherit; font: inherit; }
+.card .item.plain:first-child { border-top: 0; }
+.item .name.out { color: var(--mud-dark); }
+/* Money: "Change the monthly amount" reads as a link, not a browser triangle. */
+details.card > summary { list-style: none; cursor: pointer; font-weight: 700; color: var(--mud-dark); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1.5px; }
+details.card > summary::-webkit-details-marker { display: none; }
+details.card[open] > summary { text-decoration: none; color: var(--ink); }

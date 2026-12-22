@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { ErrorNote, Top } from "../components/ui";
+import "./more.css";
+import { Ing, Plates } from "../components/Plate";
 import { rpc, useFacts, useRefreshFacts } from "../lib/data";
 import { amountText, dayLabel, ingredientsOf, ist, isCookDay, mealsOfDay, missingForDay, neededBy, peopleFor, type Missing } from "../lib/engines";
 import { plateFor, useFood } from "../lib/food";
@@ -51,17 +54,36 @@ export function CheckDay() {
   return (
     <div className="page no-nav">
       <Top back="/" title={`Check ${day === "Today" ? "today" : day}`} />
-      <p className="muted">
+      {meals.length > 0 && (
+        <p className="muted">
 {cookComes ? `${f.cook?.name ?? "Your cook"} has left for the day, so this one is yours.` : `${f.cook?.name ?? "Your cook"} isn't coming ${day === "Today" ? "today" : `on ${day}`}, so this one is yours.`} Is there enough of each at home{eaters ? ` for ${eaters}` : ""}? Tap Low or Need and it goes on your list.
       </p>
-      {!meals.length && <p className="muted">Nothing is picked for {day} yet.</p>}
-      {meals.map((m) => (
-        <div key={m.meal} className="small muted">
-          <b>{m.meal[0]!.toUpperCase() + m.meal.slice(1)}:</b> {m.dishes.map((d) => d.name).join(", ")}
-        </div>
-      ))}
-      {ings.length > 0 && (
+      )}
+      {!meals.length && (
         <div className="card">
+          <h3>Nothing is picked for {day === "Today" ? "today" : day} yet</h3>
+          <span className="small muted">Pick the food first. Then this screen lists what it needs, to check against the kitchen.</span>
+          <Link className="btn sm" style={{ alignSelf: "flex-start" }} to={`/pick/${date}/${f.schedule?.meals[0] ?? "lunch"}`}>
+            Pick {day === "Today" ? "today's" : `${day}'s`} food
+          </Link>
+        </div>
+      )}
+      {meals.length > 0 && (
+        <div className="card list">
+          {meals.map((m) => (
+            <div key={m.meal} className="item">
+              <Plates names={m.dishes.map((d) => d.name)} size={48} />
+              <span className="grow stack tight">
+                <span className="sub">{m.meal[0]!.toUpperCase() + m.meal.slice(1)}</span>
+                <span className="name">{m.dishes.map((d) => d.name).join(", ")}</span>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      {ings.length > 0 && <div className="section-title">Is it at home?</div>}
+      {ings.length > 0 && (
+        <div className="card list">
           {ings.map((i) => {
             const v = need[key(i)];
             const set = (s: "out" | "low" | null) => setNeed((n) => {
@@ -71,7 +93,8 @@ export function CheckDay() {
               return c;
             });
             return (
-              <div key={key(i)} className="item">
+              <div key={key(i)} className="item check-row">
+                <Ing id={i.item_id} name={i.name} size={36} />
                 <span className="grow stack tight">
                   <span className="name">{i.name}</span>
                   {needs(i) && <span className="sub">about {needs(i)} needed</span>}
@@ -88,11 +111,13 @@ export function CheckDay() {
       )}
       {noList.length > 0 && <p className="small muted">{noList.map((d) => d.name).join(", ")} has no ingredient list. Check it from memory, and add anything missing on the List.</p>}
       <ErrorNote error={error} />
-      <div className="bottom-bar">
-        <button className="btn" disabled={busy || !meals.length} onClick={save}>
-          {Object.keys(need).length ? `Add ${Object.keys(need).length} to the list` : "Everything is at home"}
-        </button>
-      </div>
+      {meals.length > 0 && (
+        <div className="bottom-bar">
+          <button className="btn" disabled={busy} onClick={save}>
+            {Object.keys(need).length ? `Add ${Object.keys(need).length} to the list` : "Everything is at home"}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

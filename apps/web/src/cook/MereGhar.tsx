@@ -1,27 +1,35 @@
 // Mere ghar: each home she cooks for, with its timings. A home that added her waits here for her Haan.
 import { useState } from "react";
-import { Link } from "react-router-dom";
-import { Icon } from "../components/ui";
 import { ist } from "../lib/engines";
 import { cookTap, useCookFacts, useRefreshCook } from "./data";
-import { CookNav } from "./CookSide";
+import { CookHead, CookNav } from "./CookSide";
 import { useWords } from "./words";
 
+// "Nahi" sends nothing (the family isn't told); the home just stays out of sight on this phone
+// until the cook taps "Dikhao". The same Haan is still possible on WhatsApp.
 const DISMISSED = "sorted-cook-not-now";
+const readHidden = (): string[] => {
+  try {
+    return JSON.parse(localStorage.getItem(DISMISSED) ?? "[]");
+  } catch {
+    return [];
+  }
+};
 
 /** A home that added her number: she says Haan here, the same Haan the bot asks for on WhatsApp. */
 export function PendingHomes() {
   const w = useWords();
   const f = useCookFacts().data;
   const refresh = useRefreshCook();
-  const [hidden, setHidden] = useState<string[]>(() => JSON.parse(sessionStorage.getItem(DISMISSED) ?? "[]"));
+  const [hidden, setHidden] = useState<string[]>(readHidden);
   const [busy, setBusy] = useState(false);
   if (!f) return null;
-  const hide = (id: string) => {
-    const next = [...hidden, id];
-    sessionStorage.setItem(DISMISSED, JSON.stringify(next));
+  const keep = (next: string[]) => {
+    localStorage.setItem(DISMISSED, JSON.stringify(next));
     setHidden(next);
   };
+  const hide = (id: string) => keep([...hidden, id]);
+  const hiddenNow = f.pending.filter((p) => hidden.includes(p.household_id)).length;
   return (
     <>
       {f.pending
@@ -29,7 +37,7 @@ export function PendingHomes() {
         .map((p) => (
           <div className="card ask" key={p.household_id}>
             <p className="cook-lead">{w.t("added_you", { home: p.name })}</p>
-            <div className="row">
+            <div className="row two">
               <button
                 className="btn"
                 disabled={busy}
@@ -51,6 +59,14 @@ export function PendingHomes() {
             </div>
           </div>
         ))}
+      {hiddenNow > 0 && (
+        <div className="hidden-line">
+          <span>{w.t("hidden_n", { n: hiddenNow })}</span>
+          <button type="button" className="link" onClick={() => keep([])}>
+            {w.t("show_again")}
+          </button>
+        </div>
+      )}
     </>
   );
 }
@@ -62,17 +78,7 @@ export function MereGhar() {
   const today = ist(new Date()).date;
   return (
     <div className="page">
-      <div className="top">
-        <div className="stack tight">
-          <span className="small muted">{w.t("homes_count", { n: f.homes.length })}</span>
-          <h1>{w.t("tab_homes")}</h1>
-        </div>
-        <div className="right">
-          <Link className="back" to="/cook/settings" aria-label={w.t("settings")}>
-            <Icon name="settings" />
-          </Link>
-        </div>
-      </div>
+      <CookHead over={w.t("homes_count", { n: f.homes.length })} title={w.t("tab_homes")} gear />
       <PendingHomes />
       {f.homes.map((h) => {
         const leave = h.schedule.leave_dates.filter((d) => d >= today);
@@ -89,7 +95,7 @@ export function MereGhar() {
         );
       })}
       <div className="card flat">
-        <b>{w.t("add_home")}</b>
+        <h3>{w.t("add_home")}</h3>
         <span className="small muted">{w.t("add_home_how")}</span>
       </div>
       <CookNav />

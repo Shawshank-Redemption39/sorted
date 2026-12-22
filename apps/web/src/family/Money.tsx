@@ -3,8 +3,10 @@
 // She ticks "Mil gaya" in her Hisaab, and both sides see the same record. Each home sees
 // only its own line. Below it: what the home paid Zepto through Sorted.
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import QRCode from "qrcode";
 import { Chip, ErrorNote, Sheet, Top } from "../components/ui";
+import "./more.css";
 import { useFacts } from "../lib/data";
 import { ist, monthName, payDue, payNote, pronouns, rupeesText, upiLink, type HomeFacts, type PayMonth } from "../lib/engines";
 import { useSession } from "../lib/session";
@@ -26,10 +28,15 @@ export function Money() {
 
   return (
     <div className="page">
-      <Top title="Money" />
-      <FoodWeek />
+      <Top back="/" title="Money" />
       {!f.cook ? (
-        <div className="note">Add your cook in Settings to keep the cook's pay here.</div>
+        <div className="card">
+          <h3>Keep your cook's pay here</h3>
+          <span className="small muted">Add your cook first. Then Sorted keeps each month's pay, reminds you on the 1st, and your cook ticks it when the money arrives.</span>
+          <Link className="btn sm" to="/settings/cook" style={{ alignSelf: "flex-start" }}>
+            Add your cook
+          </Link>
+        </div>
       ) : (
         <>
           <div className="section-title">{cook}'s pay</div>
@@ -49,7 +56,7 @@ export function Money() {
                 <>
                   {due.remind && (
                     <div className="pay-banner">
-                      <b>1 {monthName(nextMonthOf(due.month.month))}:</b> time to pay {cook} for {monthName(due.month.month)}.
+                      <b>{monthName(nextMonthOf(due.month.month))} 1:</b> time to pay {cook} for {monthName(due.month.month)}.
                     </div>
                   )}
                   <div className="card">
@@ -60,12 +67,21 @@ export function Money() {
                     <span className="small muted">
                       {due.month.days_worked} days cooked{due.month.leave_days ? ` · ${due.month.leave_days} day${due.month.leave_days > 1 ? "s" : ""} off` : ""}
                     </span>
+                    {due.early && (
+                      <span className="small muted">
+                        On {monthName(nextMonthOf(due.month.month))} 1, this shows how to pay {cook} and a button to mark it paid. Nothing to do until then.
+                      </span>
+                    )}
                   </div>
                   {!due.early && <PayPanel f={f} month={due.month} />}
                 </>
               ) : (
-                <div className="card">
-                  <span className="line go">✓ {cook} is paid up</span>
+                <div className="card approved">
+                  <span className="tick" aria-hidden="true">✓</span>
+                  <div className="stack tight">
+                    <h3>{cook} is paid up</h3>
+                    <span className="small muted">Sorted reminds you here on the 1st of next month.</span>
+                  </div>
                 </div>
               )}
               {history.length > 0 && (
@@ -104,6 +120,8 @@ export function Money() {
           <p className="small muted">Only your home's pay is shown here. Other homes {cook} cooks for are private. Sorted never holds the money.</p>
         </>
       )}
+
+      <FoodWeek />
 
       <GrocerySpend />
       <ErrorNote error={error} />

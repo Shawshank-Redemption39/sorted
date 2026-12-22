@@ -39,24 +39,33 @@ export function Leave() {
   if (sent)
     return (
       <div className="page no-nav">
-        <div className="hero">
-          <div className="logo">✓</div>
+        <div className="hero cook-done">
+          <div className="big-tick" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m5 12.5 4.5 4.5L19 7.5" />
+            </svg>
+          </div>
           <h2>{w.t("leave_sent")}</h2>
-          <p className="muted">
+          <p className="cook-lead strong">
             {w.dayTitle(date)} · {w.list(homes.map((h) => h.household.name))}
           </p>
+          <p className="muted">{w.t("leave_seen")}</p>
         </div>
-        <div style={{ flex: 1 }} />
-        <button className="btn" onClick={() => nav("/cook", { replace: true })}>
-          {w.t("tab_today")}
-        </button>
+        <div className="bottom-bar">
+          <button className="btn" onClick={() => nav("/cook", { replace: true })}>
+            {w.t("tab_today")}
+          </button>
+          <button className="btn secondary" onClick={() => nav("/cook/kal", { replace: true })}>
+            {w.t("tomorrow_menu")}
+          </button>
+        </div>
       </div>
     );
 
   return (
     <div className="page no-nav">
       <Top back="/cook/kal" title={w.t("leave_title")} />
-      <div className="section-title">{w.t("when")}</div>
+      <h3>{w.t("when")}</h3>
       <div className="row wrap">
         {days.map((d, i) => (
           <button key={d} type="button" className={`chip${d === date ? " on" : ""}`} aria-pressed={d === date} onClick={() => setDate(d)}>
@@ -64,7 +73,7 @@ export function Leave() {
           </button>
         ))}
       </div>
-      <div className="section-title">{w.t("where")}</div>
+      <h3>{w.t("where")}</h3>
       <div className="stack">
         {f.homes.map((h) => {
           const on = !off.includes(h.household.id);
