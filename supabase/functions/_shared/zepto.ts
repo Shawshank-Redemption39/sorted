@@ -574,7 +574,7 @@ export async function zeptoSweep(d: ZeptoDeps): Promise<{ filled: number; topped
       d.log?.("zepto sweep failed", h.household_id, h.kind, e instanceof Error ? e.message : e);
     }
   }
-  await d.rpc("zepto_srv_expire_orders", {});
+  // Asked first, dropped after: an order paid just before its 30 minutes ran out still counts as paid.
   for (const o of (await d.rpc<{ id: string; household_id: string; zepto_order_id: string }[]>("zepto_srv_orders_waiting", {})).slice(0, 10)) {
     try {
       await checkOrder(d, o);
@@ -583,5 +583,6 @@ export async function zeptoSweep(d: ZeptoDeps): Promise<{ filled: number; topped
       d.log?.("zepto order check failed", o.id, e instanceof Error ? e.message : e);
     }
   }
+  await d.rpc("zepto_srv_expire_orders", {});
   return out;
 }

@@ -100,6 +100,28 @@ describe("a list row the Zepto cart covers", () => {
     expect((await row("Oil")).in_cart).toBe(false);
   });
 
+  it("comes off the list whatever Zepto calls it: okra bought as bhindi or lady finger", async () => {
+    const put = (variant: string, name: string, extra = {}) => db.query("select public.zepto_srv_line_put($1, null, $2, 'Priya') as id", [sharma, JSON.stringify({ variant_id: variant, store_product_id: variant, product_name: name, price_paise: 2900, quantity: 1, ...extra })]);
+    for (const [n, name] of ["Bhindi 250 g", "Lady Finger (Local)"].entries()) {
+      const id = (await db.query("insert into public.shopping_items (household_id, item_id, name, source, status) values ($1, 'okra', 'Okra', 'cook', 'out') returning id", [sharma])).rows[0].id;
+      await put(`v-bhindi-${n}`, name);
+      const open = async () => (await facts()).list.find((r) => r.id === id) as any;
+      expect((await open()).in_cart).toBe(true);
+      const oid = (await db.query("select public.zepto_srv_order_placed($1, null, $2, 'awaiting_payment', 'CREATED', 2900, '[]', null) as id", [sharma, `Z-b${n}`])).rows[0].id;
+      expect((await open()).ordered).toBe(true);
+      await db.query("select public.zepto_srv_order_status($1, 'paid', 'SUCCESS')", [oid]);
+      expect((await open()).bought_at).toBeTruthy();
+    }
+  });
+
+  it("choosing a pack for a list row links it even when the pack was already in the cart", async () => {
+    const id = (await db.query("insert into public.shopping_items (household_id, name, source, status) values ($1, 'Something green', 'family', 'out') returning id", [sharma])).rows[0].id;
+    const line = { variant_id: "v-green", store_product_id: "v-green", product_name: "Palak 1 bunch", price_paise: 2000, quantity: 1 };
+    await db.query("select public.zepto_srv_line_put($1, null, $2, 'Priya')", [sharma, JSON.stringify(line)]);
+    await db.query("select public.zepto_srv_line_put($1, null, $2, 'Priya')", [sharma, JSON.stringify({ ...line, list_row: id })]);
+    expect(((await facts()).list.find((r) => r.id === id) as any).in_cart).toBe(true);
+  });
+
   it("another home sees none of it", async () => {
     expect((await facts(anil, mehta)).list).toEqual([]);
   });
