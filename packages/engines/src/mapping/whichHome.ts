@@ -38,10 +38,20 @@ function nameTokens(name: string): string[] {
 
 const plain = (s: string) => s.toLowerCase().normalize("NFC").replace(/\s+/g, " ").trim();
 
+/** Only the letters and numbers: "Test-3397", "Test – 3397" and "test3397" are all "test3397" (phones turn a dash into a long one). */
+const lettersOnly = (s: string) => plain(s).replace(/[^\p{L}\p{M}\p{N}]+/gu, "");
+const withoutGhar = (name: string) => plain(name).replace(/ (ghar|home|house|family)$/, "");
+
+/** Her whole message is this home's name, whatever the spaces and dashes. */
+function isSameName(message: string, name: string): boolean {
+  const said = lettersOnly(message);
+  return said.length >= 3 && (said === lettersOnly(name) || said === lettersOnly(withoutGhar(name)));
+}
+
 /** Her whole message is this home's name, letter for letter, with or without "ghar" (what the family's WhatsApp link types for her). */
 function isExactName(message: string, name: string): boolean {
   const said = plain(message);
-  return said === plain(name) || said === plain(name).replace(/ (ghar|home|house|family)$/, "");
+  return said === plain(name) || said === withoutGhar(name);
 }
 
 /**
@@ -108,7 +118,13 @@ export function nameSkeleton(word: string): string {
 export function whichHome(f: WhichHomeFacts): WhichHomeDecision {
   if (f.homes.length === 0) return { kind: "no_homes" };
 
-  // 1. A home named in the message ("Mehta ghar mein tamatar khatam", or "मेहता").
+  // 1. The whole message is a home's name. Several alike: the one spelled exactly so, or we ask.
+  const same = f.homes.filter((h) => isSameName(f.message, h.name));
+  const spelled = same.length > 1 ? same.filter((h) => isExactName(f.message, h.name)) : same;
+  if (spelled.length === 1) return { kind: "home", link_id: spelled[0]!.link_id, because: "named" };
+  if (same.length > 1) return askAbout(same, "same_name");
+
+  // Or a home named in the message ("Mehta ghar mein tamatar khatam", or "मेहता").
   const list = f.message.toLowerCase().split(/[\s,.:;!?'"()-]+/).filter(Boolean);
   const words = new Set(list);
   const hindi = /[\u0900-\u097f]/.test(f.message);
@@ -123,15 +139,12 @@ export function whichHome(f: WhichHomeFacts): WhichHomeDecision {
   const most = Math.max(0, ...matched.map((h) => nameTokens(h.name).length));
   const fullest = matched.filter((h) => nameTokens(h.name).length === most);
   const named = fullest.filter((h) => !saysMoreThan(f.message, h.name));
+  // "Test-3397" with one home called "Test home" and another "3397": each fits half of it, so we ask.
+  if (fullest.length > 1 && !named.length) return askAbout(fullest, "same_name");
   if (fullest.length && !named.length) return { kind: "unknown_name", said: f.message.trim() };
   if (named.length === 1) return { kind: "home", link_id: named[0]!.link_id, because: "named" };
-  // "Test 3397" and "test-3397" are the same words: the one written exactly as she wrote it, or we ask.
-  // Never the conversation before it: that would answer with another home's food.
-  if (named.length > 1) {
-    const exact = named.filter((h) => isExactName(f.message, h.name));
-    if (exact.length === 1) return { kind: "home", link_id: exact[0]!.link_id, because: "named" };
-    return askAbout(named, "same_name");
-  }
+  // Several fit equally well: never the conversation before it, that would answer with another home's food.
+  if (named.length > 1) return askAbout(named, "same_name");
 
   // 2. The conversation already open.
   if (f.openConversationLinkId && f.homes.some((h) => h.link_id === f.openConversationLinkId)) {
