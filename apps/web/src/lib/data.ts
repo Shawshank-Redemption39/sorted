@@ -55,8 +55,9 @@ export interface CatalogItem {
 }
 
 /** Sorted's dishes with their main ingredients, and every item (for typing your own dish or list). Loaded once. */
-const CATALOG_KEY = "sorted-catalog-v2";
-type Catalog = { dishes: DishOption[]; items: CatalogItem[] };
+const CATALOG_KEY = "sorted-catalog-v3";
+/** everyday: per dish, the masalas always at home (salt, turmeric, oil...), shown on the dish page but never checked or bought. */
+type Catalog = { dishes: DishOption[]; items: CatalogItem[]; everyday?: Record<string, string[]> };
 /** The copy saved on this phone last time, so Pick food opens with dishes at once. */
 function savedCatalog(): { data: Catalog; at: number } | undefined {
   try {
@@ -83,9 +84,11 @@ export function useCatalog() {
       ]);
       for (const r of [dishes, recipes, items]) if (r.error) throw r.error;
       const ings = new Map<string, Ingredient[]>();
+      const everyday: Record<string, string[]> = {};
       const flags = new Map<string, { diet: "veg" | "egg" | "nonveg"; jain_safe: boolean; has_onion_garlic: boolean }>();
       for (const r of (recipes.data ?? []) as any[]) {
         if (r.catalog_key !== r.dish_id) continue; // Sorted's main version only
+        everyday[r.dish_id] = (r.recipe_ingredients ?? []).filter((x: any) => x.items?.assumed_present).map((x: any) => x.items.name as string);
         flags.set(r.dish_id, { diet: r.diet, jain_safe: r.jain_safe, has_onion_garlic: r.has_onion_garlic });
         ings.set(
           r.dish_id,
@@ -107,7 +110,7 @@ export function useCatalog() {
         tags: d.tags ?? [],
         ...(flags.get(d.id) ?? { diet: "veg", jain_safe: false, has_onion_garlic: true }),
       }));
-      const catalog = { dishes: options, items: (items.data ?? []) as CatalogItem[] };
+      const catalog = { dishes: options, items: (items.data ?? []) as CatalogItem[], everyday };
       try {
         localStorage.setItem(CATALOG_KEY, JSON.stringify({ data: catalog, at: Date.now() }));
       } catch {

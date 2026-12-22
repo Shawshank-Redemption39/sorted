@@ -1,7 +1,7 @@
 // One dish in one meal: what it uses, leaving something out or adding something (this meal
 // only, or always for this home), what the cook will be told, and after the meal, how it was.
 // No photos anywhere: the dish is its name and its ingredients.
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Chip, ErrorNote, Top } from "../components/ui";
 import { useCatalog, useFacts } from "../lib/data";
@@ -12,6 +12,11 @@ import { amountText, type Plate } from "../lib/engines";
 import { RateDish, cookOf, useRun } from "./common";
 
 const keyOf = (i: { item_id: string | null; name: string }) => i.item_id ?? i.name.toLowerCase();
+const ROLES = [
+  ["main", "Main"],
+  ["garnish", "To garnish"],
+  ["masala", "Masalas and pastes"],
+] as const;
 const MADE = { less: "less than usual", same: "the usual amount", more: "more than usual" } as const;
 
 export function Dish() {
@@ -57,6 +62,9 @@ function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
     return l ? amountText(l) : "";
   };
   const fats = (full?.lines ?? []).filter((l) => l.role === "masala" && food?.items.get(l.item_id)?.shelf === "oils" || ["butter", "ghee"].includes(l.item_id) && l.role === "masala");
+  const fatsNames = new Set(fats.map((l) => l.name));
+  // Salt, turmeric and the like: part of the dish, always at home, never checked or bought.
+  const everyday = (d.dish_id ? catalog.data?.everyday?.[d.dish_id] ?? [] : []).filter((n) => !fatsNames.has(n));
   const locked = isLocked(m, now) || Boolean(m.cooked_at);
   const changed = out.join() !== startOut.join() || added.map(keyOf).join() !== startAdded.map(keyOf).join() || always !== !d.this_meal_only;
   const matches = useMemo(() => {
@@ -108,19 +116,28 @@ function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
 
       <div className="section-title">What it uses</div>
       <div className="card">
-        {base.map((i) => {
-          const isOut = out.includes(keyOf(i));
+        {ROLES.map(([role, title]) => {
+          const group = base.filter((i) => (i.role ?? "main") === role);
+          if (!group.length) return null;
           return (
-            <div key={keyOf(i)} className={`ingr${isOut ? " out" : ""}`}>
-              <span className="grow name">{i.name}</span>
-              <span className="amt">{amountOf(i)}</span>
-              {!locked && (
-                <button className="btn sm ghost" style={{ width: "auto" }} onClick={() => setOut(isOut ? out.filter((k) => k !== keyOf(i)) : [...out, keyOf(i)])}>
-                  {isOut ? "Add back" : "Leave out"}
-                </button>
-              )}
-              {locked && isOut && <span className="small muted">Left out</span>}
-            </div>
+            <Fragment key={role}>
+              {role !== "main" && <div className="ingr-group">{title}</div>}
+              {group.map((i) => {
+                const isOut = out.includes(keyOf(i));
+                return (
+                  <div key={keyOf(i)} className={`ingr${isOut ? " out" : ""}`}>
+                    <span className="grow name">{i.name}</span>
+                    <span className="amt">{amountOf(i)}</span>
+                    {!locked && (
+                      <button className="btn sm ghost" style={{ width: "auto" }} onClick={() => setOut(isOut ? out.filter((k) => k !== keyOf(i)) : [...out, keyOf(i)])}>
+                        {isOut ? "Add back" : "Leave out"}
+                      </button>
+                    )}
+                    {locked && isOut && <span className="small muted">Left out</span>}
+                  </div>
+                );
+              })}
+            </Fragment>
           );
         })}
         {added.map((i) => (
@@ -144,6 +161,14 @@ function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
             <span className="amt">{amountText(l)}</span>
           </div>
         ))}
+        {everyday.length > 0 && (
+          <div className="ingr everyday">
+            <span className="grow name">
+              <span className="small muted">Always at home: </span>
+              {everyday.join(", ")}
+            </span>
+          </div>
+        )}
         {!base.length && !added.length && <p className="muted small">No ingredient list for this dish yet.</p>}
         <span className="small muted">
           Amounts for {people} {people === 1 ? "person" : "people"}, estimated from {d.dish_id ? "Sorted's recipe" : "your list"}. Salt and everyday masalas are never on the shopping list.
