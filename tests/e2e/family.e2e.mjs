@@ -112,9 +112,6 @@ await page.waitForTimeout(600);
 await click("Thank Rekha");
 await page.waitForTimeout(600);
 await shot("week-notes-thanks");
-await click("Looks good");
-await page.waitForTimeout(800);
-await shot("week-approved");
 await page.goto(`${APP}/table`); // an old link to the Table lands on Week
 await page.waitForURL(/week/);
 

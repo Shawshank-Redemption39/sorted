@@ -1,14 +1,13 @@
-// Week: every meal of a Monday-to-Sunday week, and "Looks good" that anyone at home can tap.
+// Week: every meal of a Monday-to-Sunday week. Food is approved a day at a time, not here.
 // It can be minimised to one day, like Google Calendar: the strip of days stays, and a tap on it
 // picks the day shown. This phone remembers which way it was left.
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ErrorNote, Top } from "../components/ui";
 import { useFacts } from "../lib/data";
 import { addDays, dayLabel, isCookDay, ist, mealCard, mealsOfDay, shortDay, weekDays, weekStart, type HomeFacts } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { MealLine } from "./Home";
-import { FamilyNav, useRun } from "./common";
+import { FamilyNav } from "./common";
 import { AddDish, KitchenNotes, ThankCook } from "./WeekTogether";
 import "./week.css";
 
@@ -20,7 +19,6 @@ export function Week() {
   const { householdId } = useSession();
   const f = useFacts(householdId).data;
   const [params, setParams] = useSearchParams();
-  const { run, error, toast } = useRun();
   const [notesFor, setNotesFor] = useState<string | null>(null);
   const [small, setSmall] = useState(() => localStorage.getItem(SMALL_KEY) === "1");
   const [picked, setPicked] = useState<string | null>(null);
@@ -34,7 +32,6 @@ export function Week() {
   const thisWeek = weekStart(today);
   const start = params.get("w") === "next" ? addDays(thisWeek, 7) : thisWeek;
   const days = weekDays(start).filter((d) => d >= today && d <= addDays(today, AHEAD));
-  const approval = (f.approvals ?? []).find((a) => a.week_start === start);
   const cards = days.flatMap((d) => mealsOfDay(f, d).map((m) => mealCard(f, m, now)));
   const cooking = cards.filter((c) => c.state !== "no_cooking" && !/is off|on leave/.test(c.line));
   const planned = cooking.filter((c) => c.meal.dishes.length).length;
@@ -47,28 +44,6 @@ export function Week() {
     setPicked(null);
     setSmall(on);
   };
-  const approvalCard = (
-    <div className="card">
-      {approval ? (
-        <div className="row between">
-          <span className="line go">✓ {approval.by ?? "Someone"} said this week looks good</span>
-          <button className="link" onClick={() => run("approve_week", { p_household: f.household.id, p_week_start: start, p_on: false })}>
-            Undo
-          </button>
-        </div>
-      ) : (
-        <>
-          <h3>Does this week look good?</h3>
-          <span className="small muted">Anyone at home can say yes.</span>
-          <button className="btn" disabled={!planned} onClick={() => run("approve_week", { p_household: f.household.id, p_week_start: start }, "Week approved")}>
-            Looks good
-          </button>
-          {!planned && <span className="small muted center">Pick at least one meal this week first.</span>}
-        </>
-      )}
-      <ErrorNote error={error} />
-    </div>
-  );
 
   return (
     <div className="page">
@@ -129,10 +104,8 @@ export function Week() {
         <WeekDay key={d} f={f} date={d} today={today} onNotes={() => openNotes(d)} />
       ))}
       {!small && days.length < 7 && <p className="small muted center">Days further ahead open here as they come closer.</p>}
-      {approvalCard}
       <AddDish f={f} />
       <ThankCook f={f} />
-      {toast.node}
       <FamilyNav />
     </div>
   );

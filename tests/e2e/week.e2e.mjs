@@ -89,6 +89,7 @@ ok((await days.count()) === all, "every day is back");
 // Anyone adds a dish: straight in, on top of what is planned.
 const before = await dinner();
 ok((await priya.getByText("Suggestions from home").count()) === 0, "no suggestion step");
+ok((await priya.getByText("Looks good").count()) === 0, "no Looks good card");
 await btn(priya, "Add a dish").click();
 await priya.locator(".sheet input").fill("chole");
 await shot(priya, "add-a-dish", false);
