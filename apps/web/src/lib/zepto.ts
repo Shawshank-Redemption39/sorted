@@ -42,12 +42,19 @@ export async function zeptoTap<T = Record<string, unknown>>(household: string, a
 const SHELVES = (household: string) => `sorted.shelves.v1.${household}`;
 const KEEP = 12;
 type Kept = Record<string, { at: number; products: unknown[] }>;
+// Read from the phone's storage once: twelve full shelves are big, and Groceries asks on every letter typed.
+const keptNow = new Map<string, Kept>();
 const readKept = (household: string): Kept => {
-  try {
-    return JSON.parse(localStorage.getItem(SHELVES(household)) ?? "{}") as Kept;
-  } catch {
-    return {};
+  let kept = keptNow.get(household);
+  if (!kept) {
+    try {
+      kept = JSON.parse(localStorage.getItem(SHELVES(household)) ?? "{}") as Kept;
+    } catch {
+      kept = {};
+    }
+    keptNow.set(household, kept);
   }
+  return kept;
 };
 export function savedShelf<T>(household: string, q: string): { at: number; products: T[] } | undefined {
   return readKept(household)[q] as { at: number; products: T[] } | undefined;
@@ -55,8 +62,10 @@ export function savedShelf<T>(household: string, q: string): { at: number; produ
 export function saveShelf(household: string, q: string, products: unknown[]): void {
   const all = { ...readKept(household), [q]: { at: Date.now(), products } };
   const newest = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, KEEP);
+  const kept: Kept = Object.fromEntries(newest);
+  keptNow.set(household, kept);
   try {
-    localStorage.setItem(SHELVES(household), JSON.stringify(Object.fromEntries(newest)));
+    localStorage.setItem(SHELVES(household), JSON.stringify(kept));
   } catch {
     // The phone's storage is full: keep only this shelf.
     try {

@@ -20,7 +20,7 @@ export class McpError extends Error {
 export class McpSession {
   private id = 0;
   private session: string | null = null;
-  private started = false;
+  private starting: Promise<void> | null = null;
   private toolList: McpTool[] | null = null;
 
   constructor(private readonly url: string, private readonly accessToken: string, private readonly f: Fetch = fetch) {}
@@ -64,17 +64,32 @@ export class McpSession {
     return msg.result;
   }
 
-  private async start(): Promise<void> {
-    if (this.started) return;
+  /** Say hello once, however many questions arrive together while the conversation opens. */
+  private start(): Promise<void> {
+    if (!this.starting) {
+      const hello = this.hello();
+      this.starting = hello;
+      hello.catch(() => {
+        if (this.starting === hello) this.starting = null; // the next question tries again
+      });
+    }
+    return this.starting;
+  }
+
+  private async hello(): Promise<void> {
     await this.post({ jsonrpc: "2.0", id: ++this.id, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "Sorted", version: "1.0" } } }, true);
     await this.post({ jsonrpc: "2.0", method: "notifications/initialized" }, false);
-    this.started = true;
+  }
+
+  /** Which conversation is open now. */
+  get current(): string | null {
+    return this.session;
   }
 
   /** Zepto has dropped this conversation: the next question opens a new one. */
   forget(): void {
     this.session = null;
-    this.started = false;
+    this.starting = null;
   }
 
   async tools(): Promise<McpTool[]> {

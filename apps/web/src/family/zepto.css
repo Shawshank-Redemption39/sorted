@@ -123,7 +123,11 @@ select.zp-chip { appearance: none; -webkit-appearance: none; padding-right: 14px
 .zp-search.big input { font-size: 16px; }
 /* Suggestions under the search box. They float over the page, so nothing below moves or resizes. */
 .zp-search.big { position: relative; z-index: 6; }
-.zp-clear { border: 0; background: var(--line); color: var(--ink); width: 28px; height: 28px; border-radius: 50%; font-size: 18px; line-height: 1; flex: none; cursor: pointer; display: grid; place-items: center; padding: 0; }
+/* The cross sits in a small soft circle, drawn so it is dead centre; the space a finger can tap is 44px. */
+.zp-clear { border: 0; background: none; color: var(--kesar); width: 44px; height: 44px; margin: 0 -10px 0 -4px; flex: none; cursor: pointer; display: grid; place-items: center; padding: 0; position: relative; }
+.zp-clear::before { content: ""; position: absolute; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--kesar) 13%, transparent); transition: background 0.15s; }
+.zp-clear:active::before { background: color-mix(in srgb, var(--kesar) 26%, transparent); }
+.zp-clear svg { position: relative; }
 /* A soft veil behind the suggestions, so the aisle chips and shelf do not peek around them. */
 .zp-veil { position: fixed; inset: 0; background: rgba(250, 244, 236, 0.78); z-index: 5; }
 .zp-hints { position: absolute; left: 0; right: 0; top: calc(100% + 8px); background: var(--card); border-radius: 20px; box-shadow: 0 14px 36px rgba(28, 22, 12, 0.18), inset 0 0 0 1px var(--line); overflow: hidden auto; max-height: min(60vh, 440px); display: flex; flex-direction: column; }

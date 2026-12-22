@@ -5,7 +5,7 @@
 // Zepto's connection has a search and nothing else, so an "aisle" is a search Sorted runs for you.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ErrorNote, Top, useToast } from "../components/ui";
 import { useCatalog, useFacts } from "../lib/data";
 import { kindOf, kindsFor, kindsForWord, nameWithKind, paiseText, type HomeFacts, type Kind, type ZeptoFacts, type ZeptoLine, type ZeptoProduct } from "../lib/engines";
@@ -55,6 +55,8 @@ const AISLES: [label: string, query: string][] = [
 const plain = (name: string) => name.replace(/ \(.*\)$/, "");
 /** What to search Zepto for, for a row of the list: its kind's words when the home chose one ("Chicken, boneless"). */
 const rowQuery = (r: { item_id: string | null; name: string }) => kindOf(r)?.q ?? plain(r.name).toLowerCase();
+/** Zepto reads "Paneer" and "paneer" the same, so one search serves both. */
+const asQuery = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
 const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 
 export function Groceries() {
@@ -92,6 +94,7 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
   const household = f.household.id;
   const { tap, error: tapError } = useTap(household);
   const refresh = useRefreshZepto();
+  const qc = useQueryClient();
   const toast = useToast();
   const { run, busy, error: runError } = useRun();
   const [typing, setTyping] = useState("");
@@ -104,7 +107,7 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
   const [picked, setPicked] = useState<string | null>(null);
   const box = useRef<HTMLFormElement>(null);
   useEffect(() => {
-    const t = setTimeout(() => setHint(typing.trim()), 300);
+    const t = setTimeout(() => setHint(asQuery(typing)), 300);
     return () => clearTimeout(t);
   }, [typing]);
   useEffect(() => {
@@ -131,12 +134,29 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
     const k = savedShelf<ShopProduct>(household, q);
     return k ? { initialData: k.products, initialDataUpdatedAt: k.at } : {};
   };
+  // Things on shelves this phone fetched in the last ten minutes that match every word typed: shown at once, while Zepto is asked.
+  const held = (q: string): ShopProduct[] => {
+    const ws = asQuery(q).split(" ").filter(Boolean);
+    if (!ws.length) return [];
+    const found = new Map<string, ShopProduct>();
+    for (const s of qc.getQueryCache().findAll({ queryKey: ["zepto-shop", household] })) {
+      if (Date.now() - s.state.dataUpdatedAt >= SHELF_FRESH) continue;
+      for (const p of (s.state.data as ShopProduct[] | undefined) ?? []) {
+        const name = ` ${p.name.toLowerCase()}`;
+        if (p.inStock && ws.every((w) => name.includes(` ${w}`))) found.set(p.variantId, p);
+      }
+    }
+    return [...found.values()];
+  };
   // What the home bought before: the first shelf, and what marks "You buy this" on every other one.
   const past = useQuery({ queryKey: ["zepto-shop", household, ""], staleTime: SHELF_FRESH, queryFn: ask(""), ...kept("") });
   // The shelf on screen stays while the next one loads, so nothing blanks between aisles.
-  const shelf = useQuery({ queryKey: ["zepto-shop", household, term.q], staleTime: SHELF_FRESH, placeholderData: keepPreviousData, queryFn: ask(term.q), ...kept(term.q) });
+  const shelf = useQuery({ queryKey: ["zepto-shop", household, term.q], staleTime: SHELF_FRESH, placeholderData: (prev: ShopProduct[] | undefined) => {
+      const have = held(term.q);
+      return have.length ? have : prev;
+    }, queryFn: ask(term.q), ...kept(term.q) });
   // The same search the shelf runs, so tapping a suggestion shows its shelf at once.
-  const suggest = useQuery({ queryKey: ["zepto-shop", household, hint], staleTime: 10 * 60_000, enabled: open && hint.length >= 2, queryFn: ask(hint) });
+  const suggest = useQuery({ queryKey: ["zepto-shop", household, hint], staleTime: 10 * 60_000, enabled: open && hint.length >= 2, queryFn: ask(hint), ...kept(hint) });
   // A home that has bought nothing through Zepto yet starts in the vegetable aisle.
   useEffect(() => {
     if (term.q === "" && past.data && past.data.length === 0) setTerm({ label: AISLES[1]![0], q: AISLES[1]![1] });
@@ -211,12 +231,14 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
 
   // ---- The next shelves, fetched ahead: once the first shelf is up, the aisles and the list's things
   // come five to a trip to Zepto, so tapping one shows it at once. Shelves still fresh are skipped. ----
-  const qc = useQueryClient();
   const ahead = useRef(false);
   useEffect(() => {
     if (ahead.current || !shelf.isSuccess || shelf.isPlaceholderData || shelf.isFetching) return;
     ahead.current = true;
     const fresh = (q: string) => {
+      const k = savedShelf<ShopProduct>(household, q);
+      // A shelf this phone kept under ten minutes ago needs no new trip.
+      if (k && Date.now() - k.at < SHELF_FRESH && !qc.getQueryState(["zepto-shop", household, q])) qc.setQueryData(["zepto-shop", household, q], k.products, { updatedAt: k.at });
       const st = qc.getQueryState(["zepto-shop", household, q]);
       return st?.data !== undefined && Date.now() - st.dataUpdatedAt < SHELF_FRESH;
     };
@@ -235,17 +257,18 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
   }, [shelf.isSuccess, shelf.isPlaceholderData, shelf.isFetching]);
 
   const search = () => {
-    const q = typing.trim();
+    const label = typing.trim();
+    const q = asQuery(label);
     setOpen(false);
     setPicked(null);
     if (q.length < 2) return;
     const k = kindsForWord(q, catalog.data?.items ?? []);
-    setTerm({ label: q, q, ...(k ? { base: { itemId: k.itemId, name: catalog.data?.items.find((i) => i.id === k.itemId)?.name ?? cap(q) } } : {}) });
+    setTerm({ label, q, ...(k ? { base: { itemId: k.itemId, name: catalog.data?.items.find((i) => i.id === k.itemId)?.name ?? cap(q) } } : {}) });
   };
   const pick = (p: ShopProduct) => {
     setOpen(false);
     setPicked(p.variantId);
-    setTerm({ label: p.name, q: hint });
+    setTerm({ label: p.name, q: asQuery(typing) });
     (document.activeElement as HTMLElement | null)?.blur();
   };
   // Words Sorted already knows ("milk", "tomato") show the instant a letter is typed; tapping one is the search.
@@ -264,7 +287,7 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
     setPicked(null);
     setTyping(name);
     const k = kindsForWord(name, items);
-    setTerm({ label: name, q: name.toLowerCase(), ...(k ? { base: { itemId: k.itemId, name } } : {}) });
+    setTerm({ label: name, q: asQuery(name), ...(k ? { base: { itemId: k.itemId, name } } : {}) });
     (document.activeElement as HTMLElement | null)?.blur();
   };
   // "Chicken" has kinds (boneless, curry cut…): they show in the dropdown under it, and above the shelf.
@@ -283,8 +306,17 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
   };
   const shelfKinds = term.base ? kindsFor(term.base.itemId) : null;
   const shownKind = shelfKinds?.kinds.find((k) => k.q === term.q) ?? null;
-  const waitingHint = typing.trim() !== hint || suggest.isPending;
-  const hints = (suggest.data ?? []).filter((p) => p.inStock).slice(0, 6);
+  const waitingHint = asQuery(typing) !== hint || suggest.isPending;
+  const hints = (waitingHint ? (open ? held(typing) : []) : (suggest.data ?? []).filter((p) => p.inStock)).slice(0, 6);
+  // The word Sorted knows for what is being typed ("pane" -> Paneer) is asked for too, so tapping it finds its shelf ready.
+  // It goes out while the person is still typing, not after they stop.
+  const typed = asQuery(typing);
+  const next = typed.length >= 4 && asQuery(words[0] ?? "").startsWith(typed) ? asQuery(words[0]!) : "";
+  useEffect(() => {
+    if (!open || !next) return;
+    void qc.prefetchQuery({ queryKey: ["zepto-shop", household, next], staleTime: SHELF_FRESH, queryFn: ask(next) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, next, household]);
   const kindRows = typedKinds ? typedKinds.kinds.kinds.slice(0, 4) : [];
   const room = Math.max(2, 6 - words.length - kindRows.length);
 
@@ -366,7 +398,9 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
               setOpen(false);
             }}
           >
-            ×
+            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" aria-hidden="true">
+              <path d="M5 5l14 14M19 5 5 19" />
+            </svg>
           </button>
         )}
         {open && typing.trim().length >= 2 && (
@@ -398,12 +432,12 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
                 ))}
               </>
             )}
-            {waitingHint ? (
+            {waitingHint && hints.length === 0 ? (
               <span className="zp-hint none">Looking on Zepto…</span>
-            ) : suggest.error ? (
+            ) : !waitingHint && suggest.error ? (
               <span className="zp-hint none">{friendlyError(suggest.error)}</span>
             ) : hints.length === 0 ? (
-              <span className="zp-hint none">Zepto has nothing for "{hint}" near you.</span>
+              <span className="zp-hint none">Zepto has nothing for "{typing.trim()}" near you.</span>
             ) : (
               <>
                 {hints.slice(0, room).map((p, n) => (
@@ -418,9 +452,13 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
                     </button>
                   </div>
                 ))}
-                <button type="submit" className="zp-hint all">
-                  See everything for "{hint}"
-                </button>
+                {waitingHint ? (
+                  <span className="zp-hint none">Looking for more on Zepto…</span>
+                ) : (
+                  <button type="submit" className="zp-hint all">
+                    See everything for "{typing.trim()}"
+                  </button>
+                )}
               </>
             )}
           </div>

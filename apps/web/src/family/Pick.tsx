@@ -1,10 +1,10 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Chip, ErrorNote, Icon, Sheet, Stepper, Top } from "../components/ui";
 import { rpc, useCatalog, useFacts, useHomeDishes, useRefreshFacts, type CatalogItem, type DishOption } from "../lib/data";
 import { addDays, checkDeadline, dayLabel, dayName, homeSummary, ist, isCookDay, isLocked, mealsOfDay, normalizeName, notesFor, planDays, pronouns, shortDay, whenLabel, type HomeFacts, type Meal, type NoCooking } from "../lib/engines";
 import { useSession } from "../lib/session";
-import { capital, isNotAgain, useRun } from "./common";
+import { capital, isNotAgain } from "./common";
 import { Plate } from "../components/Plate";
 import { plateFor, rupees, useFood } from "../lib/food";
 import { friendlyError } from "../lib/supabase";
@@ -77,9 +77,10 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
     return list.slice(0, q ? 60 : 200);
   }, [all, search, meal]);
 
-  const notes = notesFor(f, date, meal);
-  // The database works this out once the meal exists; before that, the same sum here.
-  const people = row?.people ?? Math.max(1, f.household.eaters - notes.filter((n) => n.kind === "out").length + notes.filter((n) => n.kind === "guest").reduce((n, x) => n + x.count, 0));
+  const who = useWho(f, date, meal);
+  const notes = who.notes;
+  // The database works this out once the meal exists; before that, or while a tap is still being saved, the same sum here.
+  const people = (who.saving ? undefined : row?.people) ?? Math.max(1, f.household.eaters - notes.filter((n) => n.kind === "out").length + notes.filter((n) => n.kind === "guest").reduce((n, x) => n + x.count, 0));
   /** "For 4 · about ₹180 · 480 kcal a plate", only when Sorted has the numbers for this dish. */
   const facts = (d: DishOption) => {
     if (!food) return null;
@@ -200,7 +201,7 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
             </div>
           </div>
 
-          <Eating f={f} date={date} meal={meal} people={people} spice={spice} setSpice={setSpice} when={date === today ? "today" : dayLabel(date, today)} cook={cook} />
+          <Eating f={f} who={who} people={people} spice={spice} setSpice={setSpice} when={date === today ? "today" : dayLabel(date, today)} cook={cook} />
           <div className="card staples">
             <span className="label">Everyday staples, one tap</span>
             <div className="chips">
@@ -218,7 +219,7 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
               <h3>
                 {dayLabel(date, today)} {meal}
               </h3>
-              <span className="small muted">{row?.people ?? f.household.eaters} people</span>
+              <span className="small muted">{people} people</span>
             </div>
             {chosen.length ? (
               <div className="picked">
@@ -314,16 +315,53 @@ function Chillies({ heat }: { heat: number }) {
   );
 }
 
+/**
+ * Who eats this meal, as tapped. A tap shows at once and is saved behind it, one at a time, so the
+ * person never waits for it; if it can't be saved it goes back to how it was and says why.
+ */
+function useWho(f: HomeFacts, date: string, meal: Meal) {
+  const refresh = useRefreshFacts();
+  const [error, setError] = useState<string | null>(null);
+  const [wish, setWish] = useState<Record<string, number>>({}); // "guest" -> how many; a member's id -> 1 out, 0 eating
+  const wishRef = useRef(wish);
+  const line = useRef<Promise<void>>(Promise.resolve());
+  const show = (w: Record<string, number>) => {
+    wishRef.current = w;
+    setWish(w);
+  };
+  const me = f.me?.id ?? null;
+  const set = (key: string, value: number) => {
+    setError(null);
+    show({ ...wishRef.current, [key]: value });
+    line.current = line.current.then(async () => {
+      if (wishRef.current[key] !== value) return; // a newer tap on the same thing has taken over
+      const args = { p_household: f.household.id, p_date: date, p_meal: meal };
+      try {
+        if (key === "guest") await rpc("set_meal_note", { ...args, p_kind: "guest", p_count: value });
+        else await rpc("set_member_out", { ...args, p_member: key, p_out: value === 1 });
+        await refresh();
+      } catch (e) {
+        setError(friendlyError(e));
+      }
+      if (wishRef.current[key] === value) {
+        const { [key]: _saved, ...rest } = wishRef.current;
+        show(rest);
+      }
+    });
+  };
+  const notes = notesFor(f, date, meal).filter((n) => !(n.kind === "out" && n.member_id && n.member_id in wish) && !(n.kind === "guest" && n.member_id === me && "guest" in wish));
+  for (const [key, value] of Object.entries(wish)) if (value > 0) notes.push({ id: `saving:${key}`, date, meal, kind: key === "guest" ? "guest" : "out", count: value, member_id: key === "guest" ? me : key, by: null });
+  return { notes, set, error, saving: Object.keys(wish).length > 0 };
+}
+
 /** "Cooking for 4": tap a family member off for this meal, add guests, choose how spicy. */
-function Eating({ f, date, meal, people, spice, setSpice, when, cook }: { f: HomeFacts; date: string; meal: Meal; people: number; spice: Spice | null; setSpice: (s: Spice) => void; when: string; cook: string }) {
-  const { run, error, busy } = useRun();
-  const notes = notesFor(f, date, meal);
+function Eating({ f, who, people, spice, setSpice, when, cook }: { f: HomeFacts; who: ReturnType<typeof useWho>; people: number; spice: Spice | null; setSpice: (s: Spice) => void; when: string; cook: string }) {
+  const { notes, set, error } = who;
   const out = new Set(notes.filter((n) => n.kind === "out").map((n) => n.member_id));
   const guests = notes.find((n) => n.kind === "guest" && n.member_id === f.me?.id)?.count ?? 0;
   const members = f.members ?? [];
   const others = Math.max(0, f.household.eaters - members.length);
   const outNames = members.filter((m) => out.has(m.id)).map((m) => m.name);
-  const args = { p_household: f.household.id, p_date: date, p_meal: meal };
   return (
     <div className="card eating">
       <div className="row between">
@@ -337,7 +375,7 @@ function Eating({ f, date, meal, people, spice, setSpice, when, cook }: { f: Hom
         </div>
         <div className="row guests">
           <span className="label">Guests</span>
-          <Stepper value={guests} min={0} max={10} onChange={(n) => !busy && run("set_meal_note", { ...args, p_kind: "guest", p_count: n })} />
+          <Stepper value={guests} min={0} max={10} onChange={(n) => set("guest", n)} />
         </div>
       </div>
       {members.length > 0 && (
@@ -345,7 +383,7 @@ function Eating({ f, date, meal, people, spice, setSpice, when, cook }: { f: Hom
           {members.map((m) => {
             const off = out.has(m.id);
             return (
-              <button key={m.id} className={`person${off ? " off" : ""}`} aria-pressed={!off} disabled={busy} onClick={() => run("set_member_out", { ...args, p_member: m.id, p_out: !off })}>
+              <button key={m.id} className={`person${off ? " off" : ""}`} aria-pressed={!off} onClick={() => set(m.id, off ? 0 : 1)}>
                 <span className="avatar">{m.name[0]?.toUpperCase()}</span>
                 <span className="stack tight">
                   <span className="pname">{m.name}</span>

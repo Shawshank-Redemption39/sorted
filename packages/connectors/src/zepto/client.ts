@@ -364,29 +364,39 @@ export function readPaymentStatus(data: unknown, said: string): string {
 // ---------- Asking ----------
 
 export class Zepto {
-  private selected = false;
+  private selecting: Promise<void> | null = null;
   constructor(private readonly mcp: McpSession, private readonly deviceId: string, private readonly addressId: string | null) {}
 
   /** Ask Zepto one thing. If Zepto has forgotten the conversation (it does after a while), start a new one and ask once more. */
   private async ask(tool: string, args: Record<string, unknown>, atStore = true): Promise<{ data: unknown; text: string }> {
     for (let again = false; ; again = true) {
+      let talk = this.mcp.current;
       try {
         if (atStore) await this.atAddress();
+        talk = this.mcp.current;
         return await this.mcp.call(tool, args);
       } catch (e) {
         if (again || !(e instanceof McpError) || (e.status !== 400 && e.status !== 404)) throw e;
-        this.mcp.forget();
-        this.selected = false;
+        // Questions asked together fail together: only the first one starts over, the rest use its new conversation.
+        if (this.mcp.current === talk) {
+          this.mcp.forget();
+          this.selecting = null;
+        }
       }
     }
   }
 
   /** Zepto shows prices for one store: the one that serves the chosen address. Each new conversation says which. */
   private async atAddress(): Promise<void> {
-    if (this.selected) return;
     if (!this.addressId) throw new McpError("Choose a delivery address first");
-    await this.mcp.call("select_saved_address", { addressId: this.addressId });
-    this.selected = true;
+    if (!this.selecting) {
+      const choosing = this.mcp.call("select_saved_address", { addressId: this.addressId }).then(() => {});
+      this.selecting = choosing;
+      choosing.catch(() => {
+        if (this.selecting === choosing) this.selecting = null;
+      });
+    }
+    await this.selecting;
   }
 
   async addresses(): Promise<ZeptoAddress[]> {
