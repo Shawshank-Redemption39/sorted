@@ -44,3 +44,12 @@ clock, so the database and `dev:stack` run under libfaketime; the steps are at t
 ```
 node tests/e2e/journey.e2e.mjs      # -> build/e2e-shots/journey/journey.mp4 and stills
 ```
+
+## Where the app opens
+
+`open-on-home.e2e.mjs` checks that the app opens on Today after setup and after signing back in, wherever
+the person was when they signed out, and that a reload never moves them to another page.
+
+```
+node tests/e2e/open-on-home.e2e.mjs
+```
