@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef } from "react";
 import { FirstPrompts } from "./FirstPrompts";
 import { CookAsks } from "./CookAsks";
+import { JoinAsks } from "./JoinAsks";
 import { ApproveFood } from "./ApproveFood";
 import { Link } from "react-router-dom";
 import { Icon, useToast } from "../components/ui";
@@ -77,6 +78,8 @@ export function Home() {
         <span className="kicker">{ist(now).date === s.next.date ? "Today" : "Next up"}</span>
         <h1 className="big">{marked(s.headline)}</h1>
       </div>
+
+      <JoinAsks f={f} />
 
       <FirstPrompts f={f} />
 

@@ -226,14 +226,47 @@ function GuideCard({ onOpen }: { onOpen: () => void }) {
   );
 }
 
+// ---------- A sign-in left halfway ----------
+// The phone may reload Sorted while the person is on Zepto's page. The step they were on is kept, so they
+// come back to it: starting again would cancel the sign-in whose address they have just copied. The server
+// takes an address for 10 minutes, so it is kept no longer than that.
+const SIGNIN = "sorted-zepto-signin";
+const SIGNIN_MS = 10 * 60_000;
+type SignInStep = { household: string; url: string; opened: boolean; at: number };
+function keptSignIn(household: string): SignInStep | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(SIGNIN) ?? "null") as SignInStep | null;
+    return s && s.household === household && Date.now() - s.at < SIGNIN_MS ? s : null;
+  } catch {
+    return null;
+  }
+}
+function keepSignIn(s: SignInStep | null) {
+  try {
+    if (s) localStorage.setItem(SIGNIN, JSON.stringify(s));
+    else localStorage.removeItem(SIGNIN);
+  } catch {
+    /* a phone that can't remember starts again after a reload */
+  }
+}
+
 export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: ZeptoFacts; failed: boolean; onBack: () => void; onDone: () => void }) {
   const { tap, busy, error } = useTap(f.household.id);
-  const [paste, setPaste] = useState<string | null>(null); // Zepto's sign-in page, when the address has to be pasted back
+  // The sign-in under way, when the address has to be pasted back: Zepto's page, and whether they have
+  // tapped through to it. Every change is kept on the phone too.
+  const [signIn, setSignInNow] = useState<SignInStep | null>(() => keptSignIn(f.household.id));
+  const setSignIn = (s: SignInStep | null) => {
+    keepSignIn(s);
+    setSignInNow(s);
+  };
   const [pasted, setPasted] = useState("");
-  const [opened, setOpened] = useState(false); // they have tapped through to Zepto's page
   const [pasteHelp, setPasteHelp] = useState(false);
   // The guide: null is closed, a number is the second it plays from. First visit: it opens by itself.
-  const [guide, setGuide] = useState<number | null>(() => (seenGuide() || z.needs_signin ? null : 0));
+  const [guide, setGuide] = useState<number | null>(() => (seenGuide() || z.needs_signin || signIn ? null : 0));
+  // This sign-in can't be finished any more (too old, or already used): back to the Connect button the words name.
+  useEffect(() => {
+    if (error?.includes("Tap Connect Zepto")) setSignIn(null);
+  }, [error]);
   const closeGuide = () => {
     try {
       localStorage.setItem(GUIDE_SEEN, "1");
@@ -246,11 +279,15 @@ export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: Zep
     const r = await tap<{ url: string; paste: boolean }>("start");
     if (!r) return;
     // The steps come first, on their own screen; Zepto opens when the person taps step 1, not by itself.
-    if (r.paste) setPaste(r.url);
+    if (r.paste) setSignIn({ household: f.household.id, url: r.url, opened: false, at: Date.now() });
     else location.href = r.url;
   };
+  const done = () => {
+    keepSignIn(null);
+    onDone();
+  };
   const finish = async () => {
-    if (await tap("finish", { url: pasted })) onDone();
+    if (await tap("finish", { url: pasted })) done();
   };
   const pasteNow = async () => {
     setPasteHelp(false);
@@ -262,16 +299,17 @@ export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: Zep
     }
     if (/[?&]code=/.test(text) && /[?&]state=/.test(text)) {
       setPasted(text);
-      if (await tap("finish", { url: text })) onDone();
+      if (await tap("finish", { url: text })) done();
     } else setPasteHelp(true);
   };
-  if (paste) {
-    const link = signInLink(paste);
+  if (signIn) {
+    const { opened } = signIn;
+    const link = signInLink(signIn.url);
     // One step on the screen at a time: first open Zepto, then paste. The paste box shows only when the
     // one-tap paste didn't work, so the screen never carries a box and two buttons nobody needs yet.
     return (
       <>
-        <ZTop title="Connect Zepto" onBack={() => (opened ? setOpened(false) : setPaste(null))} />
+        <ZTop title="Connect Zepto" onBack={() => setSignIn(opened ? { ...signIn, opened: false } : null)} />
         <p className="zp-sub" style={{ margin: "0 4px" }}>
           Step {opened ? 2 : 1} of 3
         </p>
@@ -285,7 +323,7 @@ export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: Zep
               <span className="zp-sub">
                 {link.outside ? `Zepto's own page opens in ${link.browser}, outside Sorted.` : "Zepto's own page opens in a new tab."} Enter your phone number and the OTP.
               </span>
-              <a className="zp-btn" href={link.href} {...(link.outside ? {} : { target: "_blank", rel: "noopener noreferrer" })} onClick={() => setOpened(true)}>
+              <a className="zp-btn" href={link.href} {...(link.outside ? {} : { target: "_blank", rel: "noopener noreferrer" })} onClick={() => setSignIn({ ...signIn, opened: true })}>
                 Open Zepto sign-in
               </a>
             </div>

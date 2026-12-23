@@ -1,3 +1,4 @@
+import { JoinAsks } from "./JoinAsks";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Chip, ErrorNote, Sheet, Top, useToast } from "../components/ui";
@@ -89,20 +90,7 @@ export function Settings() {
         )}
       </div>
 
-      {isAdmin &&
-        waiting.map((p) => (
-          <div key={p.id} className="card ask">
-            <h3>{p.username} wants to join</h3>
-            <div className="row">
-              <button className="btn sm" onClick={() => run("approve_member", { p_member_id: p.id }, `${p.username} is in`)}>
-                Let in
-              </button>
-              <button className="btn sm ghost" onClick={() => run("remove_member", { p_member_id: p.id }, `${p.username} declined`)}>
-                Decline
-              </button>
-            </div>
-          </div>
-        ))}
+      <JoinAsks f={f} />
 
       <div className="section-title">People in {f.household.name}</div>
       <div className="card flat">
