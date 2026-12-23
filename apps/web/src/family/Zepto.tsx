@@ -168,12 +168,80 @@ export function signInLink(url: string, nav: { userAgent: string; standalone?: b
   return { href: url, outside: false, browser: "your browser" };
 }
 
+// ---------- The guide ----------
+// A 25-second film of the whole connect, as it looks on an iPhone. It opens by itself the first
+// time someone not yet connected lands here; after that it is a small card they can tap. The
+// film loads only when it is opened, so this screen stays as light as before.
+const GUIDE_SEEN = "sorted-zepto-guide-seen";
+const GUIDE_COPY_AT = 12.4; // where "copy the address" starts
+const guideFile = (name: string) => `${import.meta.env.BASE_URL}${name}`;
+function seenGuide(): boolean {
+  try {
+    return localStorage.getItem(GUIDE_SEEN) === "1";
+  } catch {
+    return true; // a phone that can't remember never gets the popup twice
+  }
+}
+
+function GuideFilm({ from, onClose, action }: { from: number; onClose: () => void; action?: ReactNode }) {
+  return (
+    <div className="zp-guide" role="dialog" aria-label="How connecting Zepto works" onClick={onClose}>
+      <button className="zp-guide-x" aria-label="Close" onClick={onClose}>
+        ✕
+      </button>
+      <video
+        src={guideFile("zepto-guide.mp4")}
+        poster={guideFile("zepto-guide.jpg")}
+        autoPlay
+        muted
+        playsInline
+        controls
+        onClick={(e) => e.stopPropagation()}
+        onLoadedMetadata={(e) => {
+          if (from > 0) e.currentTarget.currentTime = from;
+        }}
+      />
+      <div onClick={(e) => e.stopPropagation()} style={{ width: "100%" }}>
+        {action ?? (
+          <button className="zp-btn" onClick={onClose}>
+            Got it
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function GuideCard({ onOpen }: { onOpen: () => void }) {
+  return (
+    <button className="zp-guide-card" onClick={onOpen}>
+      <span className="thumb" style={{ backgroundImage: `url(${guideFile("zepto-guide.jpg")})` }}>
+        <span className="play">▶</span>
+      </span>
+      <span>
+        <strong>See how it works</strong>
+        <span className="zp-sub">25 seconds. It looks tricky, but it's a few simple taps.</span>
+      </span>
+    </button>
+  );
+}
+
 export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: ZeptoFacts; failed: boolean; onBack: () => void; onDone: () => void }) {
   const { tap, busy, error } = useTap(f.household.id);
   const [paste, setPaste] = useState<string | null>(null); // Zepto's sign-in page, when the address has to be pasted back
   const [pasted, setPasted] = useState("");
   const [opened, setOpened] = useState(false); // they have tapped through to Zepto's page
   const [pasteHelp, setPasteHelp] = useState(false);
+  // The guide: null is closed, a number is the second it plays from. First visit: it opens by itself.
+  const [guide, setGuide] = useState<number | null>(() => (seenGuide() || z.needs_signin ? null : 0));
+  const closeGuide = () => {
+    try {
+      localStorage.setItem(GUIDE_SEEN, "1");
+    } catch {
+      /* it just opens again next time */
+    }
+    setGuide(null);
+  };
   const start = async () => {
     const r = await tap<{ url: string; paste: boolean }>("start");
     if (!r) return;
@@ -207,6 +275,8 @@ export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: Zep
         <p className="zp-sub" style={{ margin: "0 4px" }}>
           Step {opened ? 2 : 1} of 3
         </p>
+        {!opened && <GuideCard onOpen={() => setGuide(0)} />}
+        {guide !== null && <GuideFilm from={guide} onClose={closeGuide} />}
         {!opened ? (
           <div className="zp-step now">
             <span className="num">1</span>
@@ -226,6 +296,9 @@ export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: Zep
             <div className="body">
               <strong>Copy the page address, then paste it here</strong>
               <span className="zp-sub">After the OTP, Zepto ends on a page that says it can't load. That's expected. Copy that page's address from the top of the browser, come back, and tap below.</span>
+              <button className="zp-link" style={{ background: "none", border: 0, padding: 0, font: "inherit", cursor: "pointer", textAlign: "left" }} onClick={() => setGuide(GUIDE_COPY_AT)}>
+                ▶ Watch how (10 seconds)
+              </button>
               <button className="zp-btn" disabled={busy !== null} onClick={pasteNow}>
                 {busy === "finish" ? "Connecting…" : "Paste and connect"}
               </button>
@@ -267,6 +340,25 @@ export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: Zep
         {z.needs_signin ? "Zepto needs you to sign in again" : "Order what's missing in one tap"}
       </h2>
       {failed && <div className="error">Zepto's sign-in didn't finish. Try once more.</div>}
+      <GuideCard onOpen={() => setGuide(0)} />
+      {guide !== null && (
+        <GuideFilm
+          from={guide}
+          onClose={closeGuide}
+          action={
+            <button
+              className="zp-btn"
+              disabled={busy !== null}
+              onClick={() => {
+                closeGuide();
+                void start();
+              }}
+            >
+              Got it, {z.needs_signin ? "sign in to Zepto" : "connect Zepto"}
+            </button>
+          }
+        />
+      )}
       <div className="zp-card pad" style={{ gap: 14 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <span className="zp-logo">z</span>
