@@ -8,16 +8,13 @@ import { SORTED_WHATSAPP, shortHomeName } from "./Tour";
 import { useSession } from "../lib/session";
 import { dishMatches } from "./Pick";
 import { friendlyError } from "../lib/supabase";
-import { CookSees, CookVisit, DishesPlan, SetupStory, WhyTwoDays, storySeen } from "./Story";
+import { CookSees, CookVisit, DishesPlan, WhyTwoDays } from "./Story";
 
 export function Setup() {
   const { step } = useParams();
   const { householdId } = useSession();
   const facts = useFacts(householdId);
-  const [story, setStory] = useState(() => !storySeen());
   if (!facts.data) return null;
-  // The story comes once, before the first step, for the person setting the home up.
-  if (story && (!step || step === "1") && facts.data.household.setup_step <= 1) return <SetupStory onDone={() => setStory(false)} />;
   if (step === "taste") return <StepTaste facts={facts.data} />;
   if (step === "dishes") return <StepDishes facts={facts.data} />;
   if (step === "link") return <StepLink facts={facts.data} />;

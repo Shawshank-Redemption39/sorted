@@ -222,6 +222,7 @@ await full("", "Sorted: what a home does after setup", ["Priya runs the Sharma h
 await page.evaluate(() => document.getElementById("full").classList.remove("hide"));
 await go("/");
 const f = () => frame();
+await app.getByRole("button", { name: "Skip" }).click(); // the opening story
 await app.getByText("Set up my home").click();
 await app.locator("#home").fill("Sharma ghar");
 await app.locator("#name").fill("Priya");

@@ -5,10 +5,16 @@ import { rpc } from "../lib/data";
 import { formatHouseCode, normalizeHouseCode, normalizeUsername } from "../lib/engines";
 import { rememberHomeName, useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
+import { SetupStory, storySeen } from "./Story";
 
 export function Welcome() {
+  const nav = useNavigate();
   const [params] = useSearchParams();
   const code = params.get("code");
+  // A new person sees the story first, once, and then adds their home. Skip shows every way in
+  // (set up, join, cook). Someone opening a family invite goes straight to joining.
+  const [story, setStory] = useState(() => !code && !storySeen());
+  if (story) return <SetupStory onDone={() => nav("/create")} onSkip={() => setStory(false)} />;
   return (
     <div className="page no-nav">
       <div className="hero">

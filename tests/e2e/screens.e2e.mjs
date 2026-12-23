@@ -76,6 +76,8 @@ async function screen(page, name) {
   const ctx = await browser.newContext(phone);
   const page = await ctx.newPage();
   await page.goto(APP);
+  await screen(page, "story");
+  await page.getByRole("button", { name: "Skip" }).click();
   await screen(page, "welcome");
   await sizes(page, [["/", "welcome"]]);
   await page.getByText("Join my family's home").click().catch(() => page.goto(`${APP}/join`));

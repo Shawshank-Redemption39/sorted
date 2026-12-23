@@ -37,6 +37,7 @@ const see = async (text) => ok(await page.getByText(text, { exact: false }).firs
 
 // Signing in: the welcome screen has a way in for the cook, and she starts on WhatsApp.
 await page.goto(APP);
+await page.getByRole("button", { name: "Skip" }).click(); // the opening story
 await page.getByText("Main cook hoon").click();
 await page.waitForURL(/\/cook$/);
 await see("WhatsApp se login");

@@ -1,5 +1,5 @@
-// The story around setup (approved mockup, 21 Dec): two screens before the first step that show
-// the daily kitchen chase and what Sorted does about it, a small "what this does" card on the
+// The story around setup (approved mockup, 21 Dec): two screens that open the app for a new
+// person, before they add their home, and show the daily kitchen chase and what Sorted does about it, a small "what this does" card on the
 // setup steps, and one simple screen at the end: today pick 2 days, from tomorrow pick 1.
 // Everything here is drawn with CSS from the home's own answers: no pictures to download.
 import { useState, type ReactNode } from "react";
@@ -19,22 +19,22 @@ const CHAT: { me?: boolean; text: string; at: string; sep?: string }[] = [
   { me: true, text: "Phir se?! 🤦", at: "10:35 AM" },
 ];
 
-/** Two screens before setup. Tap to move on, so everyone reads at their own pace. */
-export function SetupStory({ onDone }: { onDone: () => void }) {
+/** The first two screens of the app. Tap to move on, so everyone reads at their own pace. */
+export function SetupStory({ onDone, onSkip }: { onDone: () => void; onSkip: () => void }) {
   const [i, setI] = useState(0);
-  const done = () => {
+  const leave = (go: () => void) => {
     localStorage.setItem(STORY_KEY, "1");
-    onDone();
+    go();
   };
   return (
     <div className="page no-nav story">
       <div className="top">
-        <button className="link" style={{ marginLeft: "auto" }} onClick={done}>
+        <button className="link" style={{ marginLeft: "auto" }} onClick={() => leave(onSkip)}>
           Skip
         </button>
       </div>
       {i === 0 ? (
-        <>
+        <div className="story-body">
           <div className="eyebrow">Sound familiar?</div>
           <h1 className="story-head">The daily kitchen chase.</h1>
           <div className="chat" role="list" aria-label="A chat with the cook">
@@ -43,7 +43,7 @@ export function SetupStory({ onDone }: { onDone: () => void }) {
               <b>Rekha (cook)</b>
             </div>
             {CHAT.map((m, k) => (
-              <div key={k} role="listitem" style={{ animationDelay: `${0.25 + k * 0.6}s` }} className="chat-in">
+              <div key={k} role="listitem" style={{ animationDelay: `${0.25 + k * 0.6}s` }} className={`chat-in${k > 0 && !m.sep && Boolean(CHAT[k - 1]!.me) !== Boolean(m.me) ? " turn" : ""}`}>
                 {m.sep && (
                   <div className="chat-sep">
                     <span>{m.sep}</span>
@@ -56,34 +56,25 @@ export function SetupStory({ onDone }: { onDone: () => void }) {
               </div>
             ))}
           </div>
-        </>
+        </div>
       ) : (
-        <>
+        <div className="story-body">
           <div className="brand-mark big">Sorted :)</div>
-          <h2 style={{ margin: 0 }}>Your kitchen, planned two days ahead.</h2>
+          <h2>Your kitchen, planned two days ahead.</h2>
           <ol className="promise">
-            <li>
-              <b>You pick the day after tomorrow</b>
-              <span>Sorted suggests the food. One tap if it looks good.</span>
-            </li>
-            <li>
-              <b>Your cook checks the kitchen</b>
-              <span>On WhatsApp, during the visit. Says what's missing by voice.</span>
-            </li>
-            <li>
-              <b>Zepto brings it by evening</b>
-              <span>Sorted fills the cart at 7 PM. You check and pay.</span>
-            </li>
+            <li>You pick the food</li>
+            <li>Your cook checks the kitchen</li>
+            <li>Zepto brings what's missing</li>
           </ol>
-          <p className="muted">Setup takes about 2 minutes.</p>
-        </>
+          <p className="muted">Setup takes 2 minutes.</p>
+        </div>
       )}
       <div className="bottom-bar">
         <div className="dots">
           <span className={i === 0 ? "on" : ""} />
           <span className={i === 1 ? "on" : ""} />
         </div>
-        <button className="btn" onClick={() => (i === 0 ? setI(1) : done())}>
+        <button className="btn" onClick={() => (i === 0 ? setI(1) : leave(onDone))}>
           {i === 0 ? "There's an easier way" : "Set up my home"}
         </button>
       </div>

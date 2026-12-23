@@ -31,6 +31,7 @@ const shot = async (name, full = true) => {
 const click = (text) => page.getByRole("button", { name: text, exact: false }).first().click();
 
 await page.goto(APP);
+await page.getByRole("button", { name: "Skip" }).click(); // the opening story
 await page.getByText("Set up my home").click();
 await page.fill("#home", "Iyer ghar");
 await page.fill("#name", "Meera");

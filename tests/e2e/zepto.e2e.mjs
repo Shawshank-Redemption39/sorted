@@ -32,6 +32,7 @@ const click = (text) => page.getByRole("button", { name: text, exact: false }).f
 const see = (text) => page.getByText(text, { exact: false }).first().waitFor({ timeout: 8000 });
 
 await page.goto(APP);
+await page.getByRole("button", { name: "Skip" }).click(); // the opening story
 await page.getByText("Set up my home").click();
 await page.fill("#home", "Sharma ghar");
 await page.fill("#name", "Priya");

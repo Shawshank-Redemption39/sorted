@@ -573,23 +573,39 @@ a.item { text-decoration: none; color: inherit; }
 .brand-mark { font-family: "Fraunces", Georgia, serif; font-style: italic; font-weight: 700; color: var(--teal); font-size: 40px; line-height: 1.1; margin-top: 18px; }
 .brand-mark.big { font-size: 56px; margin-top: 8px; }
 .eyebrow { font-size: 12.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--teal-dark); }
-.story-head { font-size: 31px; line-height: 1.05; margin: -6px 0 0; }
-.chat { background: #efe3d4; border-radius: 22px; padding: 12px 10px 6px; }
-.chat-hd { display: flex; align-items: center; gap: 8px; padding: 0 4px 10px; margin-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 14px; }
+/* The words sit in the middle of the space between Skip and the button, on any phone height. */
+.page.story { padding-bottom: calc(128px + env(safe-area-inset-bottom)); }
+.story-body { margin: auto 0; display: flex; flex-direction: column; }
+.story-head { font-size: 31px; line-height: 1.1; margin: 6px 0 20px; }
+.story-body .brand-mark.big { margin: 0 0 16px; }
+.story-body h2 { text-wrap: balance; }
+.story-body .promise { margin: 32px 0; }
+.chat { background: #efe3d4; border-radius: 22px; padding: 14px 14px 10px; }
+.chat-hd { display: flex; align-items: center; gap: 8px; padding: 0 0 12px; margin-bottom: 14px; border-bottom: 1px solid var(--line); font-size: 14px; }
 .chat-in { animation: chat-in 0.35s ease-out both; }
+.chat-in.turn { margin-top: 12px; }
 @keyframes chat-in { from { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: reduce) { .chat-in { animation: none; } }
-.bubble { max-width: 84%; border-radius: 14px; padding: 7px 10px 5px; font-size: 14.5px; line-height: 1.3; margin-bottom: 6px; background: var(--card); font-weight: 600; width: fit-content; }
+.bubble { display: flow-root; max-width: 88%; border-radius: 14px; padding: 8px 12px; font-size: 14.5px; line-height: 1.35; margin-bottom: 4px; background: var(--card); font-weight: 600; width: fit-content; }
 .bubble.me { margin-left: auto; background: #f8d9c4; }
-.bubble .tm { display: block; text-align: right; font-size: 10.5px; color: var(--faint); margin-top: 1px; }
-.chat-sep { text-align: center; margin: 4px 0 8px; }
+.bubble .tm { float: right; font-size: 10.5px; line-height: 1; color: var(--faint); margin: 7px 0 0 10px; }
+.chat-sep { text-align: center; margin: 14px 0 12px; }
 .chat-sep span { background: var(--card); border-radius: 8px; padding: 3px 9px; font-size: 11px; font-weight: 700; color: var(--muted); }
-.promise { list-style: none; padding: 0; margin: 4px 0 0; display: grid; gap: 14px; counter-reset: p; }
-.promise li { display: grid; grid-template-columns: 34px 1fr; column-gap: 12px; counter-increment: p; }
-.promise li::before { content: counter(p); grid-row: span 2; width: 34px; height: 34px; border-radius: 50%; background: var(--teal-light); color: var(--teal); display: grid; place-items: center; font-weight: 800; }
-.promise b { font-size: 16.5px; }
-.promise span { font-size: 14.5px; color: var(--muted); line-height: 1.35; }
-.story .bottom-bar .dots { margin-bottom: 4px; }
+.promise { list-style: none; padding: 0; margin: 0; display: grid; gap: 20px; counter-reset: p; }
+.promise li { display: flex; align-items: center; gap: 14px; counter-increment: p; font-size: 17px; font-weight: 700; line-height: 1.3; }
+.promise li::before { content: counter(p); flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--teal-light); color: var(--teal); display: grid; place-items: center; font-weight: 800; }
+.story .bottom-bar .dots { margin-bottom: 8px; }
+/* A short screen (a small phone, or a browser with its bars showing): the whole chat still fits. */
+@media (max-height: 740px) {
+  .page.story { padding-top: calc(4px + env(safe-area-inset-top)); padding-bottom: calc(104px + env(safe-area-inset-bottom)); gap: 0; }
+  .story-head { font-size: 26px; margin: 2px 0 12px; }
+  .chat { padding: 10px 12px 6px; }
+  .chat-hd { padding-bottom: 8px; margin-bottom: 8px; }
+  .chat-in.turn { margin-top: 7px; }
+  .chat-sep { margin: 8px 0 7px; }
+  .bubble { font-size: 13.5px; line-height: 1.3; padding: 6px 10px; margin-bottom: 3px; }
+  .story .bottom-bar .dots { margin-bottom: 2px; }
+}
 .why-card { border-radius: 18px; background: var(--haldi-light); border: 1.5px dashed var(--haldi); padding: 12px 14px; display: grid; gap: 8px; }
 .why-k { font-size: 11.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--teal-dark); }
 .why-card mark, .wa mark { background: var(--marker); border-radius: 4px; padding: 0 3px; color: inherit; }

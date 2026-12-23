@@ -27,6 +27,7 @@ const tab = (name) => page.getByRole("navigation").getByRole("link", { name }).c
 
 // Set up a home with Rekha.
 await page.goto(APP);
+await page.getByRole("button", { name: "Skip" }).click(); // the opening story
 await page.getByText("Set up my home").click();
 await page.fill("#home", "Sharma ghar");
 await page.fill("#name", "Priya");
