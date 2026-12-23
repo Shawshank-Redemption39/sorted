@@ -8,6 +8,9 @@ import { addDays, ist, shortDay } from "../lib/engines";
 import { nutritionSummary, useFood, useMealsBetween } from "../lib/food";
 import { useSession } from "../lib/session";
 import { FamilyNav } from "./common";
+import { Dock } from "../components/Cutout";
+import { Ing } from "../components/Plate";
+import "./plan.css";
 
 export function Eaten() {
   const { householdId } = useSession();
@@ -23,16 +26,24 @@ export function Eaten() {
   const top = Math.max(need.kcal * 1.25, ...days.map((d) => d.kcal));
 
   return (
-    <div className="page">
-      <Top back="/" title="What we ate" />
+    <div className="page eat-page">
+      <Top back="/" />
+      <header className="plan-head">
+        <h1 className="hl-big">What we ate</h1>
+        <p className="hl-sub">Calories and protein per person, from the meals planned in Sorted over the last 7 days.</p>
+      </header>
       {!days.length ? (
-        <div className="card">
-          <h3>Nothing to add up yet</h3>
-          <span className="small muted">Once meals planned in Sorted are eaten, this shows calories and protein per person for the last 7 days.</span>
-          <Link className="btn sm" to="/week" style={{ alignSelf: "flex-start" }}>
-            See this week's food
-          </Link>
-        </div>
+        <>
+          <div className="card">
+            <h3>Nothing to add up yet</h3>
+            <span className="small muted">Once meals planned in Sorted are eaten, this shows calories and protein per person for the last 7 days.</span>
+          </div>
+          <Dock>
+            <Link className="btn" to="/week">
+              See this week's food
+            </Link>
+          </Dock>
+        </>
       ) : (
         <>
           <div className="card">
@@ -69,13 +80,22 @@ export function Eaten() {
           </div>
 
           {lowProtein >= 3 && (
-            <div className="card tip">
-              <h3>Protein was low on {lowProtein} days</h3>
-              <span className="small">Dal, paneer, chana, rajma or eggs at dinner would fix most of it.</span>
-              <Link className="btn" to="/pick?protein=1">
-                Pick a protein dish
-              </Link>
-            </div>
+            <>
+              <div className="card float">
+                <h3>Protein was low on {lowProtein} days</h3>
+                <span className="eat-ings" aria-hidden="true">
+                  {["toor_dal", "paneer", "rajma", "egg"].map((id) => (
+                    <Ing key={id} id={id} name={id} size={60} />
+                  ))}
+                </span>
+                <span className="small">Dal, paneer, chana, rajma or eggs at dinner would fix most of it.</span>
+              </div>
+              <Dock>
+                <Link className="btn" to="/pick?protein=1">
+                  Pick a protein dish
+                </Link>
+              </Dock>
+            </>
           )}
         </>
       )}

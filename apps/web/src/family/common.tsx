@@ -44,7 +44,7 @@ export function SettingsGear() {
   const { active } = useSession();
   const letter = (active?.username ?? "").trim().charAt(0).toUpperCase() || "•";
   return (
-    <Link className="avatar" to="/settings" aria-label="Profile and home">
+    <Link className="circle" to="/settings" aria-label="Profile and home">
       {letter}
     </Link>
   );

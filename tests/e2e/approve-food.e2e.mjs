@@ -37,7 +37,7 @@ await priya.getByText("Who eats at home?").waitFor();
 await btn(priya, "Next").click();
 await priya.getByText("How does your home eat?").waitFor();
 await btn(priya, "Next").click();
-const tiles = priya.locator(".dish-tile");
+const tiles = priya.locator(".plate-pick.three .pp");
 await tiles.first().waitFor();
 for (let k = 0; k < 4; k++) await tiles.nth(k).click();
 await btn(priya, "Next").click();
@@ -47,38 +47,42 @@ await priya.locator("#carr").fill("10:30");
 for (const m of ["Lunch", "Dinner"]) await priya.getByRole("button", { name: m, exact: true }).click();
 await btn(priya, "Next").click();
 await btn(priya, "Yes, that's right").click();
-await priya.getByRole("button", { name: "Send link later" }).click();
-await priya.getByText("You're set :)").waitFor();
+await priya.getByRole("button", { name: /^(Send link later|Continue)$/ }).click();
+await priya.getByText("You're set.").waitFor();
 await priya.waitForTimeout(1500); // Sorted fills in its suggestions
-await priya.locator(".bottom-bar .btn").click(); // "Plan Tue and Wed" opens Today
+await priya.locator(".dock .btn").click(); // "Plan Tue and Wed" opens Today
 // First-day prompts ("Who else is in your home?", "Connect Zepto"): later.
 for (let k = 0; k < 4; k++) await priya.getByRole("button", { name: "Later", exact: true }).click({ timeout: 3000 }).catch(() => {});
 
 // Day 1 on Today: pick Tuesday (lunch, then dinner), then approve it; it's yours to check.
 await priya.getByText(/Your first two days/).waitFor();
 await shot(priya, "day1-today-pick-first");
-await priya.locator(".approve-card .btn").first().click(); // Pick Tuesday's food
+await priya.locator(".dock .btn").click(); // Today's main button: "Start with lunch" (picks Tuesday's food)
 await priya.waitForURL(/\/pick\/.*lunch\?flow=1/);
 await shot(priya, "day1-pick-lunch", false);
-await priya.locator(".bottom-bar .btn").click(); // Next: Tuesday dinner (Sorted's idea kept)
+await priya.locator(".dock .btn").click(); // Next: Tuesday dinner (Sorted's idea kept)
 await priya.waitForURL(/\/pick\/.*dinner\?flow=1/);
 await shot(priya, "day1-pick-dinner", false);
-await priya.locator(".bottom-bar .btn").click(); // Next: approve Tuesday
+await priya.locator(".dock .btn").click(); // Next: approve Tuesday
 await priya.waitForURL(/\/tomorrow\/[\d-]+$/);
 await priya.getByText(/Approve Tuesday\?|Approve \w+\?/).waitFor();
 await shot(priya, "day1-approve-after-picking");
-await priya.locator(".bottom-bar .btn").first().click(); // Approve Tuesday
-await priya.waitForURL(/needs/);
-await shot(priya, "day1-tuesday-whats-at-home");
-await priya.locator(".bottom-bar .btn").first().click();
+await priya.locator(".dock .btn").first().click(); // Approve Tuesday
+// A day the cook still checks before its deadline goes back to Today; a day the home checks itself
+// goes on to "what's at home". Which one depends on the time of day the test runs.
+await priya.waitForURL((u) => /\/needs$/.test(u.pathname) || u.pathname === "/");
+if (priya.url().endsWith("/needs")) {
+  await shot(priya, "day1-tuesday-whats-at-home");
+  await priya.locator(".dock .btn").first().click();
+} else console.log("Tuesday approved: the cook checks it, back on Today");
 // Wednesday the short way: approve Sorted's idea as it is.
 await priya.goto(APP + "/");
 await priya.locator(".approve-card").first().waitFor();
 await shot(priya, "day1-wednesday-to-pick");
-await priya.getByText("Or approve Sorted's idea as it is").click();
+await priya.getByText(/^(Or approve|Approve) Sorted's idea as it is$/).click();
 await priya.waitForURL(/\/tomorrow\/[\d-]+$/);
 await shot(priya, "day1-wednesday-short-way");
-await priya.locator(".bottom-bar .btn").first().click(); // Approve Wednesday
+await priya.locator(".dock .btn").first().click(); // Approve Wednesday
 await priya.waitForURL(APP + "/");
 await priya.locator(".card.approved").waitFor();
 await shot(priya, "day1-approved");

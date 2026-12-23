@@ -153,7 +153,7 @@ const WORDS = {
   search_item: ["Cheez dhundho", "चीज़ ढूँढो", "ಸಾಮಾನು ಹುಡುಕಿ", "సామాను వెతకండి", "सामान खोज्नुहोस्", "चीज खोजीं", "Search for an item"],
   item_have: ["Hai", "है", "ಇದೆ", "ఉంది", "छ", "बा", "Have it"],
   item_low: ["Kam hai", "कम है", "ಕಡಿಮೆ ಇದೆ", "తక్కువ ఉంది", "कम छ", "कम बा", "Running low"],
-  item_out: ["Nahi hai", "नहीं है", "ಇಲ್ಲ", "లేదు", "छैन", "नइखे", "None left"],
+  item_out: ["Khatam", "ख़त्म", "ಇಲ್ಲ", "లేదు", "छैन", "नइखे", "None left"],
   tap_to_mark: ["Jo kam ho us par tap kijiye", "जो कम हो उस पर टैप कीजिए", "ಕಡಿಮೆ ಇರುವುದನ್ನು ಒತ್ತಿ", "తక్కువ ఉన్నదాన్ని నొక్కండి", "जे कम छ त्यसमा थिच्नुहोस्", "जवन कम बा ओह पर टैप करीं", "Tap whatever is short"],
 
   // ---------- Kal and the check ----------
@@ -293,6 +293,22 @@ const WORDS = {
   show_again: ["Dikhao", "दिखाओ", "ತೋರಿಸಿ", "చూపించు", "देखाउनुहोस्", "देखाईं", "Show"],
   error_generic: ["Kuch gadbad ho gayi. Dobara kijiye.", "कुछ गड़बड़ हो गई। दोबारा कीजिए।", "ಏನೋ ತಪ್ಪಾಗಿದೆ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.", "ఏదో తప్పు జరిగింది. మళ్లీ ప్రయత్నించండి.", "केही गडबड भयो। फेरि गर्नुहोस्।", "कुछ गड़बड़ हो गइल। फेर से करीं।", "Something went wrong. Please try again."],
   offline: ["Internet nahi hai.", "इंटरनेट नहीं है।", "ಇಂಟರ್ನೆಟ್ ಇಲ್ಲ.", "ఇంటర్నెట్ లేదు.", "इन्टरनेट छैन।", "इंटरनेट नइखे।", "No internet right now."],
+  // ---------- The big screens (cut-out look, 23 Dec) ----------
+  aaj_what: ["Aaj kya banana hai?", "आज क्या बनाना है?", "ಇಂದು ಏನು ಅಡುಗೆ?", "ఈరోజు ఏమి వండాలి?", "आज के पकाउने?", "आज का बनावे के बा?", "What's cooking today?"],
+  all_done_today: ["Aaj sab ban gaya", "आज सब बन गया", "ಇಂದು ಎಲ್ಲಾ ಆಯಿತು", "ఈరోజు అన్నీ అయిపోయాయి", "आज सबै बन्यो", "आज सब बन गइल", "All cooked today"],
+  see_supplies: ["Saaman dekho", "सामान देखो", "ಸಾಮಾನು ನೋಡಿ", "సామాను చూడండి", "सामान हेर्नुहोस्", "सामान देखीं", "See what it needs"],
+  open: ["Kholo", "खोलो", "ತೆರೆಯಿರಿ", "తెరవండి", "खोल्नुहोस्", "खोलीं", "Open"],
+  tell_home_n: ["{home} ko batao · {n}", "{home} को बताओ · {n}", "{home} ಗೆ ತಿಳಿಸಿ · {n}", "{home} కి చెప్పండి · {n}", "{home} लाई भन्नुहोस् · {n}", "{home} के बताईं · {n}", "Tell {home} · {n}"],
+  told_thanks: ["Bata diya. Shukriya!", "बता दिया। शुक्रिया!", "ತಿಳಿಸಲಾಗಿದೆ. ಧನ್ಯವಾದ!", "చెప్పేశాం. ధన్యవాదాలు!", "भनियो। धन्यवाद!", "बता दिहल गइल। धन्यवाद!", "Told. Thank you!"],
+  told_items: ["{home} ko bata diya: {items}", "{home} को बता दिया: {items}", "{home} ಗೆ ತಿಳಿಸಲಾಗಿದೆ: {items}", "{home} కి చెప్పాం: {items}", "{home} लाई भनियो: {items}", "{home} के बता दिहल गइल: {items}", "{home} has been told: {items}"],
+  told_all: ["{home} ko bata diya: sab hai", "{home} को बता दिया: सब है", "{home} ಗೆ ತಿಳಿಸಲಾಗಿದೆ: ಎಲ್ಲಾ ಇದೆ", "{home} కి చెప్పాం: అన్నీ ఉన్నాయి", "{home} लाई भनियो: सबै छ", "{home} के बता दिहल गइल: सब बा", "{home} has been told: everything is there"],
+  ok: ["Theek hai", "ठीक है", "ಸರಿ", "సరే", "ठिक छ", "ठीक बा", "OK"],
+  dish_done_q: ["{dish} ban gaya?", "{dish} बन गया?", "{dish} ಆಯಿತೇ?", "{dish} అయిపోయిందా?", "{dish} बन्यो?", "{dish} बन गइल?", "{dish} done?"],
+  home_will_know: ["{home} ko pata chal jayega.", "{home} को पता चल जाएगा।", "{home} ಗೆ ತಿಳಿಯುತ್ತದೆ.", "{home} కి తెలుస్తుంది.", "{home} लाई थाहा हुन्छ।", "{home} के पता चल जाई।", "{home} will know."],
+  yes_done: ["Haan, ban gaya", "हाँ, बन गया", "ಹೌದು, ಆಯಿತು", "అవును, అయిపోయింది", "हो, बन्यो", "हाँ, बन गइल", "Yes, it's done"],
+  not_now: ["Abhi nahi", "अभी नहीं", "ಈಗ ಬೇಡ", "ఇప్పుడు కాదు", "अहिले होइन", "अबहीं ना", "Not now"],
+  your_pay: ["Aapka hisaab.", "आपका हिसाब।", "ನಿಮ್ಮ ಲೆಕ್ಕ.", "మీ లెక్క.", "तपाईंको हिसाब।", "रउआ के हिसाब।", "Your pay."],
+  from_home: ["{home} se", "{home} से", "{home} ಇಂದ", "{home} నుండి", "{home} बाट", "{home} से", "From {home}"],
   back: ["Peeche", "पीछे", "ಹಿಂದೆ", "వెనక్కి", "पछाडि", "पीछे", "Back"],
 } satisfies Record<string, Phrase>;
 

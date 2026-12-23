@@ -6,12 +6,13 @@ import { useLocation } from "react-router-dom";
 import { ErrorNote, Sheet, useToast } from "../components/ui";
 import { rpc } from "../lib/data";
 import { friendlyError } from "../lib/supabase";
+import "./start.css";
 
 const HOLD_MS = 3000;
 const HINT_MS = 700;
 const MOVE_PX = 12;
 /** Things that have their own job when pressed: holding these never opens feedback. */
-const BUSY = "a, button, input, textarea, select, label, summary, [role=button], [role=dialog], .sheet-back, .nav, .bottom-bar, .toast";
+const BUSY = "a, button, input, textarea, select, label, summary, [role=button], [role=dialog], .sheet-back, .nav, .bottom-bar, .dock, .toast";
 const OPEN_EVENT = "sorted-feedback";
 
 /** Opens the feedback pop-up from anywhere, like the link in Settings. */
@@ -114,18 +115,20 @@ function FeedbackSheet({ open, onClose, householdId, screen }: { open: boolean; 
     <>
       {open && (
         <Sheet onClose={onClose}>
-          <h3>Tell us what you think</h3>
-          <label className="small muted" htmlFor="fb">
+          <h3 className="fb-h">Tell us what you think</h3>
+          <label className="hl-sub fb-sub" htmlFor="fb">
             About this screen or anything else. It goes to the Sorted team, not to your family or your cook.
           </label>
-          <textarea id="fb" className="input" rows={4} maxLength={2000} autoFocus placeholder="What's working, what's confusing, what's missing…" value={text} onChange={(e) => setText(e.target.value)} />
+          <textarea id="fb" className="input fb-text" rows={5} maxLength={2000} autoFocus placeholder="What's working, what's confusing, what's missing…" value={text} onChange={(e) => setText(e.target.value)} />
           <ErrorNote error={error} />
-          <button className="btn" disabled={busy || !text.trim()} onClick={send}>
-            {busy ? "Sending…" : "Send feedback"}
-          </button>
-          <button className="btn secondary" onClick={onClose}>
-            Cancel
-          </button>
+          <div className="fb-foot">
+            <button className="btn" disabled={busy || !text.trim()} onClick={send}>
+              {busy ? "Sending…" : "Send feedback"}
+            </button>
+            <button className="btn ghost" onClick={onClose}>
+              Cancel
+            </button>
+          </div>
         </Sheet>
       )}
       {toast.node}

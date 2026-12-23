@@ -4,8 +4,9 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useToast } from "../components/ui";
 import { addDays, ist, mealsOfDay, nextDay, type CookMealRow } from "../lib/engines";
 import { asHome, useCookFacts } from "./data";
-import { CookHead, CookNav } from "./CookSide";
-import { MealCard } from "./parts";
+import { Dock } from "../components/Cutout";
+import { CookTop } from "./CookSide";
+import { Arrow, MealCard } from "./parts";
 import { useWords } from "./words";
 
 /** Picked meals she has not checked since they were last picked. */
@@ -30,50 +31,72 @@ export function Kal() {
   const now = new Date();
   const today = ist(now).date;
   const tomorrow = addDays(today, 1);
-  // One orange button on the screen: the first home still to check. Later homes' checks are white.
-  let firstCheck = true;
+  // One orange pill on the screen: the first home still to check. Later homes' checks are white.
+  let firstCheck: { to: string; label: string } | null = null;
+  const blocks = f.homes.map((h) => {
+    const home = asHome(h, f.now);
+    const day = nextDay(home, now);
+    const meals = (mealsOfDay(home, day) as CookMealRow[]).map((m) => ({ ...m, supplies: m.supplies ?? [] }));
+    const picked = meals.filter((m) => m.dishes.length && !m.no_cooking);
+    const unchecked = toCheck(meals);
+    const to = `/cook/home/${h.household.id}/check/${day}`;
+    const primary = unchecked.length > 0 && !firstCheck;
+    if (primary) firstCheck = { to, label: `${h.household.name}: ${w.t("check_supplies")}` };
+    return (
+      <section className="cook-sec" key={h.household.id}>
+        <div className="kal-home">
+          <h2 className="cook-h">{h.household.name}</h2>
+          {day !== tomorrow && <span className="kicker-k">{`${w.t("tomorrow")}: ${w.t("day_off")} · ${w.dayTitle(day)}`}</span>}
+        </div>
+        <div className="cook-meals">
+          {meals.map((m) => (
+            <MealCard key={m.meal} home={h} meal={m} showState={false} showHome={false} to={`/cook/home/${h.household.id}/${day}/${m.meal}`} />
+          ))}
+        </div>
+        {unchecked.length > 0 ? (
+          !primary && (
+            <Link className="btn secondary" to={to}>
+              {h.household.name}: {w.t("check_supplies")}
+            </Link>
+          )
+        ) : picked.length > 0 ? (
+          <span className="st ok">
+            {h.household.name}: {w.t("checked")}
+          </span>
+        ) : null}
+      </section>
+    );
+  });
+  const pill = firstCheck as { to: string; label: string } | null;
 
   return (
-    <div className="page">
-      <CookHead over={w.dayTitle(tomorrow)} title={w.t("tomorrow_menu")} gear />
+    <div className="page cook-kal">
+      <CookTop back="/cook" />
+      <div className="aaj-head">
+        <span className="kicker-k">{w.dayTitle(tomorrow)}</span>
+        <h1 className="hl-big">{w.t("tomorrow_menu")}</h1>
+      </div>
       {f.homes.length === 0 && <div className="note">{w.t("no_homes")}</div>}
-      {f.homes.map((h) => {
-        const home = asHome(h, f.now);
-        const day = nextDay(home, now);
-        const meals = (mealsOfDay(home, day) as CookMealRow[]).map((m) => ({ ...m, supplies: m.supplies ?? [] }));
-        const picked = meals.filter((m) => m.dishes.length && !m.no_cooking);
-        const unchecked = toCheck(meals);
-        const primary = unchecked.length > 0 && firstCheck;
-        if (unchecked.length > 0) firstCheck = false;
-        return (
-          <div className="stack" key={h.household.id}>
-            {day !== tomorrow && (
-              <div className="section-title">
-                {h.household.name} · {w.t("tomorrow")}: {w.t("day_off")} · {w.dayTitle(day)}
-              </div>
-            )}
-            {meals.map((m) => (
-              <MealCard key={m.meal} home={h} meal={m} showState={false} to={`/cook/home/${h.household.id}/${day}/${m.meal}`} />
-            ))}
-            {unchecked.length > 0 ? (
-              <Link className={primary ? "btn" : "btn secondary"} to={`/cook/home/${h.household.id}/check/${day}`}>
-                {h.household.name}: {w.t("check_supplies")}
-              </Link>
-            ) : picked.length > 0 ? (
-              <div className="pill go big">
-                ✓ {h.household.name}: {w.t("checked")}
-              </div>
-            ) : null}
-          </div>
-        );
-      })}
+      {blocks}
       {f.homes.length > 0 && (
-        <Link className="btn ghost" to="/cook/leave">
-          {w.t("cant_come")}
-        </Link>
+        <Dock>
+          {pill ? (
+            <>
+              <Link className="btn" to={pill.to}>
+                {pill.label} <Arrow />
+              </Link>
+              <Link className="btn ghost" to="/cook/leave">
+                {w.t("cant_come")}
+              </Link>
+            </>
+          ) : (
+            <Link className="btn" to="/cook/leave">
+              {w.t("leave_title")}
+            </Link>
+          )}
+        </Dock>
       )}
       {toast.node}
-      <CookNav />
     </div>
   );
 }

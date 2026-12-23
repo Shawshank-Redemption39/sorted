@@ -3,7 +3,9 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Link } from "react-router-dom";
 import { ErrorNote, Top, flash } from "../components/ui";
 import "./more.css";
-import { Ing, Plates } from "../components/Plate";
+import "./plan.css";
+import { Plates } from "../components/Plate";
+import { Dock, StackRow } from "../components/Cutout";
 import { rpc, useFacts, useRefreshFacts } from "../lib/data";
 import { amountText, dayLabel, ingredientsOf, ist, isCookDay, mealCard, mealsOfDay, missingForDay, neededBy, peopleFor, type Missing } from "../lib/engines";
 import { plateFor, useFood } from "../lib/food";
@@ -71,23 +73,26 @@ export function CheckDay() {
   }
 
   return (
-    <div className="page no-nav">
-      <Top back="/" title={`Check ${day === "Today" ? "today" : day}`} />
-      {meals.length > 0 && (
-        <p className="muted">
-{why} Is there enough of each at home{eaters ? ` for ${eaters}` : ""}? Tap Low or Need and it goes on your list.
-          {idea && (
-            <>
-              {" "}
-              <Link className="link" to={`/tomorrow/${date}`}>
-                Approve {day === "Today" ? "today" : day} first
-              </Link>
-            </>
-          )}
-      </p>
-      )}
+    <div className="page no-nav check-page">
+      <Top back="/" />
+      <header className="plan-head">
+        <h1 className="hl-big">Check {day === "Today" ? "today" : day}</h1>
+        {meals.length > 0 && (
+          <p className="hl-sub">
+            {why} Is there enough of each at home{eaters ? ` for ${eaters}` : ""}? Tap Low or Need and it goes on your list.
+            {idea && (
+              <>
+                {" "}
+                <Link className="link" to={`/tomorrow/${date}`}>
+                  Approve {day === "Today" ? "today" : day} first
+                </Link>
+              </>
+            )}
+          </p>
+        )}
+      </header>
       {!meals.length && (
-        <div className="card">
+        <div className="card float">
           <h3>Nothing is picked for {day === "Today" ? "today" : day} yet</h3>
           <span className="small muted">Pick the food first. Then this screen lists what it needs, to check against the kitchen.</span>
           <Link className="btn sm" style={{ alignSelf: "flex-start" }} to={`/pick/${date}/${f.schedule?.meals[0] ?? "lunch"}`}>
@@ -96,54 +101,58 @@ export function CheckDay() {
         </div>
       )}
       {meals.length > 0 && (
-        <div className="card list">
+        <div className="check-meals">
           {meals.map((m) => (
-            <div key={m.meal} className="item">
-              <Plates names={m.dishes.map((d) => d.name)} size={48} />
-              <span className="grow stack tight">
-                <span className="sub">{m.meal[0]!.toUpperCase() + m.meal.slice(1)}</span>
-                <span className="name">{m.dishes.map((d) => d.name).join(", ")}</span>
+            <div key={m.meal} className="check-meal">
+              <Plates dishes={m.dishes} size={m.dishes.length > 1 ? 58 : 68} />
+              <span className="nm">
+                <small>{m.meal}</small>
+                <b>{m.dishes.map((d) => d.name).join(", ")}</b>
               </span>
             </div>
           ))}
         </div>
       )}
-      {ings.length > 0 && <div className="section-title">Is it at home?</div>}
       {ings.length > 0 && (
-        <div className="card list">
-          {ings.map((i) => {
-            const v = need[key(i)];
-            const set = (s: "out" | "low" | null) => setNeed((n) => {
-              const c = { ...n };
-              if (s) c[key(i)] = s;
-              else delete c[key(i)];
-              return c;
-            });
-            return (
-              <div key={key(i)} className="item check-row">
-                <Ing id={i.item_id} name={i.name} size={36} />
-                <span className="grow stack tight">
-                  <span className="name">{i.name}</span>
-                  {needs(i) && <span className="sub">about {needs(i)} needed</span>}
-                </span>
-                <div className="toggle2" role="group" aria-label={i.name}>
-                  <button className={`have${!v ? " on" : ""}`} onClick={() => set(null)}>Have</button>
-                  <button className={`need${v === "low" ? " on" : ""}`} onClick={() => set("low")}>Low</button>
-                  <button className={`need${v === "out" ? " on" : ""}`} onClick={() => set("out")}>Need</button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <section className="plan-sec" aria-label="Is it at home?">
+          <div className="section-title">Is it at home?</div>
+          <div className="stack-list">
+            {ings.map((i) => {
+              const v = need[key(i)];
+              const set = (s: "out" | "low" | null) =>
+                setNeed((n) => {
+                  const c = { ...n };
+                  if (s) c[key(i)] = s;
+                  else delete c[key(i)];
+                  return c;
+                });
+              return (
+                <StackRow key={key(i)} id={i.item_id} name={i.name} out={v === "out"} amt={needs(i) ? `About ${needs(i)} needed` : undefined}>
+                  <div className="toggle2" role="group" aria-label={i.name}>
+                    <button className={`have${!v ? " on" : ""}`} aria-pressed={!v} onClick={() => set(null)}>
+                      Have
+                    </button>
+                    <button className={`need${v === "low" ? " on" : ""}`} aria-pressed={v === "low"} onClick={() => set("low")}>
+                      Low
+                    </button>
+                    <button className={`need${v === "out" ? " on" : ""}`} aria-pressed={v === "out"} onClick={() => set("out")}>
+                      Need
+                    </button>
+                  </div>
+                </StackRow>
+              );
+            })}
+          </div>
+        </section>
       )}
       {noList.length > 0 && <p className="small muted">{noList.map((d) => d.name).join(", ")} has no ingredient list. Check it from memory, and add anything missing on the List.</p>}
       <ErrorNote error={error} />
       {meals.length > 0 && (
-        <div className="bottom-bar">
+        <Dock>
           <button className="btn" disabled={busy} onClick={save}>
             {Object.keys(need).length ? `Add ${Object.keys(need).length} to the list` : "Everything is at home"}
           </button>
-        </div>
+        </Dock>
       )}
     </div>
   );

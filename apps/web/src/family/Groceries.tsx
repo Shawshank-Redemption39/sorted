@@ -15,8 +15,12 @@ import { savedShelf, saveShelf, useRefreshZepto, useZepto, zeptoTap } from "../l
 import { FamilyNav, useRun } from "./common";
 import { Address, Connect, IconSearch, Thumb, lineTotal, perUnit, useTap } from "./Zepto";
 import { ProductCard } from "./ProductCard";
-import { ListBody } from "./List";
+import { ListBody, ListCircle, rowStatus } from "./List";
+import { Ing } from "../components/Plate";
+import { Dock } from "../components/Cutout";
+import { ZeptoBag } from "./ZeptoBag";
 import "./zepto.css";
+import "./shop.css";
 
 // `rating` (0 to 5) and `ratingCount` are there only when Zepto sends them.
 type ShopProduct = ZeptoProduct & { bought: boolean };
@@ -95,25 +99,34 @@ export function Groceries() {
   // shopping list itself, with Zepto offered in one small card. The tab's number counts this list.
   if (!z || ((!z.connected || z.needs_signin) && !failed))
     return (
-      <div className="page">
-        <Top title="Groceries" />
-        {zq.error ? (
-          <div className="note">
-            Zepto can't be reached right now, so here is your list.{" "}
-            <button className="link" onClick={() => void zq.refetch()}>
-              Try Zepto again
-            </button>
-          </div>
-        ) : z ? (
-          <ZeptoInvite f={f} z={z} />
-        ) : null}
-        {z || zq.error ? <ListBody f={f} cart={false} /> : <Spinner />}
+      <div className="page shop-page">
+        <Top back />
+        {z || zq.error ? (
+          <ListBody
+            f={f}
+            cart={false}
+            invite={
+              zq.error ? (
+                <div className="note">
+                  Zepto can't be reached right now, so here is your list.{" "}
+                  <button className="link" onClick={() => void zq.refetch()}>
+                    Try Zepto again
+                  </button>
+                </div>
+              ) : z ? (
+                <ZeptoInvite f={f} z={z} />
+              ) : null
+            }
+          />
+        ) : (
+          <Spinner />
+        )}
         <FamilyNav />
       </div>
     );
   const purple = failed || !z.has_address || changingAddress;
   return (
-    <div className={`page${purple ? " zp-purple" : ""}`}>
+    <div className={`page${purple ? " zp-purple zp-nonav" : " shop-page"}`}>
       <div className="zp">
         {failed ? (
           <Connect f={f} z={z} failed onBack={() => setParams({}, { replace: true })} onDone={() => setParams({}, { replace: true })} />
@@ -136,7 +149,7 @@ function ZeptoInvite({ f, z }: { f: HomeFacts; z: ZeptoFacts }) {
   if (z.needs_signin)
     return (
       <div className="zp-invite" role="region" aria-label="Zepto">
-        <span className="zp-logo sm">z</span>
+        <ZeptoBag size={36} float={false} />
         <span className="grow">
           <strong>Zepto needs you to sign in again</strong>
           <span className="zp-sub">Your Zepto sign-in ran out. Sign in once more to keep ordering.</span>
@@ -157,7 +170,7 @@ function ZeptoInvite({ f, z }: { f: HomeFacts; z: ZeptoFacts }) {
     );
   return (
     <div className="zp-invite" role="region" aria-label="Zepto">
-      <span className="zp-logo sm">z</span>
+      <ZeptoBag size={36} float={false} />
       <span className="grow">
         <strong>Order this list on Zepto</strong>
         <span className="zp-sub">Sorted fills your Zepto cart. You see the bill and pay Zepto yourself.</span>
@@ -306,6 +319,10 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
   // What the cook asked for on WhatsApp waits for a family member's OK, in its own box. The rest is the list.
   const asked = notInCart.filter((r) => r.waiting);
   const toBuy = notInCart.filter((r) => !r.waiting);
+  // The list as dishes: what is still to buy first (tap one for its shelf), then what is already on Zepto.
+  const onZeptoRows = f.list.filter((r) => !r.bought_at && !r.waiting && !toBuy.includes(r));
+  const onZepto = onZeptoRows.length;
+  const listed = [...toBuy.slice(0, 12), ...onZeptoRows.slice(0, 6)];
   const cook = f.cook?.name ?? asked[0]?.added_by ?? "Your cook";
   // Approve here is the OK and the tap on "add" at once: approved, then straight into the Zepto cart.
   const approve = async (rows: typeof asked) => {
@@ -449,18 +466,111 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
 
   return (
     <>
-      <Top title="Groceries" />
-      <span className="zp-sub" style={{ marginTop: -6 }}>
-        Zepto's live prices. Arrives in minutes at {z.address_label ?? "your Zepto address"}.{" "}
-        <button className="zp-link" onClick={onAddress}>
-          Change
-        </button>
-      </span>
+      <Top back right={<ListCircle count={toBuy.length || undefined} />} />
+      <header className="shop-head">
+        <h1 className="hl-big">{toBuy.length ? "What's missing?" : count ? "In the bag." : "All sorted."}</h1>
+        <p className="hl-sub">
+          {toBuy.length ? (
+            <>
+              <b>{toBuy.length} to buy</b>
+              {onZepto ? ` · ${onZepto} on Zepto` : ""}.{" "}
+            </>
+          ) : null}
+          Zepto's live prices, delivered in minutes to {z.address_label ?? "your Zepto address"}.{" "}
+          <button className="zp-link" onClick={onAddress}>
+            Change
+          </button>
+        </p>
+      </header>
       {waiting && (
         <Link className="zp-banner" to="/zepto?order=waiting" style={{ textDecoration: "none", color: "inherit" }}>
           <b>An order of {paiseText(waiting.total_paise)} is waiting for payment.</b> Tap to pay Zepto.
         </Link>
       )}
+      {auto.length > 0 && (
+        <Link className="zp-banner" to="/zepto" style={{ textDecoration: "none", color: "inherit" }}>
+          <b>
+            Sorted added {auto.length === 1 ? "1 thing" : `${auto.length} things`} to your cart, not you:
+          </b>{" "}
+          {auto.map((l) => l.product_name).join(", ")}. Tap to review or undo.
+        </Link>
+      )}
+      {asked.length > 0 && (
+        <div className="zp-banner zp-asked">
+          <span className="zp-lbl">Waiting for your OK</span>
+          <b>
+            {cook} asked for {asked.length === 1 ? "1 thing" : `${asked.length} things`} on WhatsApp
+          </b>
+          {asked.map((r) => (
+            <div key={r.id} className="zp-askrow">
+              <Ing id={r.item_id} name={plain(r.name)} size={48} />
+              <span className="grow">
+                {plain(r.name)}
+                <span className="zp-sub" style={{ display: "block", fontSize: 13 }}>
+                  {[r.for_date ? `For ${dayLabel(r.for_date, ist(new Date()).date).replace("Today", "today")}` : null, r.status === "low" ? "running low" : "ran out"].filter(Boolean).join(" · ")}
+                </span>
+              </span>
+              <button className="zp-link" disabled={adding || busy} onClick={() => run("remove_from_list", { p_row: r.id }, `Removed ${plain(r.name)}`)} aria-label={`Remove ${plain(r.name)}`}>
+                Remove
+              </button>
+              <button className={`zp-add${asked.length === 1 && count === 0 ? " solid" : ""}`} disabled={adding || busy} onClick={() => approve([r])} aria-label={`Approve ${plain(r.name)}`}>
+                Approve
+              </button>
+            </div>
+          ))}
+          {asked.length > 1 && (
+            <button className={`zp-add wide${count === 0 ? " solid" : ""}`} disabled={adding || busy} onClick={() => approve(asked)}>
+              {adding ? "Adding…" : `Approve all ${asked.length} and add to cart`}
+            </button>
+          )}
+          <span className="zp-cap">Approve puts it straight into your Zepto cart.</span>
+          <ErrorNote error={runError} />
+        </div>
+      )}
+      {listed.length > 0 && (
+        <section className="stack">
+          <div className="section-title">On your list · tap one to choose its pack</div>
+          <div className="dish-strip">
+            {listed.map((r) => {
+              const st = rowStatus(r);
+              const free = toBuy.includes(r);
+              const body = (
+                <>
+                  <Ing id={r.item_id} name={plain(r.name)} size={72} />
+                  <b>{plain(r.name)}</b>
+                  <span className={`st ${st.cls}`}>{st.word}</span>
+                </>
+              );
+              return free ? (
+                <button
+                  key={r.id}
+                  aria-pressed={term.q === rowQuery(r)}
+                  className={`dish-cell${term.q === rowQuery(r) ? " on" : ""}`}
+                  onClick={() => {
+                    setTyping("");
+                    const k = !kindOf(r) && kindsFor(r.item_id);
+                    setTerm({ label: plain(r.name), q: rowQuery(r), row: { id: r.id, itemId: r.item_id }, ...(k && r.item_id ? { base: { itemId: r.item_id, name: plain(r.name) } } : {}) });
+                  }}
+                >
+                  {body}
+                </button>
+              ) : (
+                <span key={r.id} className="dish-cell">
+                  {body}
+                </span>
+              );
+            })}
+          </div>
+          {/* One tap puts the whole list in the cart, in the packs this home usually buys. It is the
+              orange pill while the cart is empty; after that the cart is, and this is a white button. */}
+          {toBuy.length > 0 && (count > 0 || asked.length > 0) && (
+            <button className="btn secondary" disabled={building || adding || busy} onClick={buildAll}>
+              {building ? "Looking on Zepto…" : `Put ${toBuy.length === 1 ? "it" : `all ${toBuy.length}`} in the cart`}
+            </button>
+          )}
+        </section>
+      )}
+      <div className="section-title">Shop Zepto</div>
       {open && typing.trim().length >= 2 && <div className="zp-veil" aria-hidden="true" />}
       <form
         ref={box}
@@ -581,70 +691,6 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
           </button>
         ))}
       </div>
-      {auto.length > 0 && (
-        <Link className="zp-banner" to="/zepto" style={{ textDecoration: "none", color: "inherit" }}>
-          <b>
-            Sorted added {auto.length === 1 ? "1 thing" : `${auto.length} things`} to your cart, not you:
-          </b>{" "}
-          {auto.map((l) => l.product_name).join(", ")}. Tap to review or undo.
-        </Link>
-      )}
-      {asked.length > 0 && (
-        <div className="zp-banner zp-asked">
-          <span className="zp-lbl">Waiting for your OK</span>
-          <b>
-            {cook} asked for {asked.length === 1 ? "1 thing" : `${asked.length} things`} on WhatsApp
-          </b>
-          {asked.map((r) => (
-            <div key={r.id} className="zp-askrow">
-              <span className="grow">
-                {plain(r.name)}
-                <span className="zp-sub" style={{ display: "block", fontSize: 13 }}>
-                  {[r.for_date ? `For ${dayLabel(r.for_date, ist(new Date()).date).replace("Today", "today")}` : null, r.status === "low" ? "running low" : "ran out"].filter(Boolean).join(" · ")}
-                </span>
-              </span>
-              <button className="zp-link" disabled={adding || busy} onClick={() => run("remove_from_list", { p_row: r.id }, `Removed ${plain(r.name)}`)} aria-label={`Remove ${plain(r.name)}`}>
-                Remove
-              </button>
-              <button className={`zp-add${asked.length === 1 && count === 0 ? " solid" : ""}`} disabled={adding || busy} onClick={() => approve([r])} aria-label={`Approve ${plain(r.name)}`}>
-                Approve
-              </button>
-            </div>
-          ))}
-          {asked.length > 1 && (
-            <button className={`zp-add wide${count === 0 ? " solid" : ""}`} disabled={adding || busy} onClick={() => approve(asked)}>
-              {adding ? "Adding…" : `Approve all ${asked.length} and add to cart`}
-            </button>
-          )}
-          <span className="zp-cap">Approve puts it straight into your Zepto cart.</span>
-          <ErrorNote error={runError} />
-        </div>
-      )}
-      {toBuy.length > 0 && (
-        <div className="zp-card pad" style={{ gap: 10 }}>
-          <span className="zp-lbl">On your shopping list · tap one to choose its pack</span>
-          <div className="zp-chips">
-            {toBuy.slice(0, 12).map((r) => (
-              <button
-                key={r.id}
-                className={`zp-chip${term.q === rowQuery(r) ? " on" : ""}`}
-                onClick={() => {
-                  setTyping("");
-                  const k = !kindOf(r) && kindsFor(r.item_id);
-                  setTerm({ label: plain(r.name), q: rowQuery(r), row: { id: r.id, itemId: r.item_id }, ...(k && r.item_id ? { base: { itemId: r.item_id, name: plain(r.name) } } : {}) });
-                }}
-              >
-                {plain(r.name)}
-              </button>
-            ))}
-          </div>
-          {/* One tap puts the whole list in the cart, in the packs this home usually buys. Orange only
-              while the cart is empty; after that the cart bar is the next step. */}
-          <button className={`zp-add wide${count > 0 || asked.length > 0 ? "" : " solid"}`} disabled={building || adding || busy} onClick={buildAll}>
-            {building ? "Looking on Zepto…" : `Put ${toBuy.length === 1 ? "it" : `all ${toBuy.length}`} in the cart`}
-          </button>
-        </div>
-      )}
       {shelfKinds && term.base && (
         <label className="zp-kind">
           <span>
@@ -807,28 +853,34 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
         })}
       </div>
       <ErrorNote error={error ?? tapError} />
-      {count > 0 ? (
-        <>
-          <div className="zp-cartspace" aria-hidden />
-          <Link className="zp-cartbar" to="/zepto">
-          <span>
-            <b>
-              {count} item{count === 1 ? "" : "s"} · {paiseText(total)}
-            </b>
-            <br />
-            <span>Nothing is ordered until you hold Pay</span>
-          </span>
-          <span className="go">View cart</span>
-          </Link>
-        </>
-      ) : (
+      {count === 0 && (
         <p className="zp-cap">
-          Your Zepto cart is empty. Tap Add on anything above. Every evening at 7, Sorted also adds what tomorrow's food is short of.{" "}
-          <Link className="zp-link" to="/list">
-            See the shopping list
-          </Link>
+          Your Zepto cart is empty. Tap Add on anything above. Every evening at 7, Sorted also adds what tomorrow's food is short of.
         </p>
       )}
+      <Dock>
+        {count > 0 ? (
+          <>
+            <Link className="btn" to="/zepto">
+              View cart · {count} item{count === 1 ? "" : "s"} · {paiseText(total)}
+            </Link>
+            <span className="dock-hint">Nothing is ordered until you hold Pay</span>
+          </>
+        ) : toBuy.length > 0 && asked.length === 0 ? (
+          <>
+            <button className="btn" disabled={building || adding || busy} onClick={buildAll}>
+              {building ? "Looking on Zepto…" : `Put ${toBuy.length === 1 ? "it" : `all ${toBuy.length}`} in the Zepto cart`}
+            </button>
+            <Link className="btn ghost" to="/list">
+              Open the shopping list
+            </Link>
+          </>
+        ) : (
+          <Link className="btn ghost" to="/list">
+            Open the shopping list
+          </Link>
+        )}
+      </Dock>
       {card && (
         <ProductCard
           p={card}

@@ -4,7 +4,8 @@
 import { Fragment, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Chip, ErrorNote, Top, useToast } from "../components/ui";
-import { DishHero, Ing } from "../components/Plate";
+import { Plate as PlatePic } from "../components/Plate";
+import { Dock, StackRow } from "../components/Cutout";
 import { useCatalog, useFacts } from "../lib/data";
 import { dayLabel, isLocked, ist, menuLine, normalizeName, peopleFor, pronouns, type FamilyDish, type HomeFacts, type Ingredient, type MealRow } from "../lib/engines";
 import { useSession } from "../lib/session";
@@ -113,7 +114,9 @@ function DishInner({ f, m, d, onSaved }: { f: HomeFacts; m: MealRow; d: FamilyDi
   return (
     <div className="page no-nav dish-page">
       <Top back />
-      <DishHero name={d.name} id={d.dish_id} items={base.map((i) => i.item_id ?? i.name)} />
+      <div className="dish-float" aria-hidden="true">
+        <PlatePic name={d.name} id={d.dish_id} ings={base.map((i) => i.item_id ?? i.name)} size={250} />
+      </div>
 
       <div className="dish-title">
         <span className="kicker">
@@ -144,64 +147,60 @@ function DishInner({ f, m, d, onSaved }: { f: HomeFacts; m: MealRow; d: FamilyDi
         </div>
       )}
 
-      <div className="section-title">What it uses{!locked && base.length ? " · tap Leave out on anything you don't want" : ""}</div>
-      <div className="card ingr-card">
+      <div className="section-title">What it uses</div>
+      {!locked && base.length > 0 && <span className="small muted stack-hint">Tap Leave out on anything you don't want.</span>}
+      <div className="stack-list">
         {ROLES.map(([role, title]) => {
           const group = base.filter((i) => (i.role ?? "main") === role);
           if (!group.length) return null;
           return (
             <Fragment key={role}>
-              {role !== "main" && <div className="ingr-group">{title}</div>}
+              {role !== "main" && <div className="section-title">{title}</div>}
               {group.map((i) => {
                 const isOut = out.includes(keyOf(i));
                 return (
-                  <div key={keyOf(i)} className={`ingr${isOut ? " out" : ""}`}>
-                    <Ing id={i.item_id} name={i.name} size={44} />
-                    <span className="grow stack tight">
-                      <span className="name">{i.name}</span>
-                      <span className="amt">{isOut ? "Left out" : amountOf(i)}</span>
-                    </span>
-                    {!locked && (
-                      <button className={`mini${isOut ? " back-in" : ""}`} onClick={() => setOut(isOut ? out.filter((k) => k !== keyOf(i)) : [...out, keyOf(i)])}>
-                        {isOut ? "Add back" : "Leave out"}
-                      </button>
-                    )}
-                  </div>
+                  <StackRow
+                    key={keyOf(i)}
+                    id={i.item_id}
+                    name={i.name}
+                    out={isOut}
+                    amt={isOut ? "Left out" : amountOf(i)}
+                    side={
+                      !locked && (
+                        <button className={`mini${isOut ? " back-in" : ""}`} onClick={() => setOut(isOut ? out.filter((k) => k !== keyOf(i)) : [...out, keyOf(i)])}>
+                          {isOut ? "Add back" : "Leave out"}
+                        </button>
+                      )
+                    }
+                  />
                 );
               })}
             </Fragment>
           );
         })}
         {added.map((i) => (
-          <div key={keyOf(i)} className="ingr">
-            <Ing id={i.item_id} name={i.name} size={44} />
-            <span className="grow stack tight">
-              <span className="name">{i.name}</span>
-              <span className="amt">{amountOf(i) ? `${amountOf(i)} · added` : "Added by you"}</span>
-            </span>
-            {!locked && (
-              <button className="mini" onClick={() => setAdded(added.filter((a) => keyOf(a) !== keyOf(i)))}>
-                Remove
-              </button>
-            )}
-          </div>
+          <StackRow
+            key={keyOf(i)}
+            id={i.item_id}
+            name={i.name}
+            amt={amountOf(i) ? `${amountOf(i)} · added` : "Added by you"}
+            side={
+              !locked && (
+                <button className="mini" onClick={() => setAdded(added.filter((a) => keyOf(a) !== keyOf(i)))}>
+                  Remove
+                </button>
+              )
+            }
+          />
         ))}
         {fats.map((l) => (
-          <div key={l.item_id} className="ingr">
-            <Ing id={l.item_id} name={l.name} size={44} />
-            <span className="grow stack tight">
-              <span className="name">{l.name}</span>
-              <span className="amt">{amountText(l)} · in the tadka</span>
-            </span>
-          </div>
+          <StackRow key={l.item_id} id={l.item_id} name={l.name} amt={`${amountText(l)} · in the tadka`} />
         ))}
         {everyday.length > 0 && (
-          <div className="ingr everyday">
-            <span className="grow name">
-              <span className="small muted">Always at home: </span>
-              {everyday.join(", ")}
-            </span>
-          </div>
+          <p className="everyday-line">
+            <span className="muted">Always at home: </span>
+            {everyday.join(", ")}
+          </p>
         )}
         {!base.length && !added.length && <p className="muted small">No ingredient list for this dish yet. Add the main things below, so {cook} knows what to check.</p>}
         {!locked && (
@@ -260,7 +259,7 @@ function DishInner({ f, m, d, onSaved }: { f: HomeFacts; m: MealRow; d: FamilyDi
             <br />“{menuLine(f, preview)}”
           </div>
           <ErrorNote error={error} />
-          <div className="bottom-bar">
+          <Dock>
             <button className="btn" disabled={busy} onClick={save}>
               {busy ? "Saving…" : f.cook?.phone ? `Save, ${cook} sees it` : "Save the change"}
             </button>
@@ -274,14 +273,16 @@ function DishInner({ f, m, d, onSaved }: { f: HomeFacts; m: MealRow; d: FamilyDi
             >
               Undo my changes
             </button>
-          </div>
+          </Dock>
         </>
       ) : (
         <>
           <ErrorNote error={error} />
-          <Link className="btn secondary" to={`/pick/${m.date}/${m.meal}`}>
-            Change the whole {m.meal}
-          </Link>
+          <Dock>
+            <Link className="btn secondary" to={`/pick/${m.date}/${m.meal}`}>
+              Change the whole {m.meal}
+            </Link>
+          </Dock>
         </>
       )}
       {toast.node}

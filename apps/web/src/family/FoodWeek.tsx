@@ -11,6 +11,7 @@ import { rupees, useFood, useFoodBudget, useMealsBetween, weekSpend } from "../l
 import { useSession } from "../lib/session";
 import { useZepto } from "../lib/zepto";
 import { useRun } from "./common";
+import "./plan.css";
 
 export function FoodWeek() {
   const { householdId, isAdmin } = useSession();
@@ -40,7 +41,12 @@ export function FoodWeek() {
 
   // This week's favourite: the dish with the most "Loved it".
   const names = new Map<string, string>();
-  for (const m of f.meals) for (const d of m.dishes) names.set(`${m.id}:${d.position}`, d.name);
+  const dishByName = new Map<string, (typeof f.meals)[number]["dishes"][number]>();
+  for (const m of f.meals)
+    for (const d of m.dishes) {
+      names.set(`${m.id}:${d.position}`, d.name);
+      dishByName.set(d.name, d);
+    }
   const loved = new Map<string, number>();
   for (const fb of f.feedback ?? []) if (fb.rating === "loved") {
     const n = names.get(`${fb.meal_id}:${fb.position}`);
@@ -120,8 +126,8 @@ export function FoodWeek() {
         {favourite && (
           <div className="kv" style={{ alignItems: "center" }}>
             <span>Family favourite</span>
-            <span className="row" style={{ gap: 10 }}>
-              <Plate name={favourite} size={36} />
+            <span className="fav-row">
+              <Plate name={favourite} id={dishByName.get(favourite)?.dish_id} ings={(dishByName.get(favourite)?.ingredients ?? []).map((i) => i.item_id ?? i.name)} size={72} />
               <b>{favourite}</b>
             </span>
           </div>

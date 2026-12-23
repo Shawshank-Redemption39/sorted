@@ -45,7 +45,7 @@ await page.getByText("How does your home eat?").waitFor();
 await btn("Next").click();
 
 await page.getByText("Which dishes does your cook make often?").waitFor();
-const tiles = page.locator(".dish-tile");
+const tiles = page.locator(".plate-pick.three .pp");
 await tiles.first().waitFor();
 for (let k = 0; k < 4; k++) await tiles.nth(k).click();
 await page.locator(".why-card").scrollIntoViewIfNeeded();
@@ -64,12 +64,12 @@ await btn("Yes, that's right").click();
 
 await page.getByText("Send Rekha the link").waitFor();
 await shot("link", true);
-await page.getByRole("button", { name: "Send link later" }).click();
+await page.getByRole("button", { name: /^(Send link later|Continue)$/ }).click();
 
-await page.getByText("You're set :)").waitFor();
+await page.getByText("You're set.").waitFor();
 await shot("youre-set");
 const t0 = Date.now();
-await page.locator(".bottom-bar .btn").click();
+await page.locator(".dock .btn").click();
 await page.locator(".approve-card").first().waitFor();
 console.log("planning opened in", Date.now() - t0, "ms");
 await shot("planning");

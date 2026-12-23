@@ -1,6 +1,8 @@
 import { addDays, dayName, ist, type HomeFacts, type ListRow } from "../lib/engines";
 import { ErrorNote, flash } from "../components/ui";
 import { useRun } from "./common";
+import { StackRow } from "../components/Cutout";
+import "./plan.css";
 
 /**
  * What the cook asked for on WhatsApp (a tap, a typed line or a voice note), waiting for the
@@ -24,25 +26,29 @@ export function CookAsks({ f, lead }: { f: HomeFacts; lead?: boolean }) {
     groups.set(key, [...(groups.get(key) ?? []), r]);
   }
   return (
-    <div className="card cook-asks">
+    <div className="card float cook-asks">
       <h3>{cook} asked for {waiting.length === 1 ? "1 thing" : `${waiting.length} things`}</h3>
       <p className="small muted">Sent on WhatsApp. Approve and it goes into the Zepto cart; remove what you don't need.</p>
       {[...groups].map(([date, rows]) => (
-        <div key={date || "any"} className="stack tight">
-          <span className="small"><b>{!date ? "Ran out" : date === today ? "For today" : date === addDays(today, 1) ? "For tomorrow" : `For ${dayName(date)}`}</b></span>
+        <div key={date || "any"} className="stack-list">
+          <span className="ask-day">{!date ? "Ran out" : date === today ? "For today" : date === addDays(today, 1) ? "For tomorrow" : `For ${dayName(date)}`}</span>
           {rows.map((r) => (
-            <div key={r.id} className="item">
-              <span className="grow name">
-                {r.name}
-                {r.status === "low" && <span className="small muted"> · running low</span>}
-              </span>
-              <button className="btn sm ghost" disabled={busy} onClick={() => run("remove_from_list", { p_row: r.id }, `Removed ${r.name}`)} aria-label={`Remove ${r.name}`}>
-                Remove
-              </button>
-              <button className="btn sm secondary" disabled={busy} onClick={() => run("approve_cook_items", { p_household: f.household.id, p_rows: [r.id] }, `${r.name} approved`)}>
-                Approve
-              </button>
-            </div>
+            <StackRow
+              key={r.id}
+              id={r.item_id}
+              name={r.name}
+              amt={r.status === "low" ? "Running low" : "Ran out"}
+              side={
+                <>
+                  <button className="btn sm ghost" disabled={busy} onClick={() => run("remove_from_list", { p_row: r.id }, `Removed ${r.name}`)} aria-label={`Remove ${r.name}`}>
+                    Remove
+                  </button>
+                  <button className="mini" disabled={busy} onClick={() => run("approve_cook_items", { p_household: f.household.id, p_rows: [r.id] }, `${r.name} approved`)}>
+                    Approve
+                  </button>
+                </>
+              }
+            />
           ))}
         </div>
       ))}

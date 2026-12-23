@@ -35,16 +35,29 @@ await page.getByText("Set up my home").click();
 await page.fill("#home", "Iyer ghar");
 await page.fill("#name", "Meera");
 await click("Continue");
-await page.waitForURL(/setup\/1/);
-await click("Next: your cook");
-await page.waitForURL(/setup\/2/);
+await click("Skip"); // the story
+await page.getByText("Who eats at home?").waitFor();
+await click("Next");
+await page.getByText("How does your home eat?").waitFor();
+await click("Next");
+const tiles = page.locator(".plate-pick.three .pp");
+await tiles.first().waitFor();
+for (let k = 0; k < 4; k++) await tiles.nth(k).click();
+await click("Next");
 await page.fill("#cname", "Lakshmi");
 await page.fill("#cphone", "98000 00091");
 await page.fill("#carr", "10:30");
-await click("Finish setup");
+for (const m of ["Lunch", "Dinner"]) await page.getByRole("button", { name: m, exact: true }).click();
+await click("Next");
 await click("Yes, that's right");
+await page.getByRole("button", { name: /^(Send link later|Continue)$/ }).click();
 await page.waitForURL(/tour/);
-await page.goto(APP + "/");
+await page.getByText("You're set.").waitFor();
+await page.locator(".dock .btn").click(); // "Plan Thu and Fri" opens Today
+await page.waitForURL(APP + "/");
+// The phone saves its copy of the screens at most once a second; a reload sooner opens the copy
+// from before the cook step, and the app goes back to setup.
+await page.waitForTimeout(1500);
 const home = (await db.query("select id from public.households where name = 'Iyer ghar' order by created_at desc limit 1")).rows[0].id;
 await db.query("update public.members set tour_seen_at = now() where household_id = $1", [home]);
 
@@ -68,6 +81,9 @@ for (let back = 6; back >= 1; back--) {
   }
 }
 await db.query("update public.households set food_budget_week_inr = 3000 where id = $1", [home]);
+// Those meals went straight into the database; drop the copy of the screens the phone kept from
+// before (kept up to a minute), so Today's glance reads them.
+await page.evaluate(() => localStorage.removeItem("sorted-screens"));
 
 // Pick: not cooking? sits at the top, above the dishes.
 await page.goto(`${APP}/pick`);
@@ -77,6 +93,8 @@ const firstDish = await page.getByText("Rajma", { exact: true }).boundingBox();
 ok(out.y < firstDish.y, "Eating out sits above the list of dishes");
 ok(out.y + out.height < 844 * 0.45, "Eating out is in the top half of the phone screen, no scrolling");
 // Staples: one tap each, no typing.
+// Setup now fills each day with Sorted's idea; take it off the plate first, so the plate starts empty.
+for (let k = 0; k < 6 && (await page.getByRole("button", { name: /^Take .+ off$/ }).count()); k++) await page.getByRole("button", { name: /^Take .+ off$/ }).first().click();
 const staple = await page.getByRole("button", { name: "+ Rice" }).boundingBox();
 ok(staple && staple.y < firstDish.y, "Rice, roti and dal are one-tap chips above the dishes");
 await page.getByRole("button", { name: "+ Roti" }).click();
@@ -100,7 +118,7 @@ await page.waitForTimeout(1000);
 await page.goto(`${APP}/week`);
 await page.waitForTimeout(800);
 const notes = await page.getByText("Out, late or guests?").boundingBox();
-const firstDay = await page.locator(".week-day").first().boundingBox();
+const firstDay = await page.locator("[id^='day-']").first().boundingBox();
 ok(notes.y < firstDay.y, "out, late or guests comes first on Week");
 await shot("week-top", false);
 
@@ -111,7 +129,7 @@ await page.getByText(/kcal/).first().waitFor();
 await shot("dish");
 await page.getByRole("button", { name: "Leave out" }).nth(1).click();
 await page.waitForTimeout(500);
-ok(await page.getByText(/^was /).isVisible(), "leaving something out shows the new plate against the old");
+ok(await page.getByText(/^was /i).isVisible(), "leaving something out shows the new plate against the old");
 await shot("dish-changed");
 
 await page.goto(`${APP}/eat`);
@@ -126,7 +144,7 @@ await page.goto(`${APP}/`);
 await page.getByText("This week at a glance").waitFor();
 await page.getByText(/kcal a day, goal/).waitFor();
 ok(await page.getByText(/of ₹3,000 budget/).isVisible(), "Today shows food spend against the budget");
-ok(await page.getByText(/^About \d+ kcal · \d+ g protein/).first().isVisible(), "each planned meal shows calories a plate");
+// (Calories a plate on Today were taken off on 21 Dec, in #48; the dish screen still shows them.)
 await shot("today");
 await page.getByText("This week at a glance").scrollIntoViewIfNeeded();
 await page.evaluate(() => window.scrollBy(0, -20));

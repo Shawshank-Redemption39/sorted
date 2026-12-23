@@ -1,0 +1,253 @@
+/* Groceries, the shopping list, Kitchen, Money and the Zepto screens in the cut-out look (23 Dec).
+   On top of cutout.css and zepto.css: food floats on open paper, ingredients sit in stoneware dishes,
+   a product's photo sits on a round white dish. Zepto moments flood purple, with the kraft bag as
+   the hero. Overrides of zepto.css and more.css live here, so those can stay as they are. */
+
+/* ---------- A screen's head: round buttons, then the big orange words ---------- */
+.shop-page .top { min-height: 48px; }
+.shop-page .top .right { margin-left: auto; }
+.shop-head { display: flex; flex-direction: column; gap: 0; margin-top: 4px; }
+.shop-head .hl-big { font-size: clamp(40px, 12vw, 50px); }
+.shop-head .hl-sub .zp-link { color: var(--mud-dark); }
+
+/* ---------- Ingredient dishes in a grid (Kitchen, bought lately, paid) or a strip (the shop) ---------- */
+.ing-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 6px; padding: 4px 0; }
+.dish-cell { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; min-width: 0; padding: 0; border: 0; background: none; font: inherit; color: var(--ink); text-decoration: none; }
+button.dish-cell { cursor: pointer; }
+button.dish-cell:active .ing-img, button.dish-cell:active .ing-dish { scale: 0.95; }
+.dish-cell > .ing-img, .dish-cell > .ing-dish { margin-bottom: 6px; transition: scale 0.15s; }
+.dish-cell b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; max-width: 100%; font-size: 13.5px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.2; overflow: hidden; overflow-wrap: break-word; }
+.dish-cell .st { font-size: 12px; gap: 5px; }
+.dish-cell .st::before { width: 6px; height: 6px; }
+.dish-cell small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 11.5px; font-weight: 600; line-height: 1.3; color: var(--muted); }
+.dish-cell .undo { min-height: 32px; padding: 0 8px; border: 0; background: none; font: inherit; font-size: 12.5px; font-weight: 700; color: var(--mud-dark); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.dish-cell.out > .ing-img, .dish-cell.out > .ing-dish { filter: grayscale(0.9) drop-shadow(0 8px 8px rgba(70, 48, 24, 0.1)); opacity: 0.5; }
+.dish-cell.out b { color: var(--faint); }
+.dish-cell.on b { color: var(--mud-dark); text-decoration: underline; text-underline-offset: 3px; }
+.dish-strip { display: flex; gap: 6px; overflow-x: auto; margin: 0 -20px; padding: 4px 20px 8px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.dish-strip::-webkit-scrollbar { display: none; }
+.dish-strip .dish-cell { flex: none; width: 84px; }
+
+/* ---------- The shopping list: a stack of dishes ---------- */
+.need-list .stack-row { align-items: center; }
+.need-list .stack-row .nm .amt + .amt { font-size: 12.5px; }
+.need-list .stack-row .side { gap: 8px; }
+.need-list .mini { min-height: 36px; padding: 0 14px; border-radius: 999px; border: 0; background: #fff; box-shadow: var(--ring); color: var(--mud-dark); font: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; }
+.need-list .mini:active { background: var(--cream); }
+.list-links { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; font-size: 14px; color: var(--muted); font-weight: 600; }
+.list-links .zp-link, .list-links a { font-size: 14px; }
+.kind-ask { display: flex; flex-direction: column; gap: 12px; }
+.kind-ask h3 { margin: 0; }
+
+/* ---------- The shop (Groceries, Zepto connected), on paper ---------- */
+.shop-page .zp-sub.where { margin-top: -4px; }
+.shop-page .zp-banner, .shop-page .zp-kind, .shop-page .zp-asked {
+  background: #fff; border-radius: 26px; padding: 16px 20px; box-shadow: 0 22px 44px -18px rgba(70, 40, 20, 0.28), 0 0 0 1px rgba(70, 40, 20, 0.04);
+}
+.shop-page .zp-askrow { background: none; box-shadow: none; border-top: 1px solid var(--line); border-radius: 0; padding: 8px 0 0; gap: 12px; }
+.shop-page .zp-askrow .grow { display: flex; flex-direction: column; }
+.shop-page .zp-search.big { box-shadow: 0 14px 30px -14px rgba(70, 40, 20, 0.35), 0 0 0 1px rgba(70, 40, 20, 0.06); }
+.shop-page .zp-card.pad.zp-empty { background: none; box-shadow: none; padding: 4px 0; border-radius: 0; }
+.shop-page .zp-shelfhead > .zp-lbl { font-size: 12.5px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+
+/* A product's photo sits on a round white dish, like a cut-out on the page. */
+.zp-thumb { border-radius: 50%; background: #fff !important; box-shadow: 0 8px 14px -6px rgba(70, 40, 20, 0.28), 0 0 0 1px rgba(70, 40, 20, 0.05); }
+.zp-thumb img { width: 68%; height: 68%; border-radius: 6px; }
+.zp-thumb img.ours { width: 80%; height: 80%; border-radius: 0; }
+.zp-thumb.lg img { width: 70%; height: 70%; }
+button.zp-thumb.tap::after { right: -2px; bottom: -2px; }
+
+/* The shelf: no boxes, the products float. */
+.zp-grid { gap: 26px 14px; }
+.zp-prod { background: none; box-shadow: none; padding: 0; border-radius: 0; gap: 4px; }
+.zp-prod .zp-thumb { width: 132px; height: 132px; border-radius: 50%; margin: 0 auto 8px; box-shadow: 0 18px 26px -14px rgba(70, 40, 20, 0.35), 0 0 0 1px rgba(70, 40, 20, 0.05); }
+.zp-prod .zp-thumb img { width: 64%; height: 64%; }
+.zp-prod button.zp-thumb.tap::after { right: 8px; bottom: 8px; }
+.zp-prod.out { opacity: 1; }
+.zp-prod.out .zp-thumb img { filter: grayscale(0.9); opacity: 0.5; }
+.zp-prod.out strong { color: var(--faint); }
+.zp-thumb i { background: var(--bg-deep); box-shadow: none; }
+.zp-prod.ghost { height: 220px; border-radius: 26px; }
+.zp-prod .foot .zp-add { box-shadow: var(--ring); }
+
+/* ---------- Kitchen ---------- */
+.kit-zepto { display: flex; align-items: center; gap: 14px; text-decoration: none; color: var(--ink); padding: 6px 0; }
+.kit-zepto .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.kit-zepto b { font-size: 16px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.25; }
+.kit-zepto .line { font-size: 13.5px; color: var(--muted); font-weight: 600; line-height: 1.35; }
+.kit-zepto .go { flex: none; font-size: 14px; font-weight: 800; color: var(--mud-dark); text-decoration: underline; text-underline-offset: 3px; }
+.kit-zepto.card.float { padding: 16px 18px; }
+.kit-zepto .zbag { flex: none; }
+
+/* ---------- Money ---------- */
+.money-big { display: flex; flex-direction: column; gap: 2px; }
+.money-big .k { font-size: 14px; font-weight: 700; color: var(--muted); }
+.money-big .n { font-size: clamp(52px, 16vw, 68px); font-weight: 900; letter-spacing: -0.04em; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.money-big .s { font-size: 14px; font-weight: 600; color: var(--muted); margin-top: 4px; }
+.money-big .s b { color: var(--mud-dark); }
+.mates { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 8px; }
+.mate { text-align: center; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.mate .av { width: 54px; height: 54px; margin-bottom: 6px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 16px; background: #fff; color: var(--ink); box-shadow: 0 10px 20px -10px rgba(70, 40, 20, 0.35), 0 0 0 1px rgba(70, 40, 20, 0.06); }
+.mate.me .av { background: var(--mud); color: #fff; }
+.mate b { display: block; max-width: 100%; font-size: 13.5px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mate small { font-size: 12.5px; font-weight: 700; color: var(--sage); }
+.mate small.o { color: var(--mud-dark); }
+.mate small.mu { color: var(--muted); font-weight: 600; }
+.orders { display: flex; flex-direction: column; }
+.ord { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); font-size: 14.5px; }
+.ord:last-child { border-bottom: 1px solid var(--line); }
+.ord .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ord .grow b { font-weight: 800; }
+.ord .grow small { font-size: 12.5px; color: var(--muted); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ord > b { font-weight: 800; font-variant-numeric: tabular-nums; }
+.zbag-mark { width: 28px; height: 32px; flex: none; display: block; border-radius: 2px 2px 4px 4px; background: linear-gradient(172deg, #d8ae7c, #bb8a55); border-top: 4px solid #b07d48; box-shadow: 0 6px 10px -6px rgba(70, 40, 20, 0.5); position: relative; }
+.zbag-mark::before { content: ""; position: absolute; left: 7px; right: 7px; top: -11px; height: 10px; border: 2px solid #c9ae86; border-bottom: 0; border-radius: 8px 8px 0 0; }
+.zbag-mark::after { content: "z"; position: absolute; inset: 6px 0 0; text-align: center; font: 900 13px/1 Archivo, system-ui, sans-serif; color: #5e2e72; opacity: 0.85; }
+
+/* The cook's pay: a coin stack and the amount, big. */
+.pay-hero { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.coin-stack { position: relative; width: 150px; height: 104px; margin: 6px auto 14px; filter: drop-shadow(0 16px 18px rgba(70, 48, 24, 0.22)); }
+.coin-stack i { position: absolute; left: 0; width: 150px; height: 46px; border-radius: 50%; background: radial-gradient(ellipse at 50% 30%, #e6c377, #c79c45 60%, #a87c30); box-shadow: 0 5px 0 #86601f; }
+.coin-stack i:nth-child(1) { top: 56px; left: 2px; }
+.coin-stack i:nth-child(2) { top: 40px; left: -4px; }
+.coin-stack i:nth-child(3) { top: 24px; left: 4px; }
+.coin-stack i:nth-child(4) { top: 8px; left: 0; background: radial-gradient(ellipse at 45% 35%, #f3dc9a, #d4a94f 55%, #b88a3a); display: grid; place-items: center; font-style: normal; font-weight: 900; font-size: 22px; color: rgba(134, 96, 31, 0.75); }
+.coin-stack.paid { opacity: 0.9; }
+.pay-hero .k { font-size: 14px; font-weight: 700; color: var(--muted); }
+.pay-hero .n { font-size: clamp(54px, 17vw, 72px); font-weight: 900; letter-spacing: -0.04em; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.pay-hero .s { font-size: 14.5px; font-weight: 600; color: var(--muted); }
+.pay-hero .s b { color: var(--mud-dark); }
+.pay-hist { display: flex; flex-direction: column; }
+.pay-hist .hist { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-top: 1px solid var(--line); }
+.pay-hist .hist:last-child { border-bottom: 1px solid var(--line); }
+.pay-hist .hist .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pay-hist .hist .grow b { font-size: 16px; font-weight: 800; }
+.pay-hist .hist .right { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.pay-scan { display: flex; align-items: center; gap: 16px; }
+.pay-scan img { width: 132px; height: 132px; border-radius: 16px; flex: none; }
+.money-page details.card { border-top: 0; padding-top: 0; }
+
+/* ---------- Product card ---------- */
+.zp-pcard .zp-big { background: none; box-shadow: none; border-radius: 0; aspect-ratio: auto; max-height: none; padding: 8px 0 4px; overflow: visible; }
+.zp-pcard .zp-big .dish { width: min(240px, 62vw); height: min(240px, 62vw); border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: 0 26px 36px -18px rgba(70, 40, 20, 0.4), 0 0 0 1px rgba(70, 40, 20, 0.05); overflow: hidden; }
+.zp-pcard .zp-big .dish img { width: 66%; height: 66%; object-fit: contain; }
+.zp-pcard .zp-big .cut { filter: drop-shadow(0 22px 22px rgba(70, 48, 24, 0.28)); }
+.zp-pcard .zp-big .cut > .ing-img, .zp-pcard .zp-big .cut > .ing-dish { width: min(220px, 58vw) !important; height: min(220px, 58vw) !important; }
+.zp-pcard .zp-big .cut .ing-dish img { width: 64%; height: 64%; }
+.zp-pcard .zp-off { left: auto; right: 8%; top: 12px; }
+.zp-pics { justify-content: center; }
+.zp-pics button { border-radius: 50%; }
+.zp-pics button.dishpick { padding: 2px; background: none; box-shadow: 0 0 0 1px var(--line); }
+.zp-pics button.dishpick.on { box-shadow: 0 0 0 2px var(--mud); }
+.zp-pcard .zp-about { background: none; box-shadow: none; border-radius: 0; padding: 16px 0 0; border-top: 1px solid var(--line); }
+
+/* ---------- The kraft bag ---------- */
+.zbag { position: relative; display: block; flex: none; }
+.zbag-in { position: absolute; inset: 0; transform-origin: 50% 100%; }
+.zbag.float .zbag-in { animation: zbag-sway 3s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate; }
+.zbag svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.zbag-sh { position: absolute; left: -15%; bottom: -6%; width: 130%; height: 12%; border-radius: 50%; background: radial-gradient(closest-side, rgba(15, 0, 30, 0.55), transparent); filter: blur(5px); }
+.page:not(.zp-purple) .zbag-sh { background: radial-gradient(closest-side, rgba(70, 40, 20, 0.35), transparent); }
+@keyframes zbag-sway { from { translate: 0 -4px; transform: rotate(-1.4deg); } to { translate: 0 5px; transform: rotate(1.4deg); } }
+@media (prefers-reduced-motion: reduce) { .zbag.float .zbag-in { animation: none; } }
+
+/* ---------- The purple moments ---------- */
+.zp-purple .zp { gap: 20px; }
+.zp-top { min-height: 48px; }
+.zp-top .back { flex: none; }
+.zp-purple .zp-top h1 { font-size: 24px; }
+.zp-purple .back { box-shadow: 0 10px 22px rgba(10, 0, 25, 0.35); }
+
+/* The hero: the bag, then the total in big white numbers, then what it is made of. */
+.zhero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 0 0 8px; color: #fff; }
+.zhero .zbag { margin-bottom: 14px; }
+.zhero h1:not(.hl-big), .zhero .k { margin: 0; font-size: 13px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(255, 255, 255, 0.7); }
+.zhero .n { font-size: clamp(56px, 17vw, 72px); font-weight: 900; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; color: #fff; }
+.zhero .s { margin: 4px 0 0; font-size: 14.5px; font-weight: 600; line-height: 1.4; color: rgba(255, 255, 255, 0.78); max-width: 32ch; }
+.zhero .hl-big { color: #fff; text-align: center; font-size: clamp(34px, 10vw, 42px); margin-top: 4px; }
+.zp-say { margin: 0; font-size: 14.5px; line-height: 1.45; font-weight: 500; color: rgba(255, 255, 255, 0.8); }
+.zp-say b { color: #fff; font-weight: 800; }
+.zp-purple .section-title { color: rgba(255, 255, 255, 0.66); margin: 6px 0 -6px; }
+
+/* What needs a person on purple floats as a white card. */
+.zp-purple > .zp > .zp-banner, .zp-purple > .zp > .zp-others, .zp-purple .zfloat {
+  background: #fff; color: var(--ink); border-radius: 26px; padding: 16px 20px; box-shadow: 0 22px 44px -18px rgba(10, 0, 25, 0.6);
+}
+.zp-purple > .zp > button.zp-banner b, .zp-purple > .zp > .zp-banner b { color: var(--zp); }
+.zp-purple .zfloat .zp-sub, .zp-purple > .zp > .zp-others .zp-sub { color: var(--muted); }
+
+/* The cart: cut-out cards with − / + steppers, three to a row. */
+.zcart { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px 8px; padding: 6px 0 4px; }
+.zitem { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; min-width: 0; color: #fff; transition: opacity 0.15s; }
+.zitem.busy { opacity: 0.45; }
+.zitem .pic { width: 92px; height: 92px; display: grid; place-items: center; border: 0; padding: 0; background: none; cursor: zoom-in; margin-bottom: 8px; border-radius: 50%; }
+.zitem .pic .ing-img, .zitem .pic .ing-dish { width: 92px !important; height: 92px !important; filter: drop-shadow(0 14px 14px rgba(10, 0, 25, 0.4)); }
+.zitem > .zp-thumb { width: 88px; height: 88px; margin: 2px 0 10px; box-shadow: 0 14px 22px -10px rgba(10, 0, 25, 0.6); }
+.zitem .pic:active { scale: 0.96; }
+.zitem .nm { border: 0; background: none; padding: 0; font: inherit; color: #fff; font-size: 14px; font-weight: 800; line-height: 1.2; cursor: pointer; max-width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.zitem small { font-size: 12px; font-weight: 600; line-height: 1.3; color: rgba(255, 255, 255, 0.74); }
+.zitem small.why { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: rgba(255, 255, 255, 0.6); }
+.zitem .usual { font-size: 11.5px; font-weight: 700; color: #cfe3bf; display: inline-flex; align-items: center; gap: 5px; }
+.zitem .usual::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--sage-dot); }
+.zitem .zp-qty { margin-top: 8px; height: 38px; background: var(--mud); box-shadow: 0 10px 18px -10px rgba(10, 0, 25, 0.7); }
+.zitem .zp-qty button { width: 36px; height: 38px; font-size: 19px; }
+.zitem .acts { display: flex; gap: 2px; align-items: center; }
+.zitem .acts button { min-height: 34px; padding: 0 6px; border: 0; background: none; font: inherit; font-size: 12.5px; font-weight: 700; color: rgba(255, 255, 255, 0.85); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.zitem .acts button:disabled { opacity: 0.6; }
+
+/* Search on purple: a white pill; results as white pills too. */
+.zp-purple .zp-search { box-shadow: 0 14px 30px -12px rgba(10, 0, 25, 0.55); min-height: 54px; }
+.zp-purple .zfind { display: flex; flex-direction: column; gap: 10px; }
+.zp-purple .zfind > .zp-lbl { color: rgba(255, 255, 255, 0.78); padding: 0 6px; }
+.zp-purple .zp-optwrap { border-radius: 999px; box-shadow: 0 10px 22px -12px rgba(10, 0, 25, 0.55); padding-left: 6px; }
+.zp-purple .zp-optwrap .zp-thumb { width: 50px; height: 50px; box-shadow: 0 0 0 1px var(--line); }
+.zp-purple .zp-opt { border-radius: 999px; padding: 10px 18px 10px 10px; }
+
+/* The bill on purple: lines on the page, no box. */
+.zbill { display: flex; flex-direction: column; gap: 10px; color: #fff; }
+.zbill .zp-line { font-size: 15px; color: rgba(255, 255, 255, 0.86); }
+.zbill .zp-line b { color: #fff; }
+.zbill .zp-rule { background: rgba(255, 255, 255, 0.2); }
+.zbill .zp-sub { color: rgba(255, 255, 255, 0.72); font-size: 13px; }
+.zbill .zfloat .zp-line { color: var(--ink); }
+.zbill .zfloat .zp-line b { color: var(--ink); }
+.zpay-with { display: flex; gap: 12px; align-items: flex-start; font-size: 14px; line-height: 1.45; color: rgba(255, 255, 255, 0.8); }
+.zpay-with b { color: #fff; }
+.zpay-with .zp-radio { box-shadow: inset 0 0 0 7px #fff; margin-top: 1px; }
+.zqr { display: flex; flex-direction: column; align-items: center; gap: 10px; align-self: center; }
+.zqr img { width: 220px; height: 220px; display: block; }
+
+/* Paid. On its way: the bag floats at the top right, tilted. */
+.zpaid { position: relative; display: flex; flex-direction: column; gap: 14px; padding-top: 196px; }
+.zpaid .zbag { position: absolute; top: -18px; right: 10px; pointer-events: none; }
+.zpaid .zbag-in { transform-origin: 50% 50%; }
+.page:has(.zpaid), .page.zp-purple { overflow-x: clip; }
+.zpaid .hl-big { color: #fff; font-size: clamp(48px, 15vw, 60px); }
+.zpaid .hl-sub { color: rgba(255, 255, 255, 0.8); margin-top: 0; }
+.zpaid .hl-sub b { color: #fff; }
+.zp-purple .dish-cell { color: #fff; }
+.zp-purple .dish-cell .st.ok { color: #cfe3bf; }
+.zp-purple .dish-cell small { color: rgba(255, 255, 255, 0.66); }
+.zp-purple .dish-cell .ing-img, .zp-purple .dish-cell .ing-dish { filter: drop-shadow(0 12px 12px rgba(10, 0, 25, 0.45)); }
+
+/* Connect: the bag, the words, what happens, in white. */
+.zp-points { display: flex; flex-direction: column; gap: 12px; }
+.zp-purple .zp-bullet { color: rgba(255, 255, 255, 0.9); font-weight: 600; }
+.zp-purple .zp-bullet .dot { background: rgba(255, 255, 255, 0.16); color: #fff; }
+
+/* The dock on purple: the pill floats over purple, not paper. */
+.zp-purple .dock { background: linear-gradient(to top, #2c0853 52%, rgba(44, 8, 83, 0)); }
+.zp-purple .dock .btn:not(.ghost):not(.secondary) { box-shadow: 0 14px 30px rgba(10, 0, 25, 0.45); }
+.zp-purple .dock .btn.white { background: #fff; color: var(--zp); }
+.zp-purple .dock .btn.ghost, .zp-purple .dock .btn.secondary { color: #fff; }
+.zp-purple .dock-hint { color: rgba(255, 255, 255, 0.74); }
+.zp-purple > .zp > .btn.secondary { background: rgba(255, 255, 255, 0.14); color: #fff; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.4); }
+.zp-purple .zp-hold { min-width: 240px; }
+.zp-purple .zp-hold .fill { background: rgba(255, 255, 255, 0.28); }
+.zp-purple .zp-hold.white .fill { background: rgba(91, 30, 159, 0.22); }
+.page.zp-nonav:has(.dock) { padding-bottom: calc(170px + env(safe-area-inset-bottom)); }
+.zp-purple > .zp > .zp-cap { color: rgba(255, 255, 255, 0.72); }
+.zp-purple > .zp > .zp-cap .zp-link { color: #fff; }
+.zp-purple .zfloat .zp-link, .zp-purple > .zp > .zp-banner .zp-link { color: var(--zp); }
+.dock .dock-hint { text-align: center; max-width: 40ch; }
+.pay-hero .s + .s { margin-top: 6px; }

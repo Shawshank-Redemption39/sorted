@@ -1,7 +1,9 @@
 // Chhutti batao: pick the day and the homes. Each family is told the same minute.
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ErrorNote, Top } from "../components/ui";
+import { ErrorNote } from "../components/ui";
+import { Dock } from "../components/Cutout";
+import { CookTop, HouseIcon } from "./CookSide";
 import { addDays, isCookDay, ist } from "../lib/engines";
 import { cookTap, useCookFacts, useRefreshCook } from "./data";
 import { useWords } from "./words";
@@ -40,71 +42,81 @@ export function Leave() {
 
   if (sent)
     return (
-      <div className="page no-nav">
-        <div className="hero cook-done">
-          <div className="big-tick" aria-hidden="true">
+      <div className="page no-nav cook-told">
+        <div className="told-art n0" aria-hidden="true">
+          <span className="ta t0 tick">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
               <path d="m5 12.5 4.5 4.5L19 7.5" />
             </svg>
-          </div>
-          <h2>{w.t("leave_sent")}</h2>
-          <p className="cook-lead strong">
-            {w.dayTitle(date)} · {w.list(sent)}
-          </p>
-          <p className="muted">{w.t("leave_seen")}</p>
+          </span>
         </div>
-        <div className="bottom-bar">
+        <div className="aaj-head">
+          <h1 className="hl-big">{w.t("leave_sent")}</h1>
+          <p className="hl-sub">
+            <b>{w.dayTitle(date)}</b> · {w.list(sent)}
+          </p>
+          <p className="hl-sub tight">{w.t("leave_seen")}</p>
+        </div>
+        <Dock>
           <button className="btn" onClick={() => nav("/cook", { replace: true })}>
             {w.t("tab_today")}
           </button>
-          <button className="btn secondary" onClick={() => nav("/cook/kal", { replace: true })}>
+          <button className="btn ghost" onClick={() => nav("/cook/kal", { replace: true })}>
             {w.t("tomorrow_menu")}
           </button>
-        </div>
+        </Dock>
       </div>
     );
 
   return (
-    <div className="page no-nav">
-      <Top back="/cook/kal" title={w.t("leave_title")} />
-      <h3>{w.t("when")}</h3>
-      <div className="row wrap">
-        {days.map((d, i) => (
-          <button key={d} type="button" className={`chip${d === date ? " on" : ""}`} aria-pressed={d === date} onClick={() => setDate(d)}>
-            {i === 0 ? w.t("today") : i === 1 ? w.t("tomorrow") : w.dayShort(d)}
-          </button>
-        ))}
-      </div>
-      <h3>{w.t("where")}</h3>
-      <div className="stack">
-        {f.homes.map((h) => {
-          const already = free(h);
-          const on = !already && !off.includes(h.household.id);
-          return (
-            <button
-              key={h.household.id}
-              type="button"
-              className={`dish${on ? " on" : ""}`}
-              aria-pressed={on}
-              disabled={already}
-              onClick={() => setOff(on ? [...off, h.household.id] : off.filter((x) => x !== h.household.id))}
-            >
-              <span className="tick">{on ? "✓" : ""}</span>
-              <span className="stack tight">
-                <span className="name">{h.household.name}</span>
-                <span className="ings">{already ? w.t("day_off") : h.schedule.meals.map((m) => w.meal(m)).join(` ${w.t("and")} `)}</span>
-              </span>
+    <div className="page no-nav cook-leave">
+      <CookTop back="/cook/kal" />
+      <h1 className="hl-big">{w.t("leave_title")}</h1>
+      <section className="cook-sec">
+        <h2 className="cook-h">{w.t("when")}</h2>
+        <div className="row wrap leave-days">
+          {days.map((d, i) => (
+            <button key={d} type="button" className={`chip${d === date ? " on" : ""}`} aria-pressed={d === date} onClick={() => setDate(d)}>
+              {i === 0 ? w.t("today") : i === 1 ? w.t("tomorrow") : w.dayShort(d)}
             </button>
-          );
-        })}
-      </div>
-      <p className="small muted">{w.t("family_will_see")}</p>
-      <div className="bottom-bar">
+          ))}
+        </div>
+      </section>
+      <section className="cook-sec">
+        <h2 className="cook-h">{w.t("where")}</h2>
+        <div className="leave-homes">
+          {f.homes.map((h) => {
+            const already = free(h);
+            const on = !already && !off.includes(h.household.id);
+            return (
+              <button
+                key={h.household.id}
+                type="button"
+                className={`leave-home${on ? " on" : ""}`}
+                aria-pressed={on}
+                disabled={already}
+                onClick={() => setOff(on ? [...off, h.household.id] : off.filter((x) => x !== h.household.id))}
+              >
+                <span className="lh-ic" aria-hidden="true">
+                  <HouseIcon size={22} />
+                </span>
+                <span className="lh-t">
+                  <b>{h.household.name}</b>
+                  <span>{already ? w.t("day_off") : h.schedule.meals.map((m) => w.meal(m)).join(` ${w.t("and")} `)}</span>
+                </span>
+                <span className="lh-tick" aria-hidden="true">{on ? "✓" : ""}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+      <Dock>
         <ErrorNote error={error} />
         <button className="btn" disabled={busy || homes.length === 0} onClick={send}>
           {w.t("send_leave")}
         </button>
-      </div>
+        <span className="dock-hint">{w.t("family_will_see")}</span>
+      </Dock>
     </div>
   );
 }

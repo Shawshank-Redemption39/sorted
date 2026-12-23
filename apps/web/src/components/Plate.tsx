@@ -72,7 +72,10 @@ const SPECKS = [[9, 14], [14, 7], [22, 4.6], [31, 6], [38, 11], [42.5, 19], [43,
 export function Plate({ name, id, size = 44, ings }: { name: string; id?: string | null; size?: number; ings?: (string | null | undefined)[] }) {
   const src = platePhoto(name, id);
   if (src) return <img className="plate plate-img" src={src} width={size} height={size} alt="" aria-hidden="true" loading="lazy" decoding="async" />;
-  // A table photo, set into the stoneware: the food in the well, the glazed rim round it.
+  // Next best: the stoneware plate with the dish's ingredient cut-outs on it (below). A table photo
+  // set into the rim is the last resort: it shows bowls on a table, which never looks like one plate.
+  const tops = [...new Set((ings ?? []).map((i) => (i ? ingPhoto(i) : null)).filter((x): x is string => !!x))].slice(0, 3);
+  if (tops.length) return <ThaliPlate size={size} tops={tops} />;
   const photo = tablePhoto(name, id);
   if (photo)
     return (
@@ -80,12 +83,29 @@ export function Plate({ name, id, size = 44, ings }: { name: string; id?: string
         <img src={photo} alt="" loading="lazy" decoding="async" />
       </span>
     );
-  // The dish's main ingredient (one we have a picture of) sits on the drawn food, so plates differ.
-  const top = (ings ?? []).map((i) => (i ? ingPhoto(i) : null)).find(Boolean) ?? null;
-  return <DrawnPlate name={name} size={size} top={top} />;
+  // With no photos at all, the plate is drawn.
+  return <DrawnPlate name={name} size={size} />;
 }
 
-function DrawnPlate({ name, size, top }: { name: string; size: number; top?: string | null }) {
+// Where the cut-outs sit on a thali plate: centre x and y, and width, as % of the plate.
+const THALI: Record<number, [number, number, number][]> = {
+  1: [[50, 50, 58]],
+  2: [[35, 40, 44], [64, 60, 44]],
+  3: [[32, 36, 40], [68, 38, 38], [50, 70, 42]],
+};
+
+function ThaliPlate({ size, tops }: { size: number; tops: string[] }) {
+  return (
+    <span className="plate thali" style={{ width: size, height: size }} aria-hidden="true">
+      {tops.map((src, i) => {
+        const [x, y, w] = THALI[tops.length]![i]!;
+        return <img key={src} src={src} alt="" loading="lazy" decoding="async" style={{ left: `${x}%`, top: `${y}%`, width: `${w}%` }} />;
+      })}
+    </span>
+  );
+}
+
+function DrawnPlate({ name, size }: { name: string; size: number }) {
   const uid = useId().replace(/:/g, "");
   const look = lookFor(name);
   return (
@@ -129,19 +149,20 @@ function DrawnPlate({ name, size, top }: { name: string; size: number; top?: str
             : [[23.7, 29, 1.1], [26, 19.3, 1.4], [20.3, 27.7, 1.7], [29.8, 25.4, 1.7], [17.5, 21, 1.1], [30, 31, 0.9]].map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={r} fill={look.flecks} opacity=".85" />)}
         </>
       )}
-      {top && <image href={top} x="13.5" y="14" width="21" height="21" opacity=".96" style={{ filter: "drop-shadow(0 1.2px 1px rgba(60,25,8,.35))" }} />}
       <ellipse cx="15.5" cy="12.5" rx="7" ry="2.2" fill="#fff" opacity=".16" transform="rotate(-38 15.5 12.5)" />
     </svg>
   );
 }
 
 /** Up to three plates overlapping, for a meal's dishes; an empty dashed circle when nothing is picked. */
-export function Plates({ names, size = 44 }: { names: string[]; size?: number }) {
-  if (!names.length) return <span className="plate-empty" style={{ width: size, height: size }} aria-hidden="true" />;
+type PlateDish = { name: string; dish_id?: string | null; ingredients?: { item_id: string | null; name: string }[] };
+export function Plates({ names, dishes, size = 44 }: { names?: string[]; dishes?: PlateDish[]; size?: number }) {
+  const list: PlateDish[] = dishes ?? (names ?? []).map((name) => ({ name }));
+  if (!list.length) return <span className="plate-empty stone" style={{ width: size, height: size }} aria-hidden="true" />;
   return (
     <span className="plates" aria-hidden="true">
-      {names.slice(0, 3).map((n, i) => (
-        <Plate key={i} name={n} size={size} />
+      {list.slice(0, 3).map((d, i) => (
+        <Plate key={i} name={d.name} id={d.dish_id} ings={(d.ingredients ?? []).map((x) => x.item_id ?? x.name)} size={size} />
       ))}
     </span>
   );
@@ -179,8 +200,17 @@ export function DishHero({ name, id, items }: { name: string; id?: string | null
 
 /** One ingredient: its cut-out photo, else a small empty stoneware dish. No letter: the name beside
  *  it may be in another language than the one the letter would come from (Gobi is not "C"). */
+// Loose produce was photographed on its own; it sits in a drawn stoneware dish like everything else.
+const LOOSE = new Set(["capsicum", "carrot", "garlic", "ginger", "lemon", "spinach", "tomato"]);
+
 export function Ing({ id, name, size = 40 }: { id?: string | null; name: string; size?: number }) {
   const src = (id && ingPhoto(id)) || ingPhoto(name);
+  if (src && LOOSE.has(src.split("/").pop()!.replace(".webp", "")))
+    return (
+      <span className="ing-dish loose" style={{ width: size, height: size }} aria-hidden="true">
+        <img src={src} alt="" loading="lazy" decoding="async" />
+      </span>
+    );
   if (src) return <img className="ing-img" src={src} width={size} height={size} alt="" aria-hidden="true" loading="lazy" decoding="async" />;
   return <span className="ing-dish" style={{ width: size, height: size }} aria-hidden="true" />;
 }

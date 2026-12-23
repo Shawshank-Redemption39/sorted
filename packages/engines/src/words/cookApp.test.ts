@@ -40,6 +40,9 @@ describe("the cook app's words", () => {
     expect(say("kn", "homes_count", { n: 2 })).toBe("2 ಮನೆ");
     expect(say("hinglish", "home_added", { home: "Gupta ghar" })).toBe("Gupta ghar jud gaya");
     expect(say("hinglish", "waiting_n", { n: 2 })).toBe("2 ghar abhi baaki");
+    expect(say("hinglish", "tell_home_n", { home: "Gupta ghar", n: 2 })).toBe("Gupta ghar ko batao · 2");
+    expect(say("hinglish", "dish_done_q", { dish: "Rajma chawal" })).toBe("Rajma chawal ban gaya?");
+    expect(say("hinglish", "item_out")).toBe("Khatam");
     expect(listIn("hinglish", ["aloo", "gobi", "tamatar"])).toBe("aloo, gobi aur tamatar");
     expect(listIn("en", ["aloo"])).toBe("aloo");
   });

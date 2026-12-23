@@ -5,9 +5,11 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ErrorNote, Top, flash } from "../components/ui";
 import "./more.css";
-import { Ing, Plate } from "../components/Plate";
+import "./plan.css";
+import { Ing } from "../components/Plate";
+import { Dock, FloatPlate, StackRow } from "../components/Cutout";
 import { useFacts } from "../lib/data";
-import { checkDeadline, cookCanCheck, dayLabel, dayName, needsApproval, dishWithAmounts, ingredientAmount, isCookDay, ist, mealsOfDay, neededBy, planDays, pronouns, whenLabel, type HomeFacts, type Ingredient, type Meal, type MealRow } from "../lib/engines";
+import { checkDeadline, cookCanCheck, dayLabel, dayName, needsApproval, dishWithAmounts, ingredientAmount, ingredientsOf, isCookDay, ist, mealsOfDay, neededBy, planDays, pronouns, whenLabel, type HomeFacts, type Ingredient, type Meal, type MealRow } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { useZepto } from "../lib/zepto";
 import { capital, useRun } from "./common";
@@ -46,23 +48,28 @@ export function Tomorrow() {
   const day = dayName(date);
   const label = dayLabel(date, today);
   const open = openDays(f);
-  const step = open.length > 1 && open.includes(date) ? `Day ${open.indexOf(date) + 1} of ${open.length} · ` : "";
+  const step = open.length > 1 && open.includes(date) ? `Day ${open.indexOf(date) + 1} of ${open.length}` : "";
   const hers = cookCanCheck(f, date, new Date());
   const deadline = f.schedule ? checkDeadline(date, f.schedule) : null;
+  const cooking = meals.filter((m) => m.dishes.length && !m.no_cooking);
+  const needs = dayNeeds(f, date, cooking);
 
   return (
-    <div className="page no-nav">
-      <Top back="/" title={suggested ? `Approve ${day}?` : `${label}'s meals`} />
-      <p className="muted">
-        {step}
-        {empty
-          ? `Nothing is picked for ${label} yet. Pick each meal, then approve the day.`
-          : suggested
-            ? `Nothing is final until someone approves. After that, only the person who approved can change it; others ask them.`
-            : onWa
-              ? `Approved. ${capital(cook)} gets these on WhatsApp.`
-              : `Approved. ${capital(cook)} isn't on Sorted's WhatsApp yet, so share the menu yourself.`}
-      </p>
+    <div className="page no-nav plan-day">
+      <Top back="/" right={<span className="date-chip">{dateChip(date)}</span>} />
+      <header className="plan-head">
+        {step && <span className="kicker-k">{step}</span>}
+        <h1 className="hl-big">{suggested ? `Approve ${day}?` : `${label}'s meals`}</h1>
+        <p className="hl-sub">
+          {empty
+            ? `Nothing is picked for ${label} yet. Pick each meal, then approve the day.`
+            : suggested
+              ? `Nothing is final until someone approves. After that, only the person who approved can change it; others ask them.`
+              : onWa
+                ? `Approved. ${capital(cook)} gets these on WhatsApp.`
+                : `Approved. ${capital(cook)} isn't on Sorted's WhatsApp yet, so share the menu yourself.`}
+        </p>
+      </header>
       {suggested && (
         <p className="small note">
           {hers && deadline
@@ -74,47 +81,77 @@ export function Tomorrow() {
       )}
       {meals.map((m) => {
         const people = m.people ?? f.household.eaters;
+        const n = Math.min(4, m.dishes.length);
+        const size = n <= 1 ? 220 : n === 2 ? 160 : 140;
+        const who = m.approved_by ?? (m.suggested ? null : m.dishes.length ? m.picked_by : null);
+        const me = Boolean(f.me && (m.approved_by ? m.approved_by_id === f.me.id : m.picked_by_id === f.me.id));
         return (
-          <div key={m.meal} className="card">
-            <div className="card-head">
-              <span className="label">
+          <section key={m.meal} className="plan-sec plan-meal" aria-label={capital(m.meal)}>
+            <div className="plan-sec-head">
+              <span className="section-title">
                 {capital(m.meal)} · for {people}
-                {m.approved_by ? ` · approved by ${capital(m.approved_by)}` : m.suggested ? " · Sorted's idea" : m.picked_by && m.dishes.length ? ` · picked by ${capital(m.picked_by)}` : ""}
               </span>
               <Link to={`/pick/${date}/${m.meal}`}>Change</Link>
             </div>
             {m.no_cooking ? (
-              <p className="muted">No cooking.</p>
+              <p className="no-cook">No cooking.</p>
             ) : m.dishes.length ? (
               <>
-                <div className="meal-hero" aria-hidden="true">
-                  {m.dishes.slice(0, 3).map((d, i) => (
-                    <span key={d.position} className="mh-plate" style={{ zIndex: 3 - i }}>
-                      <Plate name={d.name} size={m.dishes.length > 1 ? 96 : 120} />
-                    </span>
-                  ))}
+                <div className={`plate-field${n <= 1 ? " one" : ""}`}>
+                  {m.dishes.slice(0, 4).map((d, i) => {
+                    const amt = amountOf(m, d, people);
+                    return (
+                      <FloatPlate
+                        key={d.position}
+                        i={i}
+                        dish={d}
+                        size={size}
+                        to={m.id ? `/dish/${m.id}/${d.position}` : undefined}
+                        ariaLabel={`${d.name}: what goes into it`}
+                        label={capital(d.name)}
+                        sub={amt ? `About ${amt}` : undefined}
+                        tone="mu"
+                      />
+                    );
+                  })}
                 </div>
-                {m.dishes.map((d) => {
-                  const amt = amountOf(m, d, people);
-                  return (
-                    <div key={d.position} className="tdish stack tight">
-                      <span className="name">{capital(d.name)}</span>
-                      {amt && <span className="small muted">About {amt}</span>}
-                    </div>
-                  );
-                })}
+                {m.dishes.length > 4 && <p className="small muted center">Also {m.dishes.slice(4).map((d) => capital(d.name)).join(", ")}</p>}
+                {(who || m.suggested) && (
+                  <span className={`who-line${m.approved_by ? " ok" : ""}`}>
+                    {who && (
+                      <span className="avs">
+                        <i className={me ? "me" : ""}>{capital(who)[0]}</i>
+                      </span>
+                    )}
+                    {m.approved_by ? `Approved by ${me ? "you" : capital(m.approved_by)}` : who ? `Picked by ${me ? "you" : capital(who)}` : "Sorted's idea"}
+                  </span>
+                )}
               </>
             ) : (
-              <Link className="btn secondary" to={`/pick/${date}/${m.meal}`}>
-                Pick {m.meal}
-              </Link>
+              <div className="plate-field one">
+                <FloatPlate dish={null} size={168} to={`/pick/${date}/${m.meal}`} label={`Pick ${m.meal}`} sub="Nothing yet" tone="mu" />
+              </div>
             )}
-          </div>
+          </section>
         );
       })}
-      {!empty && <p className="small muted">Amounts are rough, for the number eating.{onWa ? ` ${capital(cook)} sees the same on WhatsApp.` : ""}</p>}
+      {needs.length > 0 && (
+        <section className="plan-sec" aria-label="What it needs">
+          <div className="section-title">What it needs</div>
+          <div className="ing-grid">
+            {needs.map((x) => (
+              <div key={x.key} className="ing-cell">
+                <Ing id={x.i.item_id} name={x.i.name} size={66} />
+                <b>{capital(x.i.name)}</b>
+                <span className={`st ${x.tone}`}>{x.word}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+      {!empty && <p className="small muted plan-foot">Amounts are rough, for the number eating.{onWa ? ` ${capital(cook)} sees the same on WhatsApp.` : ""}</p>}
       <ErrorNote error={error} />
-      <div className="bottom-bar">
+      <Dock>
         {suggested ? (
           <button
             className="btn"
@@ -143,9 +180,39 @@ export function Tomorrow() {
             Done
           </Link>
         )}
-      </div>
+      </Dock>
     </div>
   );
+}
+
+/** "Wed, 24 Dec" for the chip at the top. */
+function dateChip(date: string) {
+  return new Date(`${date}T12:00:00+05:30`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+}
+
+/** What the day's dishes need, each with where it stands, from what Sorted knows: on the list
+ *  (not sorted), in the Zepto cart or bought, or checked and there (sorted). Not checked yet says so. */
+function dayNeeds(f: HomeFacts, date: string, meals: MealRow[]) {
+  const key = (i: { item_id: string | null; name: string }) => (i.item_id ?? i.name).toLowerCase();
+  const rows = f.list.filter((r) => r.for_date === date);
+  const checked = meals.length > 0 && meals.every((m) => m.checked_at);
+  return ingredientsOf(meals.flatMap((m) => m.dishes)).map((i) => {
+    const r = rows.find((x) => key(x) === key(i));
+    const [word, tone] = r
+      ? r.bought_at
+        ? ["Bought", "ok"]
+        : r.ordered
+          ? ["Ordered", "way"]
+          : r.in_cart
+            ? ["In the cart", "way"]
+            : r.waiting
+              ? ["Asked for", "no"]
+              : ["Not sorted", "no"]
+      : checked
+        ? ["Sorted", "ok"]
+        : ["Not checked", ""];
+    return { key: key(i), i, word, tone };
+  });
 }
 
 /** After Looks good: what the day's dishes need, going in the cart. "We have it" takes a thing out. */
@@ -194,42 +261,49 @@ export function TomorrowNeeds() {
     nav(openDays(f).some((d) => d > date) || !keep.length ? "/" : "/groceries", { replace: true });
   };
   return (
-    <div className="page no-nav">
-      <Top back={`/tomorrow/${date}`} title={cart ? "Going in your cart" : "Going on your list"} />
-      <p className="muted">
-        What these dishes need. Tap We have it on anything already in the kitchen.{" "}
-        {!yoursToCheck ? `${capital(cook)} still checks on the next visit.` : f.cook?.phone ? `${capital(cook)} has no visit before then, so this is the check.` : `${capital(cook)} isn't on Sorted's WhatsApp yet, so this is the check.`}
-      </p>
+    <div className="page no-nav plan-day needs-page">
+      <Top back={`/tomorrow/${date}`} />
+      <header className="plan-head">
+        <h1 className="hl-big">{cart ? "Going in your cart" : "Going on your list"}</h1>
+        <p className="hl-sub">
+          What these dishes need. Tap We have it on anything already in the kitchen.{" "}
+          {!yoursToCheck ? `${capital(cook)} still checks on the next visit.` : f.cook?.phone ? `${capital(cook)} has no visit before then, so this is the check.` : `${capital(cook)} isn't on Sorted's WhatsApp yet, so this is the check.`}
+        </p>
+      </header>
       {items.length ? (
-        <div className="card list">
+        <div className="stack-list">
           {items.map((r) => {
             const h = have.includes(key(r.i));
             return (
-              <div key={key(r.i)} className={`item check-row${h ? " off" : ""}`}>
-                <Ing id={r.i.item_id} name={r.i.name} size={36} />
-                <span className="grow stack tight">
-                  <span className="name">{capital(r.i.name)}</span>
-                  {r.amount && <span className="sub">about {r.amount}</span>}
-                </span>
-                <button className={`btn sm have-btn${h ? " on" : " secondary"}`} aria-pressed={h} onClick={() => setHave((x) => (h ? x.filter((k) => k !== key(r.i)) : [...x, key(r.i)]))}>
-                  {h ? "Have it ✓" : "We have it"}
-                </button>
-              </div>
+              <StackRow
+                key={key(r.i)}
+                id={r.i.item_id}
+                name={capital(r.i.name)}
+                amt={r.amount ? `About ${r.amount}` : undefined}
+                side={
+                  <>
+                    <span className={`st ${h ? "ok" : "no"}`}>{h ? "Sorted" : "Not sorted"}</span>
+                    <button className={`mini${h ? " on" : ""}`} aria-pressed={h} onClick={() => setHave((x) => (h ? x.filter((k) => k !== key(r.i)) : [...x, key(r.i)]))}>
+                      {h ? "Have it ✓" : "We have it"}
+                    </button>
+                  </>
+                }
+              />
             );
           })}
         </div>
       ) : (
-        <div className="card approved">
+        <div className="plan-done">
           <span className="tick" aria-hidden="true">✓</span>
           <span>Everything these dishes need is already on your list. Tap Done.</span>
         </div>
       )}
       <ErrorNote error={error} />
-      <div className="bottom-bar">
+      <Dock>
         <button className="btn" disabled={busy} onClick={done}>
           {keep.length ? `Done: add ${keep.length} to the ${where}` : "Done"}
         </button>
-      </div>
+      </Dock>
     </div>
   );
 }

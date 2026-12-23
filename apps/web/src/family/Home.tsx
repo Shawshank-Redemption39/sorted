@@ -4,10 +4,11 @@ import { CookAsks } from "./CookAsks";
 import { ApproveFood } from "./ApproveFood";
 import { Link } from "react-router-dom";
 import { Icon, flash, useToast } from "../components/ui";
-import { Plate, Plates } from "../components/Plate";
+import { Plates } from "../components/Plate";
+import { Circle, Dock, FloatPlate } from "../components/Cutout";
 import { rpc, useFacts, usePeople } from "../lib/data";
 import { dayApproval, homeSummary, ist, listWords, mealsToRate, needsApproval, notesFor, notesLine, payDue, peopleFor, pronouns, rupeesText, monthName, type DayCards, type HomeFacts, type MealCard, type MealState } from "../lib/engines";
-import { DishLinks, FamilyNav, RateDish, SettingsGear, capital, useRun } from "./common";
+import { DishLinks, RateDish, SettingsGear, capital, useRun } from "./common";
 import { checkMessage, todayMenu } from "../../../../packages/engines/src/conversation/cook.ts";
 import { useSession } from "../lib/session";
 import { Glance } from "./Glance";
@@ -63,6 +64,8 @@ export function Home() {
         ? `Buy ${toBuy.length} things for ${buyDay!.label}`
         : `Buy ${listWords(toBuy)} for ${buyDay!.label}`;
 
+  // Matches the count on Groceries: on the list, not bought, not yet in the cart.
+  const toBuyCount = f.list.filter((r) => !r.bought_at && !r.in_cart && !r.ordered).length;
   let action: { to: string; label: string; date: string } | null = null;
   if (checkFirst) action = { to: `/check/${ownCheck.date}`, label: "Check the ingredients", date: ownCheck.date };
   else if (s.headline.startsWith("Buy")) action = { to: "/list", label: "Open the list", date: buyDay?.date ?? s.next.date };
@@ -82,26 +85,32 @@ export function Home() {
 
   return (
     <div className="page">
-      <div className="top">
-        <div className="greeting">
-          <span className="hi">
+      <div className="home-top">
+        <Circle to="/week" icon="calendar" label="This week" orange />
+        <span className="where">
+          <small>
             {greeting(now)}
             {active?.username ? `, ${capital(active.username)}` : ""} · {now.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}
-          </span>
-          <span className="home">{f.household.name}</span>
-        </div>
-        <SettingsGear />
+          </small>
+          <b>{f.household.name}</b>
+        </span>
+        <span className="circles">
+          <Circle to="/groceries" icon="bag" label="Groceries" badge={toBuyCount || undefined} />
+          <SettingsGear />
+        </span>
       </div>
-      <FocusMeal f={f} days={days} focusDate={action?.date ?? null} />
-      <div className="headline">
-        <h1 className="big">{marked(headline)}</h1>
-        {!action && <span className="sub">{s.headline.includes("sorted") ? "Nothing needs you right now. Tap a plate to see what goes into it." : "Tap a plate to see what goes into it."}</span>}
-        {action && (
+      <section className="home-hero">
+        <FocusMeal f={f} days={days} focusDate={action?.date ?? null} />
+        <h1 className="hl-big">{marked(headline)}</h1>
+        <p className="hl-sub">{action ? "Or tap a plate to see what goes into it." : s.headline.includes("sorted") ? "Nothing needs you right now. Tap a plate to see what goes into it." : "Tap a plate to see what goes into it."}</p>
+      </section>
+      {action && (
+        <Dock>
           <Link className="btn" to={action.to}>
             {action.label}
           </Link>
-        )}
-      </div>
+        </Dock>
+      )}
 
       <FirstPrompts f={f} />
 
@@ -159,7 +168,6 @@ export function Home() {
       <ShareMenu facts={f} />
       <NotifyOptIn />
       {toast.node}
-      <FamilyNav />
     </div>
   );
 }
@@ -181,43 +189,36 @@ function FocusMeal({ f, days, focusDate }: { f: HomeFacts; days: DayCards[]; foc
   const { d, c } = hit;
   const dishes = c.state === "no_cooking" ? [] : c.meal.dishes;
   const when = `${d.label === "Today" ? "Today's" : `${d.label}'s`} ${c.meal.meal}`;
-  const spots: Record<number, [number, number, number][]> = {
-    1: [[50, 4, 168]],
-    2: [[30, 16, 136], [72, 0, 150]],
-    3: [[20, 24, 112], [52, 0, 132], [82, 20, 116]],
-  };
-  const at = spots[Math.min(3, dishes.length)] ?? [];
+  const n = Math.min(4, dishes.length);
+  // Two plates a row must fit a 320px phone: never wider than half the page's inner width.
+  const half = Math.floor((Math.min(window.innerWidth, 480) - 48) / 2);
+  const size = n <= 1 ? Math.min(232, half * 2 - 24) : Math.min(n === 2 ? 168 : 150, half);
   return (
     <section className="focus" aria-label={when}>
-      <div className="float-plates" style={{ height: dishes.length ? Math.max(...at.map(([, top, size]) => top + size)) + 36 : 196 }}>
-        {dishes.slice(0, 3).map((x, i) => {
-          const [left, top, size] = at[i]!;
-          const body = (
-            <>
-              <Plate name={x.name} id={(x as { dish_id?: string | null }).dish_id} size={size} />
-              <b>{x.name}</b>
-            </>
-          );
-          const style = { left: `${left}%`, top, animationDelay: `${-i * 1.7}s`, animationDuration: `${6 + i * 0.7}s` };
-          return c.meal.id ? (
-            <Link key={x.position} className="fp" style={style} to={`/dish/${c.meal.id}/${x.position}`} aria-label={`${x.name}: what goes into it`}>
-              {body}
-            </Link>
-          ) : (
-            <span key={x.position} className="fp" style={style}>
-              {body}
-            </span>
-          );
-        })}
+      <span className="kicker-k when">{capital(when)}</span>
+      <div className={`plate-field${n <= 1 ? " one" : ""}`}>
+        {dishes.slice(0, 4).map((x, i) => (
+          <FloatPlate
+            key={x.position}
+            i={i}
+            dish={x}
+            size={size}
+            to={c.meal.id ? `/dish/${c.meal.id}/${x.position}` : undefined}
+            ariaLabel={`${x.name}: what goes into it`}
+            label={x.name}
+          />
+        ))}
         {!dishes.length && (
-          <Link className="fp empty-plate" style={{ left: "50%", top: 6 }} to={c.state === "no_cooking" ? "/week" : `/pick/${c.meal.date}/${c.meal.meal}`}>
-            <span className="plate-empty big" />
-            <b>{c.state === "no_cooking" ? "No cooking" : "Not picked yet"}</b>
-          </Link>
+          <FloatPlate
+            dish={null}
+            size={200}
+            to={c.state === "no_cooking" ? "/week" : `/pick/${c.meal.date}/${c.meal.meal}`}
+            label={c.state === "no_cooking" ? "No cooking" : "Not picked yet"}
+            sub={c.state === "no_cooking" ? undefined : "Tap to pick"}
+          />
         )}
       </div>
       <div className="focus-when">
-        <span>{capital(when)}</span>
         <CardLine f={f} c={c} />
       </div>
     </section>
@@ -292,7 +293,7 @@ export function MealLine({ c, f }: { c: MealCard; f: HomeFacts }) {
   const notes = notesLine(notesFor(f, c.meal.date, c.meal.meal), peopleFor(f, c.meal), c.meal.meal);
   return (
     <div className="meal">
-      <Plates names={c.state === "no_cooking" ? [] : c.meal.dishes.map((d) => d.name)} size={c.meal.dishes.length > 1 ? 38 : 44} />
+      <Plates dishes={c.state === "no_cooking" ? [] : c.meal.dishes} size={c.meal.dishes.length > 1 ? 60 : 72} />
       <div className="grow stack tight">
         <span className="what-row">
           <span className="what">{c.meal.meal[0]!.toUpperCase() + c.meal.meal.slice(1)}</span>

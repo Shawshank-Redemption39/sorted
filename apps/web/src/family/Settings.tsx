@@ -9,6 +9,7 @@ import { CookForm } from "./Setup";
 import { openFeedback } from "./Feedback";
 import { useZepto } from "../lib/zepto";
 import "./more.css";
+import "./start.css";
 
 const DAY_NAMES: Record<Weekday, string> = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
 
@@ -69,43 +70,13 @@ export function Settings() {
   const mustHandOver = isAdmin && others > 0 && otherAdmins === 0;
 
   return (
-    <div className="page no-nav">
-      <Top back="/" title="Profile and home" />
-      <ErrorNote error={error} />
-
-      <div className="card invite">
-        <h3>Your home's link</h3>
-        <span className="small muted">Anyone in your home taps it to join. {isAdmin ? "You let them in." : "An admin lets them in."}</span>
-        <div className="code-row">
-          <span className="code">{formatHouseCode(f.household.house_code)}</span>
-          <span className="small muted">house code</span>
-        </div>
-        <span className="small muted link-text" aria-label="The link">
-          {link}
-        </span>
-        <a className="btn" href={`https://wa.me/?text=${encodeURIComponent(joinShareText(f.household.name, f.household.house_code))}`} target="_blank" rel="noreferrer">
-          Share on WhatsApp
-        </a>
-        <button className="btn secondary" onClick={copy}>
-          Copy link
-        </button>
-        {isAdmin && (
-          <button
-            className="link"
-            style={{ alignSelf: "flex-start" }}
-            onClick={() =>
-              setConfirm({
-                title: "Make a new link?",
-                body: "The link and house code you shared before stop working at once. People already in the home stay in. Anyone who hasn't joined yet needs the new link.",
-                yes: "Make a new link",
-                go: () => run("reset_house_code", { p_household: f.household.id }, "New link made. The old one stops working."),
-              })
-            }
-          >
-            Make a new link
-          </button>
-        )}
+    <div className="page no-nav start profile">
+      <Top back="/" />
+      <div className="start-head">
+        <span className="kicker-k">{active?.username ? `Signed in as ${active.username}` : "Profile"}</span>
+        <h1 className="hl-big mid">Profile and home</h1>
       </div>
+      <ErrorNote error={error} />
 
       {isAdmin &&
         waiting.map((p) => (
@@ -133,64 +104,107 @@ export function Settings() {
           </div>
         ))}
 
-      <div className="section-title">People in {f.household.name}</div>
-      <div className="card list">
-        {inHome.map((p) => {
-          const me = p.id === active?.id;
-          const canAct = me || canRemove(p) || (isAdmin && p.role !== "admin");
-          return (
-            <div key={p.id} className="item">
-              <span className="avatar sm" aria-hidden="true">
-                {p.username.slice(0, 1).toUpperCase()}
-              </span>
-              <div className="grow stack tight">
-                <span className="name">
-                  {p.username}
-                  {me && " (you)"}
+      <section className="pf-sec">
+        <h2 className="pf-h">People in {f.household.name}</h2>
+        <div className="pf-people">
+          {inHome.map((p) => {
+            const me = p.id === active?.id;
+            const canAct = me || canRemove(p) || (isAdmin && p.role !== "admin");
+            const body = (
+              <>
+                <span className={`pf-av${me ? " me" : ""}`} aria-hidden="true">
+                  {p.username.slice(0, 1).toUpperCase()}
+                  {p.role === "admin" && <i className="pf-star">★</i>}
                 </span>
-                <span className="sub">{p.id === superId ? "Super admin · set up the home" : p.role === "admin" ? "Admin" : "Member"}</span>
-              </div>
-              {canAct && (
-                <button className="more-dots" aria-label={me ? "Your options" : `Options for ${p.username}`} onClick={() => setMenu(p)}>
-                  ⋯
-                </button>
-              )}
-            </div>
-          );
-        })}
-        {!waiting.length && !isAdmin && <span className="small muted people-hint">Ask an admin to let new people in.</span>}
-      </div>
+                <b>{p.username}</b>
+                <small>{me && "You · "}{p.id === superId ? "Super admin" : p.role === "admin" ? "Admin" : "Member"}</small>
+              </>
+            );
+            return canAct ? (
+              <button key={p.id} type="button" className="pf-person" aria-label={me ? "Your options" : `Options for ${p.username}`} onClick={() => setMenu(p)}>
+                {body}
+              </button>
+            ) : (
+              <span key={p.id} className="pf-person">
+                {body}
+              </span>
+            );
+          })}
+        </div>
+        {!waiting.length && !isAdmin && <span className="small muted">Ask an admin to let new people in.</span>}
+      </section>
 
-      <div className="section-title">Your cook</div>
-      <div className="card cook-card">
+      <section className="pf-sec">
+        <h2 className="pf-h">Your home's link</h2>
+        <span className="hl-sub">Anyone in your home taps it to join. {isAdmin ? "You let them in." : "An admin lets them in."}</span>
+        <div className="pf-code">
+          <span className="code">{formatHouseCode(f.household.house_code)}</span>
+          <span className="kicker-k">house code</span>
+        </div>
+        <span className="small muted link-text" aria-label="The link">
+          {link}
+        </span>
+        <div className="pf-btns">
+          <a className="btn secondary" href={`https://wa.me/?text=${encodeURIComponent(joinShareText(f.household.name, f.household.house_code))}`} target="_blank" rel="noreferrer">
+            Share on WhatsApp
+          </a>
+          <button className="mini" onClick={copy}>
+            Copy link
+          </button>
+        </div>
+        {isAdmin && (
+          <button
+            className="link"
+            style={{ alignSelf: "flex-start" }}
+            onClick={() =>
+              setConfirm({
+                title: "Make a new link?",
+                body: "The link and house code you shared before stop working at once. People already in the home stay in. Anyone who hasn't joined yet needs the new link.",
+                yes: "Make a new link",
+                go: () => run("reset_house_code", { p_household: f.household.id }, "New link made. The old one stops working."),
+              })
+            }
+          >
+            Make a new link
+          </button>
+        )}
+      </section>
+
+      <section className="pf-sec">
+        <h2 className="pf-h">Your cook</h2>
         {f.cook && f.schedule ? (
           <>
-            <div className="row between">
-              <div className="stack tight">
-                <h3>{f.cook.name}</h3>
+            <div className="pf-cook">
+              <span className="pf-av big" aria-hidden="true">
+                {f.cook.name.slice(0, 1).toUpperCase()}
+              </span>
+              <div className="grow stack tight">
+                <b className="pf-name">{f.cook.name}</b>
                 <span className="small muted">
                   {f.cook.phone ?? "No WhatsApp number yet"} · cooks {f.schedule.meals.join(" and ") || "lunch and dinner"} · comes at {clock(f.schedule.arrives_at)} · off {f.schedule.days_off.map((d) => DAY_NAMES[d]).join(", ") || "never"}
                 </span>
-                <span className="small muted">{f.cook.consent_at ? "Has started using Sorted on WhatsApp" : "Hasn't messaged Sorted yet"}</span>
+                <span className={`st ${f.cook.consent_at ? "ok" : "no"}`}>{f.cook.consent_at ? "Has started using Sorted on WhatsApp" : "Hasn't messaged Sorted yet"}</span>
               </div>
+            </div>
+            <div className="pf-btns">
+              {f.cook.phone ? (
+                <Link className="btn secondary" to="/start-cook">
+                  Send {cook} the link
+                </Link>
+              ) : (
+                isAdmin && (
+                  <Link className="btn secondary" to="/settings/cook">
+                    Add {cook}'s number
+                  </Link>
+                )
+              )}
               {isAdmin && (
-                <Link className="btn sm ghost" to="/settings/cook">
+                <Link className="mini" to="/settings/cook">
                   Edit
                 </Link>
               )}
             </div>
-            {f.cook.phone ? (
-              <Link className="btn sm secondary" to="/start-cook">
-                Send {cook} the link
-              </Link>
-            ) : (
-              isAdmin && (
-                <Link className="btn sm secondary" to="/settings/cook">
-                  Add {cook}'s WhatsApp number
-                </Link>
-              )
-            )}
-            <div className="field">
+            <div className="field start-field">
               <label>Days {cook} won't come</label>
               <div className="chips">
                 {Array.from({ length: 8 }, (_, i) => addDays(today, i)).map((d) => {
@@ -204,7 +218,7 @@ export function Settings() {
               </div>
               <span className="small muted">{cook} can also tell Sorted directly: "kal chhutti".</span>
             </div>
-            <div className="field">
+            <div className="field start-field">
               <label>Language {cook} reads on WhatsApp</label>
               <div className="chips">
                 {([["hinglish", "Hinglish"], ["en", "English"]] as const).map(([code, name]) => {
@@ -222,58 +236,62 @@ export function Settings() {
             </div>
           </>
         ) : (
-          <Link className="btn" to="/settings/cook">
+          <Link className="btn secondary" to="/settings/cook">
             Add your cook
           </Link>
         )}
-      </div>
+      </section>
 
-      <div className="section-title">More</div>
-      <div className="card list">
-        {(
-          [
-            ["/zepto", "basket", "Zepto", z?.connected && !z.needs_signin ? "Connected" : "Not connected · Connect"],
-            ["/setup/taste?edit", "heart", "Taste and diet", "What your home eats"],
-            ["/kitchen", "kitchen", "Kitchen", "Shopping list and what's at home"],
-            ["/money", "rupee", `${cook}'s pay`, "Monthly pay and the food budget"],
-          ] as [string, IconName, string, string][]
-        ).map(([to, icon, name, sub]) => (
-          <Link key={to} className="item more-row" to={to}>
-            <span className="more-ic">
-              <Icon name={icon} />
-            </span>
+      <section className="pf-sec">
+        <h2 className="pf-h">More</h2>
+        <div className="pf-rows">
+          {(
+            [
+              ["/zepto", "basket", "Zepto", z?.connected && !z.needs_signin ? "Connected" : "Not connected · Connect"],
+              ["/setup/taste?edit", "heart", "Taste and diet", "What your home eats"],
+              ["/kitchen", "kitchen", "Kitchen", "Shopping list and what's at home"],
+              ["/money", "rupee", `${cook}'s pay`, "Monthly pay and the food budget"],
+            ] as [string, IconName, string, string][]
+          ).map(([to, icon, name, sub]) => (
+            <Link key={to} className="pf-row" to={to}>
+              <span className="pf-ic">
+                <Icon name={icon} />
+              </span>
+              <span className="grow stack tight">
+                <span className="name">{name}</span>
+                <span className="sub">{sub}</span>
+              </span>
+              <span className="chev" aria-hidden="true" />
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <section className="pf-sec">
+        <h2 className="pf-h">This phone</h2>
+        <div className="pf-rows">
+          <Link className="pf-row" to="/tour">
             <span className="grow stack tight">
-              <span className="name">{name}</span>
-              <span className="sub">{sub}</span>
+              <span className="name">Replay the tour</span>
+              <span className="sub">How Sorted plans two days ahead</span>
             </span>
             <span className="chev" aria-hidden="true" />
           </Link>
-        ))}
-      </div>
-
-      <div className="section-title">This phone</div>
-      <div className="card list">
-        <Link className="item more-row" to="/tour">
-          <span className="grow stack tight">
-            <span className="name">Replay the tour</span>
-            <span className="sub">How Sorted plans two days ahead</span>
-          </span>
-          <span className="chev" aria-hidden="true" />
-        </Link>
-        <button className="item more-row plain" onClick={openFeedback}>
-          <span className="grow stack tight">
-            <span className="name">Send feedback about the app</span>
-            <span className="sub">Or hold a blank part of any screen for three seconds</span>
-          </span>
-          <span className="chev" aria-hidden="true" />
-        </button>
-        <button className="item more-row plain" onClick={() => setSigningOut(true)}>
-          <span className="grow stack tight">
-            <span className="name out">Sign out on this phone</span>
-            <span className="sub">Signed in as {active?.username}. Come back with the same name and the house code.</span>
-          </span>
-        </button>
-      </div>
+          <button className="pf-row" onClick={openFeedback}>
+            <span className="grow stack tight">
+              <span className="name">Send feedback about the app</span>
+              <span className="sub">Or hold a blank part of any screen for three seconds</span>
+            </span>
+            <span className="chev" aria-hidden="true" />
+          </button>
+          <button className="pf-row" onClick={() => setSigningOut(true)}>
+            <span className="grow stack tight">
+              <span className="name out">Sign out on this phone</span>
+              <span className="sub">Signed in as {active?.username}. Come back with the same name and the house code.</span>
+            </span>
+          </button>
+        </div>
+      </section>
 
       {menu && (
         <Sheet onClose={() => setMenu(null)}>
@@ -370,8 +388,11 @@ export function EditCook() {
   const f = useFacts(householdId).data;
   if (!f) return null;
   return (
-    <div className="page no-nav">
-      <Top back="/settings" title={f.cook ? `Edit ${f.cook.name}` : "Add your cook"} />
+    <div className="page no-nav start setup">
+      <Top back="/settings" />
+      <div className="start-head">
+        <h1 className="hl-big mid">{f.cook ? `Edit ${f.cook.name}` : "Add your cook"}</h1>
+      </div>
       <CookForm
         facts={f}
         submitLabel="Save"

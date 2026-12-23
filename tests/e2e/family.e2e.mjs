@@ -23,7 +23,17 @@ const shot = async (name) => {
   await page.screenshot({ path: `${OUT}/${String(++n).padStart(2, "0")}-${name}.png`, fullPage: true });
 };
 const click = (text) => page.getByRole("button", { name: text, exact: false }).first().click();
-const tab = (name) => page.getByRole("navigation").getByRole("link", { name }).click();
+// No tab bar any more: Week and Groceries are round buttons at the top of Today, and Kitchen and
+// Money sit behind the profile circle there. Each starts from Today.
+const TOP = { Week: "This week", Groceries: /^Groceries/, Profile: "Profile and home" };
+const PROFILE_ROW = { Kitchen: /^Kitchen/, Money: /'s pay/ };
+const tab = async (name) => {
+  await page.goto(APP + "/");
+  if (TOP[name]) return page.getByRole("link", { name: TOP[name] }).click();
+  await page.getByRole("link", { name: TOP.Profile }).click();
+  await page.waitForURL(/settings/);
+  await page.getByRole("link", { name: PROFILE_ROW[name] }).first().click();
+};
 
 // Set up a home with Rekha.
 await page.goto(APP);
@@ -31,19 +41,26 @@ await page.getByText("Set up my home").click();
 await page.fill("#home", "Sharma ghar");
 await page.fill("#name", "Priya");
 await click("Continue");
-await page.waitForURL(/setup\/1/);
-await click("Next: your cook");
-await page.waitForURL(/setup\/2/);
+await click("Skip"); // the story
+await page.getByText("Who eats at home?").waitFor();
+await click("Next");
+await page.getByText("How does your home eat?").waitFor();
+await click("Next");
+const tiles = page.locator(".plate-pick.three .pp");
+await tiles.first().waitFor();
+for (let k = 0; k < 4; k++) await tiles.nth(k).click();
+await click("Next");
 await page.fill("#cname", "Rekha");
 await page.fill("#cphone", "98000 00041");
 await page.fill("#carr", "10:30");
-await click("Finish setup");
+for (const m of ["Lunch", "Dinner"]) await page.getByRole("button", { name: m, exact: true }).click();
+await click("Next");
 await click("Yes, that's right");
-await page.waitForURL(/tour/);
-for (let i = 0; i < 3; i++) await click("Next");
-await click("Next: show Rekha");
-await click("Done");
+await page.getByRole("button", { name: /^(Send link later|Continue)$/ }).click();
+await page.getByText("You're set.").waitFor();
+await page.locator(".dock .btn").click();
 await page.waitForURL(APP + "/");
+for (let k = 0; k < 4; k++) await page.getByRole("button", { name: "Later", exact: true }).click({ timeout: 3000 }).catch(() => {});
 
 // She said Haan on WhatsApp and added her UPI ID (done straight in the database here).
 await db.query("update public.links set consent_at = now()");
@@ -69,7 +86,7 @@ await db.query("update public.links set created_at = now() - interval '45 days',
 await page.goto(APP);
 await page.waitForTimeout(1500);
 await shot("today");
-// What a phone shows mid-scroll: content passing under the bottom bar must stay readable.
+// What a phone shows mid-scroll: content passing under the floating button must stay readable.
 await page.evaluate(() => window.scrollTo(0, 420));
 await page.waitForTimeout(300);
 await page.screenshot({ path: `${OUT}/today-phone-view.png` });
@@ -90,7 +107,7 @@ await shot("week");
 await page.getByRole("link", { name: /Rajma/ }).first().click();
 await page.waitForURL(/dish\//);
 await shot("dish");
-await page.locator(".ingr", { hasText: "Onion" }).getByRole("button", { name: "Leave out" }).click();
+await page.locator(".stack-row", { hasText: "Onion" }).getByRole("button", { name: "Leave out" }).click();
 await page.getByRole("button", { name: /only$/ }).click();
 await shot("dish-edited");
 await page.getByRole("button", { name: /^Save, / }).click();
@@ -100,7 +117,10 @@ await shot("dish-saved");
 // Week holds what the Table tab used to: suggest chole, comment, add to plan; a guest and a thank-you.
 await tab("Week");
 await page.waitForURL(/week/);
-if (await page.getByRole("navigation").getByRole("link", { name: "Table" }).count()) throw new Error("the Table tab is still there");
+await page.goto(APP + "/");
+if (await page.locator(".home-top").getByRole("link", { name: "Table" }).count()) throw new Error("the Table tab is still there");
+await page.getByRole("link", { name: "This week" }).click();
+await page.waitForURL(/week/);
 await click("Suggest a dish");
 await page.fill(".sheet input", "chole");
 await page.getByRole("button", { name: /^Chole/ }).first().click();
@@ -115,7 +135,7 @@ await page.waitForTimeout(600);
 await click("Thank Rekha");
 await page.waitForTimeout(600);
 await shot("week-notes-thanks");
-await click("Add to plan");
+await page.getByRole("button", { name: /^Add to / }).first().click(); // "Add to {day} {meal}"
 await page.waitForTimeout(800);
 await click("Looks good");
 await page.waitForTimeout(800);

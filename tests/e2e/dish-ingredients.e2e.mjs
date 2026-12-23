@@ -39,7 +39,7 @@ await priya.getByText("Who eats at home?").waitFor();
 await btn(priya, "Next").click();
 await priya.getByText("How does your home eat?").waitFor();
 await btn(priya, "Next").click();
-const tiles = priya.locator(".dish-tile");
+const tiles = priya.locator(".plate-pick.three .pp");
 await tiles.first().waitFor();
 for (let k = 0; k < 4; k++) await tiles.nth(k).click();
 await btn(priya, "Next").click();
@@ -49,10 +49,10 @@ await priya.locator("#carr").fill("10:30");
 for (const m of ["Lunch", "Dinner"]) await priya.getByRole("button", { name: m, exact: true }).click();
 await btn(priya, "Next").click();
 await btn(priya, "Yes, that's right").click();
-await priya.getByRole("button", { name: "Send link later" }).click();
-await priya.getByText("You're set :)").waitFor();
+await priya.getByRole("button", { name: /^(Send link later|Continue)$/ }).click();
+await priya.getByText("You're set.").waitFor();
 await priya.waitForTimeout(1500); // Sorted fills in its suggestions
-await priya.locator(".bottom-bar .btn").click(); // "Plan Tue and Wed" opens Today
+await priya.locator(".dock .btn").click(); // "Plan Tue and Wed" opens Today
 // First-day prompts ("Who else is in your home?", "Connect Zepto"): later.
 for (let k = 0; k < 4; k++) await priya.getByRole("button", { name: "Later", exact: true }).click({ timeout: 3000 }).catch(() => {});
 

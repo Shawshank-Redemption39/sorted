@@ -1,7 +1,8 @@
-// Pieces the cook's screens share: a meal card, the supplies line, the three-way item tile.
+// Pieces the cook's screens share: a meal as a plate row, the supplies line, the ingredient dish
+// the cook taps (hai, khatam, kam hai).
 import { Link } from "react-router-dom";
-import type { CookHomeFacts, CookMealRow, Ingredient } from "../lib/engines";
-import { Ing, Plates } from "../components/Plate";
+import type { CookDish, CookHomeFacts, CookMealRow, Ingredient } from "../lib/engines";
+import { Ing, Plate } from "../components/Plate";
 import { useCatalog } from "../lib/data";
 import { changedSinceSeen } from "./data";
 import { useWords } from "./words";
@@ -19,9 +20,9 @@ export function SuppliesLine({ meal }: { meal: CookMealRow }) {
     return own.length || !itemId ? own : (catalog.data?.items.find((i) => i.id === itemId)?.names ?? []);
   };
   const name = (s: { item_id: string | null; name: string }) => w.item({ item_id: s.item_id, name: s.name, names: namesFor(s.item_id) });
-  if (waiting.length) return <div className="line act">{w.t("not_arrived", { items: w.list(waiting.map(name)) })}</div>;
-  if (came.length) return <div className="line go">{w.t("arrived", { items: w.list(came.map(name)) })}</div>;
-  if (meal.checked_at && meal.dishes.length) return <div className="line go">{w.t("all_supplies")}</div>;
+  if (waiting.length) return <span className="st no">{w.t("not_arrived", { items: w.list(waiting.map(name)) })}</span>;
+  if (came.length) return <span className="st ok">{w.t("arrived", { items: w.list(came.map(name)) })}</span>;
+  if (meal.checked_at && meal.dishes.length) return <span className="st ok">{w.t("all_supplies")}</span>;
   return null;
 }
 
@@ -31,64 +32,102 @@ function namesOf(meal: CookMealRow, itemId: string | null): string[] {
   return [];
 }
 
-/** One meal in one home, as a card she can tap. */
-export function MealCard({ home, meal, to, showState = true }: { home: CookHomeFacts; meal: CookMealRow; to?: string; showState?: boolean }) {
+/** A dish as the shared plate pieces want it: its main ingredients put on a plain plate when there's no photo. */
+export const plateIngs = (d: CookDish) => d.ingredients.map((i) => i.item_id ?? i.name);
+
+/** The meal's plates: the first dish big, the others smaller at its side. An empty plate if not decided. */
+export function MealPlates({ dishes, size = 92 }: { dishes: CookDish[]; size?: number }) {
+  const box = { width: size + Math.round(size * 0.3), height: size };
+  if (!dishes.length)
+    return (
+      <span className="cm-plates" style={box} aria-hidden="true">
+        <span className="plate-empty stone" style={{ width: size, height: size }} />
+      </span>
+    );
+  const [first, ...rest] = dishes;
+  return (
+    <span className="cm-plates" style={box} aria-hidden="true">
+      <Plate name={first!.name} id={first!.dish_id} ings={plateIngs(first!)} size={size} />
+      {rest.slice(0, 2).map((d, i) => (
+        <span key={d.position} className={`cm-side s${i}`}>
+          <Plate name={d.name} id={d.dish_id} ings={plateIngs(d)} size={Math.round(size * 0.5)} />
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** One meal in one home: its plates, the home and time, the dishes, and where it stands. */
+export function MealCard({ home, meal, to, showState = true, showHome = true }: { home: CookHomeFacts; meal: CookMealRow; to?: string; showState?: boolean; showHome?: boolean }) {
   const w = useWords();
   const decided = meal.dishes.length > 0 && !meal.no_cooking;
   const body = (
     <>
-      <div className="row between">
-        <div className="job-home">{home.household.name}</div>
-        {showState && meal.cooked_at ? <span className="pill go">✓ {w.t("cooked")}</span> : showState && meal.started_at ? <span className="pill wait">{w.t("started")}</span> : null}
-      </div>
-      <div className="job-when">
-        {home.schedule.arrives_at} · {w.meal(meal.meal)}
-        {decided ? ` · ${w.t("people", { n: meal.people ?? home.household.eaters })}` : ""}
-        {decided && meal.spice ? ` · ${w.t(`spice_${meal.spice}`)}` : ""}
-      </div>
-      <div className="job-food">
-        <Plates names={decided ? meal.dishes.map((d) => d.name) : []} size={56} />
-        <div className="stack tight grow">
-          {meal.no_cooking ? (
-            <div className="job-dishes muted">{w.t("no_cooking")}</div>
-          ) : decided ? (
-            <div className="job-dishes">{meal.dishes.map((d) => w.dish(d)).join(", ")}</div>
-          ) : (
-            <>
-              <div className="job-dishes muted">{w.t("not_decided")}</div>
-              <div className="line">{w.t("shows_when_decided")}</div>
-            </>
-          )}
-        </div>
-      </div>
-      {decided && changedSinceSeen(meal.id, meal.picked_at) && !meal.started_at && <div className="line act">{w.t("menu_changed")}</div>}
-      {decided && !meal.cooked_at && <SuppliesLine meal={meal} />}
+      <MealPlates dishes={decided ? meal.dishes : []} />
+      <span className="cm-text">
+        <span className="cm-k">
+          {[showHome ? home.household.name : null, w.meal(meal.meal), home.schedule.arrives_at].filter(Boolean).join(" · ")}
+        </span>
+        {meal.no_cooking ? (
+          <b className="muted">{w.t("no_cooking")}</b>
+        ) : decided ? (
+          <>
+            <b>{meal.dishes.map((d) => w.dish(d)).join(", ")}</b>
+            <span className="cm-sub">
+              {w.t("people", { n: meal.people ?? home.household.eaters })}
+              {meal.spice ? ` · ${w.t(`spice_${meal.spice}`)}` : ""}
+            </span>
+          </>
+        ) : (
+          <>
+            <b className="muted">{w.t("not_decided")}</b>
+            <span className="cm-sub">{w.t("shows_when_decided")}</span>
+          </>
+        )}
+        {showState && meal.cooked_at ? (
+          <span className="st ok">{w.t("cooked")}</span>
+        ) : showState && meal.started_at ? (
+          <span className="st way">{w.t("started")}</span>
+        ) : null}
+        {decided && changedSinceSeen(meal.id, meal.picked_at) && !meal.started_at && <span className="st no">{w.t("menu_changed")}</span>}
+        {decided && !meal.cooked_at && <SuppliesLine meal={meal} />}
+      </span>
     </>
   );
   return to && decided ? (
-    <Link className="card job" to={to}>
+    <Link className="cook-meal" to={to}>
       {body}
+      <span className="chev" aria-hidden="true" />
     </Link>
   ) : (
-    <div className="card job">{body}</div>
+    <div className="cook-meal">{body}</div>
   );
 }
 
 export type ItemState = "have" | "low" | "out";
 const NEXT: Record<ItemState, ItemState> = { have: "out", out: "low", low: "have" };
 
-/** An ingredient she can tap: hai, nahi hai, kam hai. */
-export function ItemTile({ item, state, onChange }: { item: Ingredient; state: ItemState; onChange: (s: ItemState) => void }) {
+/** An ingredient the cook can tap, as a big dish with its name and a pill: Hai, Khatam, Kam hai. */
+export function ItemTile({ item, state, onChange, size = 88 }: { item: Ingredient; state: ItemState; onChange: (s: ItemState) => void; size?: number }) {
   const w = useWords();
   return (
-    <button type="button" className={`tile ${state}`} onClick={() => onChange(NEXT[state])} aria-label={`${w.item(item)}: ${w.t(`item_${state}`)}`}>
-      <span className="tile-pic">
-        <Ing id={item.item_id} name={item.name} size={38} />
+    <button type="button" className={`ck-tile ${state}`} onClick={() => onChange(NEXT[state])} aria-label={`${w.item(item)}: ${w.t(`item_${state}`)}`}>
+      <span className="ck-pic">
+        <Ing id={item.item_id} name={item.name} size={size} />
       </span>
-      <span className="tile-name">{w.item(item)}</span>
-      <span className="tile-state">{w.t(`item_${state}`)}</span>
+      <b>{w.item(item)}</b>
+      <span className="ck-st">{w.t(`item_${state}`)}</span>
     </button>
   );
 }
 
 export const itemKey = (i: Ingredient) => i.item_id ?? `name:${i.name.toLowerCase()}`;
+
+/** The arrow on a pill that goes somewhere. */
+export function Arrow() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 12h14M13 6l6 6-6 6" />
+    </svg>
+  );
+}

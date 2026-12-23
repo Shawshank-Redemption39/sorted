@@ -12,6 +12,7 @@ import { cookOf, isNotAgain, useRun } from "./common";
 /** Suggested dishes: anyone suggests, anyone comments, anyone adds one to the plan. */
 export function Suggestions({ f }: { f: HomeFacts }) {
   const [suggesting, setSuggesting] = useState(false);
+  const ingsOf = useDishIngs(f);
   const today = ist(new Date()).date;
   const open = (f.suggestions ?? []).filter((s) => s.status === "open");
   // Added ones stay as a note until their day has passed.
@@ -26,12 +27,12 @@ export function Suggestions({ f }: { f: HomeFacts }) {
       </div>
       {!open.length && !decided.length && <p className="muted small">Nothing suggested yet. Anyone at home can suggest a dish for the next ten days, and anyone can add it to the plan.</p>}
       {open.map((s) => (
-        <SuggestionCard key={s.id} f={f} s={s} today={today} />
+        <SuggestionCard key={s.id} f={f} s={s} today={today} ings={ingsOf(s)} />
       ))}
       {decided.map((s) => (
-        <div key={s.id} className="card flat">
+        <div key={s.id} className="card decided">
           <div className="row">
-            <Plate name={s.name} size={48} />
+            <Plate name={s.name} id={s.dish_id} ings={ingsOf(s)} size={72} />
             <div className="grow stack tight">
               <b>{s.name}</b>
               <span className="line go">
@@ -72,15 +73,27 @@ export function ThankCook({ f }: { f: HomeFacts }) {
   );
 }
 
-function SuggestionCard({ f, s, today }: { f: HomeFacts; s: Suggestion; today: string }) {
+/** A suggested dish's ingredients, from the catalog or the home's own dishes, so its plate shows food. */
+function useDishIngs(f: HomeFacts) {
+  const catalog = useCatalog();
+  const own = useHomeDishes(f.household.id);
+  return (s: Pick<Suggestion, "dish_id" | "home_dish_id">) => {
+    const d = s.home_dish_id ? own.data?.find((x) => x.home_dish_id === s.home_dish_id) : catalog.data?.dishes.find((x) => x.dish_id === s.dish_id);
+    return (d?.ingredients ?? []).map((i) => i.item_id ?? i.name);
+  };
+}
+
+function SuggestionCard({ f, s, today, ings }: { f: HomeFacts; s: Suggestion; today: string; ings: string[] }) {
   const { run, error, busy } = useRun();
   const [text, setText] = useState("");
   const [dropping, setDropping] = useState(false);
   const mine = s.by_id === f.me?.id;
   return (
-    <div className="card sugg">
-      <div className="row">
-        <Plate name={s.name} size={56} />
+    <div className="card float sugg">
+      <div className="row sugg-top">
+        <span className="sugg-plate">
+          <Plate name={s.name} id={s.dish_id} ings={ings} size={88} />
+        </span>
         <div className="grow stack tight">
         <h3>{s.name}</h3>
         <span className="small muted">
@@ -175,7 +188,7 @@ function SuggestSheet({ f, onClose }: { f: HomeFacts; onClose: () => void }) {
       <div className="stack">
         {shown.map((d) => (
           <button key={d.key} className="dish" disabled={busy} onClick={() => suggest(d)}>
-            <Plate name={d.name} id={d.dish_id} size={44} />
+            <Plate name={d.name} id={d.dish_id} ings={d.ingredients.map((i) => i.item_id ?? i.name)} size={60} />
             <span className="grow stack tight">
               <span className="name">
                 {d.name}

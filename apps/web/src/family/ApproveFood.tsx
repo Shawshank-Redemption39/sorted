@@ -10,6 +10,7 @@ import { ErrorNote } from "../components/ui";
 import { checkDeadline, cookCanCheck, dayName, needsApproval, whenLabel, type ChangeRequest, type DayCards, type HomeFacts, type MealRow } from "../lib/engines";
 import { capital, useRun } from "./common";
 import { amountOf } from "./Tomorrow";
+import "./plan.css";
 
 const NO_COOKING: Record<string, string> = { eating_out: "Eating out", away: "Away", cook_leave: "Cook on leave", family_cooks: "We cook" };
 
@@ -94,7 +95,7 @@ function Meals({ f, day }: { f: HomeFacts; day: DayCards }) {
                 const amt = amountOf(m, d, people);
                 return (
                   <div key={d.position} className="row tdish">
-                    <Plate name={d.name} size={40} />
+                    <Plate name={d.name} id={d.dish_id} ings={d.ingredients.map((i) => i.item_id ?? i.name)} size={64} />
                     <div className="grow stack tight">
                       <span className="name">{capital(d.name)}</span>
                       {amt && <span className="small muted">About {amt}</span>}
@@ -140,11 +141,11 @@ export function ApproveFood({ f, days, lead }: { f: HomeFacts; days: DayCards[];
       <>
         {open.length > 1 && <h3>Your first two days</h3>}
         <div className="card ask approve-card">
-          <span>
+          <span className="approve-head">
             <b>
               {open.length > 1 ? "1. " : ""}
               {name}
-            </b>{" "}
+            </b>
             <span className="pill">{hers && deadline ? `${cook} checks it ${whenLabel(deadline)}` : "you check"}</span>
           </span>
           <span className="small">{toPick ? "Not picked yet. Sorted's idea is below." : "Picked, not approved yet. Nothing is final until someone approves."}</span>

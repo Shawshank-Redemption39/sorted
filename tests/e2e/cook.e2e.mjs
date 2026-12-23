@@ -33,14 +33,21 @@ const shot = async (name) => {
   await page.screenshot({ path: `${OUT}/${String(++n).padStart(2, "0")}-${name}.png`, fullPage: true });
 };
 const tap = (text) => page.getByRole("button", { name: text, exact: false }).first().click();
-const see = async (text) => ok(await page.getByText(text, { exact: false }).first().isVisible(), `shows "${text}"`);
+const see = async (text) => {
+  const el = page.getByText(text, { exact: false }).first();
+  await el.waitFor({ timeout: 8000 }).catch(() => {});
+  ok(await el.isVisible(), `shows "${text}"`);
+};
 
 // Signing in: the welcome screen has a way in for the cook, and she starts on WhatsApp.
 await page.goto(APP);
 await page.getByText("Main cook hoon").click();
 await page.waitForURL(/\/cook$/);
 await see("WhatsApp se login");
-ok((await page.getByRole("link", { name: /WhatsApp kholo/ }).getAttribute("href")).includes("?text=Login"), "the button opens WhatsApp with Login typed");
+// The WhatsApp button shows only when this copy of the app has Sorted's number (VITE_SORTED_WHATSAPP).
+if (await page.getByRole("link", { name: /WhatsApp kholo/ }).count())
+  ok((await page.getByRole("link", { name: /WhatsApp kholo/ }).getAttribute("href")).includes("?text=Login"), "the button opens WhatsApp with Login typed");
+else await see("Jis number par Sorted se aapka menu aata hai");
 await shot("login");
 await tap("हिन्दी");
 await see("WhatsApp से लॉगिन");
@@ -55,7 +62,7 @@ ok(!page.url().includes("cook-login"), "the link's secret leaves the address bar
 const link = cook("Login").match(/http\S+#cook-login=[0-9a-f]+/)?.[0];
 ok(link, "the bot replied with a login link");
 await page.goto(link);
-await page.getByText("Namaste ji").waitFor();
+await page.getByText("Aaj kya banana hai?").waitFor();
 await see("Sharma ghar");
 await see("Mehta ghar");
 await see("Gupta ghar ne aapko Sorted par joda hai");
@@ -72,7 +79,7 @@ await tap("Bhej do");
 await page.getByText("Ghar walon ko bata diya").waitFor();
 
 // One meal: the dishes and what they need, then her buttons.
-await page.getByText("Aloo gobi, Dal tadka, Roti").click();
+await page.getByRole("link", { name: /Aloo gobi, Dal tadka, Roti/ }).first().click();
 await see("Chahiye");
 await tap("Poora saaman dekho");
 await page.getByText("Masale").first().waitFor();
@@ -92,10 +99,10 @@ await page.getByRole("button", { name: "Kam", exact: true }).first().click();
 await shot("kitna-bana");
 await tap("Bhej do");
 await page.waitForURL(/\/cook$/);
-await page.getByText("✓ Ban gaya").first().waitFor();
+await page.locator(".st.ok", { hasText: "Ban gaya" }).first().waitFor();
 
 // Kal: tomorrow for every home, and the check.
-await page.getByRole("link", { name: "Kal", exact: true }).click();
+await page.getByRole("link", { name: /^Kal ka menu/ }).first().click();
 await see("Matar paneer, Roti");
 await see("Abhi tay nahi hua");
 await shot("kal");
@@ -104,13 +111,16 @@ await page.getByRole("button", { name: /Paneer/ }).click();
 await page.getByRole("button", { name: /Tamatar/ }).click();
 await page.getByRole("button", { name: /Tamatar/ }).click();
 await shot("check");
-await tap("Bhej do · 2 cheez");
+await tap("Sharma ghar ko batao · 2");
+await page.getByText("Bata diya. Shukriya!").waitFor();
+await see("Sharma ghar ko bata diya");
+await tap("Theek hai");
 await page.waitForURL(/\/cook\/kal$/);
 await page.getByText("Sharma ghar: Check ho gaya").waitFor();
 await see("abhi nahi aaya");
 
 // Chhutti.
-await page.getByText("Nahi aa sakte?").click();
+await page.getByRole("link", { name: /Chhutti batao/ }).click();
 await page.getByRole("button", { name: /Mehta ghar/ }).click();
 await shot("chhutti");
 await tap("Chhutti bhej do");
@@ -118,17 +128,18 @@ await page.getByText("Chhutti bata di").waitFor();
 await tap("Aaj");
 
 // Mere ghar: her Haan for the new home.
-await page.getByRole("link", { name: "Mere ghar" }).click();
+await page.getByRole("link", { name: /^Mere ghar/ }).first().click();
 await shot("mere-ghar");
 await tap("Haan");
 await page.getByText("3 ghar").waitFor();
 
 // Hisaab: Mehta marked this month paid, she ticks Mil gaya, and saves her UPI ID.
-await page.getByRole("link", { name: "Hisaab" }).click();
+await page.goto(`${APP}/cook`);
+await page.getByRole("link", { name: /^Hisaab/ }).click();
 await see("₹10,500");
 await see("Ghar ne UPI se bheja");
 await tap("Mil gaya");
-await page.getByText("✓ Mil gaya").waitFor();
+await page.locator(".st.ok", { hasText: "Mil gaya" }).waitFor();
 await page.fill("#upi", "rekha@okaxis");
 await tap("Save karo");
 await page.getByText("Save ho gaya").waitFor();

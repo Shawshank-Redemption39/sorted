@@ -1,8 +1,12 @@
 // The story around setup (approved mockup, 21 Dec): two screens before the first step that show
 // the daily kitchen chase and what Sorted does about it, a small "what this does" card on the
 // setup steps, and one simple screen at the end: today pick 2 days, from tomorrow pick 1.
-// Everything here is drawn with CSS from the home's own answers: no pictures to download.
+// The pictures are the app's own plate and ingredient cut-outs; the rest is drawn from the home's answers.
 import { useState, type ReactNode } from "react";
+import { Ing, Plate } from "../components/Plate";
+import { Dock } from "../components/Cutout";
+import { Arrow, WelcomeArt } from "./Welcome";
+import "./start.css";
 import { addDays, clock, ist, shortDay, weekdayOf, type IsoDate, type Weekday } from "../lib/engines";
 
 const STORY_KEY = "sorted-setup-story-seen";
@@ -27,7 +31,7 @@ export function SetupStory({ onDone }: { onDone: () => void }) {
     onDone();
   };
   return (
-    <div className="page no-nav story">
+    <div className={`page no-nav story start s${i}`}>
       <div className="top">
         {i === 1 && (
           <button className="back" aria-label="Back" onClick={() => setI(0)}>
@@ -36,64 +40,76 @@ export function SetupStory({ onDone }: { onDone: () => void }) {
             </svg>
           </button>
         )}
-        <button className="link" style={{ marginLeft: "auto" }} onClick={done}>
+        <button className="mini" style={{ marginLeft: "auto" }} onClick={done}>
           Skip
         </button>
       </div>
       {i === 0 ? (
         <>
-          <div className="eyebrow">Sound familiar?</div>
-          <h1 className="story-head">The daily kitchen chase.</h1>
-          <div className="chat" role="list" aria-label="A chat with the cook">
-            <div className="chat-hd">
-              <span className="avatar">R</span>
-              <b>Rekha (cook)</b>
-            </div>
-            {CHAT.map((m, k) => (
-              <div key={k} role="listitem" style={{ animationDelay: `${0.25 + k * 0.6}s` }} className="chat-in">
-                {m.sep && (
-                  <div className="chat-sep">
-                    <span>{m.sep}</span>
-                  </div>
-                )}
-                <div className={`bubble${m.me ? " me" : ""}`}>
-                  {m.text}
-                  <span className="tm">{m.at}</span>
-                </div>
+          <div className="start-head">
+            <span className="kicker-k">Sound familiar?</span>
+            <h1 className="hl-big">The daily kitchen chase.</h1>
+          </div>
+          <div className="chase">
+            <span className="chase-i c1" aria-hidden="true"><Ing name="potato" size={64} /></span>
+            <span className="chase-i c2" aria-hidden="true"><Ing name="tomato" size={58} /></span>
+            <div className="chat" role="list" aria-label="A chat with the cook">
+              <div className="chat-hd">
+                <span className="avatar">R</span>
+                <b>Rekha (cook)</b>
               </div>
-            ))}
+              {CHAT.map((m, k) => (
+                <div key={k} role="listitem" style={{ animationDelay: `${0.25 + k * 0.6}s` }} className="chat-in">
+                  {m.sep && (
+                    <div className="chat-sep">
+                      <span>{m.sep}</span>
+                    </div>
+                  )}
+                  <div className={`bubble${m.me ? " me" : ""}`}>
+                    {m.text}
+                    <span className="tm">{m.at}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </>
       ) : (
         <>
-          <div className="brand-mark big">Sorted :)</div>
-          <h2 style={{ margin: 0 }}>Your kitchen, planned two days ahead.</h2>
-          <ol className="promise">
+          <WelcomeArt small />
+          <div className="start-head">
+            <span className="kicker-k">Sorted :)</span>
+            <h1 className="hl-big mid">Your kitchen, planned two days ahead.</h1>
+          </div>
+          <ol className="promise start-promise">
             <li>
+              <span className="pr-pic" aria-hidden="true"><Plate name="Rajma" id="rajma" ings={["rajma", "rice"]} size={64} /></span>
               <b>You pick the day after tomorrow</b>
               <span>Sorted suggests the food. One tap if it looks good.</span>
             </li>
             <li>
+              <span className="pr-pic" aria-hidden="true"><Ing name="tomato" size={64} /></span>
               <b>Your cook checks the kitchen</b>
               <span>On WhatsApp, during the visit. Says what's missing by voice.</span>
             </li>
             <li>
+              <span className="pr-pic" aria-hidden="true"><Ing name="onion" size={64} /></span>
               <b>Zepto brings it by evening</b>
               <span>Sorted fills the cart at 7 PM. You check and pay.</span>
             </li>
           </ol>
-          <p className="muted">Setup takes about 2 minutes.</p>
+          <p className="hl-sub">Setup takes about 2 minutes.</p>
         </>
       )}
-      <div className="bottom-bar">
+      <Dock>
         <div className="dots">
           <span className={i === 0 ? "on" : ""} />
           <span className={i === 1 ? "on" : ""} />
         </div>
         <button className="btn" onClick={() => (i === 0 ? setI(1) : done())}>
-          {i === 0 ? "There's an easier way" : "Set up my home"}
+          {i === 0 ? "There's an easier way" : "Set up my home"} <Arrow />
         </button>
-      </div>
+      </Dock>
     </div>
   );
 }
@@ -101,8 +117,8 @@ export function SetupStory({ onDone }: { onDone: () => void }) {
 /** The dashed "what this does" card on a setup step. */
 export function WhyCard({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="why-card">
-      <div className="why-k">{title}</div>
+    <div className="why-card start-why">
+      <span className="section-title">{title}</span>
       {children}
     </div>
   );
@@ -136,13 +152,19 @@ export function DishesPlan({ names }: { names: string[] }) {
   const days = [1, 2, 3].map((n) => addDays(today, n));
   return (
     <WhyCard title="What Sorted does with these">
-      <div className="daystrip">
-        {days.map((d, k) => (
-          <div key={d} className="d">
-            <b>{shortDay(d)}</b>
-            <span>{names.length ? [names[(2 * k) % names.length], names[(2 * k + 1) % names.length]].filter((x, j, a) => a.indexOf(x) === j).join(", ") : "…"}</span>
-          </div>
-        ))}
+      <div className="plan-days">
+        {days.map((d, k) => {
+          const two = names.length ? [names[(2 * k) % names.length]!, names[(2 * k + 1) % names.length]!].filter((x, j, a) => a.indexOf(x) === j) : [];
+          return (
+            <div key={d} className="plan-day">
+              <span className="pd-plates" aria-hidden="true">
+                {two.length ? two.map((n) => <Plate key={n} name={n} size={58} />) : <span className="plate-empty stone" style={{ width: 58, height: 58 }} />}
+              </span>
+              <b>{shortDay(d)}</b>
+              <span>{two.length ? two.join(", ") : "…"}</span>
+            </div>
+          );
+        })}
       </div>
       <span className="small muted">Sorted suggests from your list, two days ahead, without repeats. You can always change a meal.</span>
     </WhyCard>
@@ -220,35 +242,39 @@ export function CookVisit({ cook, word }: { cook: string; word: string }) {
   );
 }
 
-/** The end of setup: today pick 2 days, from tomorrow pick 1. */
+/** The end of setup: today pick 2 days, from tomorrow pick 1. Each day is a plate: the ones to pick
+ *  are empty plates waiting for food, the rest are faint. */
 export function DaysRule({ first, second, later }: { first: IsoDate[]; second: IsoDate[]; later: IsoDate }) {
   return (
-    <div className="rule">
+    <div className="rule start-rule">
       <div>
-        <div className="eyebrow">Today</div>
+        <span className="kicker-k">Today</span>
         <div className="rule-h">Pick {first.length === 1 ? "1 day" : `${first.length} days`}</div>
-        <div className="daystrip big">
+        <div className="day-plates">
           {first.map((d) => (
-            <div key={d} className="d pick">
-              <b>{shortDay(d)}</b>
-            </div>
+            <DayPlate key={d} day={d} pick />
           ))}
-          <div className="d dim">
-            <b>{shortDay(later)}</b>
-          </div>
+          <DayPlate day={later} />
         </div>
       </div>
       <div>
-        <div className="eyebrow">From tomorrow, each day</div>
+        <span className="kicker-k">From tomorrow, each day</span>
         <div className="rule-h">Pick 1 day</div>
-        <div className="daystrip big">
+        <div className="day-plates">
           {second.map((d, k) => (
-            <div key={d} className={`d${k === second.length - 1 ? " pick" : " dim"}`}>
-              <b>{shortDay(d)}</b>
-            </div>
+            <DayPlate key={d} day={d} pick={k === second.length - 1} />
           ))}
         </div>
       </div>
     </div>
+  );
+}
+
+function DayPlate({ day, pick }: { day: IsoDate; pick?: boolean }) {
+  return (
+    <span className={`day-plate${pick ? " pick" : ""}`}>
+      <span className="plate-empty stone" style={{ width: 76, height: 76 }} aria-hidden="true" />
+      <b>{shortDay(day)}</b>
+    </span>
   );
 }

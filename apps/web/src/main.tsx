@@ -9,6 +9,7 @@ import { App } from "./App";
 import { SessionProvider } from "./lib/session";
 import { healStuckViewport } from "./lib/iosViewport";
 import "./styles.css";
+import "./cutout.css";
 
 // When a new version is published, the new service worker takes over and the
 // page reloads once, so nobody keeps seeing yesterday's app until they fully

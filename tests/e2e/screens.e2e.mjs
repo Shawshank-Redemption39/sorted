@@ -1,6 +1,6 @@
 // Visits every screen on both sides at phone size and takes two pictures of each: the top, and
-// scrolled to the very end. At the end of each page it checks that nothing sits under the bottom
-// bar or under fixed bottom buttons. Needs: pnpm db:local, pnpm dev:stack, the web app on :5173.
+// scrolled to the very end. At the end of each page it checks that nothing sits under the floating
+// bottom button (.dock, or the older .bottom-bar). Needs: pnpm db:local, pnpm dev:stack, the web app on :5173.
 // Screenshots go to build/e2e-shots/screens/.
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
@@ -46,10 +46,10 @@ async function screen(page, name) {
     await page.screenshot({ path: `${OUT}/${id}-${name}-end.png` });
   }
   const bad = await page.evaluate(() => {
-    const fixed = [...document.querySelectorAll(".nav, .bottom-bar")].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0);
+    const fixed = [...document.querySelectorAll(".nav, .bottom-bar, .dock")].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0);
     if (!fixed.length) return null;
     const top = Math.min(...fixed.map((r) => r.top));
-    const skip = (e) => e.closest(".nav, .bottom-bar, .toast, .sheet, .sheet-back");
+    const skip = (e) => e.closest(".nav, .bottom-bar, .dock, .toast, .sheet, .sheet-back");
     let worst = null;
     for (const e of document.querySelectorAll(".page *")) {
       if (skip(e) || e.children.length) continue;
@@ -59,12 +59,13 @@ async function screen(page, name) {
     }
     return worst && { ...worst, barTop: top };
   });
-  // One bar at the bottom, never two: a screen has the tab bar or a fixed button, not both.
+  // One bar at the bottom, never two: no tab bar any more (it is hidden), and at most one floating
+  // button bar (.dock or .bottom-bar) on a screen.
   const twoBars = await page.evaluate(() => {
-    const seen = (q) => [...document.querySelectorAll(q)].some((e) => e.getBoundingClientRect().height > 0);
-    return seen(".nav") && seen(".bottom-bar");
+    const seen = (q) => [...document.querySelectorAll(q)].filter((e) => e.getBoundingClientRect().height > 0).length;
+    return seen(".nav") > 0 || seen(".dock, .bottom-bar") > 1;
   });
-  if (twoBars) problems.push(`${name}: two bars at the bottom, the tab bar and a fixed button`);
+  if (twoBars) problems.push(`${name}: two bars at the bottom (a tab bar, or two floating button bars)`);
   const wide = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   if (wide) problems.push(`${name}: wider than the screen, it scrolls sideways`);
   if (bad) problems.push(`${name}: "${bad.text}" ends at ${Math.round(bad.bottom)}px, under a bar that starts at ${Math.round(bad.barTop)}px`);
@@ -86,24 +87,38 @@ async function screen(page, name) {
   await page.fill("#home", "Kapoor ghar");
   await page.fill("#name", "Veer");
   await page.getByRole("button", { name: "Continue" }).click();
-  await page.waitForURL(/setup\/1/);
+  await page.getByText("The daily kitchen chase.").waitFor();
+  await screen(page, "setup-story");
+  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByText("Who eats at home?").waitFor();
   await screen(page, "setup-who-eats");
-  await page.getByRole("button", { name: "Next: your cook" }).click();
-  await page.waitForURL(/setup\/2/);
+  await page.getByRole("button", { name: /^Next/ }).click();
+  await page.getByText("How does your home eat?").waitFor();
+  await screen(page, "setup-taste");
+  await page.getByRole("button", { name: /^Next/ }).click();
+  const tiles = page.locator(".plate-pick.three .pp");
+  await tiles.first().waitFor();
+  for (let k = 0; k < 4; k++) await tiles.nth(k).click();
+  await screen(page, "setup-dishes");
+  await page.getByRole("button", { name: /^Next/ }).click();
+  await page.locator("#cname").waitFor();
   await screen(page, "setup-cook");
   await page.fill("#cname", "Sunita");
   await page.fill("#cphone", "98000 00077");
   await page.fill("#carr", "10:00");
-  await page.getByRole("button", { name: "Finish setup" }).click();
+  for (const m of ["Lunch", "Dinner"]) await page.getByRole("button", { name: m, exact: true }).click();
+  await page.getByRole("button", { name: /^Next/ }).click();
   await screen(page, "setup-confirm");
   await page.getByRole("button", { name: "Yes, that's right" }).click();
-  await page.waitForURL(/tour/);
-  for (let i = 0; i < 4; i++) {
-    await screen(page, `tour-${i + 1}`);
-    const next = page.getByRole("button", { name: /^Next/ }).first();
-    if (!(await next.isVisible().catch(() => false))) break;
-    await next.click();
-  }
+  await page.getByText("Send Sunita the link").waitFor();
+  await screen(page, "setup-link");
+  await page.getByRole("button", { name: /^(Send link later|Continue)$/ }).click();
+  await page.getByText("You're set.").waitFor();
+  await screen(page, "tour-1");
+  await page.locator(".dock .btn").click();
+  await page.waitForURL(APP + "/");
+  for (let k = 0; k < 4; k++) await page.getByRole("button", { name: "Later", exact: true }).click({ timeout: 3000 }).catch(() => {});
+  await page.goto(`${APP}/start-cook`);
   await screen(page, "show-cook");
   await page.getByRole("button", { name: "Done" }).click().catch(() => {});
   await page.waitForURL(APP + "/");
@@ -142,7 +157,7 @@ async function screen(page, name) {
     if (saved?.spice !== "mild" || saved?.people !== 5) problems.push(`pick: spice and people saved as ${JSON.stringify(saved)}, expected mild for 5`);
     console.log("ok  who-eats-and-spice");
   }
-  await page.getByText(/about .+ needed/).first().waitFor();
+  await page.getByText(/about .+ needed/i).first().waitFor(); // "About 2 cups needed"
   await screen(page, "check-staples-today");
   await page.waitForTimeout(300);
 
@@ -169,9 +184,10 @@ async function screen(page, name) {
   await page.mouse.up();
   await page.waitForTimeout(2500);
   if (await popup.isVisible()) problems.push("feedback: a one-second press opened the pop-up");
-  const tabBar = await page.locator(".nav a").first().boundingBox();
-  await hold(tabBar.x + 20, tabBar.y + 20, 3300);
-  if (await popup.isVisible()) problems.push("feedback: holding a tab opened the pop-up");
+  // No tab bar any more: hold a round button at the top instead (Week's orange Back).
+  const topButton = await page.locator(".circle, .back").first().boundingBox();
+  await hold(topButton.x + topButton.width / 2, topButton.y + topButton.height / 2, 3300);
+  if (await popup.isVisible()) problems.push("feedback: holding a top button opened the pop-up");
   await page.mouse.up();
   await page.goto(`${APP}/week`);
   await page.waitForTimeout(600);
@@ -245,14 +261,14 @@ async function screen(page, name) {
   await screen(page, "cook-login");
   const link = cook("Login").match(/http\S+#cook-login=[0-9a-f]+/)?.[0];
   await page.goto(link);
-  await page.getByText("Namaste ji").waitFor();
+  await page.getByText("Aaj kya banana hai?").waitFor();
   for (const [path, name] of [["/cook", "cook-aaj"], ["/cook/kal", "cook-kal"], ["/cook/ghar", "cook-mere-ghar"], ["/cook/hisaab", "cook-hisaab"], ["/cook/settings", "cook-settings"], ["/cook/leave", "cook-leave"]]) {
     await page.goto(APP + path);
     await screen(page, name);
   }
   await sizes(page, [["/cook", "cook-aaj"], ["/cook/hisaab", "cook-hisaab"]]);
   await page.goto(`${APP}/cook`);
-  const job = page.locator("a.card.job").first();
+  const job = page.locator("a.aaj-plate, a.cook-meal").first();
   if (await job.isVisible().catch(() => false)) {
     await job.click();
     await screen(page, "cook-meal");

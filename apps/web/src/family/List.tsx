@@ -1,13 +1,18 @@
 // The shopping list. It lives in the Groceries tab: for a home without Zepto it is what the tab
 // shows, and /list opens the same list on its own (old links, and Today's "Open the list").
 // Grouped by when each thing is needed; one tap marks it bought, with Undo.
-import { useMemo, useRef, useState } from "react";
+// Drawn in the cut-out look: every thing to buy is a big stoneware dish with its name, amount,
+// who needs it for which meal, and a status word. The one pill sends the list on.
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Chip, Top, useToast } from "../components/ui";
 import { Ing } from "../components/Plate";
+import { Dock, StackRow } from "../components/Cutout";
 import "./zepto.css";
+import "./shop.css";
 import { rpc, useCatalog, useFacts, useRefreshFacts } from "../lib/data";
-import { dayLabel, ist, kindsFor, nameWithKind, normalizeName, whenLabel, type HomeFacts, type ListRow } from "../lib/engines";
+import { amountText, dayLabel, ist, kindsFor, nameWithKind, normalizeName, peopleFor, whenLabel, type HomeFacts, type ListRow } from "../lib/engines";
+import { plateFor, useFood } from "../lib/food";
 import { useSession } from "../lib/session";
 import { useZepto } from "../lib/zepto";
 import { FamilyNav } from "./common";
@@ -22,19 +27,70 @@ export function List() {
   if (!f) return <div className="page" />;
   const cart = Boolean(z?.connected && !z.needs_signin && z.has_address);
   return (
-    <div className="page">
-      <Top back="/groceries" title="Shopping list" />
+    <div className="page shop-page">
+      <Top back="/groceries" backLabel="Back to Groceries" />
       <ListBody f={f} cart={cart} />
       <FamilyNav />
     </div>
   );
 }
 
-/** The list itself: what to buy, adding to it, and what was bought lately. `cart`: the home can order on Zepto. */
-export function ListBody({ f, cart }: { f: HomeFacts; cart: boolean }) {
+/** A small round button with a list icon, for the top of a screen (Groceries, Kitchen). */
+export function ListCircle({ count }: { count?: number }) {
+  return (
+    <Link className="circle" to="/list" aria-label={count ? `Shopping list, ${count} to buy` : "Shopping list"}>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" />
+      </svg>
+      {count ? <span className="badge">{count}</span> : null}
+    </Link>
+  );
+}
+
+/** How much of each list row tomorrow's (or that day's) dishes need: "250 g", from Sorted's recipes. */
+export function useNeedAmounts(f: HomeFacts): Map<string, string> {
+  const food = useFood(f.household.id).data;
+  return useMemo(() => {
+    const out = new Map<string, string>();
+    if (!food) return out;
+    for (const r of f.list) {
+      if (r.bought_at || !r.item_id || !r.for_date) continue;
+      let grams = 0;
+      let pieces: number | null = null;
+      let found = false;
+      for (const m of f.meals) {
+        if (m.date !== r.for_date || !r.for_meals.includes(m.meal) || m.no_cooking) continue;
+        for (const d of m.dishes) {
+          const l = plateFor(food, { dish_id: d.dish_id, ingredients: d.ingredients }, peopleFor(f, m)).lines.find((x) => x.item_id === r.item_id);
+          if (!l || l.grams == null) continue;
+          found = true;
+          grams += l.grams;
+          if (l.pieces != null) pieces = (pieces ?? 0) + l.pieces;
+        }
+      }
+      if (found && grams > 0) out.set(r.id, amountText({ grams, pieces }));
+    }
+    return out;
+  }, [f, food]);
+}
+
+/** A list row's status, as a word with a dot. */
+export function rowStatus(r: ListRow): { cls: "no" | "way" | "ok"; word: string } {
+  if (r.bought_at) return { cls: "ok", word: "Bought" };
+  if (r.in_cart) return { cls: "way", word: "In the cart" };
+  if (r.ordered) return { cls: "way", word: "Ordered" };
+  if (r.waiting) return { cls: "no", word: "Needs your OK" };
+  if (r.status === "low") return { cls: "no", word: "Running low" };
+  return { cls: "no", word: "To buy" };
+}
+
+/** The list itself: what to buy, adding to it, and what was bought lately. `cart`: the home can order on Zepto.
+ *  `invite`: shown under the headline (Zepto's offer, on the Groceries tab). */
+export function ListBody({ f, cart, invite }: { f: HomeFacts; cart: boolean; invite?: ReactNode }) {
   const refresh = useRefreshFacts();
   const catalog = useCatalog();
   const toast = useToast();
+  const amounts = useNeedAmounts(f);
   const [q, setQ] = useState("");
   const addBox = useRef<HTMLInputElement>(null);
   // Things where the kind matters (chicken: boneless or curry cut…) ask which, in a dropdown, before going on the list.
@@ -52,6 +108,8 @@ export function ListBody({ f, cart }: { f: HomeFacts; cart: boolean }) {
     .sort((a, b) => b.bought_at!.localeCompare(a.bought_at!))
     .slice(0, 12);
   const cook = f.cook?.name ?? "your cook";
+  const onZepto = open.filter((r) => r.in_cart || r.ordered).length;
+  const toBuy = open.length - onZepto;
 
   // Grouped by when it is needed: the cook's arrival on the cooking day.
   const groups = new Map<string, ListRow[]>();
@@ -87,69 +145,86 @@ export function ListBody({ f, cart }: { f: HomeFacts; cart: boolean }) {
       ?.writeText(`To buy:\n${text}`)
       .then(() => toast.show({ text: "List copied" }))
       .catch(() => toast.show({ text: "Couldn't copy. Use Send instead." }));
+  const wa = `https://wa.me/?text=${encodeURIComponent(`To buy:\n${text}`)}`;
 
   return (
     <>
+      <header className="shop-head">
+        <h1 className="hl-big">{open.length ? "What's missing?" : "All sorted."}</h1>
+        <p className="hl-sub">
+          {open.length ? (
+            <>
+              <b>
+                {toBuy ? `${toBuy} to buy` : "Nothing left to buy"}
+                {onZepto ? ` · ${onZepto} on Zepto` : ""}
+              </b>
+              . Tap Bought when it's home.
+            </>
+          ) : (
+            <>Nothing to buy. When {cook} says something is missing, it shows up here the same minute.</>
+          )}
+        </p>
+      </header>
+      {invite}
       {!open.length ? (
-        <div className="card">
-          <h3>Nothing to buy</h3>
-          <p className="muted">When {cook} says something is missing, it shows up here the same minute. Running low on something yourself? Add it below.</p>
-          <button className="btn sm secondary" style={{ alignSelf: "flex-start" }} onClick={() => addBox.current?.focus()}>
-            Add something
-          </button>
-        </div>
+        <button className="btn secondary" onClick={() => addBox.current?.focus()}>
+          Add something
+        </button>
       ) : (
         <>
           {[...groups.entries()].map(([label, rows]) => (
-            <div key={label} className="stack">
+            <section key={label} className="stack">
               <div className="section-title">
                 {label} · {rows.length}
               </div>
-              <div className="card list">
-                {rows.map((r) => (
-                  <div key={r.id} className="item">
-                    <Ing id={r.item_id} name={plain(r.name)} size={36} />
-                    <div className="grow stack tight">
-                      <span className="name">
-                        {plain(r.name)}
-                        {r.status === "low" && <span className="small muted"> · running low</span>}
-                      </span>
-                      <span className="sub">{why(r, today)}</span>
-                    </div>
-                    <button className="btn sm secondary" onClick={() => act("mark_bought", r, "unmark_bought")} aria-label={`Mark ${plain(r.name)} bought`}>
-                      Bought
-                    </button>
-                  </div>
-                ))}
+              <div className="stack-list need-list">
+                {rows.map((r) => {
+                  const st = rowStatus(r);
+                  return (
+                    <StackRow
+                      key={r.id}
+                      id={r.item_id}
+                      name={plain(r.name)}
+                      amt={amounts.get(r.id)}
+                      side={
+                        <>
+                          <span className={`st ${st.cls}`}>{st.word}</span>
+                          <button className="mini" onClick={() => act("mark_bought", r, "unmark_bought")} aria-label={`Mark ${plain(r.name)} bought`}>
+                            Bought
+                          </button>
+                        </>
+                      }
+                    >
+                      <span className="amt">{why(r, today)}</span>
+                    </StackRow>
+                  );
+                })}
               </div>
-            </div>
+            </section>
           ))}
-          <div className="zp" style={{ gap: 10 }}>
-            <div className="zp-two">
-              {cart && (
-                <Link className="zp-btn half" style={{ flex: 1.6, whiteSpace: "nowrap", paddingLeft: 16, paddingRight: 16 }} to="/zepto">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M3 4h2.5l2.2 10.5h9.8L20 7H7" />
-                    <circle cx="9.5" cy="19" r="1.4" />
-                    <circle cx="16.5" cy="19" r="1.4" />
-                  </svg>
-                  Order on Zepto
-                </Link>
-              )}
-              <a className="zp-btn ghost half" href={`https://wa.me/?text=${encodeURIComponent(`To buy:\n${text}`)}`} target="_blank" rel="noreferrer">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M12 15V4M8 7.5L12 4l4 3.5M5 13v6h14v-6" />
-                </svg>
-                {cart ? "Send" : "Send the list on WhatsApp"}
+          <p className="list-links">
+            {cart && (
+              <a className="zp-link" href={wa} target="_blank" rel="noreferrer">
+                Send on WhatsApp
               </a>
-            </div>
-            <span className="zp-cap">
-              {cart ? "Order on Zepto builds the cart from this list, in the packs you usually buy. " : ""}Send shares it with whoever is going to the market.{" "}
-              <button className="zp-link" onClick={copy}>
-                Copy list
-              </button>
-            </span>
-          </div>
+            )}
+            <button className="zp-link" onClick={copy}>
+              Copy list
+            </button>
+            {cart && <span>Zepto's cart is built from this list, in the packs you usually buy.</span>}
+          </p>
+          <Dock>
+            {cart ? (
+              <Link className="btn" to="/zepto">
+                Order on Zepto
+              </Link>
+            ) : (
+              <a className="btn" href={wa} target="_blank" rel="noreferrer">
+                Send the list on WhatsApp
+              </a>
+            )}
+            <span className="dock-hint">{cart ? "Nothing is ordered until you hold Pay" : "Whoever goes to the market gets it in one message"}</span>
+          </Dock>
         </>
       )}
 
@@ -166,7 +241,7 @@ export function ListBody({ f, cart }: { f: HomeFacts; cart: boolean }) {
         </div>
       )}
       {which && (
-        <div className="card">
+        <div className="card float kind-ask">
           <label htmlFor="which-kind">
             <h3>{kindsFor(which.id)!.ask}</h3>
           </label>
@@ -198,15 +273,14 @@ export function ListBody({ f, cart }: { f: HomeFacts; cart: boolean }) {
       {bought.length > 0 && (
         <>
           <div className="section-title">Bought lately</div>
-          <div className="card list">
+          <div className="ing-grid">
             {bought.map((r) => (
-              <div key={r.id} className="item done">
-                <Ing id={r.item_id} name={plain(r.name)} size={32} />
-                <span className="grow stack tight">
-                  <span className="name">{plain(r.name)}</span>
-                  {r.bought_by && <span className="sub">Bought by {r.bought_by}</span>}
-                </span>
-                <button className="link" onClick={() => act("unmark_bought", r)}>
+              <div key={r.id} className="dish-cell">
+                <Ing id={r.item_id} name={plain(r.name)} size={60} />
+                <b>{plain(r.name)}</b>
+                <span className="st ok">Bought</span>
+                {r.bought_by && <small>by {r.bought_by}</small>}
+                <button className="undo" onClick={() => act("unmark_bought", r)} aria-label={`Undo: ${plain(r.name)} not bought`}>
                   Undo
                 </button>
               </div>
@@ -219,12 +293,11 @@ export function ListBody({ f, cart }: { f: HomeFacts; cart: boolean }) {
   );
 }
 
+/** Who needs it, for which meal: "Thursday's lunch and dinner · Asha asked". */
 function why(r: ListRow, today: string): string {
-  // "Running low" is already beside the name; "ran out" is said here, for what the cook reported.
-  const who = r.source === "cook" ? `Added by ${r.added_by ?? "your cook"}${r.status === "out" ? " · ran out" : ""}` : `Added by ${r.added_by ?? "family"}`;
-  // Where it is on Zepto, so nobody buys it twice.
-  const zepto = r.in_cart ? " · in your Zepto cart" : r.ordered ? " · ordered on Zepto, not paid yet" : "";
-  if (!r.for_date) return who + zepto;
+  // "Running low" is the status word; "ran out" is said here, for what the cook reported.
+  const who = r.source === "cook" ? `${r.added_by ?? "Your cook"} asked${r.status === "out" ? " · ran out" : ""}` : `Added by ${r.added_by ?? "family"}`;
+  if (!r.for_date) return who;
   const day = dayLabel(r.for_date, today);
-  return `For ${day === "Today" ? "today's" : `${day}'s`} ${r.for_meals.length && r.for_meals.length < 3 ? r.for_meals.join(" and ") : "food"} · ${who}${zepto}`;
+  return `${day === "Today" ? "Today's" : `${day}'s`} ${r.for_meals.length && r.for_meals.length < 3 ? r.for_meals.join(" and ") : "food"} · ${who}`;
 }
