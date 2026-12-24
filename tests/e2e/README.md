@@ -45,6 +45,17 @@ clock, so the database and `dev:stack` run under libfaketime; the steps are at t
 node tests/e2e/journey.e2e.mjs      # -> build/e2e-shots/journey/journey.mp4 and stills
 ```
 
+## Minimising Week, and adding a dish
+
+`week.e2e.mjs` minimises Week to one day and opens it again, adds a dish straight to the plan, and asks
+the approver when someone else approved that meal.
+
+```
+node tests/e2e/week.e2e.mjs
+```
+
+Screenshots are saved in `build/e2e-shots/week/`.
+
 ## Where the app opens
 
 `open-on-home.e2e.mjs` checks that the app opens on Today after setup and after signing back in, wherever
@@ -53,3 +64,15 @@ the person was when they signed out, and that a reload never moves them to anoth
 ```
 node tests/e2e/open-on-home.e2e.mjs
 ```
+
+## Today: the next meal first
+
+`home.e2e.mjs` sets up a dinner-only home and walks Today: tonight as the big card, the bar above the
+tabs asking for today first and never for a day after the next cooking day, the calm green bar, the
+month's money with who paid (typed in, a Zepto order, the cook's pay), and what the cook asked for.
+
+```
+node tests/e2e/home.e2e.mjs
+```
+
+Screenshots are saved in `build/e2e-shots/home/`.

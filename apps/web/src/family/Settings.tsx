@@ -1,3 +1,4 @@
+import { NotifyOptIn, ShareMenu } from "./Extras";
 import { JoinAsks } from "./JoinAsks";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -214,6 +215,8 @@ export function Settings() {
           Send feedback about the app
         </button>
         <span className="small muted">Or hold a blank part of any screen for three seconds.</span>
+        <NotifyOptIn />
+        <ShareMenu facts={f} />
         <button className="link" onClick={() => setSigningOut(true)} style={{ textAlign: "left" }}>
           Sign out on this phone
         </button>

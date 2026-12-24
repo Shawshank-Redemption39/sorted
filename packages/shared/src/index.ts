@@ -176,6 +176,33 @@ export interface HomeFacts {
   thanks?: { this_month: number; mine_today: boolean | null } | null;
 }
 
+// ---------- What the home spent, and who paid ----------
+
+export type SpendWhat = "groceries" | "vegetables" | "milk" | "gas" | "other" | "cook";
+
+/** One payment: a Zepto order paid through Sorted, the cook's pay, or something a person typed in. */
+export interface SpendPayment {
+  id: Uuid;
+  kind: "zepto" | "cook" | "typed";
+  what: SpendWhat;
+  note: string | null;
+  amount_inr: number;
+  paid_by_id: Uuid | null;
+  paid_by: string | null;
+  paid_on: IsoDate;
+  removable: boolean; // typed in, and yours (or you are an admin)
+}
+
+/** One month of the home's food money (public.home_spend). Real payments, never an estimate. */
+export interface HomeSpend {
+  month: IsoDate; // its first day
+  total_inr: number;
+  by_what: { what: SpendWhat; total_inr: number }[];
+  people: { id: Uuid | null; name: string; total_inr: number }[]; // everyone in the home, even at zero
+  payments: SpendPayment[]; // newest first
+  last_month: { month: IsoDate; total_inr: number };
+}
+
 // ---------- The family's side, part 2 ----------
 
 /** Someone asks the member who approved a meal to change it. */
