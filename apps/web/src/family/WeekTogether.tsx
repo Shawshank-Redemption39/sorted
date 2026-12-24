@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Chip, ErrorNote, Sheet, Stepper } from "../components/ui";
 import { useCatalog, useFacts, useHomeDishes, type DishOption } from "../lib/data";
 import { addDays, dayLabel, isCookDay, isLocked, ist, mealsOfDay, normalizeName, pronouns, shortDay, type HomeFacts, type Meal, type NoteKind, type Suggestion } from "../lib/engines";
-import { capital, cookOf, isNotAgain, useRun } from "./common";
+import { askWords, capital, cookOf, isNotAgain, myAsk, useRun } from "./common";
 
 /** Anyone at home adds a dish straight to the plan; nobody has to say yes first (22 Dec). Dishes
  *  suggested before that still show here until someone adds or removes them. */
@@ -123,11 +123,16 @@ function AddDishSheet({ f, onClose }: { f: HomeFacts; onClose: (added?: string) 
   const now = new Date();
   const row = mealsOfDay(f, date).find((m) => m.meal === meal);
   const locked = row ? isLocked(row, now) || Boolean(row.cooked_at) : false;
-  const has = (d: DishOption) => (row?.dishes ?? []).some((x) => (d.home_dish_id ? x.home_dish_id === d.home_dish_id : x.dish_id === d.dish_id));
   // Food someone else approved is theirs to change (the database checks this too), so it goes to them.
   const approver = row?.approved_by_id && row.approved_by_id !== f.me?.id && (f.members ?? []).some((x) => x.id === row.approved_by_id) ? capital(row.approved_by ?? "them") : null;
+  // Asked already and not answered: the new dish joins that request, instead of quietly replacing it.
+  const asked = approver ? myAsk(f, date, meal) : undefined;
+  const askedDishes = asked?.names.map((n) => all.find((d) => d.name === n));
+  const joins = Boolean(askedDishes?.length && askedDishes.every(Boolean));
+  const base = joins ? (askedDishes as DishOption[]) : (row?.dishes ?? []);
+  const has = (d: DishOption) => base.some((x) => (d.home_dish_id ? x.home_dish_id === d.home_dish_id : x.dish_id === d.dish_id));
   const add = async (d: DishOption) => {
-    const dishes = [...(row?.dishes ?? []), d].map((x) => (x.home_dish_id ? { home_dish_id: x.home_dish_id } : { dish_id: x.dish_id }));
+    const dishes = [...base, d].map((x) => (x.home_dish_id ? { home_dish_id: x.home_dish_id } : { dish_id: x.dish_id }));
     const ok = await run(approver ? "ask_meal_change" : "plan_meal", { p_household: f.household.id, p_date: date, p_meal: meal, p_dishes: dishes });
     const where = `${dayLabel(date, today)} ${meal}`;
     if (ok) onClose(approver ? `Asked ${approver} to add ${d.name} to ${where}` : `${d.name} is in ${where}`);
@@ -154,7 +159,9 @@ function AddDishSheet({ f, onClose }: { f: HomeFacts; onClose: (added?: string) 
         {locked
           ? "This meal can't be changed now."
           : approver
-            ? `${approver} approved this meal, so your dish goes to ${approver} to OK.`
+            ? asked
+              ? `You asked ${approver} for ${askWords(asked)}. ${joins ? "Your dish is added to that request." : "Your new request replaces that one."}`
+              : `${approver} approved this meal, so your dish goes to ${approver} to OK.`
             : row?.dishes.length
               ? `Planned: ${row.dishes.map((x) => x.name).join(", ")}. Your dish is added to it.`
               : "Nothing planned for this meal yet."}

@@ -12,6 +12,7 @@ import { useSession } from "../lib/session";
 import { FamilyNav, useRun } from "./common";
 import { GrocerySpend } from "./Zepto";
 import { FoodWeek } from "./FoodWeek";
+import { Spent } from "./Home";
 
 export function Money() {
   const { householdId, isAdmin } = useSession();
@@ -114,6 +115,8 @@ export function Money() {
         </>
       )}
 
+      <div className="section-title">Everything spent</div>
+      <Spent f={f} />
       <GrocerySpend />
       <ErrorNote error={error} />
       {toast.node}

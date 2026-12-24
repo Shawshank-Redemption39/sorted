@@ -160,7 +160,8 @@ function NextMeal({ f, meals, first }: { f: HomeFacts; meals: HomeMeal[]; first:
 
 const dayWords = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
 
-function Spent({ f }: { f: HomeFacts }) {
+/** Also on Money, so both screens show the same total and payments. */
+export function Spent({ f }: { f: HomeFacts }) {
   const s = useSpend(f.household.id).data;
   const [open, setOpen] = useState<null | "add" | { who: string | null; name: string } | { what: string; name: string } | "all">(null);
   const cook = f.cook?.name ?? "your cook";

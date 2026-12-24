@@ -7,7 +7,7 @@ import { useFacts } from "../lib/data";
 import { addDays, dayLabel, isCookDay, ist, mealCard, mealsOfDay, needsApproval, planDays, shortDay, weekDays, weekStart, type HomeFacts } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { MealLine } from "./Home";
-import { FamilyNav } from "./common";
+import { FamilyNav, askWords, capital } from "./common";
 import { Sheet } from "../components/ui";
 import { AddDish, KitchenNotes, ThankCook } from "./WeekTogether";
 import "./week.css";
@@ -160,6 +160,15 @@ function WeekDay({ f, date, today, onNotes }: { f: HomeFacts; date: string; toda
         ) : (
           cards.map((c) => <MealLine key={c.meal.meal} c={c} f={f} />)
         )}
+        {(f.change_requests ?? [])
+          .filter((r) => r.date === date && r.asked_by_id === f.me?.id && (r.status === "open" || r.status === "kept"))
+          .map((r) => (
+            <div key={r.id} className="note">
+              {r.status === "open"
+                ? `Waiting for ${capital(r.ask_to ?? "them")} to OK ${askWords(r)} for ${r.meal}.`
+                : `${capital(r.ask_to ?? "They")} kept ${r.meal} as it was. You had asked for ${askWords(r)}.`}
+            </div>
+          ))}
         {cards.some((c) => c.state === "not_picked" && !off) && (
           <Link className="btn sm" to={`/pick/${date}/${cards.find((c) => c.state === "not_picked")!.meal.meal}?flow=1`}>
             Pick {date === today ? "today's" : `${dayLabel(date, today)}'s`} food

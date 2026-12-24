@@ -5,7 +5,7 @@ import { flash } from "../components/Flash";
 import { rpc, useCatalog, useFacts, useHomeDishes, useRefreshFacts, type CatalogItem, type DishOption } from "../lib/data";
 import { addDays, checkDeadline, dayLabel, dayName, homeSummary, ist, isCookDay, isLocked, mealsOfDay, needsApproval, normalizeName, notesFor, planDays, pronouns, shortDay, whenLabel, type HomeFacts, type Meal, type NoCooking } from "../lib/engines";
 import { useSession } from "../lib/session";
-import { capital, isNotAgain } from "./common";
+import { askWords, capital, isNotAgain, myAsk } from "./common";
 import { Plate } from "../components/Plate";
 import { plateFor, rupees, useFood } from "../lib/food";
 import { useTrail } from "../lib/back";
@@ -64,6 +64,7 @@ function PickInner({ f, date, meal, drafts }: { f: HomeFacts; date: string; meal
   const row = mealsOfDay(f, date).find((m) => m.meal === meal);
   // Approved by someone else: a change goes to them to OK (the database checks this too).
   const approver = row && row.approved_by_id && row.approved_by_id !== f.me?.id && (f.members ?? []).some((x) => x.id === row.approved_by_id) ? capital(row.approved_by ?? "them") : null;
+  const asked = approver ? myAsk(f, date, meal) : undefined;
   // From "Pick {Day}'s food" on Today or in Week: lunch, then dinner, then "Approve {Day}?". Picking never approves.
   const flow = new URLSearchParams(loc.search).has("flow");
   const flowNext = flow ? (f.schedule?.meals.length ? f.schedule.meals : (["lunch", "dinner"] as Meal[])).find((m, i, all) => i > all.indexOf(meal)) : undefined;
@@ -204,7 +205,9 @@ function PickInner({ f, date, meal, drafts }: { f: HomeFacts; date: string; meal
       <div className={late && cookComes && date !== today ? "note" : "small muted"}>{when}</div>
       {approver && !locked && (
         <div className="note">
-          {approver} approved this meal. Pick the change you want, and it goes to {approver} to OK.
+          {asked
+            ? `You asked ${approver} for ${askWords(asked)}. If you ask again, the new request replaces that one.`
+            : `${approver} approved this meal. Pick the change you want, and it goes to ${approver} to OK.`}
         </div>
       )}
 
