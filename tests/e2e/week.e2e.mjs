@@ -81,6 +81,32 @@ for (const round of [1, 2]) {
   await sheet.waitFor({ state: "detached" });
 }
 
+// Away for a few days: one go marks every meal, each day says so, and "Not going after all" undoes it.
+{
+  const d = (n) => db.query(`select (private.today_ist() + ${n})::text as d`).then((r) => r.rows[0].d);
+  const [from, back] = [await d(1), await d(4)];
+  await priya.locator(`#day-${tomorrow}`).getByRole("button", { name: "Guests or someone out?" }).click();
+  const sheet = priya.locator(".sheet");
+  await sheet.getByRole("button", { name: /Away for a few days/ }).click();
+  await sheet.getByRole("group", { name: "Back on" }).locator(".day").nth(2).click(); // back on the fourth day from today
+  ok((await sheet.locator(".line").innerText()).includes("for 3 days"), "the form says how long: 3 days");
+  ok((await sheet.getByRole("button", { name: "Done", exact: true }).count()) === 0, "one main button on the several-days form");
+  await shot(priya, "away-form", false);
+  await sheet.getByRole("button", { name: "Mark away", exact: true }).click();
+  await priya.getByText(/You are marked away till/).waitFor();
+  const outs = (await db.query("select count(*)::int as n from public.meal_notes where household_id = $1 and kind = 'out' and date >= $2 and date < $3", [home, from, back])).rows[0].n;
+  ok(outs === 6, "saved: out of lunch and dinner for three days");
+  ok((await sheet.count()) === 0, "the sheet closes back to Week after Mark away");
+  const line = priya.locator(`#day-${tomorrow}`).getByRole("button", { name: /You are away till/ });
+  await line.waitFor();
+  await shot(priya, "away-on-the-day");
+  await line.click();
+  await priya.locator(".sheet").getByRole("button", { name: "Not going after all" }).click();
+  await priya.getByText("You are back in every meal").waitFor();
+  ok((await priya.getByRole("button", { name: /You are away till/ }).count()) === 0, "undone: no day says away any more");
+  ok((await db.query("select count(*)::int as n from public.meal_notes where household_id = $1 and kind = 'out'", [home])).rows[0].n === 0, "and nobody is out of any meal");
+}
+
 // Minimise: one day, and the strip picks which.
 await btn(priya, "Minimise").click();
 ok((await days.count()) === 1, "minimised: one day");

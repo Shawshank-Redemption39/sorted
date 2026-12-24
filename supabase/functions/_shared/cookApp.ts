@@ -6,7 +6,7 @@
 // Nothing the app sends is trusted: the home must be hers and agreed to, meals are looked up
 // here, and item names come from the catalog or from that home's own dishes.
 
-import { CONSENT_VERSION, doneCooking, reportMissing, startCooking, takeLeave, type OpenQuestion, type Piece } from "../../../packages/engines/src/conversation/index.ts";
+import { CONSENT_VERSION, dishTap, doneCooking, laterMeals, swapMade, reportMissing, startCooking, takeLeave, type OpenQuestion, type Piece } from "../../../packages/engines/src/conversation/index.ts";
 import { addDays, ist, isCookDay } from "../../../packages/engines/src/days/index.ts";
 import { mealsOfDay } from "../../../packages/engines/src/meals/index.ts";
 import type { CookTap, HomeFacts, IsoDate, Made, Meal, Missing, TapError, TapMissing, TapResult } from "../../../packages/shared/src/index.ts";
@@ -80,6 +80,20 @@ export async function handleCookTap(deps: CookAppDeps, userId: string, raw: unkn
       const ids = meals.map((m) => m.id);
       const piece = reportMissing(home, { date: tap.date, meal_ids: ids, missing }, now);
       return finish(deps, who, { replies: piece.replies, actions: [{ type: "check_sent", household_id: home.household.id, meal_ids: ids }, ...piece.actions] }, home);
+    }
+    case "dish": {
+      // One dish, by name. The meal and the dish are looked up here; a dish changed since is not confirmed.
+      if (!isDate(tap.date) || tap.date < today || tap.date > addDays(today, 10)) return fail("bad_date");
+      const row = mealsOfDay(home, tap.date).find((m) => m.meal === tap.meal && m.id && !m.no_cooking && !m.cooked_at);
+      if (!row || !Number.isInteger(tap.position) || !row.dishes.some((d) => d.position === tap.position && d.name === tap.name)) return fail("menu_changed");
+      return finish(deps, who, dishTap(home, row, tap.position, tap.ok === true, now), home);
+    }
+    case "swap": {
+      // "Kuch aur banaya": the same step as the WhatsApp list. Only a cooked meal of today and a planned later one change places.
+      const mine = mealsOfDay(home, today).find((m) => m.meal === tap.meal && m.id && m.cooked_at);
+      if (!mine) return fail("menu_changed");
+      if (tap.other_id !== null && !laterMeals(home, now).some((m) => m.id === tap.other_id)) return fail("menu_changed");
+      return finish(deps, who, swapMade(home, mine.id!, tap.other_id, now), home);
     }
     case "ran_out": {
       const missing = await cleanMissing(deps, home, tap.missing, home.meals.flatMap((m) => m.dishes));

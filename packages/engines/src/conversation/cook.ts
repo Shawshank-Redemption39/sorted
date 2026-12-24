@@ -20,6 +20,7 @@ import { whichHome, type CookHome } from "../mapping/whichHome.ts";
 import { dishWithIngredients } from "../meals/amounts.ts";
 import type { Reading } from "../voice/ruleReader.ts";
 import { pronouns } from "../words/pronouns.ts";
+import { dishesToConfirm, isEverydaySide } from "../meals/home.ts";
 import { waWords, type WaWords } from "../words/cookWhatsApp.ts";
 
 export const QUESTION_LIFETIME_MS = 3 * 3600_000;
@@ -37,10 +38,17 @@ export type OpenQuestion =
   // picked: what she has already tapped in the list, so it isn't offered again.
   | { type: "what_missing"; household_id: string; date: IsoDate | null; meal_ids: string[]; today?: TodayCheck | null; tries: number; picked?: string[]; expires_at: string }
   // Her missing things read back once ("Sahi hai ji?"); only her Haan sends them to the family.
-  | { type: "confirm_missing"; household_id: string; date: IsoDate | null; meal_ids: string[]; today?: TodayCheck | null; missing: Missing[]; expires_at: string }
+  | { type: "confirm_missing"; household_id: string; date: IsoDate | null; meal_ids: string[]; today?: TodayCheck | null; missing: Missing[]; after?: DishesLeft; expires_at: string }
   | { type: "confirm_leave"; date: IsoDate; household_ids: string[]; expires_at: string }
   // A voice note the bot couldn't match to items: what it heard is read back before it goes to the family. back: the question it interrupted.
-  | { type: "confirm_note"; household_id: string; words: string; title: string; back: OpenQuestion | null; expires_at: string };
+  | { type: "confirm_note"; household_id: string; words: string; title: string; back: OpenQuestion | null; expires_at: string }
+  // One dish at a time, by name: the first of `queue` is the one asked. explained: its description was already sent once. done: how many she said yes to.
+  | { type: "confirm_dish"; household_id: string; queue: DishAsked[]; explained?: boolean; done?: number; expires_at: string };
+
+/** One dish in the queue. name: the dish as it was when queued, so a yes never lands on a dish the family changed since. */
+export type DishAsked = { meal_id: string; position: number; name?: string };
+/** The dish questions a note about missing things interrupted: they go on once the note is settled. */
+export type DishesLeft = { queue: DishAsked[]; done: number };
 
 /** Today's meals in a check: what she has to cook now. */
 export interface TodayCheck {
@@ -72,12 +80,14 @@ export interface Out {
 /** A WhatsApp list: "Saamaan chuniye" opens each dish's ingredients. */
 export interface PickList {
   button: string;
-  sections: { title: string; rows: { id: string; title: string }[] }[];
+  sections: { title: string; rows: { id: string; title: string; description?: string }[] }[];
 }
 
 /** The id a tapped row comes back with: "sorted:miss:paneer", or "sorted:done" for "Bas, itna hi". */
 export const PICK_PREFIX = "sorted:miss:";
 export const PICK_DONE = "sorted:done";
+/** "sorted:swap:<today's meal id>:<later meal id>": the later meal whose dishes she made in place of today's. "sorted:swap:none": something not on the plan. */
+export const SWAP_PREFIX = "sorted:swap:";
 
 export type CookAction =
   | { type: "consent"; household_ids: string[] }
@@ -87,6 +97,10 @@ export type CookAction =
   | { type: "report_missing"; household_id: string; date: IsoDate; missing: (Missing & { for_meals: string[] })[] }
   | { type: "started"; household_id: string; meal_ids: string[] }
   | { type: "cooked"; household_id: string; meal_ids: string[]; made?: { meal_id: string; position: number; made: Made }[] }
+  // She made a later meal's dishes today: the two meals change places (today_id: today's meal, other_id: the later one).
+  | { type: "swap"; household_id: string; today_id: string; other_id: string }
+  // Her yes to one dish by name.
+  | { type: "dish_confirmed"; household_id: string; meal_id: string; position: number }
   | { type: "leave"; household_ids: string[]; date: IsoDate }
   | { type: "login_link" } // make her a one-time link; it replaces LOGIN_LINK_SLOT in the reply
   | { type: "event"; household_id: string; kind: string; title: string; body: string | null; dedupe: string | null }
@@ -112,6 +126,9 @@ export type CookIntent =
   | { kind: "started" }
   | { kind: "cooked" }
   | { kind: "ran_out" }
+  | { kind: "not_clear" }
+  | { kind: "made_other" } // she cooked something other than today's menu
+  | { kind: "swap"; today_id: string | null; meal_id: string | null } // the row she tapped: the later meal she made today, or none of them // she doesn't know which dish is meant
   | { kind: "leave"; when: "today" | "tomorrow" }
   | { kind: "menu" }
   | { kind: "login" }
@@ -130,13 +147,15 @@ const clean = (s: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-const YES = new Set(["haan", "han", "ha", "haa", "haan ji", "ji haan", "ji han", "ji", "yes", "y", "ok", "okay", "theek", "theek hai", "thik hai", "thik", "sahi", "sahi hai", "bilkul", "हाँ", "हां", "जी", "सही", "सही है", "ठीक है", "👍", "✅"]);
+const YES = new Set(["yes clear", "clear", "haan", "han", "ha", "haa", "haan ji", "ji haan", "ji han", "ji", "yes", "y", "ok", "okay", "theek", "theek hai", "thik hai", "thik", "sahi", "sahi hai", "bilkul", "हाँ", "हां", "जी", "सही", "सही है", "ठीक है", "👍", "✅"]);
 const NO = new Set(["nahi", "nahin", "nai", "na", "no", "n", "galat", "galat hai", "नहीं", "नही", "ना", "गलत", "👎", "❌"]);
 const ALL_THERE = new Set(["sab hai", "sab kuch hai", "sabkuch hai", "sab hai ji", "sab", "haan sab hai", "sab theek hai", "sab ghar par hai", "sab ghar pe hai", "all there", "yes all there", "all ok", "everything", "सब है", "सब कुछ है"]);
 const SOMETHING_MISSING = new Set(["kuch kam hai", "kuch kam", "kuch nahi hai", "kam hai", "kuch missing hai", "something's missing", "somethings missing", "something is missing", "something missing", "missing", "कुछ कम है"]);
 const STARTED = new Set(["shuru", "shuru kar rahi hoon", "shuru kar raha hoon", "shuru kar diya", "start", "started", "शुरू"]);
 const COOKED = new Set(["ho gaya", "ho gya", "hogaya", "ban gaya", "khana ban gaya", "done", "finished", "हो गया", "बन गया"]);
 const RAN_OUT = new Set(["kuch khatam", "kuch khatam hai", "kuch khatam ho gaya", "कुछ ख़त्म", "कुछ खत्म"]);
+const NOT_CLEAR = new Set(["samajh nahi aaya", "samajh nahi aya", "samajh nahin aaya", "samajh nahi", "samjha nahi", "samjhi nahi", "nahi samjha", "nahi samjhi", "kaunsa dish", "kaun sa dish", "yeh kya hai", "ye kya hai", "not clear", "not sure", "which dish", "explain", "समझ नहीं आया"]);
+const MADE_OTHER = new Set(["kuch aur banaya", "kuch aur bana", "kuch aur banaya hai", "kuch aur bana hai", "dusra bana", "doosra banaya", "made something else", "something else", "कुछ और बनाया"]);
 const MENU = new Set(["menu", "aaj ka menu", "aaj kya banana hai", "kya banana hai", "hi", "hello", "hii", "hey", "namaste", "namaskar", "help", "madad", "मेनू", "नमस्ते", "?"]);
 
 // A thank-you or an "okay" that answers nothing: she gets a short thanks back, never the menu again.
@@ -147,6 +166,10 @@ const LOGIN = new Set(["login", "log in", "app login", "sorted login", "login ka
 export function parseCook(text: string): CookIntent {
   const raw = text.trim();
   if (raw === PICK_DONE) return { kind: "pick_done" };
+  if (raw.startsWith(SWAP_PREFIX)) {
+    const [a, b] = raw.slice(SWAP_PREFIX.length).split(":");
+    return a && b ? { kind: "swap", today_id: a, meal_id: b } : { kind: "swap", today_id: null, meal_id: null };
+  }
   if (raw.startsWith(PICK_PREFIX)) return { kind: "pick", key: raw.slice(PICK_PREFIX.length) };
   const t = clean(text);
   if (/^[1-9]$/.test(t)) return { kind: "number", n: Number(t) };
@@ -156,6 +179,8 @@ export function parseCook(text: string): CookIntent {
   if (STARTED.has(t)) return { kind: "started" };
   if (COOKED.has(t)) return { kind: "cooked" };
   if (RAN_OUT.has(t)) return { kind: "ran_out" };
+  if (NOT_CLEAR.has(t) || NOT_CLEAR.has(t.replace(/^(ji|haan|nahi|maaf kijiye|sorry) | (ji|hai|ji hai|please)$/g, "").trim()) || /^(mujhe |yeh |ye )?samajh (nahi|nahin|nai) (aaya|aya|aa raha)( ji| hai)?$/.test(t)) return { kind: "not_clear" };
+  if (MADE_OTHER.has(t)) return { kind: "made_other" };
   if (/(^| )(chhutti|chutti|chhuti|छुट्टी|leave|holiday)( |$)/.test(t) || /nahi aa(u|oo)ng[ia]|nahi aa paung[ia]|day off|not coming|won'?t (be )?coming|won'?t come|can'?t come|cannot come/.test(t)) {
     return { kind: "leave", when: /(^| )(kal|कल|tomorrow)( |$)/.test(t) ? "tomorrow" : "today" };
   }
@@ -371,6 +396,213 @@ export function checkMessage(f: HomeFacts, now: Date, opts: { onlyIfPicked?: boo
   };
 }
 
+/** Where she can watch a dish being made. Built from the dish's name only. */
+export const videoLink = (dish: string) => `https://www.youtube.com/results?search_query=${encodeURIComponent(`${dish} recipe`)}`;
+
+/** The meals a check is about, today's first, each with the title she saw ("Aaj lunch", "Kal lunch"). */
+function checkMeals(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[]; today?: TodayCheck | null; expires_at?: string }, now: Date): { title: string; meal: MealRow }[] {
+  const w = W(f);
+  const today = ist(now).date;
+  const out: { title: string; meal: MealRow }[] = [];
+  if (q.today) for (const m of mealsOfDay(f, q.today.date).filter((m) => q.today!.meal_ids.includes(m.id) && m.dishes.length)) out.push({ title: w.today(m.meal), meal: m });
+  if (q.date) for (const m of mealsOfDay(f, q.date).filter((m) => q.meal_ids.includes(m.id) && m.dishes.length)) out.push({ title: w.nextTitle(q.date, today, m.meal).plain, meal: m });
+  return out;
+}
+
+/**
+ * Was this meal changed after she was sent it? Her yes is to what she read, so a meal the family
+ * changed in between is never named as confirmed; it reaches her again as a change.
+ */
+function changedSinceSent(m: MealRow, q: { expires_at?: string }, isToday: boolean): boolean {
+  if (!m.picked_at) return false;
+  const asked = q.expires_at ? Date.parse(q.expires_at) - QUESTION_LIFETIME_MS : null;
+  const sent = (isToday ? m.menu_sent_at : m.check_sent_at) ?? null;
+  const seen = sent ? Date.parse(sent) : asked;
+  return seen !== null && Date.parse(m.picked_at) > seen;
+}
+
+/** The meals of a check she read as they are now. */
+function seenMeals(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[]; today?: TodayCheck | null; expires_at?: string }, now: Date): { title: string; meal: MealRow }[] {
+  return checkMeals(f, q, now).filter(({ meal }) => !changedSinceSent(meal, q, !!q.today && meal.date === q.today.date));
+}
+
+/** "*AAJ LUNCH*: chicken frankie, raita": the day in capitals in front, so today's and tomorrow's are never mixed up. */
+function namedLines(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[]; today?: TodayCheck | null; expires_at?: string }, now: Date): string[] {
+  return seenMeals(f, q, now).map(({ title, meal }) => `*${title.toUpperCase()}*: ${listHindi(meal.dishes.map((d) => d.name), W(f).and)}`);
+}
+
+const EVERYDAY = { test: isEverydaySide };
+
+/**
+ * "Samajh nahi aaya": every dish again, one at a time, day in front, with a video. The family is told once.
+ * With a check waiting it is asked again under the dishes; otherwise this is only the dishes.
+ */
+function explainCheck(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[]; today?: TodayCheck | null; expires_at?: string }, now: Date, asking: boolean): Piece {
+  const w = W(f);
+  const today = ist(now).date;
+  const meals = checkMeals(f, q, now);
+  const question = asking ? w.checkQuestion(!!q.today, q.date ? w.day(q.date, today) : null) : "";
+  // WhatsApp sends a message with buttons only up to 1024 characters: links go first, from the last dish back.
+  const build = (links: number) => {
+    let left = links;
+    const lines: string[] = [];
+    for (const { title, meal } of meals) {
+      lines.push("", `*${title.toUpperCase()}*`);
+      for (const d of meal.dishes) {
+        const link = !EVERYDAY.test(d.name.trim()) && left-- > 0;
+        lines.push(link ? `${d.name}. ${w.explainVideo}: ${videoLink(d.name)}` : d.name);
+      }
+    }
+    return `${homeTag(f)}: ${w.explainIntro}\n${lines.join("\n")}${question ? `\n\n${question}` : ""}`;
+  };
+  let links = meals.reduce((n, m) => n + m.meal.dishes.length, 0);
+  let body = build(links);
+  while (body.length > 1000 && links > 0) body = build(--links);
+  const days = listWords([q.today ? "today's" : "", q.date ? `${dayName(q.date)}'s` : ""].filter(Boolean));
+  return {
+    replies: [{ household_id: f.household.id, body, ...(asking ? { buttons: w.checkButtonsShort } : {}) }],
+    actions: [
+      {
+        type: "event",
+        household_id: f.household.id,
+        kind: "cook_unsure",
+        title: `${cookName(f)} wasn't sure about ${days} dishes`,
+        body: `Sorted sent each dish again by name, with its day and a recipe video: ${listWords(meals.flatMap((m) => m.meal.dishes.map((d) => d.name)))}. A quick call helps if it is still unclear.`,
+        dedupe: `cook_unsure:${today}:${q.meal_ids.join(",")}`,
+      },
+    ],
+  };
+}
+
+// ---------- Each dish, by name ----------
+
+/** "AAJ LUNCH" / "KAL DINNER": the day in capitals, so today's and tomorrow's dishes are never mixed up. */
+function dishTitle(f: HomeFacts, m: MealRow, now: Date): string {
+  const today = ist(now).date;
+  return (m.date === today ? W(f).today(m.meal) : W(f).nextTitle(m.date, today, m.meal).plain).toUpperCase();
+}
+
+/** What a dish is, in one line, from what goes in it. Empty for a family dish with no ingredient list. */
+export function describeDish(f: HomeFacts, d: { ingredients: Ingredient[] }): string {
+  const names = d.ingredients.filter((i) => i.role !== "masala" && i.role !== "garnish").slice(0, 4).map((i) => spokenIn(f, i));
+  const few = names.length ? names : d.ingredients.slice(0, 4).map((i) => spokenIn(f, i));
+  return few.length ? W(f).madeWith(listHindi(few, W(f).and)) : "";
+}
+
+/** The dishes of these meals she hasn't said yes to yet, today's first. Everyday sides are not asked. */
+function dishQueue(meals: MealRow[]): DishAsked[] {
+  return meals.flatMap((m) => dishesToConfirm(m.dishes).filter((d) => !d.confirmed_at).map((d) => ({ meal_id: m.id, position: d.position, name: d.name })));
+}
+
+/** The dish still on the plan as it was queued; null once it was changed, cooked or taken off. */
+const dishAt = (f: HomeFacts, x: DishAsked) => {
+  const meal = f.meals.find((m) => m.id === x.meal_id);
+  const dish = meal?.dishes.find((d) => d.position === x.position);
+  return meal && dish && !meal.cooked_at && !meal.no_cooking && (x.name === undefined || dish.name === x.name) ? { meal, dish } : null;
+};
+
+/** The question for the first dish still on the plan, or null when none is left. Dishes that were changed away are dropped. */
+function askDish(f: HomeFacts, q: Extract<OpenQuestion, { type: "confirm_dish" }>, now: Date): { out: Out; question: Extract<OpenQuestion, { type: "confirm_dish" }> } | null {
+  const queue = q.queue.filter((x) => dishAt(f, x));
+  const head = queue[0] ? dishAt(f, queue[0]) : null;
+  if (!head) return null;
+  const w = W(f);
+  return { out: { household_id: f.household.id, body: `${homeTag(f)}: ${w.dishAsk(dishTitle(f, head.meal, now), head.dish.name)}`, buttons: w.dishButtons }, question: { ...q, queue } };
+}
+
+/** After the last dish: thanks, and the family is told what was confirmed for which day. */
+function dishesDone(f: HomeFacts, done: number, now: Date): Piece {
+  if (!done) return { replies: [], actions: [] };
+  const today = ist(now).date;
+  const meals = f.meals.filter((m) => m.date >= today && dishesToConfirm(m.dishes).some((d) => d.confirmed_at && ist(new Date(d.confirmed_at)).date === today));
+  return {
+    replies: [{ household_id: f.household.id, body: `${homeTag(f)}: ${W(f).dishesDone}` }],
+    actions: [
+      {
+        type: "event",
+        household_id: f.household.id,
+        kind: "dishes_confirmed",
+        title: `${cookName(f)} confirmed each dish by name`,
+        body: meals.length ? `${meals.map((m) => `${m.date === today ? "Today's" : `${dayName(m.date)}'s`} ${m.meal}: ${listWords(m.dishes.map((d) => d.name))}`).join(". ")}.` : null,
+        dedupe: null,
+      },
+    ],
+  };
+}
+
+/** Her answer about one dish: yes moves on; not clear gets its description and a video once, then the family is told and the next dish is asked. */
+function answerDish(f: HomeFacts, q: Extract<OpenQuestion, { type: "confirm_dish" }>, yes: boolean, now: Date, expiry: string): CookDecision {
+  const w = W(f);
+  const base = { household_id: f.household.id, needs_ai: false };
+  // The dish she was asked about was changed by the family since: her answer is for the old one, so nothing is saved and the dishes as they are now are asked.
+  const asked = q.queue[0];
+  if (asked && !dishAt(f, asked)) {
+    const meals = [...new Set(q.queue.map((x) => x.meal_id))].map((id) => f.meals.find((m) => m.id === id)).filter((m): m is MealRow => !!m && !m.cooked_at && !m.no_cooking);
+    const fresh = askDish(f, { type: "confirm_dish", household_id: f.household.id, queue: dishQueue(meals), done: q.done ?? 0, expires_at: expiry }, now);
+    const changed: Out = { household_id: f.household.id, body: `${homeTag(f)}: ${w.dishChanged}` };
+    if (fresh) return { replies: [changed, fresh.out], actions: [], question: fresh.question, ...base };
+    const end = dishesDone(f, q.done ?? 0, now);
+    return { replies: [changed, ...end.replies], actions: end.actions, question: null, ...base };
+  }
+  const live = askDish(f, q, now);
+  if (!live) return { replies: [], actions: [], question: null, ...base };
+  const head = dishAt(f, live.question.queue[0]!)!;
+  const rest = live.question.queue.slice(1);
+  const done = (q.done ?? 0) + (yes ? 1 : 0);
+  const next = () => askDish(f, { type: "confirm_dish", household_id: f.household.id, queue: rest, done, expires_at: expiry }, now);
+  if (yes) {
+    const confirm: CookAction = { type: "dish_confirmed", household_id: f.household.id, meal_id: head.meal.id, position: head.dish.position };
+    const n = next();
+    if (n) return { replies: [n.out], actions: [confirm], question: n.question, ...base };
+    // The last one: the family's update names the dishes, this one included.
+    const after = { ...f, meals: f.meals.map((m) => (m.id === head.meal.id ? { ...m, dishes: m.dishes.map((d) => (d.position === head.dish.position ? { ...d, confirmed_at: now.toISOString() } : d)) } : m)) };
+    const end = dishesDone(after, done, now);
+    return { replies: end.replies, actions: [confirm, ...end.actions], question: null, ...base };
+  }
+  const told: CookAction = {
+    type: "event",
+    household_id: f.household.id,
+    kind: "cook_unsure",
+    title: `${cookName(f)} wasn't sure about ${head.dish.name}`,
+    body: `It is for ${head.meal.date === ist(now).date ? "today's" : `${dayName(head.meal.date)}'s`} ${head.meal.meal}. Sorted sent what goes in it and a recipe video. A quick call helps if it is still unclear.`,
+    dedupe: `cook_unsure:${ist(now).date}:${head.meal.id}:${head.dish.position}`,
+  };
+  if (!q.explained) {
+    const what = describeDish(f, head.dish);
+    const body = [`${homeTag(f)}: ${w.dishExplain}`, `*${dishTitle(f, head.meal, now)}*: ${head.dish.name}.${what ? ` ${what}` : ""}`, `${w.explainVideo}: ${videoLink(head.dish.name)}`, "", w.dishAsk(dishTitle(f, head.meal, now), head.dish.name)].join("\n");
+    return { replies: [{ household_id: f.household.id, body, buttons: w.dishButtons }], actions: [told], question: { ...live.question, explained: true, expires_at: expiry }, ...base };
+  }
+  // Still not clear: it is left for the family, and she goes on to the next dish.
+  const n = next();
+  const end = n ? null : dishesDone(f, done, now);
+  return {
+    replies: [{ household_id: f.household.id, body: `${homeTag(f)}: ${w.dishFamilyWillTell}` }, ...(n ? [n.out] : end!.replies)],
+    actions: end ? end.actions : [],
+    question: n ? n.question : null,
+    ...base,
+  };
+}
+
+/** One dish tapped in the cook's app: "Theek hai" keeps her yes on the dish; "Samajh nahi aaya" tells the family, as on WhatsApp. */
+export function dishTap(f: HomeFacts, meal: MealRow, position: number, ok: boolean, now: Date): Piece {
+  const dish = meal.dishes.find((d) => d.position === position);
+  if (!dish) return { replies: [], actions: [] };
+  if (ok) return { replies: [], actions: [{ type: "dish_confirmed", household_id: f.household.id, meal_id: meal.id, position }] };
+  return {
+    replies: [],
+    actions: [
+      {
+        type: "event",
+        household_id: f.household.id,
+        kind: "cook_unsure",
+        title: `${cookName(f)} wasn't sure about ${dish.name}`,
+        body: `It is for ${meal.date === ist(now).date ? "today's" : `${dayName(meal.date)}'s`} ${meal.meal}. The app showed what goes in it and a recipe video. A quick call helps if it is still unclear.`,
+        dedupe: `cook_unsure:${ist(now).date}:${meal.id}:${position}`,
+      },
+    ],
+  };
+}
+
 /** Her answers to the check, as buttons. */
 export const CHECK_BUTTONS = ["Haan ji", "Kuch kam hai"];
 
@@ -577,6 +809,22 @@ function decideForHomes(input: CookInput): CookDecision {
     const p = intent.kind === "started" ? startCooking(home, now) : doneCooking(home, now);
     return out(p.replies, p.actions, "keep", home.household.id);
   }
+  if (intent.kind === "not_clear" && home && open?.type !== "check" && open?.type !== "confirm_dish") {
+    // No check waiting (or already answered): today's dishes and the next cooking day's, by name.
+    const today = ist(now).date;
+    const next = nextDay(home, now);
+    const ids = (d: IsoDate) => mealsOfDay(home, d).filter((m) => m.id && m.dishes.length && !m.no_cooking && !m.cooked_at).map((m) => m.id);
+    const q = { date: next, meal_ids: ids(next), today: ids(today).length ? { date: today, meal_ids: ids(today) } : null };
+    if (q.meal_ids.length || q.today) {
+      const p = explainCheck(home, q, now, false);
+      return out(p.replies, p.actions, "keep", home.household.id);
+    }
+  }
+  if (intent.kind === "made_other" || intent.kind === "swap") {
+    if (!home) return askOrNone(homes, expiry);
+    const p = intent.kind === "made_other" ? askWhatMade(home, now) : swapMade(home, intent.today_id, intent.meal_id, now);
+    return out(p.replies, p.actions, "keep", home.household.id);
+  }
   if (intent.kind === "ran_out") {
     if (!home) return askOrNone(homes, expiry);
     return out([{ household_id: home.household.id, body: `${homeTag(home)}: ${W(home).whatRanOut}` }], [], { type: "what_missing", household_id: home.household.id, date: null, meal_ids: [], tries: 0, expires_at: expiry }, home.household.id);
@@ -631,24 +879,52 @@ function decideForHomes(input: CookInput): CookDecision {
         }
         break;
       }
+      case "confirm_dish": {
+        const f = byId.get(open.household_id);
+        if (!f) break;
+        if (intent.kind === "yes" || intent.kind === "all_there") return answerDish(f, open, true, now, expiry);
+        if (intent.kind === "no" || intent.kind === "not_clear") return answerDish(f, open, false, now, expiry);
+        if (intent.kind === "free" || intent.kind === "something_missing") {
+          // "Paneer nahi hai" in between: read back as always, and the dish questions go on after her Haan.
+          const missing = missingFrom(input, f, false);
+          if (missing === "ask_ai") return { ...out([], [], "keep", f.household.id), needs_ai: true };
+          if (missing.length) {
+            const d = confirmFirst(f, { date: null, meal_ids: [], today: null }, missing, now, expiry);
+            return { ...d, question: d.question && d.question !== "keep" && d.question.type === "confirm_missing" ? { ...d.question, after: { queue: open.queue, done: open.done ?? 0 } } : d.question };
+          }
+        }
+        break;
+      }
       case "check":
       case "what_missing":
       case "confirm_missing": {
         const f = byId.get(open.household_id);
         if (!f) break;
         const checked = (open.date || open.today) ? open : null;
-        if (open.type === "confirm_missing" && intent.kind === "yes") return checked ? applyCheck(f, open, open.missing, now) : applyMissing(f, open, now);
+        if (open.type === "confirm_missing" && intent.kind === "yes") {
+          const d = checked ? applyCheck(f, open, open.missing, now) : applyMissing(f, open, now);
+          // The dish questions her note interrupted go on from where they stopped.
+          const rest = open.after && !d.question ? askDish(f, { type: "confirm_dish", household_id: f.household.id, queue: open.after.queue, done: open.after.done, expires_at: expiry }, now) : null;
+          return rest ? { ...d, replies: [...d.replies, rest.out], question: rest.question } : d;
+        }
         if (open.type === "confirm_missing" && (intent.kind === "free" || intent.kind === "something_missing")) {
           // More things while the read-back waits: added, and the whole list read back again.
           const more = missingFrom(input, f, true);
           if (more === "ask_ai") return { ...out([], [], "keep", f.household.id), needs_ai: true };
-          if (more.length) return confirmFirst(f, open, [...open.missing, ...more], now, expiry);
+          if (more.length) {
+            const d = confirmFirst(f, open, [...open.missing, ...more], now, expiry);
+            return open.after && d.question && d.question !== "keep" && d.question.type === "confirm_missing" ? { ...d, question: { ...d.question, after: open.after } } : d;
+          }
         }
         if (open.type === "confirm_missing" && intent.kind === "no") {
           return out([{ household_id: f.household.id, body: `${homeTag(f)}: ${W(f).tellAgain}` }], [], { type: "what_missing", household_id: f.household.id, date: open.date, meal_ids: open.meal_ids, today: open.today ?? null, tries: 0, expires_at: expiry }, f.household.id);
         }
         if (open.type !== "confirm_missing" && checked && (intent.kind === "all_there" || (open.type === "check" && intent.kind === "yes"))) {
           return applyCheck(f, checked, [], now);
+        }
+        if (open.type === "check" && intent.kind === "not_clear") {
+          const p = explainCheck(f, open, now, true);
+          return out(p.replies, p.actions, { ...open, expires_at: expiry }, f.household.id);
         }
         if (open.type === "check" && (intent.kind === "something_missing" || intent.kind === "no")) {
           const ask: OpenQuestion = { type: "what_missing", household_id: f.household.id, date: open.date, meal_ids: open.meal_ids, today: open.today ?? null, tries: 0, picked: [], expires_at: expiry };
@@ -855,6 +1131,11 @@ function askAgain(q: OpenQuestion, byId: Map<string, HomeFacts>, now: Date): { h
       const w = W([...byId.values()][0]);
       return { home: null, line: capital(w.leaveAsk(w.day(q.date, today), listHindi(names, w.and))), buttons: w.yesNo };
     }
+    case "confirm_dish": {
+      const f = byId.get(q.household_id);
+      const a = f ? askDish(f, q, now) : null;
+      return f && a ? { home: f, line: a.out.body.replace(`${homeTag(f)}: `, ""), buttons: a.out.buttons } : null;
+    }
     case "check": {
       const f = byId.get(q.household_id);
       if (!f) return null;
@@ -918,7 +1199,7 @@ export function doneCooking(home: HomeFacts, now: Date, only?: Meal, made: { mea
       if (x && m.id) madeRows.push({ meal_id: m.id, position: d.position, made: x.made });
     }
   return {
-    replies: [{ household_id: home.household.id, body: `${homeTag(home)}: ${W(home).cookedThanks}` }],
+    replies: [{ household_id: home.household.id, body: `${homeTag(home)}: ${W(home).cookedThanks}`, ...(meals.length && laterMeals(home, now).length ? { buttons: [W(home).madeOtherButton] } : {}) }],
     actions: [
       { type: "cooked", household_id: home.household.id, meal_ids: meals.map((m) => m.id), ...(madeRows.length ? { made: madeRows } : {}) },
       ...(meals.length
@@ -929,6 +1210,87 @@ export function doneCooking(home: HomeFacts, now: Date, only?: Meal, made: { mea
 }
 
 /** Chhutti: she won't come on this day. Each home is told. */
+// ---------- She made another day's dish ----------
+
+/** Later meals she could have made today instead: picked, not started, within the next week. Nearest first, nine at most (a WhatsApp list holds ten rows). */
+export function laterMeals(f: HomeFacts, now: Date): MealRow[] {
+  const today = ist(now).date;
+  return f.meals
+    .filter((m) => m.id && m.date > today && m.date <= addDays(today, 7) && m.dishes.length && !m.no_cooking && !m.started_at && !m.cooked_at)
+    .sort((a, b) => (a.date === b.date ? (a.meal === "lunch" ? -1 : 1) : a.date < b.date ? -1 : 1))
+    .slice(0, 9);
+}
+
+/** Today's meals she has marked cooked, lunch first. */
+const cookedToday = (f: HomeFacts, now: Date): MealRow[] => mealsOfDay(f, ist(now).date).filter((m) => m.id && m.dishes.length && m.cooked_at);
+
+/** The later meal whose day a meal of today took, when she already chose once today. Its dishes are today's original ones. */
+const movedAway = (f: HomeFacts, m: MealRow): MealRow | null => (m.swapped_with ? f.meals.find((x) => x.id === m.swapped_with && !x.started_at && !x.cooked_at) ?? null : null);
+
+/**
+ * "Kuch aur banaya": the later meals as a list she taps one row of. With lunch and dinner both
+ * cooked there is a section for each, so the right one changes places. With nothing to offer,
+ * the family is told and she is asked what was made.
+ */
+export function askWhatMade(f: HomeFacts, now: Date): Piece {
+  const w = W(f);
+  const today = ist(now).date;
+  const later = laterMeals(f, now);
+  const cooked = cookedToday(f, now);
+  if (!later.length || !cooked.length) {
+    return {
+      replies: [{ household_id: f.household.id, body: `${homeTag(f)}: ${w.madeOtherTold}` }],
+      actions: [{ type: "event", household_id: f.household.id, kind: "made_other", title: `${cookName(f)} made something else today`, body: "It was not today's menu. Sorted asked what was made.", dedupe: `made_other:${today}` }],
+    };
+  }
+  // The day is the row's title (24 characters at most); the dishes go under it in full, so two dishes with alike names are never cut to the same words.
+  const per = Math.max(1, Math.floor(9 / cooked.length));
+  const sections = cooked.map((mine) => ({
+    title: (cooked.length > 1 ? w.insteadOf(w.today(mine.meal)) : w.madeOtherList).slice(0, 24),
+    rows: later.slice(0, per).map((m) => ({ id: `${SWAP_PREFIX}${mine.id}:${m.id}`, title: w.nextTitle(m.date, today, m.meal).plain.slice(0, 24), description: m.dishes.map((d) => d.name).join(", ").slice(0, 72) })),
+  }));
+  sections[sections.length - 1]!.rows.push({ id: `${SWAP_PREFIX}none`, title: w.madeOtherNone, description: "" });
+  return { replies: [{ household_id: f.household.id, body: `${homeTag(f)}: ${w.madeOtherAsk}`, list: { button: w.madeOtherList, sections } }], actions: [] };
+}
+
+/**
+ * The row she tapped: that later meal and today's change places, she is told what the later day
+ * is now, and the family is told at once. A second tap first puts back what the first one moved,
+ * so a wrong tap is put right; tapping the meal that was moved away only undoes it.
+ */
+export function swapMade(f: HomeFacts, todayId: string | null, mealId: string | null, now: Date): Piece {
+  const w = W(f);
+  const today = ist(now).date;
+  // A row of a list sent before her first choice still names today's meal by its old id: that meal now sits where the first choice was.
+  const mine = todayId ? cookedToday(f, now).find((m) => m.id === todayId) ?? cookedToday(f, now).find((m) => m.swapped_with === todayId) ?? null : null;
+  const other = mealId ? laterMeals(f, now).find((m) => m.id === mealId) ?? null : null;
+  // The same row again: it is already so.
+  if (mine && mealId && mine.id === mealId) return { replies: [{ household_id: f.household.id, body: `${homeTag(f)}: ${w.thanksBack}` }], actions: [] };
+  if (!other || !mine) {
+    return {
+      replies: [{ household_id: f.household.id, body: `${homeTag(f)}: ${mealId ? w.madeOtherNothing : w.madeOtherTold}` }],
+      actions: mealId ? [] : [{ type: "event", household_id: f.household.id, kind: "made_other", title: `${cookName(f)} made something else today`, body: "It was not today's menu, and not a dish planned for the coming days. Sorted asked what was made.", dedupe: `made_other:${today}` }],
+    };
+  }
+  const names = (m: MealRow) => m.dishes.map((d) => d.name);
+  const first = movedAway(f, mine); // she chose once already: `mine` holds that choice, `first` holds today's original dishes
+  const undo = first?.id === other.id; // she taps the original: it was made after all
+  const made = names(other); // what was really cooked today
+  const moved = undo ? names(mine) : names(first ?? mine); // what goes to a later day instead
+  const slot = undo ? first! : other; // the later day whose food changes
+  const when = `${dayName(slot.date)}'s ${slot.meal}`;
+  const body = undo
+    ? `Today's ${mine.meal} was ${listWords(made)} after all. ${when} is ${listWords(moved)} again.`
+    : `Today's ${mine.meal} was ${listWords(made)}, not ${listWords(names(first ?? mine))}. Sorted swapped the two: ${when} is now ${listWords(moved)}, and its groceries moved with it.${first ? ` ${dayName(first.date)}'s ${first.meal} is ${listWords(names(mine))} again.` : ""} Change it in Week if you want something else.`;
+  return {
+    replies: [{ household_id: f.household.id, body: `${homeTag(f)}: ${w.swapped(listHindi(made.map((x) => x.toLowerCase()), w.and), w.nextTitle(slot.date, today, slot.meal).plain, listHindi(moved.map((x) => x.toLowerCase()), w.and))}` }],
+    actions: [
+      { type: "swap", household_id: f.household.id, today_id: mine.id, other_id: other.id },
+      { type: "event", household_id: f.household.id, kind: "meals_swapped", title: `${cookName(f)} made ${listWords(made)} today`, body, dedupe: null },
+    ],
+  };
+}
+
 export function takeLeave(homes: HomeFacts[], date: IsoDate, now: Date, via: Via = "whatsapp"): Piece {
   const today = ist(now).date;
   const where = via === "app" ? "in the app" : "on WhatsApp";
@@ -1092,7 +1454,7 @@ function checkedDays(q: { date: IsoDate | null; today?: TodayCheck | null }, now
  * first: today's (for the meals she is about to cook) or the next cooking day's. An empty list
  * means everything for both days is at home.
  */
-function applyCheck(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[]; today?: TodayCheck | null }, found: Missing[], now: Date, title?: string): CookDecision {
+function applyCheck(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[]; today?: TodayCheck | null; expires_at?: string }, found: Missing[], now: Date, title?: string): CookDecision {
   const cook = cookName(f);
   const keyOf = (x: { item_id: string | null; name: string }) => x.item_id ?? x.name.toLowerCase();
   const todayMeals = q.today ? mealsOfDay(f, q.today.date).filter((m) => q.today!.meal_ids.includes(m.id)) : [];
@@ -1115,8 +1477,13 @@ function applyCheck(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[];
         "Approve it on Home and it goes into the Zepto cart.",
       ].filter(Boolean).join(" ");
   actions.push({ type: "event", household_id: f.household.id, kind: found.length ? "check_missing" : "check_ok", title: title ?? `${cook} checked ${listWords([q.today ? "today's" : "", q.date ? `${dayName(q.date)}'s` : ""].filter(Boolean))} food`, body, dedupe: null });
-  const reply = found.length ? addedLine(f, found) : `${homeTag(f)}: ${W(f).allGood}`;
-  return { replies: [{ household_id: f.household.id, body: reply }], actions, question: null, household_id: f.household.id, needs_ai: false };
+  const named = namedLines(f, q, now);
+  const readBack = named.length ? `\n\n${W(f).confirmedIntro}\n${named.join("\n")}` : "";
+  const first = found.length ? addedLine(f, found) : `${homeTag(f)}: ${W(f).allGood}`;
+  // With dishes still to confirm they are asked one by one; otherwise she gets them read back together.
+  const reply = `${first}${readBack}`;
+  const chain = askDish(f, { type: "confirm_dish", household_id: f.household.id, queue: dishQueue(seenMeals(f, q, now).map((x) => x.meal)), done: 0, expires_at: new Date(now.getTime() + QUESTION_LIFETIME_MS).toISOString() }, now);
+  return { replies: [{ household_id: f.household.id, body: chain ? first : reply }, ...(chain ? [chain.out] : [])], actions, question: chain ? chain.question : null, household_id: f.household.id, needs_ai: false };
 }
 
 /** When the check's things are needed: the visit that cooks them (the evening visit for dinner). */

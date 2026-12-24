@@ -135,7 +135,8 @@ describe("the cook's visit on WhatsApp", () => {
     expect(await cookSays("paneer nahi hai, tamatar thoda hai")).toEqual(["*Sharma ghar*: Aaj: tamatar kam. Kal ke liye: paneer nahi. Sahi hai ji?"]);
     expect(outbox.at(-1)!.buttons).toEqual(["Haan ji", "Nahi"]);
     expect((await facts()).list).toEqual([]); // nothing goes to the family before her Haan
-    expect(await cookSays("Haan ji")).toEqual(["*Sharma ghar*: paneer aur tamatar (kam) ghar walon ko bhej diya. Woh dekh kar mangwa lenge, shukriya ji!"]);
+    // What she told us, then the first dish to confirm by name, the day in front.
+    expect(await cookSays("Haan ji")).toEqual(["*Sharma ghar*: paneer aur tamatar (kam) ghar walon ko bhej diya. Woh dekh kar mangwa lenge, shukriya ji!", expect.stringMatching(/^\*Sharma ghar\*: \*AAJ [A-Z]+\*: .+\. Theek hai ji\?$/)]);
     const f = await facts();
     expect(f.list.map((r) => [r.name, r.status, r.for_date, r.for_meals, r.source])).toEqual([
       // Tomato is in today's aloo gobi, so it is needed today; paneer only tomorrow.
@@ -163,7 +164,10 @@ describe("the cook's visit on WhatsApp", () => {
     const before = outbox.length;
     await sweep(deps);
     expect(outbox.slice(before).map((o) => o.body)[0]).toMatch(/^\*Sharma ghar\*\n\n\*Kal dinner ke liye\* \(\w+, 4 log\):\nRajma: 1 cup rajma[^\n]*\n\nKya sab saamaan ghar mein hai\?$/);
-    expect(await cookSays("Haan ji")).toEqual(["*Sharma ghar*: bahut accha, shukriya ji!"]);
+    expect(await cookSays("Haan ji")).toEqual(["*Sharma ghar*: bahut accha, shukriya ji!", "*Sharma ghar*: *KAL DINNER*: Rajma. Theek hai ji?"]);
+    // Her yes to the dish is kept on the dish, and the family's facts carry it.
+    expect(await cookSays("Theek hai")).toEqual(["*Sharma ghar*: sab pakka. Bahut shukriya ji!"]);
+    expect((await facts()).meals.find((m) => m.date === tomorrow && m.meal === "dinner")!.dishes[0]!.confirmed_at).toBeTruthy();
     const f = await facts();
     expect(f.meals.find((m) => m.date === tomorrow && m.meal === "dinner")!.checked_at).not.toBeNull();
     // and nothing more is sent on the next sweep

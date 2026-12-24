@@ -10,7 +10,7 @@
 // first plan covers two cooking days (setup ends on "Plan Tue and Wed"), so Home is told those
 // days in `firstDays` and asks about them too, until they pass.
 
-import type { HomeFacts, IsoDate, Meal } from "../../../shared/src/index.ts";
+import type { HomeEvent, HomeFacts, IsoDate, Meal, MealRow } from "../../../shared/src/index.ts";
 import { checkDeadline, clock, dayName, ist, isCookDay, mealWord, whenLabel } from "../days/days.ts";
 import { askCookedAt, cookCanCheck, listWords, mealCard, mealsOfDay, needsApproval, nextDay, planDays, type MealCard, type MealState } from "./meals.ts";
 
@@ -194,4 +194,50 @@ export function homePlan(f: HomeFacts, now: Date, firstDays: IsoDate[] = []): Ho
     } else calm = { title: "Nothing needs you", sub: "Plan later days in Week" };
   }
   return { meals, hero, nextDate, asks, calm };
+}
+
+// ---------- What the cook said about the dishes ----------
+
+/** Sides every cook knows (roti, rice, salad): never asked about one by one. */
+export const isEverydaySide = (name: string) => /^(roti|chapati|phulka|plain paratha|rice|steamed rice|plain rice|chawal|salad|kachumber|raita|boondi raita|curd|dahi|papad|achar|pickle)$/i.test(name.trim());
+
+/** The dishes of a meal the cook is asked about by name. */
+export const dishesToConfirm = <D extends { name: string }>(dishes: D[]): D[] => dishes.filter((d) => !isEverydaySide(d.name));
+
+/** The cook said yes to every dish of this meal by name, and none has changed since. */
+export function cookConfirmed(m: Pick<MealRow, "dishes">): boolean {
+  const ask = dishesToConfirm(m.dishes);
+  return ask.length > 0 && ask.every((d) => !!d.confirmed_at);
+}
+
+/**
+ * The cook said today that a dish wasn't clear, and hasn't said yes to that dish since.
+ * Stays on Home for the day, so it is seen by whoever opens the app later.
+ */
+export function cookUnsure(f: HomeFacts, now: Date): HomeEvent | null {
+  const today = ist(now).date;
+  const mark = " wasn't sure about ";
+  return (
+    (f.events ?? [])
+      .filter((x) => x.kind === "cook_unsure" && ist(new Date(x.created_at)).date === today)
+      .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+      // It stays until that very dish gets the cook's yes; a yes to another dish doesn't clear it.
+      .find((e) => {
+        const dish = e.title.includes(mark) ? e.title.slice(e.title.indexOf(mark) + mark.length) : null;
+        const since = Date.parse(e.created_at);
+        return !f.meals.some((m) => m.dishes.some((d) => (dish === null || d.name === dish) && d.confirmed_at && Date.parse(d.confirmed_at) > since));
+      }) ?? null
+  );
+}
+
+/** Words from the cook that Sorted couldn't turn into list items, today: kept on Home so they are read, not just flashed. */
+export function cookNote(f: HomeFacts, now: Date): HomeEvent | null {
+  const today = ist(now).date;
+  return (f.events ?? []).filter((x) => x.kind === "cook_note" && ist(new Date(x.created_at)).date === today).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] ?? null;
+}
+
+/** The cook made another day's food today: the latest such update, kept on Home and Week for the day. */
+export function swappedToday(f: HomeFacts, now: Date): HomeEvent | null {
+  const today = ist(now).date;
+  return (f.events ?? []).filter((x) => x.kind === "meals_swapped" && ist(new Date(x.created_at)).date === today).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] ?? null;
 }

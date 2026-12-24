@@ -33,7 +33,16 @@ const shot = async (name) => {
   await page.screenshot({ path: `${OUT}/${String(++n).padStart(2, "0")}-${name}.png`, fullPage: true });
 };
 const tap = (text) => page.getByRole("button", { name: text, exact: false }).first().click();
-const see = async (text) => ok(await page.getByText(text, { exact: false }).first().isVisible(), `shows "${text}"`);
+// Screens load in pieces, so a line is given a moment to show before it counts as missing.
+const see = async (text) =>
+  ok(
+    await page
+      .getByText(text, { exact: false })
+      .first()
+      .waitFor({ state: "visible", timeout: 5000 })
+      .then(() => true, () => false),
+    `shows "${text}"`,
+  );
 
 // Signing in: the welcome screen has a way in for the cook, and she starts on WhatsApp.
 await page.goto(APP);
@@ -78,6 +87,13 @@ await see("Chahiye");
 await tap("Poora saaman dekho");
 await page.getByText("Masale").first().waitFor();
 await shot("meal");
+// Each dish is confirmed by name: a yes stays on the dish, "not clear" shows what goes in it and a video.
+await page.getByRole("button", { name: "Theek hai" }).first().click();
+await see("✓ Pakka");
+await page.getByRole("button", { name: "Samajh nahi aaya" }).first().click();
+await see("lagta hai.");
+ok((await page.getByRole("link", { name: /Video dekho/ }).first().getAttribute("href")).includes("youtube.com"), "not clear gives a recipe video");
+await shot("dish-by-name");
 await tap("Shuru karo");
 await page.getByRole("button", { name: "Ban gaya" }).waitFor();
 await tap("Kuch khatam");
@@ -94,6 +110,22 @@ await shot("kitna-bana");
 await tap("Bhej do");
 await page.waitForURL(/\/cook$/);
 await page.getByText("✓ Ban gaya").first().waitFor();
+// She made tomorrow's dish instead: she says which, and the two days change places. Tapping the original puts them back.
+await page.getByText("Aloo gobi, Dal tadka, Roti").click();
+await tap("Kuch aur banaya");
+await see("Aaj kya bana? Chuniye.");
+await shot("kuch-aur-banaya");
+await page.getByRole("button", { name: /Matar paneer/ }).click();
+await page.getByText("Aaj kya bana? Chuniye.").waitFor({ state: "hidden" });
+await page.locator(".page .dish-name", { hasText: "Matar paneer" }).first().waitFor();
+ok(!(await page.locator(".page .dish-name").allInnerTexts()).includes("Aloo gobi"), "today's lunch now shows what she really made");
+await shot("swapped");
+await tap("Kuch aur banaya");
+await page.getByRole("button", { name: /Aloo gobi/ }).click();
+await page.getByText("Aaj kya bana? Chuniye.").waitFor({ state: "hidden" });
+await page.locator(".page .dish-name", { hasText: "Aloo gobi" }).first().waitFor();
+await page.goBack();
+await page.waitForURL(/\/cook$/);
 
 // Kal: tomorrow for every home, and the check.
 await page.getByRole("link", { name: "Kal", exact: true }).click();

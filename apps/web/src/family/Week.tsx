@@ -1,15 +1,15 @@
 // Week: every meal of a Monday-to-Sunday week. Food is approved a day at a time, not here.
 // It can be minimised to one day, like Google Calendar: the strip of days stays, and a tap on it
 // picks the day shown. This phone remembers which way it was left.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useFacts } from "../lib/data";
-import { addDays, dayLabel, isCookDay, ist, mealCard, mealsOfDay, needsApproval, planDays, shortDay, weekDays, weekStart, type HomeFacts } from "../lib/engines";
+import { addDays, cookUnsure, swappedToday, dayLabel, isCookDay, ist, mealCard, mealsOfDay, needsApproval, planDays, shortDay, weekDays, weekStart, type HomeFacts } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { MealLine } from "./Home";
 import { FamilyNav, askWords, capital } from "./common";
 import { Sheet } from "../components/ui";
-import { AddDish, KitchenNotes, ThankCook } from "./WeekTogether";
+import { AddDish, AwayLines, KitchenNotes, ThankCook } from "./WeekTogether";
 import "./week.css";
 
 /** Sorted reads meals from yesterday to 10 days ahead, so the week view stops there. */
@@ -21,6 +21,8 @@ export function Week() {
   const f = useFacts(householdId).data;
   const [params, setParams] = useSearchParams();
   const [notesFor, setNotesFor] = useState<string | null>(null);
+  const [awayForm, setAwayForm] = useState(false);
+  useEffect(() => setAwayForm(false), [notesFor]);
   const [small, setSmall] = useState(() => localStorage.getItem(SMALL_KEY) === "1");
   // Kept in the address, so coming back from a dish or Pick shows the same day.
   const picked = params.get("d");
@@ -113,12 +115,22 @@ export function Week() {
       {notesFor && (
         <Sheet onClose={() => setNotesFor(null)}>
           <h3>Guests or someone out?</h3>
-          <KitchenNotes key={notesFor} f={f} initialDate={notesFor} />
-          <button className="btn" onClick={() => setNotesFor(null)}>
-            Done
-          </button>
+          <KitchenNotes key={notesFor} f={f} initialDate={notesFor} onAway={setAwayForm} onSaved={() => setNotesFor(null)} />
+          {/* The several-days form has its own button; two main buttons would read as two ways to save. */}
+          {!awayForm && (
+            <button className="btn" onClick={() => setNotesFor(null)}>
+              Done
+            </button>
+          )}
         </Sheet>
       )}
+      {/* What the cook said today that changed, or may change, the plan: kept here for the day. */}
+      {[swappedToday(f, now), cookUnsure(f, now)].filter((e) => e !== null).map((e) => (
+        <div className="card" key={e.id} role="status">
+          <strong>{e.title}</strong>
+          {e.body && <span className="small muted">{e.body}</span>}
+        </div>
+      ))}
       {(small && shownDay ? [shownDay] : days).map((d) => (
         <WeekDay key={d} f={f} date={d} today={today} onNotes={() => setNotesFor(d)} />
       ))}
@@ -174,6 +186,7 @@ function WeekDay({ f, date, today, onNotes }: { f: HomeFacts; date: string; toda
             Pick {date === today ? "today's" : `${dayLabel(date, today)}'s`} food
           </Link>
         )}
+        <AwayLines f={f} date={date} />
         {!off && (
           <button className="link" style={{ textAlign: "left" }} onClick={onNotes}>
             Guests or someone out?

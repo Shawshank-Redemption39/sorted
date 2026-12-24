@@ -3,8 +3,9 @@
 // it did much the same job as Week, so it was folded in.)
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Chip, ErrorNote, Sheet, Stepper } from "../components/ui";
+import { flash } from "../components/Flash";
 import { useCatalog, useFacts, useHomeDishes, type DishOption } from "../lib/data";
-import { addDays, dayLabel, isCookDay, isLocked, ist, mealsOfDay, normalizeName, pronouns, shortDay, type HomeFacts, type Meal, type NoteKind, type Suggestion } from "../lib/engines";
+import { addDays, awayOn, awayWords, dayLabel, dayName, isCookDay, isLocked, ist, mealsOfDay, normalizeName, pronouns, shortDay, type Away, type HomeFacts, type Meal, type NoteKind, type Suggestion } from "../lib/engines";
 import { askWords, capital, cookOf, isNotAgain, myAsk, useRun } from "./common";
 
 /** Anyone at home adds a dish straight to the plan; nobody has to say yes first (22 Dec). Dishes
@@ -190,8 +191,14 @@ function AddDishSheet({ f, onClose }: { f: HomeFacts; onClose: (added?: string) 
 const NOTE_WORDS: Record<NoteKind, string> = { out: "I'm out", guest: "Guests", late: "Late, keep my food" };
 
 /** Out tonight, a guest, or late. They change how many eat, and the cook sees the number. */
-export function KitchenNotes({ f, initialDate }: { f: HomeFacts; initialDate?: string }) {
+/** onAway: the several-days form is showing (it has its own button, so the sheet hides "Done"). onSaved: a trip was marked. */
+export function KitchenNotes({ f, initialDate, onAway, onSaved }: { f: HomeFacts; initialDate?: string; onAway?: (on: boolean) => void; onSaved?: () => void }) {
   const { run, error, busy } = useRun();
+  const [away, setAwayOn] = useState(false);
+  const setAway = (on: boolean) => {
+    setAwayOn(on);
+    onAway?.(on);
+  };
   const now = new Date();
   const today = ist(now).date;
   const meals: Meal[] = f.schedule?.meals.length ? f.schedule.meals : ["lunch", "dinner"];
@@ -209,8 +216,12 @@ export function KitchenNotes({ f, initialDate }: { f: HomeFacts; initialDate?: s
   const row = f.meals.find((m) => m.date === date && m.meal === meal);
   const people = row?.people ?? Math.max(1, f.household.eaters - notes.filter((n) => n.kind === "out").length + notes.filter((n) => n.kind === "guest").reduce((s, n) => s + n.count, 0));
   const set = (kind: NoteKind, count: number) => run("set_meal_note", { p_household: f.household.id, p_date: date, p_meal: meal, p_kind: kind, p_count: count });
+  if (away) return <AwayForm f={f} from={date} onBack={() => setAway(false)} onSaved={() => (onSaved ? onSaved() : setAway(false))} />;
   return (
     <div className="card">
+      <button className="link" style={{ textAlign: "left" }} onClick={() => setAway(true)}>
+        Away for a few days? Mark them all at once ›
+      </button>
       <div className="days" ref={strip}>
         {days.map((d) => (
           <button key={d} className={`day${d === date ? " on" : ""}`} onClick={() => setDate(d)}>
@@ -248,5 +259,127 @@ export function KitchenNotes({ f, initialDate }: { f: HomeFacts; initialDate?: s
       </span>
       <ErrorNote error={error} />
     </div>
+  );
+}
+
+const fullDay = (d: string) => new Date(`${d}T12:00:00+05:30`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+
+const shortDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+
+/** Away for a few days: who, the first day away, and the day they are back. One tap marks every
+ *  meal in between, so nobody takes a name off day after day. */
+function AwayForm({ f, from: first, onBack, onSaved }: { f: HomeFacts; from: string; onBack: () => void; onSaved: () => void }) {
+  const { run, error, busy } = useRun();
+  const today = ist(new Date()).date;
+  const members = f.members ?? [];
+  const [who, setWho] = useState<string | null>(f.me?.id ?? members[0]?.id ?? null);
+  const [from, setFrom] = useState(first >= today ? first : today);
+  const [back, setBack] = useState(addDays(first >= today ? first : today, 2));
+  const fromDays = Array.from({ length: 11 }, (_, i) => addDays(today, i));
+  const backDays = Array.from({ length: 14 }, (_, i) => addDays(from, i + 1));
+  const person = members.find((m) => m.id === who);
+  const nights = Math.round((Date.parse(back) - Date.parse(from)) / 86_400_000);
+  const name = person ? (person.id === f.me?.id ? "You" : capital(person.name)) : "";
+  const meals: Meal[] = f.schedule?.meals.length ? f.schedule.meals : ["lunch", "dinner"];
+  const save = async () => {
+    if (!person) return;
+    const said = `${name} ${name === "You" ? "are" : "is"} marked away till ${fullDay(addDays(back, -1))}`;
+    if (await run("set_member_away", { p_household: f.household.id, p_member: person.id, p_from: from, p_back: back })) {
+      flash(said);
+      onSaved();
+    }
+  };
+  return (
+    <div className="card">
+      <button className="link" style={{ textAlign: "left" }} onClick={onBack}>
+        ‹ Just one meal
+      </button>
+      <span className="label">Who is away?</span>
+      <div className="chips">
+        {members.map((m) => (
+          <Chip key={m.id} on={m.id === who} onClick={() => setWho(m.id)}>
+            {m.id === f.me?.id ? "Me" : capital(m.name)}
+          </Chip>
+        ))}
+      </div>
+      <span className="label">First day away</span>
+      <div className="days" role="group" aria-label="First day away">
+        {fromDays.map((d) => (
+          <button
+            key={d}
+            className={`day${d === from ? " on" : ""}`}
+            aria-pressed={d === from}
+            onClick={() => {
+              setFrom(d);
+              if (back <= d || back > addDays(d, 14)) setBack(addDays(d, 2));
+            }}
+          >
+            <div className="d">{d === today ? "Today" : shortDay(d)}</div>
+            <div className="n">{Number(d.slice(8))}</div>
+          </button>
+        ))}
+      </div>
+      <span className="label">Back on</span>
+      <div className="days" role="group" aria-label="Back on">
+        {backDays.map((d) => (
+          <button key={d} className={`day${d === back ? " on" : ""}`} aria-pressed={d === back} onClick={() => setBack(d)}>
+            <div className="d">{shortDay(d)}</div>
+            <div className="n">{Number(d.slice(8))}</div>
+          </button>
+        ))}
+      </div>
+      {person && (
+        <span className="line">
+          {name} {name === "You" ? "are" : "is"} out of {meals.join(" and ")} for {nights} day{nights === 1 ? "" : "s"}, {fullDay(from)} to {fullDay(addDays(back, -1))}, and back for {meals[0]} on {fullDay(back)}.{" "}
+          {capital(cookOf(f))} only sees how many to cook for.
+        </span>
+      )}
+      <ErrorNote error={error} />
+      <button className="btn" disabled={busy || !person} onClick={save}>
+        Mark away
+      </button>
+    </div>
+  );
+}
+
+/** On a day inside someone's stretch: "Rohan is away till Sunday". A tap offers to bring them back. */
+export function AwayLines({ f, date }: { f: HomeFacts; date: string }) {
+  const { run, error, busy } = useRun();
+  const today = ist(new Date()).date;
+  const [open, setOpen] = useState<Away | null>(null);
+  const here = awayOn(f, today, date);
+  if (!here.length) return null;
+  const words = (a: Away) => awayWords(a, f.me?.id, today, dayName, shortDate);
+  const end = async (a: Away) => {
+    // This trip only, from today on: they eat at home again. A later trip stays as it is.
+    const mine = a.member_id === f.me?.id;
+    if (await run("end_member_away", { p_household: f.household.id, p_trip: a.id })) {
+      flash(`${mine ? "You are" : `${capital(a.name)} is`} back in every meal`);
+      setOpen(null);
+    }
+  };
+  return (
+    <>
+      {here.map((a) => (
+        <button key={a.id} className="link" style={{ textAlign: "left" }} onClick={() => setOpen(a)}>
+          {words(a)} ›
+        </button>
+      ))}
+      {open && (
+        <Sheet onClose={() => setOpen(null)}>
+          <h3>{words(open)}</h3>
+          <span className="small muted">
+            Away from {fullDay(open.from)} to {fullDay(open.until)}, back on {fullDay(open.back)}. To bring them back for just one meal, tap them in on that meal's Pick or Change.
+          </span>
+          <ErrorNote error={error} />
+          <button className="btn" disabled={busy} onClick={() => end(open)}>
+            {open.from > today ? "Not going after all" : "Back now"}
+          </button>
+          <button className="btn secondary" onClick={() => setOpen(null)}>
+            Keep as it is
+          </button>
+        </Sheet>
+      )}
+    </>
   );
 }
