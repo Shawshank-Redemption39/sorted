@@ -121,7 +121,7 @@ export function DishesPlan({ names }: { names: string[] }) {
   const days = [1, 2, 3].map((n) => addDays(today, n));
   return (
     <WhyCard title="What Sorted does with these">
-      <div className="daystrip">
+      <div className="daystrip even">
         {days.map((d, k) => (
           <div key={d} className="d">
             <b>{shortDay(d)}</b>

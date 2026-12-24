@@ -623,6 +623,9 @@ a.item { text-decoration: none; color: inherit; }
 .daystrip .d.check { background: var(--teal); box-shadow: none; color: #fff; }
 .daystrip .d.check span { color: #fbe3d6; }
 .daystrip .d.dim { opacity: 0.5; box-shadow: none; background: var(--line); }
+.daystrip.even .d { height: 80px; }
+@media (max-height: 700px) { .daystrip.even + .small { display: none; } }
+.daystrip.even .d span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .daystrip.big .d { min-height: 70px; border-radius: 16px; padding: 10px 12px; }
 .daystrip.big .d b { font-size: 20px; }
 .rule { display: grid; gap: 34px; margin-top: 18px; }

@@ -394,6 +394,9 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
       <h2>Which dishes does your cook make often?</h2>
       <p className="muted">Pick 3 to 5. Sorted suggests these, and sometimes something new.</p>
       <input className="input search" type="search" placeholder="Search dishes (rajma, paneer, chawal…)" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search dishes" />
+      {/* Above the list, so it is seen, and there from the start at one height, so a tap never moves the
+          tiles. A search puts its results here instead. */}
+      {!edit && !search.trim() && <DishesPlan names={picked.map((id) => dishes.find((d) => d.dish_id === id)?.name ?? "").filter(Boolean)} />}
       {search && !shown.length && <p className="small muted">No dish matches "{search}". Try another word, like paneer or aloo.</p>}
       <div className="dish-grid">
         {shown.map((d) => {
@@ -407,7 +410,6 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
           );
         })}
       </div>
-      {!edit && picked.length > 0 && <DishesPlan names={picked.map((id) => dishes.find((d) => d.dish_id === id)?.name ?? "").filter(Boolean)} />}
       <ErrorNote error={error} />
       <div className="bottom-bar">
         <span className="small muted center">{picked.length} of 5 picked</span>
