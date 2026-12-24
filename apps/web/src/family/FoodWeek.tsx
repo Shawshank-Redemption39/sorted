@@ -60,7 +60,7 @@ export function FoodWeek() {
         {f.household.name} · {dm(start)} to {dm(end)}
       </span>
       <div className="card">
-        <span className="label">Food this week</span>
+        <span className="label">Cost of meals cooked this week · estimate</span>
         <div className="row" style={{ alignItems: "baseline", gap: 8 }}>
           <span className="amount">about {rupees(done.rupees)}</span>
           {limit ? <span className="small muted">of {rupees(limit)}</span> : null}

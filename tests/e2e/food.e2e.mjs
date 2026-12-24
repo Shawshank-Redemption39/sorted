@@ -120,7 +120,7 @@ await page.getByText("Calories a day, per person").waitFor();
 await shot("what-we-ate");
 
 await page.goto(`${APP}/money`);
-await page.getByText("Food this week").waitFor();
+await page.getByText("Cost of meals cooked this week").waitFor();
 await shot("money-food-week");
 
 await page.goto(`${APP}/`);

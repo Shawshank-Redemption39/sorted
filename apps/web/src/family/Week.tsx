@@ -8,6 +8,7 @@ import { addDays, dayLabel, isCookDay, ist, mealCard, mealsOfDay, shortDay, week
 import { useSession } from "../lib/session";
 import { MealLine } from "./Home";
 import { FamilyNav } from "./common";
+import { Sheet } from "../components/ui";
 import { AddDish, KitchenNotes, ThankCook } from "./WeekTogether";
 import "./week.css";
 
@@ -23,10 +24,6 @@ export function Week() {
   const [small, setSmall] = useState(() => localStorage.getItem(SMALL_KEY) === "1");
   const [picked, setPicked] = useState<string | null>(null);
   if (!f) return <div className="page" />;
-  const openNotes = (d: string) => {
-    setNotesFor(d);
-    requestAnimationFrame(() => document.getElementById("kitchen-notes")?.scrollIntoView({ behavior: "smooth", block: "start" }));
-  };
   const now = new Date();
   const today = ist(now).date;
   const thisWeek = weekStart(today);
@@ -93,15 +90,25 @@ export function Week() {
         </button>
       </div>
       {/* Out, late or guests: folded shut until someone needs it, so the meals stay first. */}
-      <details className="fold" id="kitchen-notes" open={notesFor !== null || undefined}>
+      <details className="fold" id="kitchen-notes">
         <summary>
           Out, late or guests?
           <span className="small muted">Tell the kitchen who's eating</span>
         </summary>
-        <KitchenNotes key={notesFor ?? "today"} f={f} initialDate={notesFor ?? undefined} />
+        <KitchenNotes f={f} />
       </details>
+      {/* The link on a day opens the same form right there, on that day. */}
+      {notesFor && (
+        <Sheet onClose={() => setNotesFor(null)}>
+          <h3>Guests or someone out?</h3>
+          <KitchenNotes key={notesFor} f={f} initialDate={notesFor} />
+          <button className="btn" onClick={() => setNotesFor(null)}>
+            Done
+          </button>
+        </Sheet>
+      )}
       {(small && shownDay ? [shownDay] : days).map((d) => (
-        <WeekDay key={d} f={f} date={d} today={today} onNotes={() => openNotes(d)} />
+        <WeekDay key={d} f={f} date={d} today={today} onNotes={() => setNotesFor(d)} />
       ))}
       {!small && days.length < 7 && <p className="small muted center">Days further ahead open here as they come closer.</p>}
       <AddDish f={f} />

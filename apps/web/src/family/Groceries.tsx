@@ -35,6 +35,9 @@ const stars = (p: ShopProduct) => (typeof p.rating === "number" && p.rating > 0 
 const trusted = (p: ShopProduct) => stars(p) !== null && (p.ratingCount == null || p.ratingCount >= 20);
 const byRating = (a: ShopProduct, b: ShopProduct) => Number(trusted(b)) - Number(trusted(a)) || (stars(b) ?? 0) - (stars(a) ?? 0) || (b.ratingCount ?? 0) - (a.ratingCount ?? 0);
 const off = (p: ShopProduct) => (p.mrpPaise && p.mrpPaise > p.pricePaise ? (p.mrpPaise - p.pricePaise) / p.mrpPaise : 0);
+/** Zepto prices nearly everything a little under its MRP, so "on offer" means a real cut: a tenth off or more. */
+const OFFER = 0.1;
+const onOffer = (p: ShopProduct) => off(p) >= OFFER;
 const countText = (n: number) => (n >= 1000 ? `${Math.round(n / 100) / 10}k` : String(n));
 
 /** The aisles, and what Sorted types into Zepto's search for each. "" is what this home bought before. */
@@ -324,11 +327,12 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
   const boughtIds = useMemo(() => new Set((past.data ?? []).map((p) => p.variantId)), [past.data]);
   const all = useMemo(() => (shelf.data ?? []).map((p) => ({ ...p, bought: p.bought || boughtIds.has(p.variantId) })), [shelf.data, boughtIds]);
   const rated = all.some((p) => stars(p) !== null);
+  const offers = useMemo(() => all.filter(onOffer).length, [all]);
   const brands = useMemo(() => [...new Set(all.map((p) => p.brand).filter((b): b is string => Boolean(b)))].sort(), [all]);
   const sorting: Sort = sort === "rated" && !rated ? "zepto" : sort ?? (rated && term.q !== "" ? "rated" : "zepto");
   const best = useMemo(() => (rated ? [...all].filter((p) => p.inStock && trusted(p)).sort(byRating)[0]?.variantId : undefined), [all, rated]);
   const products = useMemo(() => {
-    const list = all.filter((p) => (!only.stock || p.inStock) && (!only.offer || off(p) > 0) && (!only.four || (stars(p) ?? 0) >= 4) && (!only.mine || p.bought) && (!only.brand || p.brand === only.brand));
+    const list = all.filter((p) => (!only.stock || p.inStock) && (!only.offer || onOffer(p)) && (!only.four || (stars(p) ?? 0) >= 4) && (!only.mine || p.bought) && (!only.brand || p.brand === only.brand));
     const value = (p: ShopProduct) => perUnit(p)?.value ?? Infinity;
     const sorts: Record<Sort, ((a: ShopProduct, b: ShopProduct) => number) | null> = {
       zepto: null,
@@ -465,7 +469,7 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
         )}
       </form>
       <div className="zp-aisles" role="tablist" aria-label="Aisles">
-        {AISLES.map(([label, q]) => (
+        {AISLES.filter(([, q]) => q !== "" || !past.data || past.data.length > 0).map(([label, q]) => (
           <button
             key={label}
             role="tab"
@@ -586,9 +590,12 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
                 4★ and up
               </button>
             )}
-            <button className={`zp-chip${only.offer ? " on" : ""}`} aria-pressed={only.offer} onClick={() => toggle("offer")}>
-              On offer
-            </button>
+            {/* Shown only when it would narrow the shelf: some things are on offer, and not all of them. */}
+            {(only.offer || (offers > 0 && offers < all.length)) && (
+              <button className={`zp-chip${only.offer ? " on" : ""}`} aria-pressed={only.offer} onClick={() => toggle("offer")}>
+                10% off or more
+              </button>
+            )}
             <button className={`zp-chip${only.stock ? " on" : ""}`} aria-pressed={only.stock} onClick={() => toggle("stock")}>
               In stock
             </button>

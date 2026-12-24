@@ -70,6 +70,17 @@ const all = await days.count();
 const strip = priya.locator("a.wpill:not(.past)");
 ok(all === (await strip.count()), "opens with every day still ahead this week");
 
+// "Guests or someone out?" on a day opens the form right there, on that day, every time.
+for (const round of [1, 2]) {
+  await priya.locator(`#day-${tomorrow}`).getByRole("button", { name: "Guests or someone out?" }).click();
+  const sheet = priya.locator(".sheet");
+  await sheet.waitFor();
+  ok((await sheet.locator(".day.on .n").innerText()) === String(Number(tomorrow.slice(8))), `the guests form opens on the day tapped (time ${round})`);
+  if (round === 1) await shot(priya, "guests-or-out", false);
+  await sheet.getByRole("button", { name: "Done", exact: true }).click();
+  await sheet.waitFor({ state: "detached" });
+}
+
 // Minimise: one day, and the strip picks which.
 await btn(priya, "Minimise").click();
 ok((await days.count()) === 1, "minimised: one day");
