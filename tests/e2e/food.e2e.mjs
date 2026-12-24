@@ -115,9 +115,6 @@ await page.waitForTimeout(500);
 ok(await page.getByText(/^was /).isVisible(), "leaving something out shows the new plate against the old");
 await shot("dish-changed");
 
-await page.goto(`${APP}/eat`);
-await page.getByText("Calories a day, per person").waitFor();
-await shot("what-we-ate");
 
 await page.goto(`${APP}/money`);
 await page.getByText("Cost of meals cooked this week").waitFor();

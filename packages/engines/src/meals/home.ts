@@ -4,6 +4,11 @@
 // in Week. (The old Home asked for a further day the moment one was approved: on Thursday it
 // asked for Saturday, above tonight's dinner. The owner: "This can't happen on today but should
 // happen in week.") `pickDay` still plans two days ahead for Week and the bot; Home doesn't use it.
+//
+// One exception, the owner's: "If it's going to be the first time the customer comes on, then they
+// have to do it for 2 days, and after that they only have to do it for 1 day." A brand-new home's
+// first plan covers two cooking days (setup ends on "Plan Tue and Wed"), so Home is told those
+// days in `firstDays` and asks about them too, until they pass.
 
 import type { HomeFacts, IsoDate, Meal } from "../../../shared/src/index.ts";
 import { checkDeadline, clock, dayName, ist, isCookDay, mealWord, whenLabel } from "../days/days.ts";
@@ -127,7 +132,13 @@ function dayAsk(f: HomeFacts, date: IsoDate, cards: MealCard[], todayDate: IsoDa
   return null;
 }
 
-export function homePlan(f: HomeFacts, now: Date): HomePlan {
+/** A home nobody has planned in yet: no food approved, and nothing on the table before today. */
+export function isNewHome(f: HomeFacts, now: Date): boolean {
+  const today = ist(now).date;
+  return !f.meals.some((m) => m.approved_by_id || (m.date < today && m.dishes.length > 0));
+}
+
+export function homePlan(f: HomeFacts, now: Date, firstDays: IsoDate[] = []): HomePlan {
   const todayDate = ist(now).date;
   const next = nextDay(f, now);
   const nextDate = next !== todayDate ? next : null;
@@ -136,7 +147,10 @@ export function homePlan(f: HomeFacts, now: Date): HomePlan {
   const cookToday = f.schedule ? isCookDay(todayDate, f.schedule) : true;
   const todayCards = cardsOf(todayDate).filter((c) => cookToday || c.meal.dishes.length > 0 || c.meal.no_cooking);
   const nextCards = nextDate ? cardsOf(nextDate) : [];
-  const meals = [...todayCards, ...nextCards].map((c) => homeMeal(f, c, todayDate));
+  // A new home's first plan: the other days it was asked to plan, while they are still ahead.
+  const more = [...new Set(firstDays)].filter((d) => d > todayDate && d !== nextDate).sort();
+  const moreCards = more.map((d) => ({ date: d, cards: cardsOf(d) }));
+  const meals = [...todayCards, ...nextCards, ...moreCards.flatMap((m) => m.cards)].map((c) => homeMeal(f, c, todayDate));
 
   // Next is the first of today's meals still to come: planned and not over, or empty with time left to pick it.
   const toCome = (m: HomeMeal) => !DONE.includes(m.card.state) && !m.card.askCooked && (m.card.meal.dishes.length > 0 || (m.card.state === "not_picked" && m.tone === "act" && now < askCookedAt(m.card.meal, f.schedule)));
@@ -152,6 +166,10 @@ export function homePlan(f: HomeFacts, now: Date): HomePlan {
   if (t) asks.push(t);
   const n = nextDate ? dayAsk(f, nextDate, nextCards, todayDate, now) : null;
   if (n) asks.push(n);
+  for (const m of moreCards) {
+    const a = dayAsk(f, m.date, m.cards, todayDate, now);
+    if (a) asks.push(a);
+  }
 
   let calm: HomePlan["calm"] = null;
   if (!asks.length) {

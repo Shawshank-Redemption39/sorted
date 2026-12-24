@@ -707,6 +707,10 @@ body:has(.needs-you)::after { height: calc(196px + env(safe-area-inset-bottom));
 .sp-chip .who { font-size: 12px; font-weight: 700; color: var(--muted); white-space: nowrap; }
 .sp-chip .amt { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .sp-chip.zero .amt { color: var(--faint); }
+.sp-latest { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1.5px dashed var(--dash); }
+.sp-row { display: flex; align-items: baseline; gap: 10px; font-size: 14.5px; }
+.sp-row .muted { font-size: 13px; }
+.sp-row b { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sp-list .item:first-child { border-top: 0; }
 .sp-list .item b { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sp-field { display: flex; flex-direction: column; gap: 6px; }

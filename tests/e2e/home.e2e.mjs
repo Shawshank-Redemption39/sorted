@@ -87,6 +87,13 @@ const home$ = async () => {
   await veer.waitForTimeout(500);
 };
 
+// This home has been planning for a while: its first two-day plan is behind it (see the end for a new home).
+await home$();
+const firstKey = await veer.evaluate(() => {
+  const k = Object.keys(localStorage).find((x) => x.startsWith("sorted.firstplan."));
+  localStorage.setItem(k, "[]");
+  return k;
+});
 // 1. First open: tonight is the big card even though nothing is picked, and the bar asks for today first.
 await home$();
 ok((await veer.locator(".nm-kicker").innerText()).toLowerCase().startsWith("tonight"), "tonight's dinner is the big card");
@@ -167,4 +174,9 @@ for (const gone of ["kcal", "Updates", "Share menu on WhatsApp", "Alert me on th
 ok(errors.length === 0, `no page errors (${errors.join(" | ")})`);
 console.log(`\nAll good. Screenshots in ${OUT}/`);
 await db.end();
+// A brand-new home's first plan is two days: Today also asks about the second one, this once.
+await veer.evaluate(([k, d]) => localStorage.setItem(k, JSON.stringify([d])), [firstKey, after.d]);
+await home$();
+ok((await veer.locator("body").innerText()).includes(after.name.slice(0, 3)), `a new home's first plan: Today also shows ${after.name}`);
+await shot(veer, "first-time-two-days");
 await browser.close();

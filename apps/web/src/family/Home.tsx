@@ -15,7 +15,7 @@ import { ChangeAsks } from "./ApproveFood";
 import { Chip, ErrorNote, Sheet, useToast } from "../components/ui";
 import { Plate, Plates } from "../components/Plate";
 import { rpc, useFacts, usePeople } from "../lib/data";
-import { dayName, homePlan, ist, monthName, notesFor, notesLine, payDue, peopleFor, rupeesText, type HomeAsk, type HomeFacts, type HomeMeal, type HomeSpend, type MealCard, type MealState, type SpendPayment } from "../lib/engines";
+import { dayName, homePlan, ist, monthName, notesFor, notesLine, payDue, peopleFor, rupeesText, type HomeAsk, type HomeFacts, type HomeMeal, type HomeSpend, type MealCard, type MealState, type SpendPayment, isNewHome, planDays } from "../lib/engines";
 import { DishLinks, FamilyNav, SettingsGear, capital, useRun } from "./common";
 import { useSession } from "../lib/session";
 import { useSuggestDays } from "../lib/suggest";
@@ -50,7 +50,20 @@ export function Home() {
   }, [householdId, refresh]);
   if (!f) return <div className="page" />;
   const now = new Date();
-  const plan = homePlan(f, now);
+  // A new home's first plan is two cooking days (setup ends on "Plan Tue and Wed"); after that Home
+  // asks about the next day only. The two days are remembered on this phone until they pass.
+  const firstKey = `sorted.firstplan.${f.household.id}`;
+  let firstDays: string[] = [];
+  try {
+    const kept = localStorage.getItem(firstKey);
+    if (kept === null) {
+      firstDays = isNewHome(f, now) ? planDays(f, now) : [];
+      localStorage.setItem(firstKey, JSON.stringify(firstDays));
+    } else firstDays = JSON.parse(kept) as string[];
+  } catch {
+    firstDays = [];
+  }
+  const plan = homePlan(f, now, firstDays);
 
   return (
     <div className="page home">
@@ -200,6 +213,28 @@ function Spent({ f }: { f: HomeFacts }) {
                   <span className="amt">{rupeesText(p.total_inr)}</span>
                 </button>
               ))}
+        </div>
+      )}
+      {s.payments.length > 0 && (
+        <div className="sp-latest">
+          {s.payments.slice(0, 3).map((p) => (
+            <div key={`${p.kind}-${p.id}`} className="sp-row">
+              <span className="grow">
+                {paymentWords(p, cook)}
+                <span className="muted">
+                  {" · "}
+                  {dayWords(p.paid_on)}
+                  {!alone && p.paid_by ? ` · ${p.paid_by_id && p.paid_by_id === me ? "you" : capital(p.paid_by)}` : ""}
+                </span>
+              </span>
+              <b>{rupeesText(p.amount_inr)}</b>
+            </div>
+          ))}
+          {s.payments.length > 3 && (
+            <button className="link" onClick={() => setOpen("all")}>
+              See all {s.payments.length} payments
+            </button>
+          )}
         </div>
       )}
       {open === "add" && <AddPayment f={f} spend={s} onClose={() => setOpen(null)} />}

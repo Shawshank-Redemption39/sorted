@@ -12,7 +12,6 @@ import { Tomorrow, TomorrowNeeds } from "./family/Tomorrow";
 import { List } from "./family/List";
 import { EditCook, Settings } from "./family/Settings";
 import { Week } from "./family/Week";
-import { Eaten } from "./family/Eaten";
 import { Dish } from "./family/Dish";
 import { HoldForFeedback } from "./family/Feedback";
 import { useCatalog } from "./lib/data";
@@ -139,7 +138,6 @@ function Family() {
           <Route path="/table" element={<Navigate to="/week" replace />} />
           <Route path="/kitchen" element={<Kitchen />} />
           <Route path="/money" element={<Money />} />
-          <Route path="/eat" element={<Eaten />} />
           <Route path="/zepto" element={<Zepto />} />
           <Route path="/dish/:mealId/:position" element={<Dish />} />
           <Route path="/settings" element={<Settings />} />
