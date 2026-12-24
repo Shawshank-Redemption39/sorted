@@ -10,12 +10,18 @@ import { useLocation, useNavigate, type NavigateFunction } from "react-router-do
 /** `idx` is React Router's count of pages behind this one; `popup` marks the entry a pop-up added. */
 type Entry = { idx?: number; popup?: number } | null;
 const entry = () => window.history.state as Entry;
+/** Pop-ups whose entry is already on its way out. Going back takes a moment, so a pop-up that closes just as
+ *  its page goes back (either one first) would otherwise be stepped over twice, landing one page too far. */
+const leaving = new Set<number>();
 
 export function goBack(nav: NavigateFunction, fallback: string, steps = 1) {
   const now = entry();
   // A pop-up still open sits on top of its page.
-  if ((now?.idx ?? 0) >= steps) nav(-(steps + (now?.popup ? 1 : 0)));
-  else nav(fallback, { replace: true });
+  const popup = now?.popup && !leaving.has(now.popup) ? now.popup : null;
+  if ((now?.idx ?? 0) >= steps) {
+    if (popup) leaving.add(popup);
+    nav(-(steps + (popup ? 1 : 0)));
+  } else nav(fallback, { replace: true });
 }
 
 /** How this page was reached, when it is one step of a longer job. */
@@ -79,7 +85,10 @@ export function useBackCloses(close: () => void, on = true) {
       window.removeEventListener("popstate", onPop);
       open.delete(id);
       // Closed by a button: take its entry away again, unless the person has already moved on.
-      if (added && !popped && entry()?.popup === id) window.history.back();
+      if (added && !popped && entry()?.popup === id && !leaving.has(id)) {
+        leaving.add(id);
+        window.history.back();
+      }
     };
   }, [on]);
 }

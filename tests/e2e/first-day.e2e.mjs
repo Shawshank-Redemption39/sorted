@@ -125,7 +125,8 @@ await priya.evaluate((t) => navigator.clipboard.writeText(t), address);
 await btn(priya, "Paste and connect").click();
 await priya.getByText("Where should Zepto deliver?").waitFor();
 ok(true, "the address copied before the reload connects Zepto");
-ok(await priya.evaluate(() => localStorage.getItem("sorted-zepto-signin") === null), "nothing is left on the phone once connected");
+const gone = () => localStorage.getItem("sorted-zepto-signin") === null;
+ok(await priya.waitForFunction(gone, null, { timeout: 5000 }).then(() => true, () => false), "nothing is left on the phone once connected");
 await shot(priya, "zepto-connected");
 
 // An address from a sign-in that was replaced: back to the Connect button, with the reason.

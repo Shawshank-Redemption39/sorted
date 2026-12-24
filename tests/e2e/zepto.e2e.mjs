@@ -279,5 +279,18 @@ await see("Your Zepto cart");
 await see("Cauliflower");
 await see("Potato");
 await shot("cart-after-drop");
+
+// Disconnecting is tapped in a pop-up, and leads one page back, to Groceries: not past it to Today.
+await page.waitForTimeout(1500);
+await page.goto(APP);
+await page.locator('a[href$="/groceries"]:visible').first().click();
+await page.getByRole("link", { name: /View cart/ }).click();
+await see("Your Zepto cart");
+await click("Disconnect Zepto");
+await page.locator(".sheet").getByRole("button", { name: "Disconnect Zepto" }).click();
+await see("Zepto is disconnected");
+await page.waitForTimeout(900);
+if (!new URL(page.url()).pathname.endsWith("/groceries")) throw new Error(`disconnecting Zepto led to ${page.url()}, not Groceries`);
+await shot("disconnected");
 await browser.close();
 console.log(`Zepto ordering clicked through. ${n} screenshots in ${OUT}/`);

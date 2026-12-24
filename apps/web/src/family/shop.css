@@ -62,7 +62,8 @@ button.zp-thumb.tap::after { right: -2px; bottom: -2px; }
 .zp-prod { background: none; box-shadow: none; padding: 0; border-radius: 0; gap: 4px; }
 .zp-prod .zp-thumb { width: 132px; height: 132px; border-radius: 50%; margin: 0 auto 8px; box-shadow: 0 18px 26px -14px rgba(70, 40, 20, 0.35), 0 0 0 1px rgba(70, 40, 20, 0.05); }
 .zp-prod .zp-thumb img { width: 64%; height: 64%; }
-.zp-prod button.zp-thumb.tap::after { right: 8px; bottom: 8px; }
+/* The photo is a circle, so the magnifier sits in from the corner, where the circle does not cut it. */
+.zp-prod button.zp-thumb.tap::after { right: 20px; bottom: 14px; }
 .zp-prod.out { opacity: 1; }
 .zp-prod.out .zp-thumb img { filter: grayscale(0.9); opacity: 0.5; }
 .zp-prod.out strong { color: var(--faint); }
@@ -264,3 +265,4 @@ button.zp-thumb.tap::after { right: -2px; bottom: -2px; }
 .zc-head .zp-h2 { flex: 1; min-width: 0; }
 .zc-head .zhero { flex: none; margin: 0; padding: 0; }
 .zc-head .zp-h2 { font-size: 27px; }
+.zp-purple .zc-head .zp-h2 { color: #fff; }
