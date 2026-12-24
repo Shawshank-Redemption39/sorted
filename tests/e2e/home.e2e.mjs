@@ -115,11 +115,32 @@ ok(!(await dock.innerText()).includes("Pick"), "and never asks to pick a further
 await shot(veer, "next-day-approved-no-further-day");
 
 // 3. Tonight's ingredients checked at home: the bar turns calm and green.
-await db.query("update public.meals set checked_at = now(), checked_by = 'family' where household_id = $1 and date = $2", [home, today.d]);
+// (Once the cook's visit time has passed, the next day's check falls to the family too, so both days are checked here.)
+await db.query("update public.meals set checked_at = now(), checked_by = 'family' where household_id = $1 and date = any($2)", [home, [today.d, next.d]]);
 await home$();
+// Late in the evening Today asks whether dinner was cooked. "No" answers in red with a cross and an Undo; "Yes" in green.
+if (await veer.getByText(/^Was .+ cooked\?$/).first().isVisible().catch(() => false)) {
+  await dock.getByRole("button", { name: "No", exact: true }).click();
+  await veer.locator(".needs-you.calm.no").waitFor();
+  ok((await dock.innerText()).includes("marked as not cooked"), "not cooked is said in red, with a cross");
+  await shot(veer, "not-cooked-red");
+  await dock.getByRole("button", { name: "Undo" }).click();
+  await dock.getByRole("button", { name: "Yes", exact: true }).click();
+  await veer.locator(".needs-you.calm:not(.no)").waitFor();
+  ok((await dock.innerText()).includes("marked as cooked"), "cooked is said in green");
+  await veer.locator(".needs-you").waitFor({ state: "detached", timeout: 6000 });
+  await home$();
+}
 await veer.locator(".needs-you.calm").waitFor();
-ok((await dock.innerText()).includes(`${next.name} is sorted`), "nothing needs anyone: the bar is calm");
+ok((await dock.innerText()).includes("is sorted"), "nothing needs anyone: the bar is calm");
 await shot(veer, "calm");
+// The calm line doesn't sit over the page: it can be closed, and leaves by itself after 3 seconds.
+await veer.locator(".needs-you.calm").waitFor({ state: "detached", timeout: 6000 });
+ok((await veer.locator(".needs-you").count()) === 0, "the calm line leaves after a few seconds");
+await home$();
+await veer.locator(".needs-you.calm .ny-close").click();
+ok((await veer.locator(".needs-you").count()) === 0, "and it can be closed with its cross");
+await shot(veer, "calm-gone");
 // A tap on the row under the big card shows that meal in it.
 await veer.locator(".nm-tile").nth(1).click();
 ok((await veer.locator(".nm-kicker").innerText()).toLowerCase().startsWith(next.name.toLowerCase()), "a tap on the row shows that meal in the big card");

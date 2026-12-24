@@ -350,12 +350,19 @@ type Need = { key: string; kicker: string; title: string; sub: string; act: Reac
  * The bar above the tabs. It holds one thing at a time, most urgent first, with one button; when
  * several wait it says "1 of 3" and "Next" shows the others. Green and slim when nothing waits.
  */
+/** How long the green "sorted" line and a just-given answer stay above the bottom bar. */
+const SHOW_MS = 3000;
+
 function NeedsYou({ f, asks, calm }: { f: HomeFacts; asks: HomeAsk[]; calm: { title: string; sub: string } | null }) {
   const { isAdmin, householdId } = useSession();
   const people = usePeople(f.household.id);
   const { run, busy, error, toast } = useRun();
   const [at, setAt] = useState(0);
   const [sheet, setSheet] = useState<string | null>(null);
+  // What was just answered about a meal ("cooked" / "not cooked"): shown in the bar for a moment, with a way back.
+  const [said, setSaid] = useState<{ date: string; meal: string; cooked: boolean } | null>(null);
+  // The calm line the person has already seen, or closed: it doesn't sit over the page.
+  const [calmGone, setCalmGone] = useState<string | null>(null);
   const cook = capital(f.cook?.name ?? "your cook");
   const today = ist(new Date()).date;
   const needs: Need[] = [];
@@ -396,7 +403,11 @@ function NeedsYou({ f, asks, calm }: { f: HomeFacts; asks: HomeAsk[]; calm: { ti
     }
     const kicker = a.kind === "cooked" ? "Today" : `For ${a.when}`;
     if (a.kind === "cooked") {
-      const say = (cooked: boolean) => run("say_cooked", { p_household: householdId, p_date: a.date, p_meal: a.meal, p_cooked: cooked }, cooked ? "Marked as cooked" : "Marked as not cooked");
+      const say = async (cooked: boolean) => {
+        // The answer shows at once, so nothing else flashes in the bar while it is being saved.
+        setSaid({ date: a.date, meal: a.meal ?? "meal", cooked });
+        if (!(await run("say_cooked", { p_household: householdId, p_date: a.date, p_meal: a.meal, p_cooked: cooked }))) setSaid(null);
+      };
       needs.push({
         key: `cooked-${a.meal}`,
         kicker,
@@ -537,6 +548,22 @@ function NeedsYou({ f, asks, calm }: { f: HomeFacts; asks: HomeAsk[]; calm: { ti
   const i = needs.length ? Math.min(at, needs.length - 1) : 0;
   const need = needs[i];
   const open = sheet ? needs.find((n) => n.key === sheet) : null;
+  // The answer just given, and the calm line, each show for a few seconds and then leave the page clear.
+  const calmKey = calm ? `${calm.title}|${calm.sub}` : null;
+  useEffect(() => {
+    if (!said) return;
+    const t = setTimeout(() => {
+      setSaid(null);
+      setCalmGone(calmKey);
+    }, SHOW_MS);
+    return () => clearTimeout(t);
+  }, [said, calmKey]);
+  const calmShown = !said && !need && calm !== null && calmGone !== calmKey;
+  useEffect(() => {
+    if (!calmShown) return;
+    const t = setTimeout(() => setCalmGone(calmKey), SHOW_MS);
+    return () => clearTimeout(t);
+  }, [calmShown, calmKey]);
   // A sheet whose ask has been answered closes by itself.
   useEffect(() => {
     if (sheet && !open) setSheet(null);
@@ -544,7 +571,33 @@ function NeedsYou({ f, asks, calm }: { f: HomeFacts; asks: HomeAsk[]; calm: { ti
 
   return (
     <>
-      {need ? (
+      {said ? (
+        <div className={`needs-you calm${said.cooked ? "" : " no"}`} role="status">
+          <span className="ny-tick" aria-hidden="true">
+            {said.cooked ? "✓" : "✕"}
+          </span>
+          <div className="ny-text">
+            <span className="ny-title">
+              {capital(said.meal)} marked as {said.cooked ? "cooked" : "not cooked"}
+            </span>
+          </div>
+          <button
+            className="ny-undo"
+            disabled={busy}
+            onClick={async () => {
+              const was = said;
+              // The answer stays up until the undo has landed, so the calm line doesn't flash in between.
+              await run("undo_cooked", { p_household: householdId, p_date: was.date, p_meal: was.meal });
+              setSaid(null);
+            }}
+          >
+            Undo
+          </button>
+          <button className="ny-close" onClick={() => { setSaid(null); setCalmGone(calmKey); }} aria-label="Close">
+            ✕
+          </button>
+        </div>
+      ) : need ? (
         <div className="needs-you" role="region" aria-label="Needs you">
           <div className="ny-text">
             <span className="ny-kicker">
@@ -564,7 +617,7 @@ function NeedsYou({ f, asks, calm }: { f: HomeFacts; asks: HomeAsk[]; calm: { ti
           </div>
           {need.act}
         </div>
-      ) : calm ? (
+      ) : calmShown && calm ? (
         <div className="needs-you calm" role="status">
           <span className="ny-tick" aria-hidden="true">
             ✓
@@ -573,6 +626,9 @@ function NeedsYou({ f, asks, calm }: { f: HomeFacts; asks: HomeAsk[]; calm: { ti
             <span className="ny-title">{calm.title}</span>
             <span className="ny-sub">{calm.sub}</span>
           </div>
+          <button className="ny-close" onClick={() => setCalmGone(calmKey)} aria-label="Close">
+            ✕
+          </button>
         </div>
       ) : null}
       {open?.sheet && <Sheet onClose={() => setSheet(null)}>{open.sheet}</Sheet>}

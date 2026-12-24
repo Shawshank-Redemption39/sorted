@@ -681,7 +681,8 @@ a.pill { text-decoration: none; }
 
 /* ---------- Today: the next meal first (design picked 23 Dec) ---------- */
 /* One screen: the next meal, the month's money, and one bar above the tabs for what needs you. */
-.page.home { padding-bottom: calc(232px + env(safe-area-inset-bottom)); }
+.page.home { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+body:has(.needs-you) .page.home { padding-bottom: calc(232px + env(safe-area-inset-bottom)); }
 body:has(.needs-you)::after { height: calc(196px + env(safe-area-inset-bottom)); }
 .page.home .toast, body:has(.page.home) .toast { bottom: calc(180px + env(safe-area-inset-bottom)); }
 
@@ -748,4 +749,18 @@ body:has(.needs-you)::after { height: calc(196px + env(safe-area-inset-bottom));
 .needs-you.calm { padding: 10px 16px; border-radius: 18px; background: var(--go); color: #fff; }
 .needs-you.calm .ny-title { font-size: 15px; }
 .needs-you.calm .ny-sub { opacity: 0.92; }
+/* "Not cooked" is not good news: red, with a cross. */
+.needs-you.calm.no { background: #a8321a; }
+.needs-you.calm.no .ny-tick { color: #a8321a; }
+.ny-undo, .ny-close { flex: none; min-height: 44px; border: 0; background: none; color: inherit; font: inherit; font-weight: 800; cursor: pointer; }
+.ny-undo { padding: 0 6px; text-decoration: underline; text-underline-offset: 3px; }
+.ny-close { min-width: 36px; margin-right: -8px; font-size: 16px; opacity: 0.9; }
 .ny-tick { flex: none; width: 26px; height: 26px; border-radius: 50%; background: #fff; color: var(--go); display: grid; place-items: center; font-weight: 800; font-size: 14px; }
+
+/* Nothing shows under the bottom menu. Some phone browsers float their own toolbar over the page and
+   draw the page in the strip below Sorted's menu; the cover reaches down past the screen's edge so
+   that strip is plain background, never a slice of a card. */
+/* A shadow is a copy moved down, not a stretch: the copies step by 40px so no gap opens under a short cover. */
+body:has(.nav)::after { box-shadow: 0 40px 0 0 var(--bg), 0 80px 0 0 var(--bg), 0 120px 0 0 var(--bg), 0 160px 0 0 var(--bg); }
+.bottom-bar { box-shadow: 0 40px 0 0 var(--bg), 0 80px 0 0 var(--bg), 0 120px 0 0 var(--bg), 0 160px 0 0 var(--bg); }
+.bottom-bar:has(.bar-sum) { box-shadow: 0 -1px 0 var(--line), 0 40px 0 0 var(--bg), 0 80px 0 0 var(--bg), 0 120px 0 0 var(--bg), 0 160px 0 0 var(--bg); }
