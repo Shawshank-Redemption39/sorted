@@ -21,6 +21,7 @@ const ALIASES: Record<string, string> = { chawal: "steamed rice", chaawal: "stea
 export function dishMatches(d: DishOption, search: string): boolean {
   const q = normalizeName(ALIASES[normalizeName(search)] ?? search);
   if (!q) return true;
+  if (q.length === 1 && search.trim().length > 2) return false; // "zzzz" tidies down to one letter, which is in every dish
   return normalizeName(`${d.name} ${d.hi ?? ""} ${d.ingredients.map((i) => [i.name, ...i.names].join(" ")).join(" ")}`).includes(q);
 }
 

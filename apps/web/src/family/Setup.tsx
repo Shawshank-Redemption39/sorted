@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Chip, ErrorNote, Sheet, Stepper, Top } from "../components/ui";
 import { Plate } from "../components/Plate";
@@ -344,8 +344,24 @@ function StepTaste({ facts }: { facts: HomeFacts }) {
   );
 }
 
-/** Dishes ticked on step 3 but not saved yet, so going back a step doesn't lose them. */
-let picksDraft: { home: string; ids: string[] } | null = null;
+/** Dishes ticked on step 3 but not saved yet, so going back a step or a reload doesn't lose them. */
+const PICKS_KEY = "sorted-setup-picks";
+function draftPicks(home: string): string[] | null {
+  try {
+    const d = JSON.parse(sessionStorage.getItem(PICKS_KEY) ?? "null") as { home: string; ids: string[] } | null;
+    return d?.home === home ? d.ids : null;
+  } catch {
+    return null;
+  }
+}
+function keepPicks(draft: { home: string; ids: string[] } | null) {
+  try {
+    if (draft) sessionStorage.setItem(PICKS_KEY, JSON.stringify(draft));
+    else sessionStorage.removeItem(PICKS_KEY);
+  } catch {
+    // storage turned off: the ticks just don't survive leaving the step
+  }
+}
 
 /** Step 3: the 3 to 5 dishes the cook makes often. Sorted suggests from these first. */
 function StepDishes({ facts }: { facts: HomeFacts }) {
@@ -353,10 +369,10 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
   const edit = useLocation().search.includes("edit");
   const refresh = useRefreshFacts();
   const catalog = useCatalog();
-  const [picked, setPicked] = useState<string[]>(picksDraft?.home === facts.household.id ? picksDraft.ids : (facts.household.regulars ?? []));
-  useEffect(() => {
-    if (!edit) picksDraft = { home: facts.household.id, ids: picked };
-  }, [edit, facts.household.id, picked]);
+  // Until the first tap, the saved dishes show, and they follow the facts: the phone's own copy of
+  // those can be a moment old when the page opens.
+  const [ticked, setTicked] = useState<string[] | null>(() => (edit ? null : draftPicks(facts.household.id)));
+  const picked = ticked ?? facts.household.regulars ?? [];
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -370,14 +386,18 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
   );
   // While searching, dishes already picked stay in the list, so a tick is never hidden.
   const shown = search.trim() ? dishes.filter((d) => picked.includes(d.dish_id!) || dishMatches(d, search)) : dishes;
-  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length >= 5 ? p : [...p, id]));
+  const toggle = (id: string) => {
+    const ids = picked.includes(id) ? picked.filter((x) => x !== id) : picked.length >= 5 ? picked : [...picked, id];
+    setTicked(ids);
+    if (!edit) keepPicks({ home: facts.household.id, ids });
+  };
   async function save() {
     setBusy(true);
     setError(null);
     try {
       await rpc("set_home_taste", { p_household: facts.household.id, p_diet: home.diet, p_no_onion_garlic: home.no_onion_garlic, p_regulars: picked });
       await refresh();
-      picksDraft = null;
+      keepPicks(null);
       // Profile is two steps back: taste, then dishes.
       if (edit) goBack(nav, "/settings", 2);
       else nav("/setup/2");
