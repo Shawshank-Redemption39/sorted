@@ -23,6 +23,13 @@ export interface Reading {
 // Longest phrases first; matched on normalized words, so spelling and script vary freely.
 const ACTION_WORDS: [string, NoteAction][] = [
   // Asking for a thing means it is needed: "capsicum chahiye", "maida mangwa do".
+  // "Paneer nahi chahiye": not needed, so nothing is asked of the family.
+  ["nahi chahiye", "plenty"],
+  ["nahin chahiye", "plenty"],
+  ["nahi chaiye", "plenty"],
+  ["nai chahiye", "plenty"],
+  ["mat lana", "plenty"],
+  ["नहीं चाहिए", "plenty"],
   ["chahiye hai", "out"],
   ["chahiye", "out"],
   ["chaiye", "out"],

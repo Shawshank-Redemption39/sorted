@@ -38,7 +38,7 @@ export type OpenQuestion =
   // picked: what she has already tapped in the list, so it isn't offered again.
   | { type: "what_missing"; household_id: string; date: IsoDate | null; meal_ids: string[]; today?: TodayCheck | null; tries: number; picked?: string[]; expires_at: string }
   // Her missing things read back once ("Sahi hai ji?"); only her Haan sends them to the family.
-  | { type: "confirm_missing"; household_id: string; date: IsoDate | null; meal_ids: string[]; today?: TodayCheck | null; missing: Missing[]; after?: DishesLeft; expires_at: string }
+  | { type: "confirm_missing"; household_id: string; date: IsoDate | null; meal_ids: string[]; today?: TodayCheck | null; missing: Missing[]; after?: DishesLeft; for?: MealFor; expires_at: string }
   | { type: "confirm_leave"; date: IsoDate; household_ids: string[]; expires_at: string }
   // A voice note the bot couldn't match to items: what it heard is read back before it goes to the family. back: the question it interrupted.
   | { type: "confirm_note"; household_id: string; words: string; title: string; back: OpenQuestion | null; expires_at: string }
@@ -47,6 +47,8 @@ export type OpenQuestion =
 
 /** One dish in the queue. name: the dish as it was when queued, so a yes never lands on a dish the family changed since. */
 export type DishAsked = { meal_id: string; position: number; name?: string };
+/** "Aloo gobi ke liye maida": the planned meal her note named, so the things go on the list for that day and meal. */
+export type MealFor = { date: IsoDate; meal_id: string };
 /** The dish questions a note about missing things interrupted: they go on once the note is settled. */
 export type DishesLeft = { queue: DishAsked[]; done: number };
 
@@ -889,7 +891,7 @@ function decideForHomes(input: CookInput): CookDecision {
           const missing = missingFrom(input, f, false);
           if (missing === "ask_ai") return { ...out([], [], "keep", f.household.id), needs_ai: true };
           if (missing.length) {
-            const d = confirmFirst(f, { date: null, meal_ids: [], today: null }, missing, now, expiry);
+            const d = confirmFirst(f, noteFor(input.text, f, now), missing, now, expiry);
             return { ...d, question: d.question && d.question !== "keep" && d.question.type === "confirm_missing" ? { ...d.question, after: { queue: open.queue, done: open.done ?? 0 } } : d.question };
           }
         }
@@ -960,7 +962,7 @@ function decideForHomes(input: CookInput): CookDecision {
   if (home && intent.kind === "free") {
     const missing = missingFrom(input, home, false);
     if (missing === "ask_ai") return { ...out([], [], "keep", home.household.id), needs_ai: true };
-    if (missing.length) return confirmFirst(home, { date: null, meal_ids: [], today: null }, missing, now, expiry);
+    if (missing.length) return confirmFirst(home, noteFor(input.text, home, now), missing, now, expiry);
   }
 
   // A question still waiting for her answer, other than her Haan.
@@ -1109,12 +1111,12 @@ function pickedThings(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[
 }
 
 /** Her missing things read back once, with Haan ji / Nahi. Nothing is sent to the family until she says Haan. */
-function confirmFirst(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[]; today?: TodayCheck | null }, missing: Missing[], now: Date, expiry: string): CookDecision {
+function confirmFirst(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[]; today?: TodayCheck | null; for?: MealFor }, missing: Missing[], now: Date, expiry: string): CookDecision {
   const keyOf = (x: Missing) => x.item_id ?? x.name.toLowerCase();
   const seen = new Map<string, Missing>();
   for (const m of missing) seen.set(keyOf(m), m); // the last word on a thing wins ("paneer nahi" then "paneer kam")
   const list = [...seen.values()];
-  const ask: OpenQuestion = { type: "confirm_missing", household_id: f.household.id, date: q.date, meal_ids: q.meal_ids, today: q.today ?? null, missing: list, expires_at: expiry };
+  const ask: OpenQuestion = { type: "confirm_missing", household_id: f.household.id, date: q.date, meal_ids: q.meal_ids, today: q.today ?? null, missing: list, ...(q.for ? { for: q.for } : {}), expires_at: expiry };
   return { replies: [{ household_id: f.household.id, body: `${homeTag(f)}: ${readBackLine(f, ask, now)}`, buttons: W(f).yesNo }], actions: [], question: ask, household_id: f.household.id, needs_ai: false };
 }
 
@@ -1368,8 +1370,23 @@ function missingFrom(input: CookInput, f: HomeFacts, listing: boolean): Missing[
   return found;
 }
 
+/** A note with no check open. "Aloo gobi ke liye maida aur capsicum": when the dish before "ke liye" is on the plan, the things are for that meal. */
+function noteFor(text: string, f: HomeFacts, now: Date): { date: null; meal_ids: string[]; today: null; for?: MealFor } {
+  const base = { date: null, meal_ids: [] as string[], today: null };
+  const said = clean(text);
+  const at = said.search(/ (ke|k) (liye|lie)( |$)/);
+  if (at <= 0) return base;
+  const head = ` ${said.slice(0, at)} `;
+  const today = ist(now).date;
+  const meal = f.meals
+    .filter((m) => m.id && m.date >= today && !m.cooked_at && !m.no_cooking)
+    .sort((a, b) => (a.date === b.date ? (a.meal === "lunch" ? -1 : 1) : a.date < b.date ? -1 : 1))
+    .find((m) => m.dishes.some((d) => head.includes(` ${clean(d.name)} `)));
+  return meal ? { ...base, for: { date: meal.date, meal_id: meal.id } } : base;
+}
+
 /** "Kal ke liye: paneer nahi, tamatar kam. Sahi hai ji?" With today's meals in the check too, each thing under the day that needs it first. */
-function readBackLine(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[]; today?: TodayCheck | null; missing: Missing[] }, now: Date): string {
+function readBackLine(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[]; today?: TodayCheck | null; missing: Missing[]; for?: MealFor }, now: Date): string {
   const w = W(f);
   const today = ist(now).date;
   const said = (xs: Missing[]) => xs.map((m) => `${spokenOf(f, m)} ${w.missingWord(m.status === "low")}`).join(", ");
@@ -1378,6 +1395,7 @@ function readBackLine(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[
   const forToday = q.today && q.date ? q.missing.filter((x) => todayMeals.some((m) => m.dishes.some((d) => d.ingredients.some((i) => keyOf(i) === keyOf(x))))) : [];
   const forNext = q.missing.filter((x) => !forToday.includes(x));
   const lead = (d: IsoDate | null) => w.readBackLead(d && d !== today ? w.day(d, today) : null);
+  if (!q.date && !q.today && q.for) return w.readBack(lead(q.for.date), said(q.missing));
   if (!q.date && !q.today && f.schedule) {
     // Something ran out, with no check open: under the day it will go to (as applyMissing decides).
     const next = nextDay(f, now);
@@ -1399,7 +1417,7 @@ function spokenOf(f: HomeFacts, m: Missing): string {
   return m.item_id ? m.item_id.replace(/_/g, " ") : m.name.toLowerCase();
 }
 
-function applyMissing(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[]; missing: Missing[] }, now: Date): CookDecision {
+function applyMissing(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[]; missing: Missing[]; for?: MealFor }, now: Date): CookDecision {
   const today = ist(now).date;
   const cook = cookName(f);
   const date = q.date ?? today;
@@ -1418,6 +1436,11 @@ function applyMissing(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[
       body: q.missing.length ? `Needed: ${names}.${by ? ` Buy by ${whenLabel(by)}.` : ""} Approve it on Home and it goes into the Zepto cart.` : "Everything is at home.",
       dedupe: null,
     });
+  } else if (q.for && f.meals.some((m) => m.id === q.for!.meal_id && m.date === q.for!.date && !m.cooked_at)) {
+    // She named the dish it is for: the list gets it for that dish's day and meal.
+    const meal = f.meals.find((m) => m.id === q.for!.meal_id)!;
+    actions.push({ type: "report_missing", household_id: f.household.id, date: meal.date, missing: q.missing.map((x) => ({ ...x, for_meals: [meal.meal] })) });
+    actions.push({ type: "event", household_id: f.household.id, kind: "ran_out", title: `${cook} added to your shopping list`, body: `Needed for ${meal.date === today ? "today" : dayName(meal.date)}'s ${meal.meal}: ${names}. Approve it on Home and it goes into the Zepto cart.`, dedupe: null });
   } else {
     // Something ran out: for today, unless only the next cooking day's meals need it.
     const keyOf = (x: { item_id: string | null; name: string }) => x.item_id ?? x.name.toLowerCase();

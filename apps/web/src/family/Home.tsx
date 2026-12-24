@@ -15,7 +15,7 @@ import { ChangeAsks } from "./ApproveFood";
 import { Chip, ErrorNote, Sheet, useToast } from "../components/ui";
 import { Plate, Plates } from "../components/Plate";
 import { rpc, useFacts, usePeople } from "../lib/data";
-import { cookConfirmed, cookNote, cookUnsure, swappedToday, dayName, homePlan, ist, monthName, notesFor, notesLine, payDue, peopleFor, rupeesText, type HomeAsk, type HomeFacts, type HomeMeal, type HomeSpend, type MealCard, type MealState, type SpendPayment, firstPlanDays } from "../lib/engines";
+import { cookConfirmed, cookNotes, cookUnsure, swappedToday, dayName, homePlan, ist, monthName, notesFor, notesLine, payDue, peopleFor, rupeesText, type HomeAsk, type HomeFacts, type HomeMeal, type HomeSpend, type MealCard, type MealState, type SpendPayment, firstPlanDays } from "../lib/engines";
 import { DishLinks, FamilyNav, SettingsGear, capital, useRun } from "./common";
 import { useSession } from "../lib/session";
 import { useSuggestDays } from "../lib/suggest";
@@ -436,7 +436,7 @@ function NeedsYou({ f, asks, calm }: { f: HomeFacts; asks: HomeAsk[]; calm: { ti
       key: "swapped",
       kicker: cook,
       title: swapped.title,
-      sub: "The plan changed to match",
+      sub: f.meals.some((m) => m.date === today && m.swapped_with) ? "The plan changed to match" : "The plan is back as it was",
       act: see("swapped"),
       sheet: (
         <>
@@ -485,8 +485,16 @@ function NeedsYou({ f, asks, calm }: { f: HomeFacts; asks: HomeAsk[]; calm: { ti
     });
   }
   // Words from the cook that Sorted couldn't put on the list: kept for the day until someone here has read them.
-  const note = cookNote(f, new Date());
-  if (note && localStorage.getItem("sorted.seen.note") !== note.id) {
+  // Each one is shown in turn: "Got it" on one brings up the next.
+  const seenNotes = (() => {
+    try {
+      return new Set<string>(JSON.parse(localStorage.getItem("sorted.seen.notes") ?? "[]"));
+    } catch {
+      return new Set<string>();
+    }
+  })();
+  const note = cookNotes(f, new Date()).find((n) => !seenNotes.has(n.id) && localStorage.getItem("sorted.seen.note") !== n.id);
+  if (note) {
     needs.unshift({
       key: "note",
       kicker: cook,
@@ -500,7 +508,7 @@ function NeedsYou({ f, asks, calm }: { f: HomeFacts; asks: HomeAsk[]; calm: { ti
           <button
             className="btn"
             onClick={() => {
-              localStorage.setItem("sorted.seen.note", note.id);
+              localStorage.setItem("sorted.seen.notes", JSON.stringify([...seenNotes, note.id].slice(-30)));
               setSheet(null);
             }}
           >

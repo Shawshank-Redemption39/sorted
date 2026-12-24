@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstPlanDays, homePlan } from "./home.ts";
+import { cookNotes, cookUnsure, firstPlanDays, homePlan } from "./home.ts";
 import { at, D, meal, row, sharma } from "./fixtures.ts";
 
 // A home like the owner's test home: the cook comes at 6:30 PM and makes dinner only.
@@ -142,5 +142,39 @@ describe("the time of day is respected", () => {
     expect(line("09:00")).toMatch(/Buy by/);
     expect(line("16:00")).not.toMatch(/Buy by/);
     expect(line("16:00")).toMatch(/needed now$/);
+  });
+});
+
+describe("what the cook said stays on Home until it is dealt with", () => {
+  const ev = (id: string, kind: string, title: string, time: string) => ({ id, kind, title, body: null, created_at: at(16, time).toISOString() });
+
+  it("'wasn't sure about a dish' stays through a yes to another dish, and goes when that dish is confirmed or its meal is cooked", () => {
+    const base = sharma([meal(D(16), "dinner", ["rajma", "aloo_gobi"])]);
+    const unsure = ev("e1", "cook_unsure", "Rekha wasn't sure about Rajma", "10:40");
+    const withDishes = (confirm: Record<string, string>, cooked = false) => ({
+      ...base,
+      events: [unsure],
+      meals: base.meals.map((m) => ({ ...m, cooked_at: cooked ? at(16, "19:30").toISOString() : null, dishes: m.dishes.map((d) => ({ ...d, confirmed_at: confirm[d.name] ? at(16, confirm[d.name]!).toISOString() : null })) })),
+    });
+    expect(cookUnsure(withDishes({}), at(16, "11:00"))?.id).toBe("e1");
+    expect(cookUnsure(withDishes({ "Aloo gobi": "10:45" }), at(16, "11:00"))?.id).toBe("e1");
+    expect(cookUnsure(withDishes({ Rajma: "10:50" }), at(16, "11:00"))).toBeNull();
+    expect(cookUnsure(withDishes({}, true), at(16, "20:00"))).toBeNull();
+  });
+
+  it("the same dish on two days: a yes to it, or tonight's meal cooked, clears the notice though the other day is still ahead", () => {
+    const base = sharma([meal(D(16), "dinner", ["rajma"]), meal(D(19), "lunch", ["rajma"])]);
+    const unsure = ev("e1", "cook_unsure", "Rekha wasn't sure about Rajma", "10:40");
+    const tonight = base.meals.find((m) => m.date === D(16))!;
+    const f = (change: (m: typeof tonight) => typeof tonight) => ({ ...base, events: [unsure], meals: base.meals.map((m) => (m.id === tonight.id ? change(m) : m)) });
+    expect(cookUnsure(f((m) => m), at(16, "11:00"))?.id).toBe("e1");
+    expect(cookUnsure(f((m) => ({ ...m, dishes: m.dishes.map((d) => ({ ...d, confirmed_at: at(16, "10:45").toISOString() })) })), at(16, "11:00"))).toBeNull();
+    expect(cookUnsure(f((m) => ({ ...m, cooked_at: at(16, "19:30").toISOString() })), at(16, "20:00"))).toBeNull();
+  });
+
+  it("every note of today that Sorted couldn't read is kept, oldest first", () => {
+    const f = { ...sharma(), events: [ev("n2", "cook_note", "Rekha wrote on WhatsApp", "11:05"), ev("n1", "cook_note", "Rekha wrote on WhatsApp", "11:00"), ev("x", "ran_out", "Rekha added to your shopping list", "11:02")] };
+    expect(cookNotes(f, at(16, "12:00")).map((e) => e.id)).toEqual(["n1", "n2"]);
+    expect(cookNotes(f, at(17, "09:00"))).toEqual([]);
   });
 });

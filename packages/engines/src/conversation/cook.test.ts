@@ -411,6 +411,24 @@ describe("cooking", () => {
     expect((two.question as { missing: { item_id: string }[] }).missing.map((m) => m.item_id)).toEqual(["tomato", "paneer"]);
   });
 
+  it("'matar paneer ke liye tamatar' goes on the list for the day matar paneer is planned", () => {
+    const f = sharma(week());
+    const thu = f.meals.find((m) => m.date === D(17) && m.meal === "lunch")!;
+    const read = say("matar paneer ke liye tamatar", f, at(16, "11:00"));
+    expect(read.replies[0]!.body).toBe("*Sharma ghar*: Kal ke liye: tamatar nahi. Sahi hai ji?");
+    const done = haan(read, f, at(16, "11:01"));
+    expect(done.actions[0]).toMatchObject({ type: "report_missing", date: D(17), missing: [{ item_id: "tomato", for_meals: ["lunch"] }] });
+    expect((done.actions[1] as { body: string }).body).toBe("Needed for Thursday's lunch: Tomato. Approve it on Home and it goes into the Zepto cart.");
+    expect(thu.dishes[0]!.name).toBe("Matar paneer");
+  });
+
+  it("'paneer nahi chahiye' asks the family for nothing", () => {
+    const f = sharma(week());
+    const d = say("paneer nahi chahiye", f, at(16, "11:00"));
+    expect(d.actions.some((a) => a.type === "report_missing")).toBe(false);
+    expect(d.question === null || d.question === "keep" || (d.question as OpenQuestion).type !== "confirm_missing").toBe(true);
+  });
+
   it("a second tap puts the first right: the family is told what is back and what moved", () => {
     const base = sharma([...week(), meal(D(18), "lunch", ["kadhi"])]);
     const [t, thu, fri] = [D(16), D(17), D(18)].map((d) => base.meals.find((m) => m.date === d && m.meal === "lunch")!);

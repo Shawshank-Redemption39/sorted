@@ -221,19 +221,25 @@ export function cookUnsure(f: HomeFacts, now: Date): HomeEvent | null {
     (f.events ?? [])
       .filter((x) => x.kind === "cook_unsure" && ist(new Date(x.created_at)).date === today)
       .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
-      // It stays until that very dish gets the cook's yes; a yes to another dish doesn't clear it.
+      // It stays until that dish gets the cook's yes or a meal with it is cooked; a yes to another dish doesn't clear it.
       .find((e) => {
         const dish = e.title.includes(mark) ? e.title.slice(e.title.indexOf(mark) + mark.length) : null;
         const since = Date.parse(e.created_at);
-        return !f.meals.some((m) => m.dishes.some((d) => (dish === null || d.name === dish) && d.confirmed_at && Date.parse(d.confirmed_at) > since));
+        const yes = (d: { confirmed_at?: string | null }) => !!d.confirmed_at && Date.parse(d.confirmed_at) > since;
+        if (dish === null) return !f.meals.some((m) => m.dishes.some(yes));
+        const withDish = f.meals.filter((m) => m.dishes.some((d) => d.name === dish));
+        // Gone once any dish of that name got a yes after it, a meal with it was cooked after it, or it is on no meal still to cook.
+        if (withDish.some((m) => m.dishes.some((d) => d.name === dish && yes(d)))) return false;
+        if (withDish.some((m) => m.cooked_at && Date.parse(m.cooked_at) > since)) return false;
+        return withDish.some((m) => m.date >= today && !m.cooked_at);
       }) ?? null
   );
 }
 
-/** Words from the cook that Sorted couldn't turn into list items, today: kept on Home so they are read, not just flashed. */
-export function cookNote(f: HomeFacts, now: Date): HomeEvent | null {
+/** Words from the cook that Sorted couldn't turn into list items, today, oldest first: each is kept on Home until it is read. */
+export function cookNotes(f: HomeFacts, now: Date): HomeEvent[] {
   const today = ist(now).date;
-  return (f.events ?? []).filter((x) => x.kind === "cook_note" && ist(new Date(x.created_at)).date === today).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] ?? null;
+  return (f.events ?? []).filter((x) => x.kind === "cook_note" && ist(new Date(x.created_at)).date === today).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
 }
 
 /** The cook made another day's food today: the latest such update, kept on Home and Week for the day. */
