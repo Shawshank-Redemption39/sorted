@@ -99,13 +99,21 @@ export function feedbackDeps(): FeedbackDeps | null {
   const token = env("NOTION_TOKEN");
   if (!token) return null;
   const db = serverClient();
+  const sarvamKey = env("SARVAM_API_KEY");
+  const groqKey = env("GROQ_API_KEY");
   return {
     async rpc(fn, args) {
       const { data, error } = await db.rpc(fn, args);
       if (error) throw new Error(`${fn}: ${error.message}`);
       return data;
     },
-    add: (note) => addFeedbackToNotion(token, note),
+    add: (note, wav) => addFeedbackToNotion(token, note, {}, wav),
+    // Same services as the cook's voice notes, but a family may speak any language, so Sarvam works it out.
+    transcribe: sarvamKey
+      ? async (wav) => (await transcribe(sarvamKey, wav, "audio/wav", [], { language: "unknown" })).text
+      : groqKey
+        ? async (wav) => (await transcribeWithGroq(groqKey, wav, "audio/wav", [], { model: env("GROQ_SPEECH_MODEL") ?? "whisper-large-v3" })).text
+        : undefined,
     log: (...a) => console.error(...a),
   };
 }

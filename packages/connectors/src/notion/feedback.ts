@@ -7,6 +7,7 @@ export interface FeedbackNote {
   person: string | null;
   screen: string;
   message: string;
+  voice_seconds?: number | null; // set for a voice note
   sent_at: string;
 }
 
@@ -21,11 +22,39 @@ function pieces(text: string) {
   return out;
 }
 
-export async function addFeedbackToNotion(token: string, note: FeedbackNote, opts: { table?: string; fetch?: typeof fetch } = {}): Promise<void> {
-  const res = await (opts.fetch ?? fetch)("https://api.notion.com/v1/pages", {
+type Options = { table?: string; fetch?: typeof fetch };
+
+async function ask(token: string, path: string, body: object | FormData, opts: Options): Promise<{ id?: string }> {
+  const form = body instanceof FormData;
+  const res = await (opts.fetch ?? fetch)(`https://api.notion.com/v1/${path}`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "Notion-Version": "2026-12-01", "Content-Type": "application/json" },
-    body: JSON.stringify({
+    // A form sets its own Content-Type.
+    headers: { Authorization: `Bearer ${token}`, "Notion-Version": "2026-12-01", ...(form ? {} : { "Content-Type": "application/json" }) },
+    body: form ? body : JSON.stringify(body),
+    signal: AbortSignal.timeout(form ? 20_000 : 10_000),
+  });
+  const json = (await res.json().catch(() => ({}))) as { id?: string; code?: string; message?: string };
+  if (!res.ok) throw new Error(`Notion refused the note: HTTP ${res.status} ${json.code ?? ""} ${json.message ?? ""}`.trim());
+  return json;
+}
+
+/** Hands Notion the recording and returns its id there. A minute is about 2 MB; Notion takes 5. */
+async function uploadVoice(token: string, wav: Uint8Array, opts: Options): Promise<string> {
+  const { id } = await ask(token, "file_uploads", { filename: "voice-note.wav", content_type: "audio/wav" }, opts);
+  if (!id) throw new Error("Notion gave no place for the recording");
+  const form = new FormData();
+  form.append("file", new Blob([new Uint8Array(wav)], { type: "audio/wav" }), "voice-note.wav");
+  await ask(token, `file_uploads/${id}/send`, form, opts);
+  return id;
+}
+
+/** `wav`: the recording of a voice note. It becomes a player inside the note's page. */
+export async function addFeedbackToNotion(token: string, note: FeedbackNote, opts: Options = {}, wav?: Uint8Array): Promise<void> {
+  const voice = wav && (await uploadVoice(token, wav, opts));
+  await ask(
+    token,
+    "pages",
+    {
       parent: { type: "data_source_id", data_source_id: opts.table ?? FEEDBACK_TABLE },
       properties: {
         Feedback: { title: pieces(note.message) },
@@ -36,11 +65,8 @@ export async function addFeedbackToNotion(token: string, note: FeedbackNote, opt
         Sent: { date: { start: note.sent_at } },
         "Note ID": { rich_text: pieces(note.id) },
       },
-    }),
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!res.ok) {
-    const json = (await res.json().catch(() => ({}))) as { code?: string; message?: string };
-    throw new Error(`Notion refused the note: HTTP ${res.status} ${json.code ?? ""} ${json.message ?? ""}`.trim());
-  }
+      ...(voice ? { children: [{ type: "audio", audio: { type: "file_upload", file_upload: { id: voice } } }] } : {}),
+    },
+    opts,
+  );
 }

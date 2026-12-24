@@ -14,7 +14,7 @@ export async function transcribe(
   opts: { model?: string; language?: string; fetch?: typeof fetch } = {},
 ): Promise<Transcript> {
   const form = new FormData();
-  const ext = mime.includes("ogg") ? "ogg" : mime.includes("mpeg") ? "mp3" : mime.includes("mp4") ? "m4a" : "ogg";
+  const ext = mime.includes("ogg") ? "ogg" : mime.includes("mpeg") ? "mp3" : mime.includes("mp4") ? "m4a" : mime.includes("wav") ? "wav" : "ogg";
   form.append("file", new Blob([new Uint8Array(audio)], { type: mime }), `voice.${ext}`);
   form.append("model", opts.model ?? "saaras:v4");
   form.append("mode", "codemix"); // cooks mix Hindi and English words

@@ -183,6 +183,7 @@ async function screen(page, name) {
   await page.mouse.up();
   if (!(await popup.isVisible())) problems.push("feedback: holding a blank part for three seconds did not open the pop-up");
   await page.screenshot({ path: `${OUT}/feedback-2-popup.png` });
+  await page.getByRole("button", { name: "Type instead" }).click();
   await page.fill("#fb", "The week is easy to read");
   await page.screenshot({ path: `${OUT}/feedback-3-written.png` });
   await page.getByRole("button", { name: "Send feedback" }).click();

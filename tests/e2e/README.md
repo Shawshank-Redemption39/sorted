@@ -85,3 +85,12 @@ node tests/e2e/home.e2e.mjs
 ```
 
 Screenshots are saved in `build/e2e-shots/home/`.
+
+## A voice note about the app
+
+`voice-feedback.e2e.mjs` holds a blank part of the screen, records with Chrome's pretend microphone, listens back,
+records again and sends; then checks a phone that refuses the microphone, and typing.
+
+```
+node tests/e2e/voice-feedback.e2e.mjs
+```

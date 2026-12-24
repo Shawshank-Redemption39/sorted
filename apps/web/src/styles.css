@@ -453,6 +453,19 @@ body.holding { user-select: none; -webkit-user-select: none; -webkit-touch-callo
 @media (prefers-reduced-motion: reduce) { .hold-hint i { animation: none; } }
 textarea.input { resize: none; line-height: 1.45; }
 
+/* A voice note in the feedback pop-up: a big microphone, moving bars while it listens, then a small player. */
+.voice { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 0 6px; min-height: 140px; justify-content: center; }
+.voice .mic { width: 84px; height: 84px; border-radius: 50%; border: 0; background: var(--teal); color: #fff; display: grid; place-items: center; cursor: pointer; box-shadow: 0 0 0 8px var(--teal-light); margin: 8px; }
+.voice .mic:disabled { opacity: 0.6; }
+.voice .mic.on { background: #b3261e; box-shadow: 0 0 0 8px #f6dcd8; }
+.voice .mic.on i { width: 26px; height: 26px; border-radius: 6px; background: #fff; }
+.voice .wave { display: flex; align-items: center; gap: 3px; height: 34px; }
+.voice .wave i { width: 4px; border-radius: 2px; background: var(--teal); }
+.player { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border-radius: 16px; background: var(--card); border: 1.5px solid var(--line); font-weight: 700; font-variant-numeric: tabular-nums; }
+.player button { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--teal); color: #fff; display: grid; place-items: center; cursor: pointer; }
+.player .track { flex: 1; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.player .track i { display: block; height: 100%; background: var(--teal); }
+
 /* The little steel plate beside every dish, as in the mockups. Two or three overlap. */
 .plate { flex: none; display: block; filter: drop-shadow(0 2px 3px rgba(28, 26, 22, 0.18)); }
 .plates { display: flex; flex: none; align-items: center; }
