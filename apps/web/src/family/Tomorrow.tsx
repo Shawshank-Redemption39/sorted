@@ -136,7 +136,8 @@ function addOne(d: string): string {
   return x.toISOString().slice(0, 10);
 }
 
-/** After Looks good: what the day's dishes need, going in the cart. "We have it" takes a thing out. */
+/** After Looks good: what the day's dishes need, going in the cart. "Have" takes a thing out; the
+ *  same Have and Need words as the ingredient check, so one choice reads one way everywhere. */
 export function TomorrowNeeds() {
   const { date } = useParams() as { date: string };
   const { householdId } = useSession();
@@ -179,7 +180,7 @@ export function TomorrowNeeds() {
     <div className="page no-nav">
       <Top back title="Going in your cart" />
       <p className="muted">
-        What these dishes need. Tap We have it on anything already in the kitchen.{" "}
+        What these dishes need. Tap Have on anything already in the kitchen.{" "}
         {yoursToCheck ? `${capital(cook)} has no visit before then, so this is the check.` : `${capital(cook)} still checks on the next visit.`}
       </p>
       {items.length ? (
@@ -192,9 +193,14 @@ export function TomorrowNeeds() {
                   <span className="name">{capital(r.i.name)}</span>
                   {r.amount && <span className="sub">about {r.amount}</span>}
                 </span>
-                <button className={`btn sm ${h ? "secondary" : "ghost"}`} aria-pressed={h} onClick={() => setHave((x) => (h ? x.filter((k) => k !== key(r.i)) : [...x, key(r.i)]))}>
-                  {h ? "Have it ✓" : "We have it"}
-                </button>
+                <div className="toggle2" role="group" aria-label={r.i.name}>
+                  <button className={`have${h ? " on" : ""}`} aria-pressed={h} onClick={() => setHave((x) => (h ? x : [...x, key(r.i)]))}>
+                    Have
+                  </button>
+                  <button className={`need${!h ? " on" : ""}`} aria-pressed={!h} onClick={() => setHave((x) => x.filter((k) => k !== key(r.i)))}>
+                    Need
+                  </button>
+                </div>
               </div>
             );
           })}

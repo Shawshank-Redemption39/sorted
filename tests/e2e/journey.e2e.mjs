@@ -306,7 +306,7 @@ await caption("Day 1 · Monday, 6:32 PM", "Tuesday: what's at home?", ["Rekha ha
 await still("day1-tuesday-needs");
 await wait(3000);
 for (const thing of ["Wheat flour", "Onion"]) {
-  const row = app.locator(".item", { hasText: thing }).getByRole("button", { name: "We have it" });
+  const row = app.locator(".item", { hasText: thing }).getByRole("button", { name: "Have", exact: true });
   if (await row.count()) await tap(row.first(), 500);
 }
 await wait(1200);
