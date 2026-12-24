@@ -322,6 +322,24 @@ describe("bot health", () => {
   });
 });
 
+describe("bot health: the every-minute run", () => {
+  it("tells an error from a run that gave no answer in time", async () => {
+    // Supabase's own table of answers; it isn't there in tests.
+    await db.query("create schema net; create table net._http_response (status_code int, error_msg text, created timestamptz not null default now())");
+    const problems = async () => (await db.query("select private.bot_health() as h")).rows[0].h.problems as string[];
+    try {
+      await db.query("insert into net._http_response (status_code) values (200)");
+      expect(await problems()).toEqual([]);
+      await db.query("insert into net._http_response (error_msg) values ('Timeout of 30000 ms reached')");
+      expect(await problems()).toEqual([expect.stringContaining("gave no answer 1 time(s)")]);
+      await db.query("insert into net._http_response (status_code) values (500), (500)");
+      expect(await problems()).toEqual(["The bot worker answered with an error 2 time(s).", expect.stringContaining("gave no answer 1 time(s)")]);
+    } finally {
+      await db.query("drop schema net cascade");
+    }
+  });
+});
+
 describe("a cook shared by two homes", () => {
   it("each home's name for her stays its own", async () => {
     await as(db, stranger, "select public.set_cook($1, 'Rekha didi', '98000 00001', '16:00', '{}', '{dinner}')", [other]);

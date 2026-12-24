@@ -146,11 +146,13 @@ jobs:
           supabase functions deploy zepto --remote="$REF" --yes --no-verify-jwt --use-api --import-map supabase/functions/deno.json
 
       - name: Wake the bot every minute
+        # The database waits up to 30 seconds for each run. Its default of 5 is too short when the
+        # worker is starting up or busy with Zepto, and slow runs were then logged as errors.
         run: |
           sql=$(cat <<SQL
           create extension if not exists pg_cron;
           create extension if not exists pg_net;
-          select cron.schedule('bot-worker', '* * * * *', \$job\$select net.http_post('https://${REF}.supabase.co/functions/v1/bot-worker', '{}'::jsonb, headers => '{"x-worker-secret":"${WORKER_SECRET}","x-region":"ap-southeast-1","content-type":"application/json"}'::jsonb)\$job\$);
+          select cron.schedule('bot-worker', '* * * * *', \$job\$select net.http_post('https://${REF}.supabase.co/functions/v1/bot-worker', '{}'::jsonb, headers => '{"x-worker-secret":"${WORKER_SECRET}","x-region":"ap-southeast-1","content-type":"application/json"}'::jsonb, timeout_milliseconds => 30000)\$job\$);
           SQL
           )
           code=$(jq -n --arg q "$sql" '{query: $q}' | curl -s -o /tmp/out.json -w '%{http_code}' \
