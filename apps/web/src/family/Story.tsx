@@ -1,5 +1,5 @@
-// The story around setup (approved mockup, 21 Dec): two screens before the first step that show
-// the daily kitchen chase and what Sorted does about it, a small "what this does" card on the
+// The story around setup (approved mockup, 21 Dec): two screens that open the app for a new
+// person, before they add their home, and show the daily kitchen chase and what Sorted does about it, a small "what this does" card on the
 // setup steps, and one simple screen at the end: today pick 2 days, from tomorrow pick 1.
 // The pictures are the app's own plate and ingredient cut-outs; the rest is drawn from the home's answers.
 import { useState, type ReactNode } from "react";
@@ -11,6 +11,7 @@ import { addDays, clock, ist, shortDay, weekdayOf, type IsoDate, type Weekday } 
 
 const STORY_KEY = "sorted-setup-story-seen";
 export const storySeen = () => localStorage.getItem(STORY_KEY) === "1";
+export const markStorySeen = () => localStorage.setItem(STORY_KEY, "1");
 
 // One chat, one story: a missing gobi turns into four messages and a late order, and the next
 // morning it happens again. Words are neutral for whoever in the home is typing.
@@ -23,12 +24,12 @@ const CHAT: { me?: boolean; text: string; at: string; sep?: string }[] = [
   { me: true, text: "Phir se?!", at: "10:35 AM" },
 ];
 
-/** Two screens before setup. Tap to move on, so everyone reads at their own pace. */
-export function SetupStory({ onDone }: { onDone: () => void }) {
+/** The first two screens of the app. Tap to move on, so everyone reads at their own pace. */
+export function SetupStory({ onDone, onSkip }: { onDone: () => void; onSkip: () => void }) {
   const [i, setI] = useState(0);
-  const done = () => {
-    localStorage.setItem(STORY_KEY, "1");
-    onDone();
+  const leave = (go: () => void) => {
+    markStorySeen();
+    go();
   };
   return (
     <div className={`page no-nav story start s${i}`}>
@@ -40,7 +41,7 @@ export function SetupStory({ onDone }: { onDone: () => void }) {
             </svg>
           </button>
         )}
-        <button className="mini" style={{ marginLeft: "auto" }} onClick={done}>
+        <button className="mini" style={{ marginLeft: "auto" }} onClick={() => leave(onSkip)}>
           Skip
         </button>
       </div>
@@ -59,7 +60,7 @@ export function SetupStory({ onDone }: { onDone: () => void }) {
                 <b>Rekha (cook)</b>
               </div>
               {CHAT.map((m, k) => (
-                <div key={k} role="listitem" style={{ animationDelay: `${0.25 + k * 0.6}s` }} className="chat-in">
+                <div key={k} role="listitem" style={{ animationDelay: `${0.25 + k * 0.6}s` }} className={`chat-in${k > 0 && !m.sep && Boolean(CHAT[k - 1]!.me) !== Boolean(m.me) ? " turn" : ""}`}>
                   {m.sep && (
                     <div className="chat-sep">
                       <span>{m.sep}</span>
@@ -84,21 +85,18 @@ export function SetupStory({ onDone }: { onDone: () => void }) {
           <ol className="promise start-promise">
             <li>
               <span className="pr-pic" aria-hidden="true"><Plate name="Rajma" id="rajma" ings={["rajma", "rice"]} size={64} /></span>
-              <b>You pick the day after tomorrow</b>
-              <span>Sorted suggests the food. One tap if it looks good.</span>
+              <b>You pick the food</b>
             </li>
             <li>
               <span className="pr-pic" aria-hidden="true"><Ing name="tomato" size={64} /></span>
               <b>Your cook checks the kitchen</b>
-              <span>On WhatsApp, during the visit. Says what's missing by voice.</span>
             </li>
             <li>
               <span className="pr-pic" aria-hidden="true"><Ing name="onion" size={64} /></span>
-              <b>Zepto brings it by evening</b>
-              <span>Sorted fills the cart at 7 PM. You check and pay.</span>
+              <b>Zepto brings what's missing</b>
             </li>
           </ol>
-          <p className="hl-sub">Setup takes about 2 minutes.</p>
+          <p className="hl-sub">Setup takes 2 minutes.</p>
         </>
       )}
       <Dock>
@@ -106,7 +104,7 @@ export function SetupStory({ onDone }: { onDone: () => void }) {
           <span className={i === 0 ? "on" : ""} />
           <span className={i === 1 ? "on" : ""} />
         </div>
-        <button className="btn" onClick={() => (i === 0 ? setI(1) : done())}>
+        <button className="btn" onClick={() => (i === 0 ? setI(1) : leave(onDone))}>
           {i === 0 ? "There's an easier way" : "Set up my home"} <Arrow />
         </button>
       </Dock>

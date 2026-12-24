@@ -66,6 +66,22 @@ describe("changing a dish", () => {
     expect(menuLine(await facts(), m)).toMatch(/rajma \(.+ nahi\)/);
   });
 
+  it("adding a dish to that meal keeps the onion out; taking the dish off the meal forgets it", async () => {
+    const lunch = async () => mealOf(await facts(), tomorrow, "lunch");
+    const plan = (ids: string[]) => as(db, priya, "select public.plan_meal($1, $2, 'lunch', $3)", [sharma, tomorrow, JSON.stringify(ids.map((dish_id) => ({ dish_id })))]);
+    const before = (await lunch()).dishes.map((d) => d.dish_id!);
+    await plan(["roti", ...before]);
+    const m = await lunch();
+    const rajma = m.dishes.find((d) => d.dish_id === "rajma") as FamilyDish;
+    expect(rajma.left_out!.map((i) => i.item_id)).toEqual(["onion"]);
+    expect(rajma.this_meal_only).toBe(true);
+    expect((m.dishes.find((d) => d.dish_id === "roti") as FamilyDish).this_meal_only).toBeFalsy();
+    await plan(["roti"]);
+    await plan(before);
+    expect((await lunch()).dishes[0]!.ingredients.map((i) => i.item_id)).toContain("onion");
+    await as(db, priya, "select public.save_dish_change($1, $2, 0, 'rajma', null, '{onion}', '[]', false)", [sharma, (await lunch()).id]); // as the tests below expect
+  });
+
   it("always for this home: every rajma ahead follows, and an added item is checked too", async () => {
     await as(db, priya, `select public.save_dish_change($1, null, null, 'rajma', null, '{tomato}', '[{"item_id":"green_chilli"}]', true)`, [sharma]);
     const f = await facts();

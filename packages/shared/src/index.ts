@@ -18,6 +18,7 @@ export interface Household {
   house_code: string; // family members join with it
   eaters: number;
   setup_step: number; // 1 who eats, 2 the cook, 3 done
+  created_at?: IsoDateTime; // when the home was made; its first plan is the two cooking days after
   diet?: HomeDiet; // how the home eats; Sorted only suggests dishes that fit
   no_onion_garlic?: boolean;
   regulars?: string[]; // catalog dish ids the cook makes often
@@ -79,6 +80,7 @@ export interface DishInMeal {
   name: string;
   ingredients: Ingredient[]; // main ingredients only: never salt, oil or everyday masalas
   made?: Made | null; // after cooking, she can say how much she made
+  confirmed_at?: IsoDateTime | null; // the cook said yes to this dish by name
   left_out?: Ingredient[]; // the home asked to leave these out: she is told "X nahi"
 }
 
@@ -99,6 +101,7 @@ export interface MealRow {
   date: IsoDate;
   meal: Meal;
   no_cooking: NoCooking | null;
+  swapped_with?: Uuid | null; // today only: the cook made this (a later day's food), and that meal row took its place
   dishes: DishInMeal[];
   picked_at: IsoDateTime | null; // last time the dishes changed
   picked_by: string | null; // username
@@ -167,6 +170,7 @@ export interface HomeFacts {
   me?: { id: Uuid; username: string; role: MemberRole } | null;
   members?: { id: Uuid; name: string }[]; // everyone in this home who uses the app
   notes?: MealNote[]; // out tonight, guests, late
+  away?: { id: Uuid; member_id: Uuid; name: string; from: IsoDate; back: IsoDate }[]; // trips still running or coming: out of every meal from `from`, back on `back`
   feedback?: DishFeedback[]; // the last week's taps after meals
   not_again?: string[]; // dish keys ("d:rajma", "h:<id>") someone said "not again" to lately
   dish_changes?: DishChange[]; // this home's usual way with a dish
@@ -174,6 +178,33 @@ export interface HomeFacts {
   approvals?: WeekApproval[];
   change_requests?: ChangeRequest[]; // asks to change food someone else approved
   thanks?: { this_month: number; mine_today: boolean | null } | null;
+}
+
+// ---------- What the home spent, and who paid ----------
+
+export type SpendWhat = "groceries" | "vegetables" | "milk" | "gas" | "other" | "cook";
+
+/** One payment: a Zepto order paid through Sorted, the cook's pay, or something a person typed in. */
+export interface SpendPayment {
+  id: Uuid;
+  kind: "zepto" | "cook" | "typed";
+  what: SpendWhat;
+  note: string | null;
+  amount_inr: number;
+  paid_by_id: Uuid | null;
+  paid_by: string | null;
+  paid_on: IsoDate;
+  removable: boolean; // typed in, and yours (or you are an admin)
+}
+
+/** One month of the home's food money (public.home_spend). Real payments, never an estimate. */
+export interface HomeSpend {
+  month: IsoDate; // its first day
+  total_inr: number;
+  by_what: { what: SpendWhat; total_inr: number }[];
+  people: { id: Uuid | null; name: string; total_inr: number }[]; // everyone in the home, even at zero
+  payments: SpendPayment[]; // newest first
+  last_month: { month: IsoDate; total_inr: number };
 }
 
 // ---------- The family's side, part 2 ----------
@@ -423,7 +454,11 @@ export type CookTap =
   /** Her check of a cooking day. `picked` is each meal's picked_at as she saw it: a menu changed since is not checked. */
   | { type: "check"; household_id: Uuid; date: IsoDate; picked: Record<Uuid, IsoDateTime | null>; missing: TapMissing[] }
   | { type: "ran_out"; household_id: Uuid; missing: TapMissing[] }
-  | { type: "leave"; date: IsoDate; household_ids: Uuid[] };
+  | { type: "leave"; date: IsoDate; household_ids: Uuid[] }
+  /** One dish, by name: "Theek hai" (ok true), or "Samajh nahi aaya", which tells the family. */
+  | { type: "dish"; household_id: Uuid; date: IsoDate; meal: Meal; position: number; name: string; ok: boolean }
+  /** "Kuch aur banaya": today's cooked `meal` was really the later meal `other_id`; null when it was none of the planned ones. */
+  | { type: "swap"; household_id: Uuid; meal: Meal; other_id: Uuid | null };
 
 export type TapError = "not_cook" | "not_your_home" | "bad_request" | "menu_changed" | "nothing_to_report" | "bad_date";
 export type TapResult = { ok: true; said: string[] } | { ok: false; error: TapError };

@@ -77,6 +77,8 @@ async function screen(page, name) {
   const ctx = await browser.newContext(phone);
   const page = await ctx.newPage();
   await page.goto(APP);
+  await screen(page, "story");
+  await page.getByRole("button", { name: "Skip" }).click();
   await screen(page, "welcome");
   await sizes(page, [["/", "welcome"]]);
   await page.getByText("Join my family's home").click().catch(() => page.goto(`${APP}/join`));
@@ -87,9 +89,6 @@ async function screen(page, name) {
   await page.fill("#home", "Kapoor ghar");
   await page.fill("#name", "Veer");
   await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByText("The daily kitchen chase.").waitFor();
-  await screen(page, "setup-story");
-  await page.getByRole("button", { name: "Skip" }).click();
   await page.getByText("Who eats at home?").waitFor();
   await screen(page, "setup-who-eats");
   await page.getByRole("button", { name: /^Next/ }).click();
@@ -161,7 +160,7 @@ async function screen(page, name) {
   await screen(page, "check-staples-today");
   await page.waitForTimeout(300);
 
-  for (const [path, name] of [["/", "today"], ["/week", "week"], ["/groceries", "groceries"], ["/kitchen", "kitchen"], ["/list", "list"], ["/zepto", "zepto"], ["/money", "money"], ["/eat", "what-we-ate"], ["/settings", "settings"], ["/settings/cook", "settings-cook"]]) {
+  for (const [path, name] of [["/", "today"], ["/week", "week"], ["/groceries", "groceries"], ["/kitchen", "kitchen"], ["/list", "list"], ["/zepto", "zepto"], ["/money", "money"], ["/settings", "settings"], ["/settings/cook", "settings-cook"]]) {
     await page.goto(APP + path);
     await screen(page, name);
   }
@@ -197,6 +196,7 @@ async function screen(page, name) {
   await page.mouse.up();
   if (!(await popup.isVisible())) problems.push("feedback: holding a blank part for three seconds did not open the pop-up");
   await page.screenshot({ path: `${OUT}/feedback-2-popup.png` });
+  await page.getByRole("button", { name: "Type instead" }).click();
   await page.fill("#fb", "The week is easy to read");
   await page.screenshot({ path: `${OUT}/feedback-3-written.png` });
   await page.getByRole("button", { name: "Send feedback" }).click();

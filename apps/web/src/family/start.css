@@ -189,3 +189,9 @@ button.pf-person:active .pf-av { transform: scale(0.95); }
 @media (prefers-reduced-motion: reduce) {
   .welcome-art.start-art > span, .start-float, .chase-i, .day-plate.pick .plate-empty, .eater, .pp-pv { animation: none; }
 }
+
+.chat-in.turn { margin-top: 10px; }
+.promise.start-promise li > .pr-pic { grid-row: auto; }
+.promise.start-promise li > b { align-self: center; font-size: 19px; line-height: 1.2; }
+@media (max-height: 740px) { .chat-in.turn { margin-top: 5px; } .chase .bubble { font-size: 13.5px; margin-bottom: 4px; } }
+.fb-foot .btn:not(.ghost) + .btn:not(.ghost) { margin-top: 10px; }

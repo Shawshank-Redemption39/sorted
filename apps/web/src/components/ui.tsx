@@ -1,12 +1,14 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { goBack, useBackCloses } from "../lib/back";
 
+/** `back`: ‹ returns to the page the person came from. A path is where it goes when there is none. */
 export function Top({ title, back, right, backLabel = "Back" }: { title?: ReactNode; back?: string | true; right?: ReactNode; backLabel?: string }) {
   const nav = useNavigate();
   return (
     <div className="top">
       {back && (
-        <button className="back" aria-label={backLabel} onClick={() => (back === true ? (window.history.state?.idx > 0 ? nav(-1) : nav("/")) : nav(back))}>
+        <button className="back" aria-label={backLabel} onClick={() => goBack(nav, back === true ? "/" : back)}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M14.5 5.5 8 12l6.5 6.5" />
           </svg>
@@ -48,7 +50,7 @@ export function BottomNav({ listCount }: { listCount?: number }) {
   const inside = (paths: string[]) => (paths.some((p) => pathname === p || pathname.startsWith(p + "/")) ? "active" : undefined);
   return (
     <nav className="nav three" aria-label="Main">
-      <NavLink to="/" end className={inside(["/eat", "/money", "/settings", "/dish", "/tomorrow"])}>
+      <NavLink to="/" end className={inside(["/money", "/settings", "/dish", "/tomorrow"])}>
         <Icon name="home" />
         Today
       </NavLink>
@@ -100,7 +102,9 @@ export function Icon({ name }: { name: IconName }) {
   }
 }
 
-export function Sheet({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+/** The phone's back closes it. `backLeaves`: the page behind is already finished, so back leaves that page instead. */
+export function Sheet({ onClose, backLeaves, children }: { onClose: () => void; backLeaves?: boolean; children: ReactNode }) {
+  useBackCloses(onClose, !backLeaves);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", k);
@@ -181,29 +185,6 @@ export function useToast() {
     </div>
   ) : null;
   return { show: setToast, node };
-}
-
-/** A toast that outlives the screen or card it was made on (a card that disappears once done, or a
- *  step that moves to the next screen). FlashToast, which the app keeps on every screen, shows it. */
-const FLASH = "sorted-flash";
-export function flash(text: string) {
-  sessionStorage.setItem(FLASH, text);
-  window.dispatchEvent(new Event(FLASH));
-}
-export function FlashToast() {
-  const { show, node } = useToast();
-  useEffect(() => {
-    const take = () => {
-      const text = sessionStorage.getItem(FLASH);
-      if (!text) return;
-      sessionStorage.removeItem(FLASH);
-      show({ text });
-    };
-    take();
-    window.addEventListener(FLASH, take);
-    return () => window.removeEventListener(FLASH, take);
-  }, [show]);
-  return node;
 }
 
 export function Spinner() {

@@ -5,6 +5,7 @@
 //   /functions/v1/cook-app -> the cook's taps, run by the same code as the real server function
 //   /functions/v1/zepto    -> Zepto ordering, same server code, against a stand-in Zepto (no real orders).
 //                             Its sign-in page signs in at once; "pay" an order with: curl -X POST localhost:54321/fake-zepto/paid
+//                             ZEPTO_PASTE=1 signs in the way the live app does: copy the address, paste it back.
 // Usage: POSTGREST_BIN=/path/to/postgrest pnpm dev:stack   (needs `pnpm db:local` first)
 // Then run the web app with VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=<printed key>.
 import { createServer, request } from "node:http";
@@ -97,7 +98,7 @@ async function main() {
   const fake = new FakeZepto();
   fake.allowed.push(/^http:\/\/localhost:54321\//);
   const zeptoDeps: ZeptoDeps = {
-    rpc: rpcAdapter(server), fetch: fake.fetch, tokenKey: SECRET, redirectUri: `http://localhost:${PORT}/functions/v1/zepto/return`,
+    rpc: rpcAdapter(server), fetch: fake.fetch, tokenKey: SECRET, redirectUri: process.env.ZEPTO_PASTE ? "http://localhost/callback" : `http://localhost:${PORT}/functions/v1/zepto/return`,
     mcpUrl: "https://mcp.zepto.test/mcp", log: (...a) => console.error(...a),
   };
   setInterval(() => void (line = line.then(() => zeptoSweep(zeptoDeps)).catch((e) => console.error("zepto sweep", e))), 60_000);

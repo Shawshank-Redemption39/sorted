@@ -1,5 +1,6 @@
 import { addDays, dayName, ist, type HomeFacts, type ListRow } from "../lib/engines";
-import { ErrorNote, flash } from "../components/ui";
+import { flash } from "../components/Flash";
+import { ErrorNote } from "../components/ui";
 import { useRun } from "./common";
 import { StackRow } from "../components/Cutout";
 import "./plan.css";

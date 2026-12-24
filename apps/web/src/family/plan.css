@@ -168,3 +168,9 @@
 .not-cooking-row .label { flex: none; font-size: 13.5px; font-weight: 700; color: var(--muted); }
 .not-cooking-row .chips { flex-wrap: nowrap; }
 .not-cooking-row .chip { flex: none; min-height: 40px; padding: 6px 14px; font-size: 14px; }
+
+/* One day of Week: its own two columns, so a day can be shown alone. */
+.wk-field { display: flex; flex-direction: column; gap: 26px; }
+.week-day { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 10px; row-gap: 22px; scroll-margin-top: 16px; }
+.wk-off.week-day { display: flex; }
+.wk-foot .note { flex-basis: 100%; }

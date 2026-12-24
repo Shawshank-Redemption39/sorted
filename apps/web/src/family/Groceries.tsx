@@ -4,11 +4,12 @@
 //
 // Zepto's connection has a search and nothing else, so an "aisle" is a search Sorted runs for you.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ErrorNote, Spinner, Top, useToast } from "../components/ui";
 import { useCatalog, useFacts } from "../lib/data";
-import { dayLabel, ist, kindOf, kindsFor, kindsForWord, nameWithKind, paiseText, type HomeFacts, type Kind, type ZeptoFacts, type ZeptoLine, type ZeptoProduct } from "../lib/engines";
+import { dayLabel, ist, kindOf, kindsFor, kindsForWord, nameWithKind, paiseText, type HomeFacts, type Kind, type ZeptoFacts, type ZeptoProduct } from "../lib/engines";
+import { goBack, useBackCloses } from "../lib/back";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
 import { savedShelf, saveShelf, useRefreshZepto, useZepto, zeptoTap } from "../lib/zepto";
@@ -18,7 +19,6 @@ import { ProductCard } from "./ProductCard";
 import { ListBody, ListCircle, rowStatus } from "./List";
 import { Ing } from "../components/Plate";
 import { Dock } from "../components/Cutout";
-import { ZeptoBag } from "./ZeptoBag";
 import "./zepto.css";
 import "./shop.css";
 
@@ -40,6 +40,9 @@ const stars = (p: ShopProduct) => (typeof p.rating === "number" && p.rating > 0 
 const trusted = (p: ShopProduct) => stars(p) !== null && (p.ratingCount == null || p.ratingCount >= 20);
 const byRating = (a: ShopProduct, b: ShopProduct) => Number(trusted(b)) - Number(trusted(a)) || (stars(b) ?? 0) - (stars(a) ?? 0) || (b.ratingCount ?? 0) - (a.ratingCount ?? 0);
 const off = (p: ShopProduct) => (p.mrpPaise && p.mrpPaise > p.pricePaise ? (p.mrpPaise - p.pricePaise) / p.mrpPaise : 0);
+/** Zepto prices nearly everything a little under its MRP, so "on offer" means a real cut: a tenth off or more. */
+const OFFER = 0.1;
+const onOffer = (p: ShopProduct) => off(p) >= OFFER;
 const countText = (n: number) => (n >= 1000 ? `${Math.round(n / 100) / 10}k` : String(n));
 
 /** The aisles, and what Sorted types into Zepto's search for each. "" is what this home bought before. */
@@ -67,10 +70,6 @@ const missWords = (names: string[]) =>
   names.length ? ` Zepto has no ${names.map((n) => plain(n).toLowerCase()).join(", ").replace(/, ([^,]*)$/, " or $1")} near you. ${names.length === 1 ? "It stays" : "They stay"} on your list: tap ${names.length === 1 ? "it" : "one"} above to search for another pack.` : "";
 const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 
-// Every home is offered Zepto ordering. Setting VITE_ZEPTO=0 at build time hides the offer again
-// (a connected home still sees its shop).
-const INVITE = import.meta.env.VITE_ZEPTO !== "0";
-
 export function Groceries() {
   const { householdId } = useSession();
   const f = useFacts(householdId).data;
@@ -87,6 +86,7 @@ export function Groceries() {
     setParams({}, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useBackCloses(() => setChangingAddress(false), changingAddress);
   if (!f)
     return (
       <div className="page">
@@ -95,27 +95,22 @@ export function Groceries() {
       </div>
     );
   const failed = params.get("zepto") === "failed";
-  // Without Zepto (not connected, signed out, or Zepto can't be reached right now) the tab is the
-  // shopping list itself, with Zepto offered in one small card. The tab's number counts this list.
-  if (!z || ((!z.connected || z.needs_signin) && !failed))
+  // When Zepto can't be reached right now, the shopping list itself is shown.
+  if (!z)
     return (
       <div className="page shop-page">
         <Top back />
-        {z || zq.error ? (
+        {zq.error ? (
           <ListBody
             f={f}
             cart={false}
             invite={
-              zq.error ? (
-                <div className="note">
-                  Zepto can't be reached right now, so here is your list.{" "}
-                  <button className="link" onClick={() => void zq.refetch()}>
-                    Try Zepto again
-                  </button>
-                </div>
-              ) : z ? (
-                <ZeptoInvite f={f} z={z} />
-              ) : null
+              <div className="note">
+                Zepto can't be reached right now, so here is your list.{" "}
+                <button className="link" onClick={() => void zq.refetch()}>
+                  Try Zepto again
+                </button>
+              </div>
             }
           />
         ) : (
@@ -124,14 +119,15 @@ export function Groceries() {
         <FamilyNav />
       </div>
     );
-  const purple = failed || !z.has_address || changingAddress;
+  const connecting = !z.connected || z.needs_signin;
+  const purple = connecting || !z.has_address || changingAddress;
   return (
     <div className={`page${purple ? " zp-purple zp-nonav" : " shop-page"}`}>
       <div className="zp">
-        {failed ? (
-          <Connect f={f} z={z} failed onBack={() => setParams({}, { replace: true })} onDone={() => setParams({}, { replace: true })} />
+        {connecting ? (
+          <Connect f={f} z={z} failed={failed} onBack={() => nav("/list")} onDone={() => setParams({}, { replace: true })} />
         ) : !z.has_address || changingAddress ? (
-          <Address f={f} first={!z.has_address} current={z.address_label} onBack={() => (z.has_address ? setChangingAddress(false) : nav("/list"))} onClose={() => setChangingAddress(false)} />
+          <Address f={f} first={!z.has_address} onBack={() => (z.has_address ? setChangingAddress(false) : goBack(nav, "/"))} onClose={() => setChangingAddress(false)} />
         ) : (
           <Shop f={f} z={z} onAddress={() => setChangingAddress(true)} />
         )}
@@ -141,58 +137,9 @@ export function Groceries() {
   );
 }
 
-/** Zepto, offered on the list in one small card. "Not now" folds it to a line; it never nags. */
-function ZeptoInvite({ f, z }: { f: HomeFacts; z: ZeptoFacts }) {
-  const key = `sorted-zepto-later-${f.household.id}`;
-  const [later, setLater] = useState(() => localStorage.getItem(key) === "1");
-  if (!INVITE && !z.needs_signin) return null;
-  if (z.needs_signin)
-    return (
-      <div className="zp-invite" role="region" aria-label="Zepto">
-        <ZeptoBag size={36} float={false} />
-        <span className="grow">
-          <strong>Zepto needs you to sign in again</strong>
-          <span className="zp-sub">Your Zepto sign-in ran out. Sign in once more to keep ordering.</span>
-        </span>
-        <Link className="zp-add" to="/zepto">
-          Sign in
-        </Link>
-      </div>
-    );
-  if (later)
-    return (
-      <p className="zp-cap" style={{ textAlign: "left", padding: "0 2px" }}>
-        Want things delivered in minutes?{" "}
-        <Link className="zp-link" to="/zepto">
-          Connect Zepto
-        </Link>
-      </p>
-    );
-  return (
-    <div className="zp-invite" role="region" aria-label="Zepto">
-      <ZeptoBag size={36} float={false} />
-      <span className="grow">
-        <strong>Order this list on Zepto</strong>
-        <span className="zp-sub">Sorted fills your Zepto cart. You see the bill and pay Zepto yourself.</span>
-      </span>
-      <span className="acts">
-        <Link className="zp-add" to="/zepto">
-          Connect
-        </Link>
-        <button
-          className="zp-link"
-          style={{ fontSize: 13, color: "var(--muted)", padding: "8px 4px 0" }}
-          onClick={() => {
-            localStorage.setItem(key, "1");
-            setLater(true);
-          }}
-        >
-          Not now
-        </button>
-      </span>
-    </div>
-  );
-}
+type Shelf = { label: string; q: string; base?: { itemId: string; name: string }; row?: { id: string; itemId: string | null } };
+/** The shelf last open, so coming back from the cart returns to it. */
+let lastShelf: { home: string; shelf: Shelf } | null = null;
 
 function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () => void }) {
   const household = f.household.id;
@@ -202,8 +149,12 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
   const toast = useToast();
   const { run, busy, error: runError, toast: runToast } = useRun();
   const [typing, setTyping] = useState("");
+  const cameBack = useNavigationType() === "POP";
   // `base`: the thing a kind belongs to ("Chicken"), so "Which chicken?" stays while its kinds are tried.
-  const [term, setTerm] = useState<{ label: string; q: string; base?: { itemId: string; name: string }; row?: { id: string; itemId: string | null } }>({ label: "Buy again", q: "" });
+  const [term, setTerm] = useState<Shelf>(() => (cameBack && lastShelf?.home === household ? lastShelf.shelf : { label: "Buy again", q: "" }));
+  useEffect(() => {
+    lastShelf = { home: household, shelf: term };
+  }, [household, term]);
   const [card, setCard] = useState<ShopProduct | null>(null);
   // Suggestions drop down while the person types; the one they tap goes first on the shelf.
   const [hint, setHint] = useState("");
@@ -441,11 +392,12 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
   const boughtIds = useMemo(() => new Set((past.data ?? []).map((p) => p.variantId)), [past.data]);
   const all = useMemo(() => (shelf.data ?? []).map((p) => ({ ...p, bought: p.bought || boughtIds.has(p.variantId) })), [shelf.data, boughtIds]);
   const rated = all.some((p) => stars(p) !== null);
+  const offers = useMemo(() => all.filter(onOffer).length, [all]);
   const brands = useMemo(() => [...new Set(all.map((p) => p.brand).filter((b): b is string => Boolean(b)))].sort(), [all]);
   const sorting: Sort = sort === "rated" && !rated ? "zepto" : sort ?? (rated && term.q !== "" ? "rated" : "zepto");
   const best = useMemo(() => (rated ? [...all].filter((p) => p.inStock && trusted(p)).sort(byRating)[0]?.variantId : undefined), [all, rated]);
   const products = useMemo(() => {
-    const list = all.filter((p) => (!only.stock || p.inStock) && (!only.offer || off(p) > 0) && (!only.four || (stars(p) ?? 0) >= 4) && (!only.mine || p.bought) && (!only.brand || p.brand === only.brand));
+    const list = all.filter((p) => (!only.stock || p.inStock) && (!only.offer || onOffer(p)) && (!only.four || (stars(p) ?? 0) >= 4) && (!only.mine || p.bought) && (!only.brand || p.brand === only.brand));
     const value = (p: ShopProduct) => perUnit(p)?.value ?? Infinity;
     const sorts: Record<Sort, ((a: ShopProduct, b: ShopProduct) => number) | null> = {
       zepto: null,
@@ -675,7 +627,7 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
         )}
       </form>
       <div className="zp-aisles" role="tablist" aria-label="Aisles">
-        {AISLES.map(([label, q]) => (
+        {AISLES.filter(([, q]) => q !== "" || !past.data || past.data.length > 0).map(([label, q]) => (
           <button
             key={label}
             role="tab"
@@ -739,9 +691,12 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
                 4★ and up
               </button>
             )}
-            <button className={`zp-chip${only.offer ? " on" : ""}`} aria-pressed={only.offer} onClick={() => toggle("offer")}>
-              On offer
-            </button>
+            {/* Shown only when it would narrow the shelf: some things are on offer, and not all of them. */}
+            {(only.offer || (offers > 0 && offers < all.length)) && (
+              <button className={`zp-chip${only.offer ? " on" : ""}`} aria-pressed={only.offer} onClick={() => toggle("offer")}>
+                10% off or more
+              </button>
+            )}
             <button className={`zp-chip${only.stock ? " on" : ""}`} aria-pressed={only.stock} onClick={() => toggle("stock")}>
               In stock
             </button>

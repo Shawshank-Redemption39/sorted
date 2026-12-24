@@ -123,6 +123,16 @@ describe("what the family sees first", () => {
     const s = homeSummary(sharma([m], [row("Paneer", "paneer", D(17), ["lunch"])]), at(16, "12:00"));
     expect(s.headline).toBe("Buy Paneer");
   });
+
+  it("counts the things to buy when there are too many to name", () => {
+    const m = meal(D(17), "lunch", ["matar_paneer"], { checked_at: at(16, "10:40").toISOString() });
+    const n = meal(D(17), "dinner", ["matar_paneer"], { checked_at: at(16, "10:40").toISOString() });
+    const rows = ["Paneer", "Onion", "Tomato"].map((x) => row(x, x.toLowerCase(), D(17), ["lunch"]));
+    const summary = (list: typeof rows) => homeSummary(sharma([m, n], list), at(16, "12:00")).headline;
+    expect(summary(rows)).toBe("Buy Paneer, Onion and Tomato");
+    // An ingredient both meals need counts once.
+    expect(summary([...rows, row("Potato", "potato", D(17), ["lunch", "dinner"])])).toBe("Buy 4 things for Thursday");
+  });
 });
 
 describe("planning two days ahead", () => {

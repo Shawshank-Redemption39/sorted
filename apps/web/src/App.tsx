@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect } from "react";
 import { useIsRestoring } from "@tanstack/react-query";
-import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { FlashToast, Spinner } from "./components/ui";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Flash } from "./components/Flash";
+import { Spinner } from "./components/ui";
 import { CreateHome, JoinHome, Waiting, Welcome } from "./family/Welcome";
 import { Setup } from "./family/Setup";
 import { StartCook, Tour } from "./family/Tour";
@@ -12,7 +13,6 @@ import { Tomorrow, TomorrowNeeds } from "./family/Tomorrow";
 import { List } from "./family/List";
 import { EditCook, Settings } from "./family/Settings";
 import { Week } from "./family/Week";
-import { Eaten } from "./family/Eaten";
 import { Dish } from "./family/Dish";
 import { HoldForFeedback } from "./family/Feedback";
 import { useCatalog } from "./lib/data";
@@ -60,33 +60,15 @@ export function App() {
   return (
     <div className="app">
       <Suspense fallback={<Spinner />}>{cook ? <CookSide /> : <Family />}</Suspense>
+      <Flash />
     </div>
   );
 }
 
-// A link to a page inside the app, opened on a phone that is not in a home yet: the person first
-// joins or creates a home, and is then taken to the page they asked for. Someone already in a home
-// goes straight there.
-const AFTER_KEY = "sorted-after-welcome";
-const FRONT_DOOR = ["/", "/create", "/join", "/tour"];
-function rememberWhereTo(path: string, search: string) {
-  if (!FRONT_DOOR.includes(path) && !path.startsWith("/setup") && !path.startsWith("/cook")) sessionStorage.setItem(AFTER_KEY, path + search);
-}
-function whereTo(): string | null {
-  const to = sessionStorage.getItem(AFTER_KEY);
-  return to && to.startsWith("/") && !to.startsWith("//") ? to : null;
-}
-
-/** The front door of a home that is set up: back from Zepto's sign-in, on to a remembered link, the tour, or Today. */
-function FrontDoor({ zepto, search, tourSeen }: { zepto: boolean; search: string; tourSeen: boolean }) {
-  const navigate = useNavigate();
-  const to = zepto ? `/groceries${search}` : tourSeen ? whereTo() : null;
-  useEffect(() => {
-    if (!to) return;
-    sessionStorage.removeItem(AFTER_KEY);
-    navigate(to, { replace: true });
-  }, [to, navigate]);
-  if (to) return <Spinner />;
+/** The front door of a home that is set up: Groceries when back from Zepto's sign-in, the tour the first time, else Today.
+ *  Nothing else decides where the app opens. Only a failed sign-in stays in the address, so Groceries can say so. */
+function FrontDoor({ zepto, tourSeen }: { zepto: string | null; tourSeen: boolean }) {
+  if (zepto !== null) return <Navigate to={zepto === "failed" ? "/groceries?zepto=failed" : "/groceries"} replace />;
   return tourSeen ? <Home /> : <Navigate to="/tour" replace />;
 }
 
@@ -110,7 +92,6 @@ function Family() {
   if (!active) {
     // A phone signed in as a cook, and in no family, opens on the cook's side.
     if (cook.data && loc.pathname === "/") return <Navigate to="/cook" replace />;
-    rememberWhereTo(loc.pathname, loc.search);
     return (
       <Routes>
         <Route path="/create" element={<CreateHome />} />
@@ -131,21 +112,24 @@ function Family() {
   if (!facts.data) return facts.error ? <div className="page"><div className="error">{String((facts.error as Error).message)}</div></div> : <Spinner />;
 
   const step = facts.data.household.setup_step;
+  // The database counts three saved steps; the screens are four. After the home's name comes how it eats.
+  const resume = step === 2 && !facts.data.household.regulars?.length ? "taste" : step;
+  // Setup is finished and seen: the phone's back must not walk into it again. Profile edits with ?edit.
+  const setupOver = step >= 3 && Boolean(active.tour_seen_at) && !loc.search.includes("edit");
   return (
     <>
       {step >= 3 && <HoldForFeedback householdId={facts.data.household.id} />}
       {step >= 3 && <LoadCatalog />}
-      <FlashToast />
     <Routes>
-      <Route path="/setup/:step" element={<Setup />} />
-      <Route path="/create" element={<CreateHome />} />
+      <Route path="/setup/:step" element={setupOver ? <Navigate to="/" replace /> : <Setup />} />
+      <Route path="/create" element={<Navigate to="/" replace />} />
       <Route path="/join" element={<JoinHome />} />
       {step < 3 ? (
-        <Route path="*" element={<Navigate to={`/setup/${step}`} replace />} />
+        <Route path="*" element={<Navigate to={`/setup/${resume}`} replace />} />
       ) : (
         <>
           {/* Back from Zepto's sign-in: the server returns people to the front door with ?zepto=done. */}
-          <Route path="/" element={<FrontDoor zepto={new URLSearchParams(loc.search).has("zepto")} search={loc.search} tourSeen={Boolean(active.tour_seen_at)} />} />
+          <Route path="/" element={<FrontDoor zepto={new URLSearchParams(loc.search).get("zepto")} tourSeen={Boolean(active.tour_seen_at)} />} />
           <Route path="/tour" element={<Tour />} />
           <Route path="/start-cook" element={<StartCook />} />
           <Route path="/pick" element={<PickStart />} />
@@ -160,7 +144,6 @@ function Family() {
           <Route path="/table" element={<Navigate to="/week" replace />} />
           <Route path="/kitchen" element={<Kitchen />} />
           <Route path="/money" element={<Money />} />
-          <Route path="/eat" element={<Eaten />} />
           <Route path="/zepto" element={<Zepto />} />
           <Route path="/dish/:mealId/:position" element={<Dish />} />
           <Route path="/settings" element={<Settings />} />

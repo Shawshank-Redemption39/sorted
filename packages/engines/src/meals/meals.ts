@@ -203,6 +203,7 @@ export function mealCard(f: HomeFacts, m: MealRow, now: Date): MealCard {
     case "not_picked":
       if (away) line = f.schedule!.leave_dates.includes(m.date) ? `${cook} is on leave` : `${cook} is off`;
       else if (deadline && now < deadline) line = `Pick by ${whenLabel(deadline)} so ${cook} can check it`;
+      else if (m.date === today && now >= askCookedAt(m, f.schedule)) line = "Nothing was picked";
       else line = "Not picked yet";
       break;
     case "waiting_check":
@@ -216,8 +217,10 @@ export function mealCard(f: HomeFacts, m: MealRow, now: Date): MealCard {
       break;
     case "needs_buying": {
       const names = missing.map((r) => r.name);
-      const by = f.schedule ? whenLabel(neededBy(m.date, f.schedule)) : null;
-      line = `${listWords(names)} ${names.length > 1 ? "are" : "is"} needed${by ? `. Buy by ${by}` : ""}`;
+      // The buy-by time is only worth saying while it is still ahead.
+      const due = f.schedule ? neededBy(m.date, f.schedule) : null;
+      const by = due && now < due ? whenLabel(due) : null;
+      line = `${listWords(names)} ${names.length > 1 ? "are" : "is"} needed${by ? `. Buy by ${by}` : due ? " now" : ""}`;
       break;
     }
     case "in_cart": {
@@ -345,6 +348,14 @@ export function needsApproval(m: MealRow): boolean {
   return m.dishes.length > 0 && !m.no_cooking && !m.approved_by_id && !m.checked_at && !m.cooked_at;
 }
 
+/** "Buy Paneer", or "Buy 16 things for Thursday" once the names would fill the screen. The list has them all. */
+function buyWords(cards: MealCard[], today: IsoDate): string {
+  const names = [...new Set(cards.flatMap((c) => c.missing.map((r) => r.name)))];
+  if (names.length <= 3) return `Buy ${listWords(names)}`;
+  const days = [...new Set(cards.map((c) => c.meal.date))].sort().map((d) => (d === today ? "today" : dayLabel(d, today)));
+  return `Buy ${names.length} things for ${listWords(days)}`;
+}
+
 export function homeSummary(f: HomeFacts, now: Date): HomeSummary {
   const today = ist(now).date;
   const nd = pickDay(f, now);
@@ -374,7 +385,7 @@ export function homeSummary(f: HomeFacts, now: Date): HomeSummary {
   // The food waits for someone in the home to pick it and tap Approve (if nobody does, the cook still gets it).
   const waiting = [...soon.flatMap((s) => s.cards), ...next.cards].find((c) => !c.locked && needsApproval(c.meal));
   let headline: string;
-  if (toBuy.length) headline = `Buy ${listWords([...new Set(toBuy.flatMap((c) => c.missing.map((r) => r.name)))])}`;
+  if (toBuy.length) headline = buyWords(toBuy, today);
   else if (waiting) headline = `${waiting.meal.suggested ? "Pick" : "Approve"} ${dayLabel(waiting.meal.date, today)}'s food`;
   else if (yours.length) headline = yours[0]!.state === "not_picked" ? `Pick ${dayLabel(yours[0]!.meal.date, today)}'s food and check it yourself` : `Check ${dayLabel(yours[0]!.meal.date, today)}'s ingredients yourself`;
   else if (early) headline = `Pick ${dayLabel(early.meal.date, today)}'s food by ${whenLabel(checkDeadline(early.meal.date, f.schedule!)!)}`;

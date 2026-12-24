@@ -28,7 +28,7 @@ export function List() {
   const cart = Boolean(z?.connected && !z.needs_signin && z.has_address);
   return (
     <div className="page shop-page">
-      <Top back="/groceries" backLabel="Back to Groceries" />
+      <Top back="/groceries" />
       <ListBody f={f} cart={cart} />
       <FamilyNav />
     </div>

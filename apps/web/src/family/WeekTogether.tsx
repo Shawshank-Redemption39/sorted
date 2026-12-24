@@ -1,48 +1,51 @@
 // The parts of Week where everyone at home has a say: who is out, late or bringing guests,
-// suggested dishes with comments, and a thank-you for the cook. (These used to be a tab of their
-// own, "The Table"; it did much the same job as Week, so it was folded in.)
-import { useMemo, useState } from "react";
+// adding a dish, and a thank-you for the cook. (These used to be a tab of their own, "The Table";
+// it did much the same job as Week, so it was folded in.)
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Chip, ErrorNote, Sheet, Stepper } from "../components/ui";
+import { flash } from "../components/Flash";
 import { Link } from "react-router-dom";
-import { Chip, ConfirmSheet, ErrorNote, Sheet, Stepper, flash } from "../components/ui";
+import { ConfirmSheet } from "../components/ui";
 import { Plate } from "../components/Plate";
-import { useCatalog, useFacts, useHomeDishes, type DishOption } from "../lib/data";
-import { addDays, dayLabel, isCookDay, ist, normalizeName, pronouns, shortDay, type HomeFacts, type Meal, type NoteKind, type Suggestion } from "../lib/engines";
-import { cookOf, isNotAgain, useRun } from "./common";
+import { useCatalog, useHomeDishes, type DishOption } from "../lib/data";
+import { addDays, awayOn, awayWords, dayLabel, dayName, isCookDay, isLocked, ist, mealsOfDay, normalizeName, pronouns, shortDay, type Away, type HomeFacts, type Meal, type NoteKind, type Suggestion } from "../lib/engines";
+import { askWords, capital, cookOf, isNotAgain, myAsk, useRun } from "./common";
 
-/** Suggested dishes: anyone suggests, anyone comments, anyone adds one to the plan. */
-export function Suggestions({ f }: { f: HomeFacts }) {
-  const [suggesting, setSuggesting] = useState(false);
+/** Anyone at home adds a dish straight to the plan; nobody has to say yes first (22 Dec). Dishes
+ *  suggested before that still show here until someone adds or removes them. */
+export function AddDish({ f }: { f: HomeFacts }) {
+  const [adding, setAdding] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
   const ingsOf = useDishIngs(f);
   const today = ist(new Date()).date;
   const open = (f.suggestions ?? []).filter((s) => s.status === "open");
-  // Added ones stay as a note until their day has passed.
-  const decided = (f.suggestions ?? []).filter((s) => s.status === "added" && s.date >= today);
   return (
     <>
-      <div className="row between sugg-head">
-        <div className="section-title">Suggestions from home</div>
-        <button className="btn sm secondary" style={{ width: "auto" }} onClick={() => setSuggesting(true)}>
-          + Suggest a dish
+      <div className="card float add-dish">
+        <h3>Want something else?</h3>
+        <span className="small muted">Anyone at home can add a dish to any day.</span>
+        <button className="btn secondary" onClick={() => setAdding(true)}>
+          + Add a dish
         </button>
+        {done && (
+          <span className="line go" role="status">
+            ✓ {done}
+          </span>
+        )}
       </div>
-      {!open.length && !decided.length && <p className="muted small">Nothing suggested yet. Anyone at home can suggest a dish for the next ten days, and anyone can add it to the plan.</p>}
+      {open.length > 0 && <div className="section-title">Suggested earlier</div>}
       {open.map((s) => (
         <SuggestionCard key={s.id} f={f} s={s} today={today} ings={ingsOf(s)} />
       ))}
-      {decided.map((s) => (
-        <div key={s.id} className="card decided">
-          <div className="row">
-            <Plate name={s.name} id={s.dish_id} ings={ingsOf(s)} size={72} />
-            <div className="grow stack tight">
-              <b>{s.name}</b>
-              <span className="line go">
-                In the plan for {dayLabel(s.date, today)} {s.meal} · {s.decided_by ?? "someone"} added it
-              </span>
-            </div>
-          </div>
-        </div>
-      ))}
-      {suggesting && <SuggestSheet f={f} onClose={() => setSuggesting(false)} />}
+      {adding && (
+        <AddDishSheet
+          f={f}
+          onClose={(added) => {
+            setAdding(false);
+            if (added) setDone(added);
+          }}
+        />
+      )}
     </>
   );
 }
@@ -142,7 +145,7 @@ function SuggestionCard({ f, s, today, ings }: { f: HomeFacts; s: Suggestion; to
   );
 }
 
-function SuggestSheet({ f, onClose }: { f: HomeFacts; onClose: () => void }) {
+function AddDishSheet({ f, onClose }: { f: HomeFacts; onClose: (added?: string) => void }) {
   const catalog = useCatalog();
   const own = useHomeDishes(f.household.id);
   const { run, error, busy } = useRun();
@@ -157,16 +160,26 @@ function SuggestSheet({ f, onClose }: { f: HomeFacts; onClose: () => void }) {
     const k = normalizeName(q);
     return (k ? all.filter((d) => normalizeName(`${d.name} ${d.hi ?? ""}`).includes(k)) : all.filter((d) => d.own || d.meals.includes(meal))).slice(0, 40);
   }, [all, q, meal]);
-  const suggest = async (d: DishOption) => {
-    const ok = await run("suggest_dish", { p_household: f.household.id, p_date: date, p_meal: meal, p_dish: d.home_dish_id ? { home_dish_id: d.home_dish_id } : { dish_id: d.dish_id } });
-    if (ok) {
-      flash(`${d.name} is suggested for ${dayLabel(date, today)} ${meal}`);
-      onClose();
-    }
+  const now = new Date();
+  const row = mealsOfDay(f, date).find((m) => m.meal === meal);
+  const locked = row ? isLocked(row, now) || Boolean(row.cooked_at) : false;
+  // Food someone else approved is theirs to change (the database checks this too), so it goes to them.
+  const approver = row?.approved_by_id && row.approved_by_id !== f.me?.id && (f.members ?? []).some((x) => x.id === row.approved_by_id) ? capital(row.approved_by ?? "them") : null;
+  // Asked already and not answered: the new dish joins that request, instead of quietly replacing it.
+  const asked = approver ? myAsk(f, date, meal) : undefined;
+  const askedDishes = asked?.names.map((n) => all.find((d) => d.name === n));
+  const joins = Boolean(askedDishes?.length && askedDishes.every(Boolean));
+  const base = joins ? (askedDishes as DishOption[]) : (row?.dishes ?? []);
+  const has = (d: DishOption) => base.some((x) => (d.home_dish_id ? x.home_dish_id === d.home_dish_id : x.dish_id === d.dish_id));
+  const add = async (d: DishOption) => {
+    const dishes = [...base, d].map((x) => (x.home_dish_id ? { home_dish_id: x.home_dish_id } : { dish_id: x.dish_id }));
+    const ok = await run(approver ? "ask_meal_change" : "plan_meal", { p_household: f.household.id, p_date: date, p_meal: meal, p_dishes: dishes });
+    const where = `${dayLabel(date, today)} ${meal}`;
+    if (ok) onClose(approver ? `Asked ${approver} to add ${d.name} to ${where}` : `${d.name} is in ${where}`);
   };
   return (
-    <Sheet onClose={onClose}>
-      <h3>Suggest a dish</h3>
+    <Sheet onClose={() => onClose()}>
+      <h3>Add a dish</h3>
       <div className="days" style={{ flexShrink: 0 }}>
         {days.map((d) => (
           <button key={d} className={`day${d === date ? " on" : ""}`} onClick={() => setDate(d)}>
@@ -182,18 +195,30 @@ function SuggestSheet({ f, onClose }: { f: HomeFacts; onClose: () => void }) {
           </Chip>
         ))}
       </div>
+      <span className="small muted">
+        {locked
+          ? "This meal can't be changed now."
+          : approver
+            ? asked
+              ? `You asked ${approver} for ${askWords(asked)}. ${joins ? "Your dish is added to that request." : "Your new request replaces that one."}`
+              : `${approver} approved this meal, so your dish goes to ${approver} to OK.`
+            : row?.dishes.length
+              ? `Planned: ${row.dishes.map((x) => x.name).join(", ")}. Your dish is added to it.`
+              : "Nothing planned for this meal yet."}
+      </span>
       <input className="input search" placeholder="Search dishes" value={q} onChange={(e) => setQ(e.target.value)} />
-      <span className="small muted">Tap a dish to suggest it for {dayLabel(date, today)} {meal}.</span>
       <ErrorNote error={error} />
       <div className="stack">
+        {q.trim() && !shown.length && <p className="muted small">Nothing matches "{q.trim()}". Try another word.</p>}
         {shown.map((d) => (
-          <button key={d.key} className="dish" disabled={busy} onClick={() => suggest(d)}>
+          <button key={d.key} className="dish" disabled={busy || locked || has(d)} onClick={() => add(d)}>
             <Plate name={d.name} id={d.dish_id} ings={d.ingredients.map((i) => i.item_id ?? i.name)} size={60} />
             <span className="grow stack tight">
               <span className="name">
                 {d.name}
                 {d.own && <span className="small muted"> · yours</span>}
               </span>
+              {has(d) && <span className="ings">Already in this meal</span>}
               {isNotAgain(f, d) && <span className="ings">Someone said “not again” lately</span>}
             </span>
           </button>
@@ -206,26 +231,38 @@ function SuggestSheet({ f, onClose }: { f: HomeFacts; onClose: () => void }) {
 const NOTE_WORDS: Record<NoteKind, string> = { out: "I'm out", guest: "Guests", late: "Late, keep my food" };
 
 /** Out tonight, a guest, or late. They change how many eat, and the cook sees the number. */
-export function KitchenNotes({ f, initialDate }: { f: HomeFacts; initialDate?: string }) {
+/** onAway: the several-days form is showing (it has its own button, so the sheet hides "Done"). onSaved: a trip was marked. */
+export function KitchenNotes({ f, initialDate, onAway, onSaved }: { f: HomeFacts; initialDate?: string; onAway?: (on: boolean) => void; onSaved?: () => void }) {
   const { run, error, busy } = useRun();
+  const [away, setAwayOn] = useState(false);
+  const setAway = (on: boolean) => {
+    setAwayOn(on);
+    onAway?.(on);
+  };
   const now = new Date();
   const today = ist(now).date;
   const meals: Meal[] = f.schedule?.meals.length ? f.schedule.meals : ["lunch", "dinner"];
-  // The days the plan reaches (today and ten ahead), on days the cook comes: the same days Week shows.
-  const all = Array.from({ length: 11 }, (_, i) => addDays(today, i));
-  const cookDays = all.filter((d) => !f.schedule || isCookDay(d, f.schedule));
-  const days = cookDays.length ? cookDays : all;
-  const [date, setDate] = useState(initialDate && days.includes(initialDate) ? initialDate : days[0]!);
+  const days = Array.from({ length: 11 }, (_, i) => addDays(today, i)); // as far ahead as Week shows
+  const [date, setDate] = useState(initialDate && initialDate >= today ? initialDate : today);
   const [meal, setMeal] = useState<Meal>(meals[meals.length - 1]!);
+  // The day this was opened for can be past the edge of the row.
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    strip.current?.querySelector(".on")?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, []);
   const notes = (f.notes ?? []).filter((n) => n.date === date && n.meal === meal);
   const mine = (k: NoteKind) => notes.find((n) => n.kind === k && n.member_id === f.me?.id);
   const guests = mine("guest")?.count ?? 0;
   const row = f.meals.find((m) => m.date === date && m.meal === meal);
   const people = row?.people ?? Math.max(1, f.household.eaters - notes.filter((n) => n.kind === "out").length + notes.filter((n) => n.kind === "guest").reduce((s, n) => s + n.count, 0));
   const set = (kind: NoteKind, count: number) => run("set_meal_note", { p_household: f.household.id, p_date: date, p_meal: meal, p_kind: kind, p_count: count });
+  if (away) return <AwayForm f={f} from={date} onBack={() => setAway(false)} onSaved={() => (onSaved ? onSaved() : setAway(false))} />;
   return (
     <div className="card">
-      <div className="days" style={{ flexShrink: 0 }}>
+      <button className="link" style={{ textAlign: "left" }} onClick={() => setAway(true)}>
+        Away for a few days? Mark them all at once ›
+      </button>
+      <div className="days" ref={strip} style={{ flexShrink: 0 }}>
         {days.map((d) => (
           <button key={d} className={`day${d === date ? " on" : ""}`} onClick={() => setDate(d)}>
             <div className="d">{d === today ? "Today" : shortDay(d)}</div>
@@ -262,5 +299,127 @@ export function KitchenNotes({ f, initialDate }: { f: HomeFacts; initialDate?: s
       </span>
       <ErrorNote error={error} />
     </div>
+  );
+}
+
+const fullDay = (d: string) => new Date(`${d}T12:00:00+05:30`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+
+const shortDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+
+/** Away for a few days: who, the first day away, and the day they are back. One tap marks every
+ *  meal in between, so nobody takes a name off day after day. */
+function AwayForm({ f, from: first, onBack, onSaved }: { f: HomeFacts; from: string; onBack: () => void; onSaved: () => void }) {
+  const { run, error, busy } = useRun();
+  const today = ist(new Date()).date;
+  const members = f.members ?? [];
+  const [who, setWho] = useState<string | null>(f.me?.id ?? members[0]?.id ?? null);
+  const [from, setFrom] = useState(first >= today ? first : today);
+  const [back, setBack] = useState(addDays(first >= today ? first : today, 2));
+  const fromDays = Array.from({ length: 11 }, (_, i) => addDays(today, i));
+  const backDays = Array.from({ length: 14 }, (_, i) => addDays(from, i + 1));
+  const person = members.find((m) => m.id === who);
+  const nights = Math.round((Date.parse(back) - Date.parse(from)) / 86_400_000);
+  const name = person ? (person.id === f.me?.id ? "You" : capital(person.name)) : "";
+  const meals: Meal[] = f.schedule?.meals.length ? f.schedule.meals : ["lunch", "dinner"];
+  const save = async () => {
+    if (!person) return;
+    const said = `${name} ${name === "You" ? "are" : "is"} marked away till ${fullDay(addDays(back, -1))}`;
+    if (await run("set_member_away", { p_household: f.household.id, p_member: person.id, p_from: from, p_back: back })) {
+      flash(said);
+      onSaved();
+    }
+  };
+  return (
+    <div className="card">
+      <button className="link" style={{ textAlign: "left" }} onClick={onBack}>
+        ‹ Just one meal
+      </button>
+      <span className="label">Who is away?</span>
+      <div className="chips">
+        {members.map((m) => (
+          <Chip key={m.id} on={m.id === who} onClick={() => setWho(m.id)}>
+            {m.id === f.me?.id ? "Me" : capital(m.name)}
+          </Chip>
+        ))}
+      </div>
+      <span className="label">First day away</span>
+      <div className="days" role="group" aria-label="First day away">
+        {fromDays.map((d) => (
+          <button
+            key={d}
+            className={`day${d === from ? " on" : ""}`}
+            aria-pressed={d === from}
+            onClick={() => {
+              setFrom(d);
+              if (back <= d || back > addDays(d, 14)) setBack(addDays(d, 2));
+            }}
+          >
+            <div className="d">{d === today ? "Today" : shortDay(d)}</div>
+            <div className="n">{Number(d.slice(8))}</div>
+          </button>
+        ))}
+      </div>
+      <span className="label">Back on</span>
+      <div className="days" role="group" aria-label="Back on">
+        {backDays.map((d) => (
+          <button key={d} className={`day${d === back ? " on" : ""}`} aria-pressed={d === back} onClick={() => setBack(d)}>
+            <div className="d">{shortDay(d)}</div>
+            <div className="n">{Number(d.slice(8))}</div>
+          </button>
+        ))}
+      </div>
+      {person && (
+        <span className="line">
+          {name} {name === "You" ? "are" : "is"} out of {meals.join(" and ")} for {nights} day{nights === 1 ? "" : "s"}, {fullDay(from)} to {fullDay(addDays(back, -1))}, and back for {meals[0]} on {fullDay(back)}.{" "}
+          {capital(cookOf(f))} only sees how many to cook for.
+        </span>
+      )}
+      <ErrorNote error={error} />
+      <button className="btn" disabled={busy || !person} onClick={save}>
+        Mark away
+      </button>
+    </div>
+  );
+}
+
+/** On a day inside someone's stretch: "Rohan is away till Sunday". A tap offers to bring them back. */
+export function AwayLines({ f, date }: { f: HomeFacts; date: string }) {
+  const { run, error, busy } = useRun();
+  const today = ist(new Date()).date;
+  const [open, setOpen] = useState<Away | null>(null);
+  const here = awayOn(f, today, date);
+  if (!here.length) return null;
+  const words = (a: Away) => awayWords(a, f.me?.id, today, dayName, shortDate);
+  const end = async (a: Away) => {
+    // This trip only, from today on: they eat at home again. A later trip stays as it is.
+    const mine = a.member_id === f.me?.id;
+    if (await run("end_member_away", { p_household: f.household.id, p_trip: a.id })) {
+      flash(`${mine ? "You are" : `${capital(a.name)} is`} back in every meal`);
+      setOpen(null);
+    }
+  };
+  return (
+    <>
+      {here.map((a) => (
+        <button key={a.id} className="link" style={{ textAlign: "left" }} onClick={() => setOpen(a)}>
+          {words(a)} ›
+        </button>
+      ))}
+      {open && (
+        <Sheet onClose={() => setOpen(null)}>
+          <h3>{words(open)}</h3>
+          <span className="small muted">
+            Away from {fullDay(open.from)} to {fullDay(open.until)}, back on {fullDay(open.back)}. To bring them back for just one meal, tap them in on that meal's Pick or Change.
+          </span>
+          <ErrorNote error={error} />
+          <button className="btn" disabled={busy} onClick={() => end(open)}>
+            {open.from > today ? "Not going after all" : "Back now"}
+          </button>
+          <button className="btn secondary" onClick={() => setOpen(null)}>
+            Keep as it is
+          </button>
+        </Sheet>
+      )}
+    </>
   );
 }

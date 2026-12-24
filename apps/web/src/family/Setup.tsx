@@ -8,19 +8,17 @@ import "./start.css";
 import { rpc, useCatalog, useFacts, useRefreshFacts } from "../lib/data";
 import { clock, fitsDiet, pronouns, type CookGender, type HomeDiet, type HomeFacts, type Meal, type Weekday } from "../lib/engines";
 import { SORTED_WHATSAPP, shortHomeName } from "./Tour";
+import { goBack } from "../lib/back";
 import { useSession } from "../lib/session";
 import { dishMatches } from "./Pick";
 import { friendlyError } from "../lib/supabase";
-import { CookSees, CookVisit, DishesPlan, SetupStory, WhyTwoDays, storySeen } from "./Story";
+import { CookSees, CookVisit, DishesPlan, WhyTwoDays } from "./Story";
 
 export function Setup() {
   const { step } = useParams();
   const { householdId } = useSession();
   const facts = useFacts(householdId);
-  const [story, setStory] = useState(() => !storySeen());
   if (!facts.data) return null;
-  // The story comes once, before the first step, for the person setting the home up.
-  if (story && (!step || step === "1") && facts.data.household.setup_step <= 1) return <SetupStory onDone={() => setStory(false)} />;
   if (step === "taste") return <StepTaste facts={facts.data} />;
   if (step === "dishes") return <StepDishes facts={facts.data} />;
   if (step === "link") return <StepLink facts={facts.data} />;
@@ -51,6 +49,8 @@ function StepHome({ facts }: { facts: HomeFacts }) {
   const [error, setError] = useState<string | null>(null);
   const [startOver, setStartOver] = useState(false);
   const { signOut } = useSession();
+  // Once the home is made, starting again would lock its owner out of it.
+  const made = facts.household.setup_step >= 3;
   async function goBackToStart() {
     setBusy(true);
     setError(null);
@@ -79,11 +79,13 @@ function StepHome({ facts }: { facts: HomeFacts }) {
   return (
     <div className="page no-nav start setup">
       <div className="top">
-        <button className="back" aria-label="Back" onClick={() => setStartOver(true)}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M14.5 5.5 8 12l6.5 6.5" />
-          </svg>
-        </button>
+        {!made && (
+          <button className="back" aria-label="Back" onClick={() => setStartOver(true)}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M14.5 5.5 8 12l6.5 6.5" />
+            </svg>
+          </button>
+        )}
       </div>
       <div className="start-head">
         <Progress step={1} />
@@ -303,7 +305,7 @@ function StepCook({ facts }: { facts: HomeFacts }) {
         <h1 className="hl-big mid">Your cook</h1>
         <p className="hl-sub">Your cook uses WhatsApp. Nothing to install.</p>
       </div>
-      <CookForm facts={facts} submitLabel="Next" why onDone={() => nav("/setup/link", { replace: true })} />
+      <CookForm facts={facts} submitLabel="Next" why onDone={() => nav("/setup/link")} />
     </div>
   );
 }
@@ -378,13 +380,35 @@ const DIET_DISH: Record<HomeDiet, [string, string]> = { veg: ["Palak paneer", "p
 const DIET_INGS: Record<HomeDiet, string[]> = { veg: ["spinach", "paneer"], jain: ["toor_dal", "ghee"], egg: ["egg", "onion"], nonveg: ["chicken", "rice"] };
 const DIET_SUB: Record<HomeDiet, string> = { veg: "No egg, meat or fish", jain: "No roots, onion or garlic", egg: "Veg, and eggs too", nonveg: "Chicken, mutton, fish" };
 
+/** Dishes ticked on step 3 but not saved yet, so going back a step or a reload doesn't lose them. */
+const PICKS_KEY = "sorted-setup-picks";
+function draftPicks(home: string): string[] | null {
+  try {
+    const d = JSON.parse(sessionStorage.getItem(PICKS_KEY) ?? "null") as { home: string; ids: string[] } | null;
+    return d?.home === home ? d.ids : null;
+  } catch {
+    return null;
+  }
+}
+function keepPicks(draft: { home: string; ids: string[] } | null) {
+  try {
+    if (draft) sessionStorage.setItem(PICKS_KEY, JSON.stringify(draft));
+    else sessionStorage.removeItem(PICKS_KEY);
+  } catch {
+    // storage turned off: the ticks just don't survive leaving the step
+  }
+}
+
 /** Step 3: the 3 to 5 dishes the cook makes often. Sorted suggests from these first. */
 function StepDishes({ facts }: { facts: HomeFacts }) {
   const nav = useNavigate();
   const edit = useLocation().search.includes("edit");
   const refresh = useRefreshFacts();
   const catalog = useCatalog();
-  const [picked, setPicked] = useState<string[]>(facts.household.regulars ?? []);
+  // Until the first tap, the saved dishes show, and they follow the facts: the phone's own copy of
+  // those can be a moment old when the page opens.
+  const [ticked, setTicked] = useState<string[] | null>(() => (edit ? null : draftPicks(facts.household.id)));
+  const picked = ticked ?? facts.household.regulars ?? [];
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -403,7 +427,9 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
   const [full, setFull] = useState(false);
   const toggle = (id: string) => {
     setFull(!picked.includes(id) && picked.length >= 5);
-    setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length >= 5 ? p : [...p, id]));
+    const ids = picked.includes(id) ? picked.filter((x) => x !== id) : picked.length >= 5 ? picked : [...picked, id];
+    setTicked(ids);
+    if (!edit) keepPicks({ home: facts.household.id, ids });
   };
   async function save() {
     setBusy(true);
@@ -411,7 +437,10 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
     try {
       await rpc("set_home_taste", { p_household: facts.household.id, p_diet: home.diet, p_no_onion_garlic: home.no_onion_garlic, p_regulars: picked });
       await refresh();
-      nav(edit ? "/settings" : "/setup/2");
+      keepPicks(null);
+      // Profile is two steps back: taste, then dishes.
+      if (edit) goBack(nav, "/settings", 2);
+      else nav("/setup/2");
     } catch (e) {
       setError(friendlyError(e));
     } finally {
@@ -427,6 +456,9 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
         <p className="hl-sub">Pick 3 to 5. Sorted suggests these, and sometimes something new.</p>
       </div>
       <input className="input search" type="search" placeholder="Search dishes (rajma, paneer, chawal…)" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search dishes" />
+      {/* Above the list, so it is seen, and there from the start at one height, so a tap never moves the
+          tiles. A search puts its results here instead. */}
+      {!edit && !search.trim() && <DishesPlan names={picked.map((id) => dishes.find((d) => d.dish_id === id)?.name ?? "").filter(Boolean)} />}
       {search && !shown.length && <p className="small muted">No dish matches "{search}". Try another word, like paneer or aloo.</p>}
       <div className="plate-pick three">
         {shown.map((d) => {
@@ -442,7 +474,6 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
           );
         })}
       </div>
-      {!edit && picked.length > 0 && <DishesPlan names={picked.map((id) => dishes.find((d) => d.dish_id === id)?.name ?? "").filter(Boolean)} />}
       <ErrorNote error={error} />
       <Dock>
         <button className="btn" disabled={busy || picked.length < 3} onClick={save}>
@@ -483,7 +514,7 @@ function StepLink({ facts }: { facts: HomeFacts }) {
           </a>
         )}
         <button className={text ? "btn ghost" : "btn"} onClick={done}>
-          {text ? "Send link later" : "Continue"}
+          Send link later
         </button>
       </Dock>
     </div>

@@ -34,7 +34,7 @@ export function Kitchen() {
   const sorted = lines.filter((l) => l.status === "have").length;
   return (
     <div className="page shop-page">
-      <Top back right={<ListCircle count={toBuy.length || undefined} />} />
+      <Top back="/settings" right={<ListCircle count={toBuy.length || undefined} />} />
       <header className="shop-head">
         <h1 className="hl-big">What's in stock?</h1>
         <p className="hl-sub">

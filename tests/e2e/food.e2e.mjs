@@ -31,11 +31,11 @@ const shot = async (name, full = true) => {
 const click = (text) => page.getByRole("button", { name: text, exact: false }).first().click();
 
 await page.goto(APP);
+await page.getByRole("button", { name: "Skip" }).click(); // the opening story
 await page.getByText("Set up my home").click();
 await page.fill("#home", "Iyer ghar");
 await page.fill("#name", "Meera");
 await click("Continue");
-await click("Skip"); // the story
 await page.getByText("Who eats at home?").waitFor();
 await click("Next");
 await page.getByText("How does your home eat?").waitFor();
@@ -132,26 +132,14 @@ await page.waitForTimeout(500);
 ok(await page.getByText(/^was /i).isVisible(), "leaving something out shows the new plate against the old");
 await shot("dish-changed");
 
-await page.goto(`${APP}/eat`);
-await page.getByText("Calories a day, per person").waitFor();
-await shot("what-we-ate");
 
 await page.goto(`${APP}/money`);
-await page.getByText("Food this week").waitFor();
+await page.getByText("Cost of meals cooked this week").waitFor();
 await shot("money-food-week");
 
 await page.goto(`${APP}/`);
-await page.getByText("This week at a glance").waitFor();
-await page.getByText(/kcal a day, goal/).waitFor();
-ok(await page.getByText(/of ₹3,000 budget/).isVisible(), "Today shows food spend against the budget");
-// (Calories a plate on Today were taken off on 21 Dec, in #48; the dish screen still shows them.)
+await page.locator(".next-meal").waitFor();
 await shot("today");
-await page.getByText("This week at a glance").scrollIntoViewIfNeeded();
-await page.evaluate(() => window.scrollBy(0, -20));
-await shot("today-glance", false);
-await page.goto(`${APP}/eat`);
-await page.getByText("How Sorted works this out").scrollIntoViewIfNeeded();
-await shot("what-we-ate-how");
 
 await browser.close();
 await db.end();

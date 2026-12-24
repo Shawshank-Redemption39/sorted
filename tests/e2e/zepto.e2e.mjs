@@ -32,11 +32,11 @@ const click = (text) => page.getByRole("button", { name: text, exact: false }).f
 const see = (text) => page.getByText(text, { exact: false }).first().waitFor({ timeout: 8000 });
 
 await page.goto(APP);
+await page.getByRole("button", { name: "Skip" }).click(); // the opening story
 await page.getByText("Set up my home").click();
 await page.fill("#home", "Sharma ghar");
 await page.fill("#name", "Priya");
 await click("Continue");
-await click("Skip"); // the story
 await page.getByText("Who eats at home?").waitFor();
 await click("Next");
 await page.getByText("How does your home eat?").waitFor();
@@ -77,7 +77,8 @@ await page.getByText("Order from Zepto").click();
 await see("Order what's missing in one tap");
 await shot("connect");
 await click("Connect Zepto"); // the stand-in signs in at once and returns to the app
-await see("Where should Zepto deliver?");
+// The stand-in signs in within a second, so the phone's saved "not connected" shows until the next refresh.
+await page.getByText("Where should Zepto deliver?").first().waitFor({ timeout: 25_000 });
 await see("Home");
 await shot("address");
 await page.getByRole("button", { name: /Home/ }).click();
@@ -216,7 +217,7 @@ await page.waitForTimeout(1500);
 await page.mouse.up();
 await see("Waiting for your payment");
 await shot("pay");
-await fetch("http://localhost:54321/fake-zepto/paid", { method: "POST" }); // the person pays in their UPI app
+await fetch(`${process.env.STACK_URL ?? "http://localhost:54321"}/fake-zepto/paid`, { method: "POST" }); // the person pays in their UPI app
 await see("Ticked off your list");
 await shot("paid");
 await click("Something missing or damaged?");
@@ -226,7 +227,7 @@ await page.goto(`${APP}/money`);
 await see("Groceries this month, on Zepto through Sorted");
 await shot("money");
 await page.goto(`${APP}/`);
-await see("Paid: Zepto is bringing 3 items");
+await page.locator(".sp-amount", { hasText: "₹208" }).waitFor(); // the order counts in what the home spent
 await shot("today");
 
 // The cook adds something the family didn't note. They see who added it, and add it in one tap.

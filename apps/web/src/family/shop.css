@@ -251,3 +251,16 @@ button.zp-thumb.tap::after { right: -2px; bottom: -2px; }
 .zp-purple .zfloat .zp-link, .zp-purple > .zp > .zp-banner .zp-link { color: var(--zp); }
 .dock .dock-hint { text-align: center; max-width: 40ch; }
 .pay-hero .s + .s { margin-top: 6px; }
+
+/* Connecting Zepto: the same steps and words as before, on the purple page. */
+.zp-purple .zp-card .zp-bullet { color: var(--ink); }
+.zp-purple .zp-card .zp-bullet .dot { background: var(--zp-light); color: var(--zp); }
+.zp-purple .zp-guide-card { background: #fff; color: var(--ink); box-shadow: 0 16px 34px -16px rgba(10, 0, 25, 0.55); }
+.zp-guide .zp-btn { background: #fff; color: var(--zp); }
+.zp-guide-x { color: var(--ink); }
+.page.money-page:has(.dock) { padding-bottom: calc(196px + env(safe-area-inset-bottom)); }
+/* The bag floats beside the headline, so "Connect Zepto" is in view without scrolling. */
+.zc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.zc-head .zp-h2 { flex: 1; min-width: 0; }
+.zc-head .zhero { flex: none; margin: 0; padding: 0; }
+.zc-head .zp-h2 { font-size: 27px; }

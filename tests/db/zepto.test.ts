@@ -265,6 +265,31 @@ describe("the cart", () => {
     await db.query("delete from public.shopping_items where id = $1", [row.id]);
   });
 
+  it("a bought item leaves the list even under a different Zepto name (Lady Finger = Okra)", async () => {
+    // Okra is on the list; the family searched "lady finger" and added that, so the cart line
+    // is named "Lady Finger" with no catalog item id and no link to the Okra row.
+    await as(db, priya, `select public.add_to_list($1, '[{"item_id":"okra"}]')`, [sharma]);
+    const row = (await db.query("select id from public.shopping_items where household_id = $1 and item_id = 'okra' and bought_at is null and removed_at is null", [sharma])).rows[0];
+    const homeRow = async () => ((await as(db, priya, "select public.home_facts($1) as f", [sharma]))[0].f.list as any[]).find((r) => r.id === row.id);
+    expect((await homeRow()).in_cart).toBe(false); // nothing covers it yet
+    await db.query(
+      `insert into public.zepto_cart_lines (household_id, list_row, item_id, wanted, variant_id, store_product_id, product_name, price_paise, added_by)
+       values ($1, null, null, 'Lady Finger', 'v-lf-250', 'sp-lf', 'Fresh Lady Finger (Bhindi) 250 g', 2300, 'Priya')`,
+      [sharma],
+    );
+    // The okra row is covered through the catalog's "lady finger" name, so it leaves the "still to buy" box.
+    expect((await homeRow()).in_cart).toBe(true);
+    // And paying an order that holds that line ticks okra off the list.
+    const order = (await db.query("insert into public.zepto_orders (household_id, zepto_order_id, total_paise, placed_by, placed_by_name, status) values ($1, 'o-lf', 2300, $2, 'Priya', 'awaiting_payment') returning id", [sharma, (priyaM as any).id])).rows[0];
+    await db.query("update public.zepto_cart_lines set order_id = $2 where household_id = $1 and variant_id = 'v-lf-250'", [sharma, order.id]);
+    await as(db, service, "select public.zepto_srv_order_status($1, 'paid', 'Order placed')", [order.id]);
+    expect((await db.query("select bought_at from public.shopping_items where id = $1", [row.id])).rows[0].bought_at).not.toBeNull();
+    // Clean up fully.
+    await db.query("delete from public.zepto_cart_lines where household_id = $1 and variant_id = 'v-lf-250'", [sharma]);
+    await db.query("delete from public.zepto_orders where id = $1", [order.id]);
+    await db.query("delete from public.shopping_items where id = $1", [row.id]);
+  });
+
   it("another home can neither see nor change this cart", async () => {
     expect(await refused(db, anil, "select public.zepto_facts($1)", [sharma])).toBeTruthy();
     expect(await as(db, anil, "select * from public.zepto_cart_lines")).toEqual([]);

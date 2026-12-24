@@ -11,9 +11,11 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import QRCode from "qrcode";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ConfirmSheet, ErrorNote, Sheet, Spinner, Stepper, flash, useToast } from "../components/ui";
+import { flash } from "../components/Flash";
+import { ConfirmSheet, ErrorNote, Sheet, Spinner, Stepper, useToast } from "../components/ui";
 import { rpc, useFacts, useRefreshFacts } from "../lib/data";
 import { cartTotalPaise, dayLabel, ist, kindOf, kindsFor, paiseText, parsePack, QUOTE_MINUTES, type HomeFacts, type Ranked, type ZeptoFacts, type ZeptoLine, type ZeptoOrderFacts, type ZeptoQuoteFacts } from "../lib/engines";
+import { goBack, useBackCloses } from "../lib/back";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
 import { useRefreshZepto, useZepto, zeptoTap } from "../lib/zepto";
@@ -165,11 +167,15 @@ export function Zepto() {
   const z = zq.data;
   const [view, setView] = useState<View>({ at: "cart" });
   const [orderMore, setOrderMore] = useState(false);
+  const home = () => goBack(nav, "/");
+  const cart = () => setView({ at: "cart" });
+  // Swap, the bill and the address open inside this page: the phone's back returns to the cart.
+  useBackCloses(cart, view.at !== "cart" && Boolean(z?.lines.length || view.at === "address"));
   if (!f || !z)
     return (
       <div className="page zp-purple">
         <div className="zp">
-          <ZTop onBack={() => nav("/groceries")} label="Back to Groceries" />
+          <ZTop onBack={home} label="Back" />
           <Hero label="Zepto" />
           {zq.error ? (
             <>
@@ -178,8 +184,8 @@ export function Zepto() {
                 <button className="btn white" onClick={() => void zq.refetch()}>
                   Try again
                 </button>
-                <button className="btn ghost" onClick={() => nav("/groceries")}>
-                  Back to Groceries
+                <button className="btn ghost" onClick={home}>
+                  Back
                 </button>
               </Dock>
             </>
@@ -191,11 +197,9 @@ export function Zepto() {
     );
   const waiting = z.order?.status === "awaiting_payment" ? z.order : null;
   const paid = z.order?.status === "paid" && Date.now() - Date.parse(z.order.paid_at ?? z.order.created_at) < RECENT ? z.order : null;
-  const home = () => nav("/groceries");
-  const cart = () => setView({ at: "cart" });
   let body: ReactNode;
   if (!z.connected || z.needs_signin) body = <Connect f={f} z={z} failed={signin === "failed"} onBack={home} onDone={() => setParams({}, { replace: true })} />;
-  else if (!z.has_address || view.at === "address") body = <Address f={f} first={!z.has_address} current={z.address_label} onBack={z.has_address ? cart : home} onClose={cart} />;
+  else if (!z.has_address || view.at === "address") body = <Address f={f} first={!z.has_address} onBack={z.has_address ? cart : home} onClose={cart} />;
   // An unpaid order takes the screen only when the cart is empty or the person asked for it:
   // "View cart" with new things in the cart must open the cart.
   else if (waiting && (!z.lines.length || params.get("order") === "waiting")) body = <PayNow f={f} order={waiting} onBack={z.lines.length ? () => setParams({}, { replace: true }) : home} />;
@@ -245,21 +249,126 @@ export function signInLink(url: string, nav: { userAgent: string; standalone?: b
   return { href: url, outside: false, browser: "your browser" };
 }
 
+// ---------- The guide ----------
+// A 25-second film of the whole connect, as it looks on an iPhone. It opens by itself the first
+// time someone not yet connected lands here; after that it is a small card they can tap. The
+// film loads only when it is opened, so this screen stays as light as before.
+const GUIDE_SEEN = "sorted-zepto-guide-seen";
+const GUIDE_COPY_AT = 12.4; // where "copy the address" starts
+const guideFile = (name: string) => `${import.meta.env.BASE_URL}${name}`;
+function seenGuide(): boolean {
+  try {
+    return localStorage.getItem(GUIDE_SEEN) === "1";
+  } catch {
+    return true; // a phone that can't remember never gets the popup twice
+  }
+}
+
+function GuideFilm({ from, onClose, action }: { from: number; onClose: () => void; action?: ReactNode }) {
+  return (
+    <div className="zp-guide" role="dialog" aria-label="How connecting Zepto works" onClick={onClose}>
+      <button className="zp-guide-x" aria-label="Close" onClick={onClose}>
+        ✕
+      </button>
+      <video
+        src={guideFile("zepto-guide.mp4")}
+        poster={guideFile("zepto-guide.jpg")}
+        autoPlay
+        muted
+        playsInline
+        controls
+        onClick={(e) => e.stopPropagation()}
+        onLoadedMetadata={(e) => {
+          if (from > 0) e.currentTarget.currentTime = from;
+        }}
+      />
+      <div onClick={(e) => e.stopPropagation()} style={{ width: "100%" }}>
+        {action ?? (
+          <button className="zp-btn" onClick={onClose}>
+            Got it
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function GuideCard({ onOpen }: { onOpen: () => void }) {
+  return (
+    <button className="zp-guide-card" onClick={onOpen}>
+      <span className="thumb" style={{ backgroundImage: `url(${guideFile("zepto-guide.jpg")})` }}>
+        <span className="play">▶</span>
+      </span>
+      <span>
+        <strong>See how it works</strong>
+        <span className="zp-sub">25 seconds. It looks tricky, but it's a few simple taps.</span>
+      </span>
+    </button>
+  );
+}
+
+// ---------- A sign-in left halfway ----------
+// The phone may reload Sorted while the person is on Zepto's page. The step they were on is kept, so they
+// come back to it: starting again would cancel the sign-in whose address they have just copied. The server
+// takes an address for 10 minutes, so it is kept no longer than that.
+const SIGNIN = "sorted-zepto-signin";
+const SIGNIN_MS = 10 * 60_000;
+type SignInStep = { household: string; url: string; opened: boolean; at: number };
+function keptSignIn(household: string): SignInStep | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(SIGNIN) ?? "null") as SignInStep | null;
+    return s && s.household === household && Date.now() - s.at < SIGNIN_MS ? s : null;
+  } catch {
+    return null;
+  }
+}
+function keepSignIn(s: SignInStep | null) {
+  try {
+    if (s) localStorage.setItem(SIGNIN, JSON.stringify(s));
+    else localStorage.removeItem(SIGNIN);
+  } catch {
+    /* a phone that can't remember starts again after a reload */
+  }
+}
+
 export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: ZeptoFacts; failed: boolean; onBack: () => void; onDone: () => void }) {
   const { tap, busy, error } = useTap(f.household.id);
-  const [paste, setPaste] = useState<string | null>(null); // Zepto's sign-in page, when the address has to be pasted back
+  // The sign-in under way, when the address has to be pasted back: Zepto's page, and whether they have
+  // tapped through to it. Every change is kept on the phone too.
+  const [signIn, setSignInNow] = useState<SignInStep | null>(() => keptSignIn(f.household.id));
+  const setSignIn = (s: SignInStep | null) => {
+    keepSignIn(s);
+    setSignInNow(s);
+  };
   const [pasted, setPasted] = useState("");
-  const [opened, setOpened] = useState(false); // they have tapped through to Zepto's page
   const [pasteHelp, setPasteHelp] = useState(false);
+  // The guide: null is closed, a number is the second it plays from. First visit: it opens by itself.
+  const [guide, setGuide] = useState<number | null>(() => (seenGuide() || z.needs_signin || signIn ? null : 0));
+  // This sign-in can't be finished any more (too old, or already used): back to the Connect button the words name.
+  useEffect(() => {
+    if (error?.includes("Tap Connect Zepto")) setSignIn(null);
+  }, [error]);
+  const closeGuide = () => {
+    try {
+      localStorage.setItem(GUIDE_SEEN, "1");
+    } catch {
+      /* it just opens again next time */
+    }
+    setGuide(null);
+  };
   const start = async () => {
     const r = await tap<{ url: string; paste: boolean }>("start");
     if (!r) return;
     // The steps come first, on their own screen; Zepto opens when the person taps step 1, not by itself.
-    if (r.paste) setPaste(r.url);
+    if (r.paste) setSignIn({ household: f.household.id, url: r.url, opened: false, at: Date.now() });
     else location.href = r.url;
   };
+  const done = () => {
+    keepSignIn(null);
+    onDone();
+  };
   const finish = async () => {
-    if (await tap("finish", { url: pasted })) onDone();
+    if (await tap("finish", { url: pasted })) done();
   };
   const pasteNow = async () => {
     setPasteHelp(false);
@@ -271,19 +380,22 @@ export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: Zep
     }
     if (/[?&]code=/.test(text) && /[?&]state=/.test(text)) {
       setPasted(text);
-      if (await tap("finish", { url: text })) onDone();
+      if (await tap("finish", { url: text })) done();
     } else setPasteHelp(true);
   };
-  if (paste) {
-    const link = signInLink(paste);
+  if (signIn) {
+    const { opened } = signIn;
+    const link = signInLink(signIn.url);
     // One step on the screen at a time: first open Zepto, then paste. The paste box shows only when the
     // one-tap paste didn't work, so the screen never carries a box and two buttons nobody needs yet.
     return (
       <>
-        <ZTop title="Connect Zepto" onBack={() => (opened ? setOpened(false) : setPaste(null))} />
+        <ZTop title="Connect Zepto" onBack={() => setSignIn(opened ? { ...signIn, opened: false } : null)} />
         <p className="zp-sub" style={{ margin: "0 4px" }}>
           Step {opened ? 2 : 1} of 3
         </p>
+        {!opened && <GuideCard onOpen={() => setGuide(0)} />}
+        {guide !== null && <GuideFilm from={guide} onClose={closeGuide} />}
         {!opened ? (
           <div className="zp-step now">
             <span className="num">1</span>
@@ -292,7 +404,7 @@ export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: Zep
               <span className="zp-sub">
                 {link.outside ? `Zepto's own page opens in ${link.browser}, outside Sorted.` : "Zepto's own page opens in a new tab."} Enter your phone number and the OTP.
               </span>
-              <a className="zp-btn" href={link.href} {...(link.outside ? {} : { target: "_blank", rel: "noopener noreferrer" })} onClick={() => setOpened(true)}>
+              <a className="zp-btn" href={link.href} {...(link.outside ? {} : { target: "_blank", rel: "noopener noreferrer" })} onClick={() => setSignIn({ ...signIn, opened: true })}>
                 Open Zepto sign-in
               </a>
             </div>
@@ -303,6 +415,9 @@ export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: Zep
             <div className="body">
               <strong>Copy the page address, then paste it here</strong>
               <span className="zp-sub">After the OTP, Zepto ends on a page that says it can't load. That's expected. Copy that page's address from the top of the browser, come back, and tap below.</span>
+              <button className="zp-link" style={{ background: "none", border: 0, padding: 0, font: "inherit", cursor: "pointer", textAlign: "left" }} onClick={() => setGuide(GUIDE_COPY_AT)}>
+                ▶ Watch how (10 seconds)
+              </button>
               <button className="zp-btn" disabled={busy !== null} onClick={pasteNow}>
                 {busy === "finish" ? "Connecting…" : "Paste and connect"}
               </button>
@@ -340,77 +455,80 @@ export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: Zep
   );
   return (
     <>
-      <ZTop onBack={onBack} label="Not now, back to my list" />
-      <div className="zhero">
-        <ZeptoBag size={132} />
-        <h1 className="hl-big">{z.needs_signin ? "Sign in to Zepto again" : "Order what's missing in one tap"}</h1>
-        <p className="s">{z.needs_signin ? "Your Zepto sign-in ran out. Sign in once more to keep ordering." : "Zepto usually arrives in minutes."}</p>
+      <div className="zc-head">
+        <h2 className="zp-h2">
+          {z.needs_signin ? "Zepto needs you to sign in again" : "Order what's missing in one tap"}
+        </h2>
+        <div className="zhero">
+          <ZeptoBag size={92} />
+        </div>
       </div>
       {failed && <div className="error">Zepto's sign-in didn't finish. Try once more.</div>}
-      <div className="zp-points">
+      <GuideCard onOpen={() => setGuide(0)} />
+      {guide !== null && (
+        <GuideFilm
+          from={guide}
+          onClose={closeGuide}
+          action={
+            <button
+              className="zp-btn"
+              disabled={busy !== null}
+              onClick={() => {
+                closeGuide();
+                void start();
+              }}
+            >
+              Got it, {z.needs_signin ? "sign in to Zepto" : "connect Zepto"}
+            </button>
+          }
+        />
+      )}
+      <div className="zp-card pad" style={{ gap: 14 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <span className="zp-logo">z</span>
+          <span>
+            <strong style={{ fontSize: 17, fontWeight: 800 }}>Zepto</strong>
+            <br />
+            <span className="zp-sub">Usually arrives in minutes</span>
+          </span>
+        </div>
         {bullet("You sign in on Zepto's own page with your phone and OTP")}
         {bullet("Sorted builds the cart from what your menu is missing, in the packs you usually buy")}
         {bullet("You see Zepto's exact bill and pay yourself. Sorted never touches money")}
         {bullet("Disconnect any time, from the Zepto cart")}
       </div>
+      <button className="zp-btn" disabled={busy !== null} onClick={start}>
+        {busy ? "Opening Zepto…" : z.needs_signin ? "Sign in to Zepto again" : "Connect Zepto"}
+      </button>
+      <button className="zp-btn ghost" onClick={onBack}>
+        Later, I'll use the market
+      </button>
       <p className="zp-cap">Swiggy Instamart joins when Swiggy opens access</p>
       <ErrorNote error={error} />
-      <Dock>
-        <button className="btn white" disabled={busy !== null} onClick={start}>
-          {busy ? "Opening Zepto…" : z.needs_signin ? "Sign in to Zepto again" : "Connect Zepto"}
-        </button>
-        <button className="btn ghost" onClick={onBack}>
-          Not now, back to my list
-        </button>
-      </Dock>
     </>
   );
 }
 
-export function Address({ f, first, current, onBack, onClose }: { f: HomeFacts; first: boolean; current?: string | null; onBack: () => void; onClose: () => void }) {
+export function Address({ f, first, onBack, onClose }: { f: HomeFacts; first: boolean; onBack: () => void; onClose: () => void }) {
   const { tap, busy, error } = useTap(f.household.id);
   const [list, setList] = useState<{ id: string; label: string; line: string }[] | null>(null);
-  // One address is chosen (the one in use, else the first), and the button below says which: "Use Home".
-  const [sel, setSel] = useState<string | null>(null);
-  // A failed ask leaves the list unknown (null), so the card shows "Zepto didn't answer" with a retry.
-  const load = () => {
-    setList(null);
-    void tap<{ addresses: { id: string; label: string; line: string }[] }>("addresses").then((r) => setList(r ? r.addresses ?? [] : null));
-  };
   useEffect(() => {
-    load();
+    void tap<{ addresses: { id: string; label: string; line: string }[] }>("addresses").then((r) => setList(r?.addresses ?? []));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const chosen = list?.find((a) => a.id === sel) ?? list?.find((a) => a.label === current) ?? list?.[0] ?? null;
   return (
     <>
       <ZTop title="Where should Zepto deliver?" onBack={onBack} />
-      {first && <p className="zp-say"><b>Signed in.</b> One more step: pick the address Zepto should bring things to.</p>}
+      {first && <div className="zp-banner">Signed in. One more step: pick the address Zepto should bring things to.</div>}
       <div className="zp-card">
         <div className="zp-card-head">
           <span className="zp-lbl">Saved in your Zepto account</span>
           <span className="zp-tag">Zepto</span>
         </div>
         {list === null && !error && <div className="zp-row zp-sub">Asking Zepto for your saved addresses…</div>}
-        {error && list === null && (
-          <div className="zp-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 10 }}>
-            <span className="zp-sub">Zepto didn't answer.</span>
-            <button className="zp-btn" disabled={busy !== null} onClick={load}>
-              Ask Zepto again
-            </button>
-          </div>
-        )}
-        {list?.length === 0 && !error && (
-          <div className="zp-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 10 }}>
-            <span className="zp-sub">Zepto has no saved address for this number. Add your home address in the Zepto app, then come back and tap below.</span>
-            <button className="zp-btn" disabled={busy !== null} onClick={load}>
-              I've added it · check again
-            </button>
-          </div>
-        )}
+        {list?.length === 0 && !error && <div className="zp-row zp-sub">Zepto has no saved address for this number. Add your home address in the Zepto app, then come back.</div>}
         {list?.map((a) => (
-          <button key={a.id} className="zp-row" role="radio" aria-checked={chosen?.id === a.id} disabled={busy !== null} onClick={() => setSel(a.id)}>
-            <span className={`zp-radio${chosen?.id === a.id ? " on" : ""}`} aria-hidden="true" />
+          <button key={a.id} className="zp-row" disabled={busy !== null} onClick={async () => (await tap("set_address", { id: a.id })) && onClose()}>
             <span className="grow">
               <strong>{a.label}</strong>
               {a.line && (
@@ -425,13 +543,6 @@ export function Address({ f, first, current, onBack, onClose }: { f: HomeFacts; 
       </div>
       <p className="zp-cap">Prices and stock are for the Zepto store near the address you pick.</p>
       <ErrorNote error={error} />
-      {chosen && (
-        <Dock>
-          <button className="btn white" disabled={busy !== null} onClick={async () => (await tap("set_address", { id: chosen.id })) && onClose()}>
-            {busy === "set_address" ? "Saving…" : `Use ${chosen.label}`}
-          </button>
-        </Dock>
-      )}
     </>
   );
 }
@@ -1355,7 +1466,7 @@ export function ZeptoCard({ f }: { f: HomeFacts }) {
     line = open ? `${open} on your list. Sorted adds what tomorrow needs at 7 pm, or shop now in Groceries.` : "Search anything, see every pack and price, pay Zepto yourself.";
   }
   return (
-    <Link className={`kit-zepto${waiting ? " card float" : ""}`} to={waiting || z.lines.length || !z.connected || z.needs_signin ? "/zepto" : "/groceries"}>
+    <Link className={`kit-zepto${waiting ? " card float" : ""}`} to={waiting ? "/zepto?order=waiting" : z.lines.length || paid ? "/zepto" : "/groceries"}>
       <ZeptoBag size={40} float={false} />
       <span className="grow">
         <b>{title}</b>

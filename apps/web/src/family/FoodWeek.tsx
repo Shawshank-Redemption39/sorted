@@ -68,7 +68,7 @@ export function FoodWeek() {
         Food this week · {dm(start)} to {dm(end)}
       </div>
       <div className="card">
-        <span className="label">{done.rupees ? "Cooked so far" : planned.rupees ? "Nothing cooked yet · planned" : "Nothing cooked or planned yet"}</span>
+        <span className="label">{done.rupees ? "Cost of meals cooked this week · estimate" : planned.rupees ? "Nothing cooked yet · planned, estimate" : "Nothing cooked or planned yet"}</span>
         <div className="row" style={{ alignItems: "baseline", gap: 8 }}>
           <span className="amount">about {rupees(done.rupees || planned.rupees)}</span>
           {limit ? <span className="small muted">of {rupees(limit)}</span> : null}

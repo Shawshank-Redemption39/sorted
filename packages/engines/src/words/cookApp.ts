@@ -144,6 +144,17 @@ const WORDS = {
   made_more: ["Zyada", "ज़्यादा", "ಜಾಸ್ತಿ", "ఎక్కువ", "बढी", "जादा", "More"],
   send: ["Bhej do", "भेज दो", "ಕಳುಹಿಸಿ", "పంపండి", "पठाउनुहोस्", "भेज दीं", "Send"],
   family_told: ["Ghar walon ko bata diya", "घर वालों को बता दिया", "ಮನೆಯವರಿಗೆ ತಿಳಿಸಲಾಗಿದೆ", "ఇంటి వాళ్లకు చెప్పాం", "घरकालाई भनियो", "घर वाला के बता दिहल गइल", "The family has been told"],
+  // ---------- Each dish, by name ----------
+  dish_ok: ["Theek hai", "ठीक है", "ಸರಿ", "సరే", "ठीक छ", "ठीक बा", "Yes, clear"],
+  dish_not_clear: ["Samajh nahi aaya", "समझ नहीं आया", "ಅರ್ಥವಾಗಲಿಲ್ಲ", "అర్థం కాలేదు", "बुझिनँ", "समझ में ना आइल", "Not clear"],
+  dish_confirmed: ["Pakka", "पक्का", "ಖಚಿತ", "ఖరారు", "पक्का", "पक्का", "Confirmed"],
+  dish_made_with: ["Isme {items} lagta hai.", "इसमें {items} लगता है।", "ಇದಕ್ಕೆ {items} ಬೇಕು.", "దీనికి {items} కావాలి.", "यसमा {items} लाग्छ।", "एह में {items} लागेला।", "It is made with {items}."],
+  dish_video: ["Video dekho", "वीडियो देखो", "ವೀಡಿಯೊ ನೋಡಿ", "వీడియో చూడండి", "भिडियो हेर्नुहोस्", "वीडियो देखीं", "Watch a video"],
+  dish_told: ["Ghar walon ko bata diya", "घर वालों को बता दिया", "ಮನೆಯವರಿಗೆ ತಿಳಿಸಲಾಗಿದೆ", "ఇంటివారికి చెప్పాం", "घरकालाई भनियो", "घर वालन के बता दिहल गइल", "The family has been told"],
+  // ---------- She made another day's dish ----------
+  made_other: ["Kuch aur banaya", "कुछ और बनाया", "ಬೇರೆ ಏನೋ ಮಾಡಿದೆ", "వేరేది చేశాను", "अरू नै बनाएँ", "कुछ अउर बनवनी", "Made something else"],
+  made_other_ask: ["Aaj kya bana? Chuniye.", "आज क्या बना? चुनिए।", "ಇಂದು ಏನು ಮಾಡಿದ್ದು? ಆರಿಸಿ.", "ఈరోజు ఏం చేశారు? ఎంచుకోండి.", "आज के बन्यो? छान्नुहोस्।", "आज का बनल? चुनीं।", "What did you make today? Pick it."],
+  made_other_none: ["Inme se nahi", "इनमें से नहीं", "ಇವುಗಳಲ್ಲಿ ಇಲ್ಲ", "వీటిలో లేదు", "यीमध्ये होइन", "एह में से ना", "None of these"],
   thanks: ["Shukriya!", "शुक्रिया!", "ಧನ್ಯವಾದ!", "ధన్యవాదాలు!", "धन्यवाद!", "धन्यवाद!", "Thank you!"],
   need_to_buy: ["Kuch mangwana hai", "कुछ मँगवाना है", "ಏನೋ ತರಿಸಬೇಕು", "ఏదో తెప్పించాలి", "केही मगाउनु छ", "कुछ मँगवावे के बा", "Something to buy"],
   what_to_buy: ["Kya mangwana hai?", "क्या मँगवाना है?", "ಏನು ತರಿಸಬೇಕು?", "ఏమి తెప్పించాలి?", "के मगाउनु छ?", "का मँगवावे के बा?", "What should they buy?"],

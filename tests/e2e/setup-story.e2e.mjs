@@ -1,6 +1,7 @@
-// Walks a new home through setup with the story (21 Dec mockup) and saves a screenshot of every
-// screen: the chat, the promise, the four steps with their "what this does" cards, the link, and
-// "You're set". Needs: pnpm db:local, pnpm dev:stack, the web app on :5173.
+// Walks a new person through the opening story (21 Dec mockup) and the whole of setup, and saves a
+// screenshot of every screen: the chat, the promise, adding the home, the four steps with their
+// "what this does" cards, the link, and "You're set".
+// Needs: pnpm db:local, pnpm dev:stack, the web app on :5173.
 // Screenshots go to build/e2e-shots/setup-story/.
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
@@ -23,17 +24,18 @@ const shot = async (name, full = false) => {
 const btn = (name) => page.getByRole("button", { name, exact: false }).first();
 
 await page.goto(APP);
-await page.getByText("Set up my home").click();
-await page.locator("#home").fill("Sharma ghar");
-await page.locator("#name").fill("Priya");
-await btn("Continue").click();
-
 await page.getByText("The daily kitchen chase.").waitFor();
 await page.waitForTimeout(4200); // the chat bubbles come in one by one
 await shot("story-chat");
 await btn("There's an easier way").click();
 await shot("story-promise");
 await btn("Set up my home").click();
+
+await page.locator("#home").waitFor();
+await shot("add-your-home");
+await page.locator("#home").fill("Sharma ghar");
+await page.locator("#name").fill("Priya");
+await btn("Continue").click();
 
 await page.getByText("Who eats at home?").waitFor();
 await page.locator("#home").fill("Sharma");
@@ -70,7 +72,7 @@ await page.getByText("You're set.").waitFor();
 await shot("youre-set");
 const t0 = Date.now();
 await page.locator(".dock .btn").click();
-await page.locator(".approve-card").first().waitFor();
+await page.locator(".next-meal").waitFor();
 console.log("planning opened in", Date.now() - t0, "ms");
 await shot("planning");
 if (errors.length) console.error("page errors:", errors);

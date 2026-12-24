@@ -1,8 +1,12 @@
+import { NotifyOptIn, ShareMenu } from "./Extras";
+import { JoinAsks } from "./JoinAsks";
+import { flash } from "../components/Flash";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Chip, ConfirmSheet, ErrorNote, Icon, Sheet, Top, flash, useToast, type IconName } from "../components/ui";
+import { Chip, ConfirmSheet, ErrorNote, Icon, Sheet, Top, useToast, type IconName } from "../components/ui";
 import { rpc, useFacts, usePeople, useRefreshFacts } from "../lib/data";
 import { addDays, clock, formatHouseCode, ist, shortDay, type Weekday } from "../lib/engines";
+import { goBack } from "../lib/back";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
 import { CookForm } from "./Setup";
@@ -78,31 +82,7 @@ export function Settings() {
       </div>
       <ErrorNote error={error} />
 
-      {isAdmin &&
-        waiting.map((p) => (
-          <div key={p.id} className="card ask">
-            <h3>{p.username} wants to join</h3>
-            <div className="row">
-              <button className="btn sm" onClick={() => run("approve_member", { p_member_id: p.id }, `${p.username} is in`)}>
-                Let in
-              </button>
-              <button
-                className="btn sm ghost"
-                onClick={() =>
-                  setConfirm({
-                    title: `Decline ${p.username}?`,
-                    body: `${p.username} won't get in. If this was a mistake, they can ask again with your home's link.`,
-                    yes: "Decline",
-                    danger: true,
-                    go: () => run("remove_member", { p_member_id: p.id }, `${p.username} declined`),
-                  })
-                }
-              >
-                Decline
-              </button>
-            </div>
-          </div>
-        ))}
+      <JoinAsks f={f} />
 
       <section className="pf-sec">
         <h2 className="pf-h">People in {f.household.name}</h2>
@@ -250,7 +230,7 @@ export function Settings() {
               ["/zepto", "basket", "Zepto", z?.connected && !z.needs_signin ? "Connected" : "Not connected · Connect"],
               ["/setup/taste?edit", "heart", "Taste and diet", "What your home eats"],
               ["/kitchen", "kitchen", "Kitchen", "Shopping list and what's at home"],
-              ["/money", "rupee", `${cook}'s pay`, "Monthly pay and the food budget"],
+              ["/money#pay", "rupee", `${cook}'s pay`, "Monthly pay, and what the home spends"],
             ] as [string, IconName, string, string][]
           ).map(([to, icon, name, sub]) => (
             <Link key={to} className="pf-row" to={to}>
@@ -284,6 +264,8 @@ export function Settings() {
             </span>
             <span className="chev" aria-hidden="true" />
           </button>
+          <NotifyOptIn />
+          <ShareMenu facts={f} />
           <button className="pf-row" onClick={() => setSigningOut(true)}>
             <span className="grow stack tight">
               <span className="name out">Sign out on this phone</span>
@@ -302,7 +284,16 @@ export function Settings() {
                 <span className="small muted">You're the only admin. Make someone else an admin first, using the ⋯ next to their name.</span>
               ) : (
                 <>
-                  <span className="small muted">You'll stop seeing this home's food. Someone here can let you back in with the link.</span>
+                  <span className="small muted">
+                    {others
+                      ? "You'll stop seeing this home's food. Someone here can let you back in with the link."
+                      : "You're the only one here, so nobody could let you back in. To stop using Sorted on this phone, sign out instead: your home stays as it is."}
+                  </span>
+                  {!others && (
+                    <button className="btn" onClick={signOut}>
+                      Sign out instead
+                    </button>
+                  )}
                   <button
                     className="btn danger"
                     onClick={async () => {
@@ -398,7 +389,7 @@ export function EditCook() {
         submitLabel="Save"
         onDone={() => {
           flash(f.cook ? `Saved ${f.cook.name}'s details` : "Cook added");
-          nav("/settings", { replace: true });
+          goBack(nav, "/settings");
         }}
       />
     </div>

@@ -329,3 +329,6 @@ body:has(.zp-purple)::after { background: linear-gradient(to top, #2c0853 55%, r
 .zp-purple .sheet .btn:not(.secondary):not(.danger) { background: var(--zp); box-shadow: 0 12px 26px -12px rgba(63, 14, 116, 0.7); }
 .zp-purple .sheet .zp-add { color: var(--zp); }
 .zp-purple .sheet .btn.secondary { color: var(--zp); }
+
+/* The bill and Pay buttons float above the page; the page leaves room under them. */
+body:has(.zp-float) { --zp-room: calc(110px + env(safe-area-inset-bottom)); }

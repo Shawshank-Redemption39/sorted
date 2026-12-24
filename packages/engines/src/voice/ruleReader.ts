@@ -22,6 +22,25 @@ export interface Reading {
 
 // Longest phrases first; matched on normalized words, so spelling and script vary freely.
 const ACTION_WORDS: [string, NoteAction][] = [
+  // Asking for a thing means it is needed: "capsicum chahiye", "maida mangwa do".
+  // "Paneer nahi chahiye": not needed, so nothing is asked of the family.
+  ["nahi chahiye", "plenty"],
+  ["nahin chahiye", "plenty"],
+  ["nahi chaiye", "plenty"],
+  ["nai chahiye", "plenty"],
+  ["mat lana", "plenty"],
+  ["नहीं चाहिए", "plenty"],
+  ["chahiye hai", "out"],
+  ["chahiye", "out"],
+  ["chaiye", "out"],
+  ["chahie", "out"],
+  ["mangwana hai", "out"],
+  ["mangwa do", "out"],
+  ["mangwa dena", "out"],
+  ["mangwa dijiye", "out"],
+  ["lana hai", "out"],
+  ["le aana", "out"],
+  ["चाहिए", "out"],
   ["khatam ho gaya", "out"],
   ["khatam ho gayi", "out"],
   ["khatam ho gaye", "out"],
@@ -151,9 +170,12 @@ export function readNote(text: string, items: NamedItem[], homeNameWords: string
   const words = normalizeName(text).split(" ").filter(Boolean);
   // English plurals: "tomatoes", "onions", "potatoes" name the same thing.
   const withPlurals = items.map((it) => ({ ...it, names: [...it.names, ...[it.name, ...it.names].filter((n) => /^[a-z]+$/i.test(n) && n.length > 2).flatMap((n) => [`${n}s`, `${n}es`])] }));
-  const found = findItemsInText(text, withPlurals).map((f) => ({ ...f, len: f.matched.split(" ").length }));
+  // "Aloo gobi ke liye maida aur capsicum": what comes before "ke liye" says what it is for (a dish, a day), so only the things after it are read.
+  const forAt = words.findIndex((w, i) => (w === "ke" || w === "k" || w === normalizeName("के")) && (words[i + 1] === "liye" || words[i + 1] === "lie" || words[i + 1] === normalizeName("लिए")));
+  const found = findItemsInText(text, withPlurals).map((f) => ({ ...f, len: f.matched.split(" ").length })).filter((f) => forAt < 0 || f.at > forAt + 1);
   const actions = actionsIn(words);
   const covered = new Array(words.length).fill(false);
+  if (forAt >= 0 && found.length) for (let j = 0; j <= forAt + 1; j++) covered[j] = true;
   for (const f of found) for (let j = 0; j < f.len; j++) covered[f.at + j] = true;
   for (const a of actions) for (let j = 0; j < a.len; j++) covered[a.at + j] = true;
 
@@ -197,6 +219,9 @@ export function readNote(text: string, items: NamedItem[], homeNameWords: string
     const before = actions.filter((a) => found.length && a.at < found[0]!.at);
     if (before.length === 1) {
       for (const g of pendingGroup) changes.push({ item_id: g.item_id, action: before[0]!.action, amount: before[0]!.action === "bought" ? g.amount : null });
+    } else if (forAt >= 0 && !actions.length) {
+      // Things named for a dish with nothing else said are things she needs for it.
+      for (const g of pendingGroup) changes.push({ item_id: g.item_id, action: "out", amount: null });
     } else {
       unclear.push(...pendingGroup.map((g) => g.item_id));
     }

@@ -37,11 +37,11 @@ const tab = async (name) => {
 
 // Set up a home with Rekha.
 await page.goto(APP);
+await page.getByRole("button", { name: "Skip" }).click(); // the opening story
 await page.getByText("Set up my home").click();
 await page.fill("#home", "Sharma ghar");
 await page.fill("#name", "Priya");
 await click("Continue");
-await click("Skip"); // the story
 await page.getByText("Who eats at home?").waitFor();
 await click("Next");
 await page.getByText("How does your home eat?").waitFor();
@@ -93,17 +93,21 @@ await page.screenshot({ path: `${OUT}/today-phone-view.png` });
 await page.evaluate(() => window.scrollTo(0, 0));
 
 // After the meal: Loved it for aloo gobi, Not again for roti.
-await page.getByRole("group", { name: "How was it?" }).first().getByRole("button", { name: "Loved it" }).click();
-await page.waitForTimeout(600);
-await page.getByRole("group", { name: "How was it?" }).nth(1).getByRole("button", { name: "Not again" }).click();
-await page.waitForTimeout(800);
-await shot("today-after-rating");
+// The rating is on the dish's own screen, once the meal is cooked.
+const lunch = (await db.query("select m.id, d.position, d.name from public.meals m join public.meal_dishes d on d.meal_id = m.id where m.household_id = $1 and m.date = $2 and m.meal = 'lunch' order by d.position", [home, today])).rows;
+for (const [k, say] of [[0, "Loved it"], [1, "Not again"]]) {
+  await page.goto(`${APP}/dish/${lunch[k].id}/${lunch[k].position}`);
+  await page.getByRole("group", { name: "How was it?" }).getByRole("button", { name: say }).click();
+  await page.waitForTimeout(700);
+  await shot(`dish-rated-${k + 1}`);
+}
 
 await tab("Week");
 await page.waitForURL(/week/);
 await shot("week");
 
-// A dish: leave out the onion for this meal only.
+// A dish: leave out the onion for this meal only. (The next open cooking day can fall in next week.)
+if (!(await page.getByRole("link", { name: /Rajma/ }).count())) await page.getByRole("button", { name: "Next week" }).click();
 await page.getByRole("link", { name: /Rajma/ }).first().click();
 await page.waitForURL(/dish\//);
 await shot("dish");
@@ -114,32 +118,24 @@ await page.getByRole("button", { name: /^Save, / }).click();
 await page.waitForTimeout(800);
 await shot("dish-saved");
 
-// Week holds what the Table tab used to: suggest chole, comment, add to plan; a guest and a thank-you.
+// Week holds what the Table tab used to: add chole to the plan; a guest and a thank-you.
 await tab("Week");
 await page.waitForURL(/week/);
 await page.goto(APP + "/");
 if (await page.locator(".home-top").getByRole("link", { name: "Table" }).count()) throw new Error("the Table tab is still there");
 await page.getByRole("link", { name: "This week" }).click();
 await page.waitForURL(/week/);
-await click("Suggest a dish");
+await click("Add a dish");
 await page.fill(".sheet input", "chole");
 await page.getByRole("button", { name: /^Chole/ }).first().click();
 await page.waitForTimeout(800);
-await page.getByLabel("Comment on Chole").fill("Yes, less oil please");
-await page.getByRole("button", { name: "Comment", exact: true }).click();
-await page.waitForTimeout(600);
-await shot("week-suggestion");
+await shot("week-dish-added");
 await page.getByText("Out, late or guests?").click();
 await page.getByRole("button", { name: "More" }).click();
 await page.waitForTimeout(600);
 await click("Thank Rekha");
 await page.waitForTimeout(600);
 await shot("week-notes-thanks");
-await page.getByRole("button", { name: /^Add to / }).first().click(); // "Add to {day} {meal}"
-await page.waitForTimeout(800);
-await click("Looks good");
-await page.waitForTimeout(800);
-await shot("week-approved");
 await page.goto(`${APP}/table`); // an old link to the Table lands on Week
 await page.waitForURL(/week/);
 

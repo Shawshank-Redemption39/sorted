@@ -32,11 +32,11 @@ const priya = await (await browser.newContext(phone)).newPage();
 priya.on("pageerror", (e) => errors.push(e.message));
 const btn = (p, name) => p.getByRole("button", { name, exact: false }).first();
 await priya.goto(APP);
+await btn(priya, "Skip").click();
 await priya.getByText("Set up my home").click();
 await priya.locator("#home").fill("Sharma ghar");
 await priya.locator("#name").fill("Priya");
 await btn(priya, "Continue").click();
-await btn(priya, "Skip").click();
 await priya.getByText("Who eats at home?").waitFor();
 await btn(priya, "Next").click();
 await priya.getByText("How does your home eat?").waitFor();
@@ -86,12 +86,17 @@ const page = await ctx.newPage();
 await page.clock.install({ time: new Date(Date.UTC(y, mo - 1, d, 16, 30)) }); // 22:00 IST
 await page.addInitScript((s) => { for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v); }, await priya.evaluate(() => Object.fromEntries(Object.entries(localStorage))));
 page.on("pageerror", (e) => errors.push(e.message));
-await page.goto(APP + "/");
-await page.getByText("Today's menu").waitFor();
+await page.goto(APP + "/week"); // each day, with who approved it and how each meal stands
+await page.locator(".week-day").first().waitFor();
 await shot(page, "okra-needed-before-cart");
 ok(await page.getByText(/Okra is needed/).count() > 0, "before the cart: Okra is needed");
 ok(await page.getByText(/Approved by Priya/).count() > 0, "each approved day says who approved it");
-ok(await page.getByText("Needs an Approve").count() > 0, "a day not approved says it needs an Approve");
+// The next day waiting for an Approve can fall in next week.
+const needsOk = page.getByText(/Needs OK · Approve|Suggested · Check/);
+if (!(await needsOk.count())) await page.getByRole("button", { name: "Next week" }).click();
+ok(await needsOk.first().waitFor({ timeout: 5000 }).then(() => true, () => false), "a day not approved says it needs an Approve");
+await page.getByRole("button", { name: "This week", exact: true }).click();
+await page.getByText("Was dinner cooked?").waitFor();
 ok(await page.getByText("Was dinner cooked?").count() === 1, "after mealtime: Was dinner cooked?");
 ok(await page.getByText(/Cooked · Rekha said done at 1:40 PM/).count() === 1, "lunch: the cook said done");
 

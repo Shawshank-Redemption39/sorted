@@ -2,16 +2,18 @@
 // only, or always for this home), what the cook will be told, and after the meal, how it was.
 // The dish leads with its picture: a table photo, or its stoneware plate with what goes into it.
 import { Fragment, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { Chip, ErrorNote, Top, useToast } from "../components/ui";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { flash } from "../components/Flash";
+import { Chip, ErrorNote, Top } from "../components/ui";
 import { Plate as PlatePic } from "../components/Plate";
 import { Dock, StackRow } from "../components/Cutout";
 import { useCatalog, useFacts } from "../lib/data";
 import { dayLabel, isLocked, ist, menuLine, normalizeName, peopleFor, pronouns, type FamilyDish, type HomeFacts, type Ingredient, type MealRow } from "../lib/engines";
+import { goBack } from "../lib/back";
 import { useSession } from "../lib/session";
 import { plateFor, rupees, useFood } from "../lib/food";
 import { amountText, type Plate } from "../lib/engines";
-import { RateDish, cookOf, useRun } from "./common";
+import { RateDish, capital, cookOf, useRun } from "./common";
 
 const keyOf = (i: { item_id: string | null; name: string }) => i.item_id ?? i.name.toLowerCase();
 const ROLES = [
@@ -25,28 +27,22 @@ export function Dish() {
   const { mealId, position } = useParams() as { mealId: string; position: string };
   const { householdId } = useSession();
   const f = useFacts(householdId).data;
-  // Lives here, not in the dish below: saving reloads the dish, and the "Saved" note must stay.
-  const saved = useToast();
   if (!f) return <div className="page" />;
   const m = f.meals.find((x) => x.id === mealId);
   const d = m?.dishes.find((x) => x.position === Number(position)) as FamilyDish | undefined;
   if (!m || !d) {
     return (
       <div className="page no-nav">
-        <Top back="/" title="Dish" />
+        <Top back title="Dish" />
         <div className="note">This dish is no longer in the plan.</div>
       </div>
     );
   }
-  return (
-    <>
-      <DishInner key={`${m.id}-${d.position}-${m.picked_at}`} f={f} m={m} d={d} onSaved={(text) => saved.show({ text })} />
-      {saved.node}
-    </>
-  );
+  return <DishInner key={`${m.id}-${d.position}-${m.picked_at}`} f={f} m={m} d={d} />;
 }
 
-function DishInner({ f, m, d, onSaved }: { f: HomeFacts; m: MealRow; d: FamilyDish; onSaved: (text: string) => void }) {
+function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
+  const nav = useNavigate();
   const now = new Date();
   const today = ist(now).date;
   const cook = cookOf(f);
@@ -76,7 +72,10 @@ function DishInner({ f, m, d, onSaved }: { f: HomeFacts; m: MealRow; d: FamilyDi
   const fatsNames = new Set(fats.map((l) => l.name));
   // Salt, turmeric and the like: part of the dish, always at home, never checked or bought.
   const everyday = (d.dish_id ? catalog.data?.everyday?.[d.dish_id] ?? [] : []).filter((n) => !fatsNames.has(n));
-  const locked = isLocked(m, now) || Boolean(m.cooked_at);
+  // Approved by someone else: only they can change it (the database checks this too).
+  const approver = m.approved_by_id && m.approved_by_id !== f.me?.id && (f.members ?? []).some((x) => x.id === m.approved_by_id) ? capital(m.approved_by ?? "someone") : null;
+  const started = isLocked(m, now) || Boolean(m.cooked_at);
+  const locked = started || Boolean(approver);
   const changed = out.join() !== startOut.join() || added.map(keyOf).join() !== startAdded.map(keyOf).join() || always !== startAlways;
   const matches = useMemo(() => {
     const k = normalizeName(q);
@@ -103,7 +102,9 @@ function DishInner({ f, m, d, onSaved }: { f: HomeFacts; m: MealRow; d: FamilyDi
       },
     );
     const sees = f.cook?.phone ? ` ${Cook} sees it.` : "";
-    if (ok) onSaved(always ? `Saved for every ${d.name.toLowerCase()} from now on.${sees}` : `Saved for ${when}.${sees}`);
+    if (!ok) return;
+    flash(always ? `Saved for every ${d.name.toLowerCase()} from now on.${sees}` : `Saved for ${when}.${sees}`);
+    goBack(nav, "/week");
   };
 
   const people1 = people === 1 ? "person" : "people";
@@ -239,7 +240,16 @@ function DishInner({ f, m, d, onSaved }: { f: HomeFacts; m: MealRow; d: FamilyDi
         {!d.dish_id ? "; your own dish, so amounts are a guess" : ""}.{nowPlate?.unknown.length ? ` Not counted: ${nowPlate.unknown.join(", ")}.` : ""}
       </span>
 
-      {locked ? (
+      {approver && !started ? (
+        <>
+          <div className="note">{approver} approved this meal, so only {approver} can change it.</div>
+          <Dock>
+            <Link className="btn" to={`/pick/${m.date}/${m.meal}`}>
+              Ask {approver} for a change
+            </Link>
+          </Dock>
+        </>
+      ) : locked ? (
         <div className="note">{m.cooked_at ? "This meal is cooked." : `${Cook} has started cooking. This dish can't be changed now.`}</div>
       ) : changed ? (
         <>

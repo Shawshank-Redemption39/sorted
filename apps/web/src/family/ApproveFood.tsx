@@ -24,7 +24,7 @@ function mealLine(m: MealRow) {
 }
 
 /** Requests to change food you approved, and your own asks still waiting. */
-function ChangeAsks({ f, lead }: { f: HomeFacts; lead?: string | null }) {
+export function ChangeAsks({ f, lead }: { f: HomeFacts; lead?: string | null }) {
   const { run, busy, error, toast } = useRun();
   const me = f.me?.id;
   const open = (f.change_requests ?? []).filter((r) => r.status === "open");

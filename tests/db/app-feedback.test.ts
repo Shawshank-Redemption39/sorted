@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type pg from "pg";
 import { addFeedbackToNotion } from "../../packages/connectors/src/notion/feedback.ts";
 import { forwardFeedback, type FeedbackDeps } from "../../supabase/functions/_shared/feedback.ts";
+import { toWav, WAV_RATE } from "../../packages/engines/src/voice/wav.ts";
 import { anon, as, freshDatabase, newPhone, refused, service } from "./helpers.ts";
 
 let db: pg.Client;
@@ -109,5 +110,73 @@ describe("feedback to Notion", () => {
       await refused(db, who, "select public.feedback_srv_take(10)");
       await refused(db, who, "select public.feedback_srv_sent(gen_random_uuid())");
     }
+  });
+});
+
+describe("voice notes", () => {
+  const tone = (seconds: number) => toWav(new Float32Array(seconds * WAV_RATE).map((_, i) => Math.sin(i / 10) / 2));
+  const b64 = (w: Uint8Array) => Buffer.from(w).toString("base64");
+  const waiting = async () => (await db.query("select count(*)::int n from private.app_feedback_voice")).rows[0].n;
+  const again = () => db.query("update public.app_feedback set tried_at = now() - interval '6 minutes'");
+  const calls: { url: string; body: any }[] = [];
+  const notion = (async (url: string, init: RequestInit) => {
+    calls.push({ url, body: init.body instanceof FormData ? init.body : JSON.parse(init.body as string) });
+    return new Response(JSON.stringify({ id: "up-1" }), { status: 200 });
+  }) as unknown as typeof fetch;
+  let speech: (wav: Uint8Array) => Promise<string> = async () => "";
+  const deps: FeedbackDeps = {
+    rpc: async (fn, args) => {
+      const names = Object.keys(args).map((k, i) => `${k} => $${i + 1}`).join(", ");
+      return (await as(db, service, `select public.${fn}(${names}) as r`, Object.values(args)))[0].r;
+    },
+    add: (note, wav) => addFeedbackToNotion("ntn_test", note, { fetch: notion }, wav),
+    transcribe: (wav) => speech(wav),
+    log: () => {},
+  };
+
+  it("nobody can send one as another home or signed out, or read the recording", async () => {
+    await refused(db, anil, "select public.send_voice_feedback($1, '/', $2)", [sharma, b64(tone(1))]);
+    await refused(db, anon, "select public.send_voice_feedback($1, '/', $2)", [sharma, b64(tone(1))]);
+    for (const who of [anon, priya]) {
+      await refused(db, who, "select * from private.app_feedback_voice");
+      await refused(db, who, "select public.feedback_srv_voice(gen_random_uuid())");
+    }
+  });
+
+  it("anything that is not a recording, or is over a minute, is refused", async () => {
+    for (const bad of ["", "not base64!", b64(Buffer.from("x".repeat(100)))]) {
+      expect(await refused(db, priya, "select public.send_voice_feedback($1, '/', $2)", [sharma, bad])).toMatch(/record it again/);
+    }
+    expect(await refused(db, priya, "select public.send_voice_feedback($1, '/', $2)", [sharma, b64(tone(62))])).toMatch(/under a minute/);
+  });
+
+  it("a full minute reaches Notion as its words and the whole recording, and is then deleted here", async () => {
+    const wav = tone(60);
+    await as(db, priya, "select public.send_voice_feedback($1, '/week', $2)", [sharma, b64(wav)]);
+    expect(await waiting()).toBe(1);
+    let n = 0;
+    speech = async () => ["The week is", "easy to read", "really"][n++];
+    expect(await forwardFeedback(deps)).toEqual({ sent: 1, failed: 0 });
+    expect(calls.map((c) => c.url.replace("https://api.notion.com/v1/", ""))).toEqual(["file_uploads", "file_uploads/up-1/send", "pages"]);
+    const file = calls[1].body.get("file") as File;
+    expect(Buffer.from(await file.arrayBuffer()).equals(Buffer.from(wav))).toBe(true);
+    const page = calls[2].body;
+    expect(page.properties.Feedback.title[0].text.content).toBe("The week is easy to read really");
+    expect(page.children).toEqual([{ type: "audio", audio: { type: "file_upload", file_upload: { id: "up-1" } } }]);
+    expect(await waiting()).toBe(0);
+  });
+
+  it("if speech to text is down it is tried again, and after half an hour goes across without words", async () => {
+    calls.length = 0;
+    speech = async () => {
+      throw new Error("down");
+    };
+    await as(db, priya, "select public.send_voice_feedback($1, '/', $2)", [sharma, b64(tone(12))]);
+    expect(await forwardFeedback(deps)).toEqual({ sent: 0, failed: 1 });
+    expect(await waiting()).toBe(1);
+    expect(calls).toHaveLength(0);
+    await again();
+    expect(await forwardFeedback({ ...deps, now: () => new Date(Date.now() + 31 * 60_000) })).toEqual({ sent: 1, failed: 0 });
+    expect(calls[2].body.properties.Feedback.title[0].text.content).toBe("Voice note, 12 seconds (open to listen)");
   });
 });

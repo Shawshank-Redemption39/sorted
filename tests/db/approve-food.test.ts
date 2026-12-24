@@ -36,6 +36,12 @@ afterAll(async () => {
 });
 
 describe("approving the food", () => {
+  it("home_facts says when the home was made, so its first two-day plan is the same for every member", async () => {
+    const made = (await db.query("select created_at from public.households where id = $1", [sharma])).rows[0].created_at as Date;
+    const f = await facts();
+    expect(new Date(f.household.created_at!).getTime()).toBe(made.getTime());
+  });
+
   it("picking alone never approves", async () => {
     const [a] = await dishes();
     expect((await dinner()).suggested).toBe(true);

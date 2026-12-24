@@ -222,6 +222,7 @@ await full("", "Sorted: what a home does after setup", ["Priya runs the Sharma h
 await page.evaluate(() => document.getElementById("full").classList.remove("hide"));
 await go("/");
 const f = () => frame();
+await app.getByRole("button", { name: "Skip" }).click(); // the opening story
 await app.getByText("Set up my home").click();
 await app.locator("#home").fill("Sharma ghar");
 await app.locator("#name").fill("Priya");
@@ -301,11 +302,11 @@ await wait(1200);
 await tap(app.getByRole("button", { name: "Looks good" }));
 await wait(1500);
 
-await caption("Day 1 · Monday, 6:32 PM", "Tuesday: what's at home?", ["Rekha has no visit before Tuesday's cooking, so you are the check.", "Tap We have it on what's already in the kitchen. The rest goes in the Zepto cart."]);
+await caption("Day 1 · Monday, 6:32 PM", "Tuesday: what's at home?", ["Rekha has no visit before Tuesday's cooking, so you are the check.", "Tap Have on what's already in the kitchen. The rest goes in the Zepto cart."]);
 await still("day1-tuesday-needs");
 await wait(3000);
 for (const thing of ["Wheat flour", "Onion"]) {
-  const row = app.locator(".item", { hasText: thing }).getByRole("button", { name: "We have it" });
+  const row = app.locator(".stack-row", { hasText: thing }).getByRole("button", { name: "Have", exact: true });
   if (await row.count()) await tap(row.first(), 500);
 }
 await wait(1200);

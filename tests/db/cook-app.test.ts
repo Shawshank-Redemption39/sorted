@@ -222,6 +222,23 @@ describe("her taps run the bot's own steps", () => {
     expect((await homeFacts(priya, sharma)).events[0]!.body).toBe("Everything is at home.");
   });
 
+  it("each dish is confirmed by name: Theek hai is kept on the dish, Samajh nahi aaya tells the family", async () => {
+    const lunch = async () => (await cookFacts())!.homes.find((h) => h.household.id === sharma)!.meals.find((m) => m.date === today && m.meal === "lunch")!;
+    expect((await lunch()).dishes[0]!.confirmed_at ?? null).toBeNull();
+    expect(await tap({ type: "dish", household_id: sharma, date: today, meal: "lunch", position: 0, name: "Aloo gobi", ok: true })).toEqual({ ok: true, said: [] });
+    expect((await lunch()).dishes[0]!.confirmed_at).toBeTruthy();
+    expect((await homeFacts(priya, sharma)).meals.find((m) => m.date === today && m.meal === "lunch")!.dishes[0]!.confirmed_at).toBeTruthy();
+    expect((await tap({ type: "dish", household_id: sharma, date: today, meal: "lunch", position: 1, name: "Roti", ok: false })).ok).toBe(true);
+    expect((await lunch()).dishes[1]!.confirmed_at ?? null).toBeNull();
+    expect((await homeFacts(priya, sharma)).events[0]).toMatchObject({ kind: "cook_unsure", title: expect.stringMatching(/^Rekha didi wasn't sure about /) });
+    // The family changed that dish while her screen was open: her yes was for the old one, so it isn't saved.
+    expect(await tap({ type: "dish", household_id: sharma, date: today, meal: "lunch", position: 1, name: "Chole", ok: true })).toEqual({ ok: false, error: "menu_changed" });
+    // A dish that isn't there, another cook's home, a day long gone: nothing is saved.
+    expect(await tap({ type: "dish", household_id: sharma, date: today, meal: "lunch", position: 9, name: "Aloo gobi", ok: true })).toEqual({ ok: false, error: "menu_changed" });
+    expect(await tap({ type: "dish", household_id: gupta, date: today, meal: "lunch", position: 0, name: "Aloo gobi", ok: true })).toEqual({ ok: false, error: "not_your_home" });
+    expect(await tap({ type: "dish", household_id: sharma, date: addDays(today, -2), meal: "lunch", position: 0, name: "Aloo gobi", ok: true })).toEqual({ ok: false, error: "bad_date" });
+  });
+
   it("Shuru locks the meal for the family", async () => {
     expect((await tap({ type: "started", household_id: sharma, meal: "lunch" })).ok).toBe(true);
     const f = await homeFacts(priya, sharma);
@@ -246,6 +263,23 @@ describe("her taps run the bot's own steps", () => {
     expect(lunch.cooked_at).toBeTruthy();
     expect(lunch.dishes.map((d) => d.made)).toEqual(["less", "same"]);
     expect(f.events[0]).toMatchObject({ title: "Rekha didi is done cooking", body: "Lunch cooked. Less than usual: aloo gobi." });
+  });
+
+  it("Kuch aur banaya swaps today's cooked meal with the later one she picks, and tells the family", async () => {
+    const before = await homeFacts(priya, sharma);
+    const lunch = before.meals.find((m) => m.date === today && m.meal === "lunch")!;
+    const later = before.meals.find((m) => m.date > today && m.dishes.length && !m.cooked_at)!;
+    expect(await tap({ type: "swap", household_id: sharma, meal: "dinner", other_id: later.id! })).toEqual({ ok: false, error: "menu_changed" }); // dinner isn't cooked
+    expect(await tap({ type: "swap", household_id: sharma, meal: "lunch", other_id: lunch.id! })).toEqual({ ok: false, error: "menu_changed" }); // not a later meal
+    expect((await tap({ type: "swap", household_id: sharma, meal: "lunch", other_id: later.id! })).ok).toBe(true);
+    const f = await homeFacts(priya, sharma);
+    expect(f.meals.find((m) => m.date === today && m.meal === "lunch")!.dishes.map((d) => d.name)).toEqual(later.dishes.map((d) => d.name));
+    expect(f.meals.find((m) => m.date === later.date && m.meal === later.meal)!.dishes.map((d) => d.name)).toEqual(lunch.dishes.map((d) => d.name));
+    expect(f.events[0]!.kind).toBe("meals_swapped");
+    // Tapping the original puts both back.
+    const orig = f.meals.find((m) => m.date === later.date && m.meal === later.meal)!;
+    expect((await tap({ type: "swap", household_id: sharma, meal: "lunch", other_id: orig.id! })).ok).toBe(true);
+    expect((await homeFacts(priya, sharma)).meals.find((m) => m.date === today && m.meal === "lunch")!.dishes.map((d) => d.name)).toEqual(lunch.dishes.map((d) => d.name));
   });
 
   it("chhutti tells each home she picked, and says it came from the app", async () => {

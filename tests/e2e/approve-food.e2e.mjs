@@ -28,11 +28,11 @@ const priya = await (await browser.newContext(phone)).newPage();
 priya.on("pageerror", (e) => errors.push(e.message));
 const btn = (p, name) => p.getByRole("button", { name, exact: false }).first();
 await priya.goto(APP);
+await btn(priya, "Skip").click();
 await priya.getByText("Set up my home").click();
 await priya.locator("#home").fill("Sharma ghar");
 await priya.locator("#name").fill("Priya");
 await btn(priya, "Continue").click();
-await btn(priya, "Skip").click();
 await priya.getByText("Who eats at home?").waitFor();
 await btn(priya, "Next").click();
 await priya.getByText("How does your home eat?").waitFor();
@@ -54,37 +54,31 @@ await priya.locator(".dock .btn").click(); // "Plan Tue and Wed" opens Today
 // First-day prompts ("Who else is in your home?", "Connect Zepto"): later.
 for (let k = 0; k < 4; k++) await priya.getByRole("button", { name: "Later", exact: true }).click({ timeout: 3000 }).catch(() => {});
 
-// Day 1 on Today: pick Tuesday (lunch, then dinner), then approve it; it's yours to check.
-await priya.getByText(/Your first two days/).waitFor();
+// Day 1 on Today: the first day's food, picked meal by meal, then approved.
+await priya.locator(".next-meal").waitFor();
 await shot(priya, "day1-today-pick-first");
-await priya.locator(".dock .btn").click(); // Today's main button: "Start with lunch" (picks Tuesday's food)
-await priya.waitForURL(/\/pick\/.*lunch\?flow=1/);
+await priya.goto(`${APP}/week`);
+const waiting = () => priya.getByRole("link", { name: /Suggested · Check|Needs OK · Approve/ });
+await waiting().first().waitFor();
+const first = (await waiting().first().getAttribute("href")).split("/").pop();
+await priya.goto(`${APP}/pick/${first}/lunch?flow=1`);
 await shot(priya, "day1-pick-lunch", false);
-await priya.locator(".dock .btn").click(); // Next: Tuesday dinner (Sorted's idea kept)
+await priya.locator(".dock .btn").first().click(); // Next: dinner (Sorted's idea kept)
 await priya.waitForURL(/\/pick\/.*dinner\?flow=1/);
 await shot(priya, "day1-pick-dinner", false);
-await priya.locator(".dock .btn").click(); // Next: approve Tuesday
+await priya.locator(".dock .btn").first().click(); // Next: approve the day
 await priya.waitForURL(/\/tomorrow\/[\d-]+$/);
-await priya.getByText(/Approve Tuesday\?|Approve \w+\?/).waitFor();
 await shot(priya, "day1-approve-after-picking");
-await priya.locator(".dock .btn").first().click(); // Approve Tuesday
-// A day the cook still checks before its deadline goes back to Today; a day the home checks itself
-// goes on to "what's at home". Which one depends on the time of day the test runs.
-await priya.waitForURL((u) => /\/needs$/.test(u.pathname) || u.pathname === "/");
+await priya.locator(".dock .btn").first().click();
+// A day the cook still checks goes back; a day the home checks itself goes on to "what's at home".
+await priya.waitForURL((u) => !/\/tomorrow\/[\d-]+$/.test(u.pathname));
 if (priya.url().endsWith("/needs")) {
-  await shot(priya, "day1-tuesday-whats-at-home");
+  await shot(priya, "day1-whats-at-home");
   await priya.locator(".dock .btn").first().click();
-} else console.log("Tuesday approved: the cook checks it, back on Today");
-// Wednesday the short way: approve Sorted's idea as it is.
-await priya.goto(APP + "/");
-await priya.locator(".approve-card").first().waitFor();
-await shot(priya, "day1-wednesday-to-pick");
-await priya.getByText(/^(Or approve|Approve) Sorted's idea as it is$/).click();
-await priya.waitForURL(/\/tomorrow\/[\d-]+$/);
-await shot(priya, "day1-wednesday-short-way");
-await priya.locator(".dock .btn").first().click(); // Approve Wednesday
-await priya.waitForURL(APP + "/");
-await priya.locator(".card.approved").waitFor();
+} else console.log("approved: the cook checks it");
+await priya.waitForTimeout(800);
+await priya.goto(`${APP}/week`);
+await priya.getByText("Approved by Priya").first().waitFor();
 await shot(priya, "day1-approved");
 
 // Rahul joins with the house code; Priya lets him in.
@@ -98,20 +92,22 @@ await btn(rahul, "Ask to join").click();
 await rahul.waitForTimeout(1200);
 await db.query("update public.members set status = 'active' where username = 'Rahul' and household_id = $1", [home.id]);
 await db.query("update public.members set tour_seen_at = now() where username = 'Rahul' and household_id = $1", [home.id]).catch(() => {});
-const wed = (await db.query("select (private.today_ist() + 2)::text as d")).rows[0].d;
-await rahul.goto(`${APP}/pick/${wed}/dinner`);
+await rahul.goto(`${APP}/pick/${first}/dinner`);
 await rahul.getByText(/Priya approved this meal/).waitFor();
 const choice = rahul.locator(".dish-option, .option, .dish-row").first();
 await rahul.getByRole("button", { name: /Rajma/ }).first().click().catch(async () => choice.click());
 await shot(rahul, "rahul-asks-priya", false);
 await btn(rahul, "Ask Priya").click();
-await rahul.waitForURL(APP + "/");
-await rahul.getByText(/Waiting for Priya/).waitFor();
+await rahul.waitForURL((u) => !u.pathname.startsWith("/pick"));
+await rahul.goto(`${APP}/week`);
+await rahul.getByText(/Waiting for Priya/).first().waitFor();
 await shot(rahul, "rahul-waiting");
 
 // Priya sees the request and allows it.
-await priya.reload();
+await priya.goto(APP + "/");
 await priya.getByText("Rahul wants a change").waitFor();
+await shot(priya, "priya-today");
+await priya.locator(".needs-you").getByRole("button", { name: "See" }).click();
 await shot(priya, "priya-change-request");
 await btn(priya, "Allow the change").click();
 await priya.getByText(/Changed/).waitFor();

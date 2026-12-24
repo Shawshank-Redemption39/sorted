@@ -230,3 +230,13 @@ a.cook-meal:active .cm-plates { transform: scale(0.96); }
   .ck-grid { gap: 18px 4px; }
   .need-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* The cook says yes to each dish by name, or that it isn't clear. */
+.dish-ask { display: flex; flex-direction: column; gap: 12px; padding: 2px 0 6px; }
+.dish-ask .row { gap: 10px; flex-wrap: wrap; }
+.dish-ask .btn.sm { min-height: 48px; padding: 12px 22px; font-size: 16px; }
+.dish-ask .btn.sm.secondary { background: #fff; box-shadow: var(--ring); }
+.dish-ask .go-link { color: var(--mud); font-weight: 800; }
+/* "Kuch aur banaya": which later meal was cooked today, as rows with their plate. */
+.other-day { display: flex; align-items: center; gap: 14px; width: 100%; padding: 8px 0; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.other-day b { font-size: 17px; font-weight: 800; line-height: 1.25; }

@@ -4,7 +4,7 @@
 // The cook ticks "Mil gaya" in the Hisaab, and both sides see the same record. Each home sees only
 // its own line.
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import QRCode from "qrcode";
 import { Chip, ErrorNote, Sheet, Top } from "../components/ui";
 import "./more.css";
@@ -16,12 +16,19 @@ import { useSession } from "../lib/session";
 import { FamilyNav, useRun } from "./common";
 import { GrocerySpend } from "./Zepto";
 import { FoodWeek } from "./FoodWeek";
+import { Spent } from "./Home";
 
 export function Money() {
   const { householdId, isAdmin } = useSession();
   const f = useFacts(householdId).data;
   const { run, error, toast, busy } = useRun();
   const [amount, setAmount] = useState<string | null>(null);
+  // "Rekha's salary" and "Pay Rekha" open here on the cook's pay, not on the food above it.
+  const wantsPay = useLocation().hash === "#pay";
+  const ready = Boolean(f);
+  useEffect(() => {
+    if (wantsPay && ready) document.getElementById("pay")?.scrollIntoView();
+  }, [wantsPay, ready]);
   if (!f) return <div className="page" />;
   const today = ist(new Date()).date;
   const cook = f.cook?.name ?? "Your cook";
@@ -32,7 +39,7 @@ export function Money() {
   const people = f.members?.length ?? 0;
   return (
     <div className="page shop-page money-page">
-      <Top back />
+      <Top back="/settings" />
       <header className="shop-head">
         <h1 className="hl-big">Who owes what?</h1>
         <p className="hl-sub">
@@ -44,7 +51,7 @@ export function Money() {
       <GrocerySpend f={f} />
 
       <section className="stack" style={{ gap: 18 }}>
-        <div className="section-title">{f.cook ? `${cook}'s pay` : "Your cook's pay"}</div>
+        <div className="section-title" id="pay">{f.cook ? `${cook}'s pay` : "Your cook's pay"}</div>
         {!f.cook ? (
           <div className="card float">
             <h3>Keep your cook's pay here</h3>
@@ -139,6 +146,9 @@ export function Money() {
 
       <FoodWeek />
 
+      <section className="stack" style={{ gap: 14 }}>
+        <Spent f={f} />
+      </section>
       <ErrorNote error={error} />
       {toast.node}
       <FamilyNav />

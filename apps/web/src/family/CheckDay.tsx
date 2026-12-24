@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { Link } from "react-router-dom";
-import { ErrorNote, Top, flash } from "../components/ui";
+import { Link, useParams } from "react-router-dom";
+import { flash } from "../components/Flash";
+import { ErrorNote, Top } from "../components/ui";
 import "./more.css";
 import "./plan.css";
 import { Plates } from "../components/Plate";
@@ -9,13 +9,14 @@ import { Dock, StackRow } from "../components/Cutout";
 import { rpc, useFacts, useRefreshFacts } from "../lib/data";
 import { amountText, dayLabel, ingredientsOf, ist, isCookDay, mealCard, mealsOfDay, missingForDay, neededBy, peopleFor, type Missing } from "../lib/engines";
 import { plateFor, useFood } from "../lib/food";
+import { useTrail } from "../lib/back";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
 
 /** Picked late, or the cook didn't check: the family ticks what isn't at home. */
 export function CheckDay() {
   const { date } = useParams() as { date: string };
-  const nav = useNavigate();
+  const trail = useTrail();
   const { householdId } = useSession();
   const f = useFacts(householdId).data;
   const refresh = useRefreshFacts();
@@ -63,8 +64,12 @@ export function CheckDay() {
       const by = f!.schedule && isCookDay(date, f!.schedule) ? neededBy(date, f!.schedule).toISOString() : null;
       await rpc("family_check", { p_household: f!.household.id, p_date: date, p_missing: missingForDay(meals, missing), p_needed_by: by });
       await refresh();
-      flash(missing.length ? `Added ${missing.length === 1 ? "1 thing" : `${missing.length} things`} to the shopping list` : `Everything is at home for ${dayWord}`);
-      nav(missing.length ? "/list" : "/", { replace: true });
+      if (missing.length) {
+        flash(`Added ${missing.length === 1 ? "1 thing" : `${missing.length} things`} to the shopping list`);
+        return trail.swapTo("/list");
+      }
+      flash(`Everything is at home for ${dayWord}`);
+      trail.finish();
     } catch (e) {
       setError(friendlyError(e));
     } finally {
@@ -74,7 +79,7 @@ export function CheckDay() {
 
   return (
     <div className="page no-nav check-page">
-      <Top back="/" />
+      <Top back />
       <header className="plan-head">
         <h1 className="hl-big">Check {day === "Today" ? "today" : day}</h1>
         {meals.length > 0 && (

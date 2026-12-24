@@ -2,9 +2,10 @@
 // function with an error line and a toast.
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { BottomNav, Chip, Icon, useToast } from "../components/ui";
+import { BottomNav, Chip, useToast } from "../components/ui";
+import { flash } from "../components/Flash";
 import { rpc, useFacts, useRefreshFacts } from "../lib/data";
-import { dishKey, tally, type FamilyDish, type HomeFacts, type MealRow, type Rating } from "../lib/engines";
+import { dishKey, tally, type ChangeRequest, type FamilyDish, type HomeFacts, type Meal, type MealRow, type Rating } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
 
@@ -27,7 +28,8 @@ export function useRun() {
     try {
       await rpc(fn, args);
       await refresh();
-      if (done) toast.show({ text: done });
+      // Drawn by the app itself: the pop-up this was tapped in may close with its answer.
+      if (done) flash(done);
       return true;
     } catch (e) {
       setError(friendlyError(e));
@@ -49,6 +51,10 @@ export function SettingsGear() {
     </Link>
   );
 }
+
+/** My request to change a meal someone else approved, while they haven't answered it. */
+export const myAsk = (f: HomeFacts, date: string, meal: Meal) => (f.change_requests ?? []).find((r) => r.status === "open" && r.asked_by_id === f.me?.id && r.date === date && r.meal === meal);
+export const askWords = (r: ChangeRequest) => (r.no_cooking ? "no cooking" : r.names.map(capital).join(", "));
 
 export const cookOf = (f: HomeFacts) => f.cook?.name ?? "your cook";
 export const capital = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);

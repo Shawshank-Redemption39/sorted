@@ -1,14 +1,16 @@
-import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
-import { Chip, ErrorNote, Icon, Sheet, Stepper, Top, flash } from "../components/ui";
+import { Chip, ErrorNote, Icon, Sheet, Stepper, Top } from "../components/ui";
+import { flash } from "../components/Flash";
 import { rpc, useCatalog, useFacts, useHomeDishes, useRefreshFacts, type CatalogItem, type DishOption } from "../lib/data";
-import { addDays, checkDeadline, dayLabel, dayName, homeSummary, ist, isCookDay, isLocked, mealsOfDay, normalizeName, notesFor, planDays, pronouns, shortDay, whenLabel, type HomeFacts, type Meal, type NoCooking } from "../lib/engines";
+import { addDays, checkDeadline, dayLabel, dayName, homeSummary, ist, isCookDay, isLocked, mealsOfDay, needsApproval, normalizeName, notesFor, planDays, pronouns, shortDay, whenLabel, type HomeFacts, type Meal, type NoCooking } from "../lib/engines";
 import { useSession } from "../lib/session";
-import { capital, isNotAgain } from "./common";
+import { askWords, capital, isNotAgain, myAsk } from "./common";
 import { Plate, tablePhoto } from "../components/Plate";
 import { Dock, FloatPlate } from "../components/Cutout";
 import "./plan.css";
 import { plateFor, rupees, useFood } from "../lib/food";
+import { useTrail } from "../lib/back";
 import { friendlyError } from "../lib/supabase";
 
 /** Everyday sides a family adds to most meals, so nobody has to search for "steamed rice". */
@@ -21,6 +23,7 @@ const ALIASES: Record<string, string> = { chawal: "steamed rice", chaawal: "stea
 export function dishMatches(d: DishOption, search: string): boolean {
   const q = normalizeName(ALIASES[normalizeName(search)] ?? search);
   if (!q) return true;
+  if (q.length === 1 && search.trim().length > 2) return false; // "zzzz" tidies down to one letter, which is in every dish
   return normalizeName(`${d.name} ${d.hi ?? ""} ${d.ingredients.map((i) => [i.name, ...i.names].join(" ")).join(" ")}`).includes(q);
 }
 
@@ -41,12 +44,21 @@ export function Pick() {
   const { date, meal } = useParams() as { date: string; meal: Meal };
   const { householdId } = useSession();
   const f = useFacts(householdId).data;
+  // Dishes ticked but not saved, by day and meal, so looking at another day or meal doesn't lose them.
+  const drafts = useRef(new Map<string, Draft>());
   if (!f) return null;
-  return <PickInner key={`${date}-${meal}`} f={f} date={date} meal={meal} />;
+  return <PickInner key={`${date}-${meal}`} f={f} date={date} meal={meal} drafts={drafts.current} />;
 }
 
-function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }) {
+interface Draft {
+  chosen: string[];
+  spice: Spice | null;
+}
+
+function PickInner({ f, date, meal, drafts }: { f: HomeFacts; date: string; meal: Meal; drafts: Map<string, Draft> }) {
   const nav = useNavigate();
+  const trail = useTrail();
+  const loc = useLocation();
   const refresh = useRefreshFacts();
   const catalog = useCatalog();
   const own = useHomeDishes(f.household.id);
@@ -56,20 +68,24 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
   const row = mealsOfDay(f, date).find((m) => m.meal === meal);
   // Approved by someone else: a change goes to them to OK (the database checks this too).
   const approver = row && row.approved_by_id && row.approved_by_id !== f.me?.id && (f.members ?? []).some((x) => x.id === row.approved_by_id) ? capital(row.approved_by ?? "them") : null;
-  // From Today's "Pick {Day}'s food": lunch, then dinner, then "Approve {Day}?". Picking never approves.
-  const params = new URLSearchParams(useLocation().search);
-  const flow = params.has("flow");
-  // From "What we ate": protein was low, so the richest dishes come first.
-  const [protein, setProtein] = useState(params.has("protein"));
+  const asked = approver ? myAsk(f, date, meal) : undefined;
+  // From "Pick {Day}'s food" on Today or in Week: lunch, then dinner, then "Approve {Day}?". Picking never approves.
+  const flow = new URLSearchParams(loc.search).has("flow");
   const flowNext = flow ? (f.schedule?.meals.length ? f.schedule.meals : (["lunch", "dinner"] as Meal[])).find((m, i, all) => i > all.indexOf(meal)) : undefined;
   const waitsForApprove = !row?.approved_by_id && planDays(f, now).includes(date);
   const startKeys = (row?.dishes ?? []).map((d) => (d.home_dish_id ? `h:${d.home_dish_id}` : `d:${d.dish_id}`));
-  const [chosen, setChosen] = useState<string[]>(startKeys);
-  const [spice, setSpice] = useState<Spice | null>(row?.spice ?? null);
+  const draftKey = `${date}-${meal}`;
+  const [chosen, setChosen] = useState<string[]>(() => drafts.get(draftKey)?.chosen ?? startKeys);
+  const [spice, setSpice] = useState<Spice | null>(() => drafts.get(draftKey)?.spice ?? row?.spice ?? null);
+  const edited = chosen.join() !== startKeys.join() || spice !== (row?.spice ?? null);
+  useEffect(() => {
+    if (edited) drafts.set(draftKey, { chosen, spice });
+    else drafts.delete(draftKey);
+  }, [drafts, draftKey, edited, chosen, spice]);
   const [search, setSearch] = useState("");
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [tellCook, setTellCook] = useState<string | null>(null); // where to go after the "let the cook know" reminder
+  const [tellCook, setTellCook] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cook = f.cook?.name ?? "Your cook";
   const p = pronouns(f.cook?.gender);
@@ -84,12 +100,8 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
     const regular = new Set(f.household.regulars ?? []);
     const rank = (d: DishOption) => (d.own ? 0 : d.dish_id && regular.has(d.dish_id) ? 1 : tablePhoto(d.name, d.dish_id) ? 2 : 3);
     if (!q) list.sort((a, b) => rank(a) - rank(b));
-    if (protein && food) {
-      const g = (d: DishOption) => plateFor(food, { dish_id: d.dish_id, ingredients: d.ingredients }, 1).protein;
-      list.sort((a, b) => g(b) - g(a));
-    }
     return list.slice(0, q ? 60 : 200);
-  }, [all, search, meal, protein, food, f.household.regulars]);
+  }, [all, search, meal, f.household.regulars]);
 
   const who = useWho(f, date, meal);
   const notes = who.notes;
@@ -100,7 +112,7 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
     if (!food) return null;
     const p = plateFor(food, { dish_id: d.dish_id, ingredients: d.ingredients }, people);
     if (!p.kcal) return null;
-    return `${p.kcal} kcal${protein ? ` · ${Math.round(p.protein)} g protein` : ""}${p.cost != null ? ` · ₹${Math.round(p.cost * people)}` : ""}`;
+    return `${p.kcal} kcal${p.cost != null ? ` · ₹${Math.round(p.cost * people)}` : ""}`;
   };
   const total = (() => {
     if (!food || !chosen.length) return null;
@@ -133,17 +145,37 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
         ? `Too late for ${cook} to check. You'll check the ingredients yourself.`
         : `${cook} can check this on ${whenLabel(deadline!)}.`;
 
+  const theMeal = `${date === today ? "Today" : dayName(date)}'s ${meal}`;
+  // Today and the days being planned now end on "Approve {Day}?"; a day further ahead is only saved.
+  const endsInApprove = date === today || planDays(f, now).includes(date);
+
+  /** After a save: the next step of the same job, or back to where it was started (Today, or that place in Week). */
+  function moveOn(picked: boolean, said: string) {
+    drafts.delete(draftKey);
+    if (flow && flowNext) return trail.onTo(`/pick/${date}/${flowNext}?flow=1`);
+    if (!flow && trail.fromApprove) return trail.back();
+    const toApprove = picked || mealsOfDay(f, date).some((m) => m.meal !== meal && needsApproval(m));
+    if (flow && endsInApprove && toApprove) return trail.onTo(`/tomorrow/${date}`);
+    // Picking never approves: a day still being planned ends on its "Approve {Day}?" screen.
+    if (!flow && picked && waitsForApprove) return trail.swapTo(`/tomorrow/${date}`);
+    if (!flow && picked && (late || !cookComes)) return trail.swapTo(`/check/${date}`);
+    flash(said);
+    trail.finish();
+  }
+
+  const doneOff = () => moveOn(false, `No cooking for ${theMeal.replace("Today", "today")}`);
+
   async function save(noCooking?: NoCooking | null) {
     setBusy(true);
     setError(null);
     try {
       if (approver) {
         const dishes = chosen.map((k) => byKey.get(k)).filter(Boolean).map((d) => (d!.home_dish_id ? { home_dish_id: d!.home_dish_id } : { dish_id: d!.dish_id }));
-        if (noCooking === null) return;
         await rpc("ask_meal_change", { p_household: f.household.id, p_date: date, p_meal: meal, p_dishes: noCooking ? [] : dishes, p_no_cooking: noCooking ?? null });
         await refresh();
-        flash(`Sent to ${approver} to OK`);
-        nav("/", { replace: true });
+        drafts.delete(draftKey);
+        flash(`Asked ${approver}. ${theMeal} changes once ${approver} says yes.`);
+        trail.finish();
         return;
       }
       if (noCooking !== undefined) await rpc("set_no_cooking", { p_household: f.household.id, p_date: date, p_meal: meal, p_reason: noCooking });
@@ -153,26 +185,9 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
         if (dishes.length && spice !== (row?.spice ?? null)) await rpc("set_meal_spice", { p_household: f.household.id, p_date: date, p_meal: meal, p_spice: spice });
       }
       await refresh();
-      const next = mealsOfDay(f, date).find((m) => m.meal !== meal && !m.dishes.length && !m.no_cooking && meals.indexOf(m.meal) > meals.indexOf(meal));
-      const picked = noCooking === undefined && chosen.length > 0;
-      // Picking never approves: a day still being planned ends on its "Approve {Day}?" screen.
-      const to = flow
-        ? flowNext
-          ? `/pick/${date}/${flowNext}?flow=1`
-          : `/tomorrow/${date}`
-        : next
-          ? `/pick/${date}/${next.meal}`
-          : waitsForApprove
-            ? `/tomorrow/${date}`
-            : picked && (late || !cookComes)
-              ? `/check/${date}`
-              : "/";
       // Sorted never messages the cook first, so a meal turned off is the family's to pass on.
-      if (noCooking && f.cook) setTellCook(to);
-      else {
-        if (!flow) flash(noCooking === null ? `${capital(mealName)} is back on the plan` : noCooking ? `No cooking for ${mealName}` : picked ? `Saved ${mealName}` : `Cleared ${mealName}`);
-        nav(to, { replace: true });
-      }
+      if (noCooking && f.cook) setTellCook(true);
+      else moveOn(noCooking === undefined && chosen.length > 0, noCooking === null ? `${theMeal} is back on` : `${theMeal} saved`);
     } catch (e) {
       setError(friendlyError(e));
     } finally {
@@ -197,7 +212,7 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
         {days.map((d) => {
           const offDay = f.schedule && !isCookDay(d, f.schedule);
           return (
-            <button key={d} className={`day${d === date ? " on" : ""}${offDay ? " off" : ""}`} aria-pressed={d === date} onClick={() => nav(`/pick/${d}/${meal}`, { replace: true })}>
+            <button key={d} className={`day${d === date ? " on" : ""}${offDay ? " off" : ""}`} aria-pressed={d === date} onClick={() => nav(`/pick/${d}/${meal}`, { replace: true, state: loc.state })}>
               <div className="d">{d === today ? "Today" : shortDay(d)}</div>
               <div className="n">{Number(d.slice(8))}</div>
             </button>
@@ -207,7 +222,7 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
       {meals.length > 1 && (
         <div className="chips">
           {meals.map((m) => (
-            <Chip key={m} on={m === meal} onClick={() => nav(`/pick/${date}/${m}${flow ? "?flow=1" : ""}`, { replace: true })}>
+            <Chip key={m} on={m === meal} onClick={() => nav(`/pick/${date}/${m}${flow ? "?flow=1" : ""}`, { replace: true, state: loc.state })}>
               {m[0]!.toUpperCase() + m.slice(1)}
             </Chip>
           ))}
@@ -216,7 +231,9 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
       <div className={late && cookComes && date !== today ? "note" : "small muted when-line"}>{when}</div>
       {approver && !locked && (
         <div className="note">
-          {approver} approved this meal. Pick the change you want, and it goes to {approver} to OK.
+          {asked
+            ? `You asked ${approver} for ${askWords(asked)}. If you ask again, the new request replaces that one.`
+            : `${approver} approved this meal. Pick the change you want, and it goes to ${approver} to OK.`}
         </div>
       )}
 
@@ -294,14 +311,6 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
           </div>
 
           <input className="input search" placeholder="Search dishes or an ingredient (paneer, aloo…)" aria-label="Search dishes" value={search} onChange={(e) => setSearch(e.target.value)} />
-          {protein && (
-            <div className="row between note">
-              <span>Dishes with the most protein first.</span>
-              <button className="link" onClick={() => setProtein(false)}>
-                Show all
-              </button>
-            </div>
-          )}
           <section className="pick-sec">
             <div className="section-title">{search.trim() ? "Dishes" : `Dishes for ${meal}`}</div>
             {catalog.isLoading && <p className="muted">Loading dishes…</p>}
@@ -339,14 +348,14 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
 
           <ErrorNote error={error} />
           <Dock>
-            <button className="btn" disabled={busy || (!chosen.length && !startKeys.length) || Boolean(approver && (!chosen.length || !changedDishes))} onClick={() => save()}>
+            <button className="btn" disabled={busy || (!chosen.length && (!startKeys.length || Boolean(approver))) || Boolean(approver && !changedDishes)} onClick={() => save()}>
               {busy
                 ? "Saving…"
                 : approver
                   ? chosen.length && changedDishes
                     ? `Ask ${approver}`
                     : `Change a dish to ask ${approver}`
-                  : chosen.length && flow
+                  : chosen.length && flow && (flowNext || endsInApprove)
                     ? flowNext
                       ? `Next: ${dayName(date)} ${flowNext}`
                       : `Next: approve ${dayName(date)}`
@@ -374,12 +383,12 @@ function PickInner({ f, date, meal }: { f: HomeFacts; date: string; meal: Meal }
         />
       )}
       {tellCook && (
-        <Sheet onClose={() => nav(tellCook, { replace: true })}>
+        <Sheet backLeaves onClose={doneOff}>
           <h3>Let {cook} know, if needed</h3>
           <span className="small muted">
             Sorted won't message {cook} about this. {p.They} find{p.s} out when {p.they} message{p.s} on arriving. If {p.they} also clean{p.s}, {p.they} may still come.
           </span>
-          <button className="btn" onClick={() => nav(tellCook, { replace: true })}>
+          <button className="btn" onClick={doneOff}>
             OK
           </button>
         </Sheet>

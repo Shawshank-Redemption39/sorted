@@ -12,6 +12,7 @@ export function FloatPlate({
   dish,
   size,
   to,
+  state,
   onClick,
   label,
   sub,
@@ -24,6 +25,8 @@ export function FloatPlate({
   dish: DishLike | null;
   size: number;
   to?: string;
+  /** Passed on with the link: which step of a job this is (lib/back). */
+  state?: unknown;
   onClick?: () => void;
   label?: ReactNode;
   sub?: ReactNode;
@@ -45,7 +48,7 @@ export function FloatPlate({
   );
   if (to)
     return (
-      <Link className="float-plate" to={to} aria-label={ariaLabel} style={style}>
+      <Link className="float-plate" to={to} state={state} aria-label={ariaLabel} style={style}>
         {body}
       </Link>
     );

@@ -41,6 +41,7 @@ const see = async (text) => {
 
 // Signing in: the welcome screen has a way in for the cook, and she starts on WhatsApp.
 await page.goto(APP);
+await page.getByRole("button", { name: "Skip" }).click(); // the opening story
 await page.getByText("Main cook hoon").click();
 await page.waitForURL(/\/cook$/);
 await see("WhatsApp se login");
@@ -84,6 +85,13 @@ await see("Chahiye");
 await tap("Poora saaman dekho");
 await page.getByText("Masale").first().waitFor();
 await shot("meal");
+// Each dish is confirmed by name: a yes stays on the dish, "not clear" shows what goes in it and a video.
+await page.getByRole("button", { name: "Theek hai" }).first().click();
+await page.locator(".st.ok", { hasText: "Pakka" }).first().waitFor();
+await page.getByRole("button", { name: "Samajh nahi aaya" }).first().click();
+await see("lagta hai.");
+ok((await page.getByRole("link", { name: /Video dekho/ }).first().getAttribute("href")).includes("youtube.com"), "not clear gives a recipe video");
+await shot("dish-by-name");
 await tap("Shuru karo");
 await page.getByRole("button", { name: "Ban gaya" }).waitFor();
 await tap("Kuch khatam");
@@ -100,6 +108,22 @@ await shot("kitna-bana");
 await tap("Bhej do");
 await page.waitForURL(/\/cook$/);
 await page.locator(".st.ok", { hasText: "Ban gaya" }).first().waitFor();
+// Tomorrow's dish was made instead: the cook says which, and the two days change places. Tapping the original puts them back.
+await page.getByText("Aloo gobi, Dal tadka, Roti").click();
+await tap("Kuch aur banaya");
+await see("Aaj kya bana? Chuniye.");
+await shot("kuch-aur-banaya");
+await page.getByRole("button", { name: /Matar paneer/ }).click();
+await page.getByText("Aaj kya bana? Chuniye.").waitFor({ state: "hidden" });
+await page.locator(".page h1", { hasText: "Matar paneer" }).first().waitFor();
+ok(!(await page.locator(".page h1").first().innerText()).includes("Aloo gobi"), "today's lunch now shows what was really made");
+await shot("swapped");
+await tap("Kuch aur banaya");
+await page.getByRole("button", { name: /Aloo gobi/ }).click();
+await page.getByText("Aaj kya bana? Chuniye.").waitFor({ state: "hidden" });
+await page.locator(".page h1", { hasText: "Aloo gobi" }).first().waitFor();
+await page.goBack();
+await page.waitForURL(/\/cook$/);
 
 // Kal: tomorrow for every home, and the check.
 await page.getByRole("link", { name: /^Kal ka menu/ }).first().click();
