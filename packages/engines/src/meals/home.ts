@@ -60,7 +60,7 @@ function visitClock(f: HomeFacts, meal: Meal): string | null {
   return s.arrives_at >= "15:00" ? clock(s.arrives_at) : null;
 }
 
-function wordFor(f: HomeFacts, c: MealCard, today: boolean): { word: string; tone: HomeTone } {
+function wordFor(f: HomeFacts, c: MealCard, today: boolean, now: Date): { word: string; tone: HomeTone } {
   const off = f.schedule ? !isCookDay(c.meal.date, f.schedule) : false;
   switch (c.state) {
     case "cooked":
@@ -72,7 +72,9 @@ function wordFor(f: HomeFacts, c: MealCard, today: boolean): { word: string; ton
     case "cooking":
       return { word: "Cooking", tone: "go" };
     case "not_picked":
-      return off ? { word: "Cook off", tone: "off" } : { word: "Pick", tone: "act" };
+      if (off) return { word: "Cook off", tone: "off" };
+      // A meal whose time has gone by with nothing picked is over, not something to pick.
+      return today && now >= askCookedAt(c.meal, f.schedule) ? { word: "Not picked", tone: "off" } : { word: "Pick", tone: "act" };
     case "needs_buying":
       return { word: "To buy", tone: "act" };
     case "check_yourself":
@@ -87,12 +89,12 @@ function wordFor(f: HomeFacts, c: MealCard, today: boolean): { word: string; ton
   }
 }
 
-function homeMeal(f: HomeFacts, c: MealCard, todayDate: IsoDate): HomeMeal {
+function homeMeal(f: HomeFacts, c: MealCard, todayDate: IsoDate, now: Date): HomeMeal {
   const today = c.meal.date === todayDate;
   const at = visitClock(f, c.meal.meal);
   const name = mealWord(c.meal.meal);
   const kicker = today ? `${c.meal.meal === "dinner" ? "Tonight" : `Today's ${c.meal.meal}`}${at && !DONE.includes(c.state) ? ` · ${at}` : ""}` : `${dayName(c.meal.date)} · ${name}`;
-  return { card: c, today, kicker, short: today ? name : `${dayName(c.meal.date).slice(0, 3)} ${c.meal.meal}`, ...wordFor(f, c, today) };
+  return { card: c, today, kicker, short: today ? name : `${dayName(c.meal.date).slice(0, 3)} ${c.meal.meal}`, ...wordFor(f, c, today, now) };
 }
 
 const dishWords = (cards: MealCard[]) =>
@@ -106,7 +108,9 @@ function dayAsk(f: HomeFacts, date: IsoDate, cards: MealCard[], todayDate: IsoDa
   const when = date === todayDate ? "today" : dayName(date);
   const cook = f.cook?.name ?? "Your cook";
   const cookDay = f.schedule ? isCookDay(date, f.schedule) : true;
-  const open = cards.filter((c) => !c.locked && !DONE.includes(c.state));
+  // Today's meals whose time has gone by with nothing agreed are over: nothing to pick or approve.
+  const over = (c: MealCard) => date === todayDate && now >= askCookedAt(c.meal, f.schedule) && (!c.meal.dishes.length || needsApproval(c.meal));
+  const open = cards.filter((c) => !c.locked && !DONE.includes(c.state) && !over(c));
   // Nothing picked: worth asking until that meal's time has passed.
   const empty = open.filter((c) => !c.meal.dishes.length && !c.meal.checked_at && cookDay && (date !== todayDate || now < askCookedAt(c.meal, f.schedule)));
   const unapproved = open.filter((c) => needsApproval(c.meal));
@@ -153,7 +157,7 @@ export function homePlan(f: HomeFacts, now: Date, firstDays: IsoDate[] = []): Ho
   // A new home's first plan: the other days it was asked to plan, while they are still ahead.
   const more = [...new Set(firstDays)].filter((d) => d > todayDate && d !== nextDate).sort();
   const moreCards = more.map((d) => ({ date: d, cards: cardsOf(d) }));
-  const meals = [...todayCards, ...nextCards, ...moreCards.flatMap((m) => m.cards)].map((c) => homeMeal(f, c, todayDate));
+  const meals = [...todayCards, ...nextCards, ...moreCards.flatMap((m) => m.cards)].map((c) => homeMeal(f, c, todayDate, now));
 
   // Next is the first of today's meals still to come: planned and not over, or empty with time left to pick it.
   const toCome = (m: HomeMeal) => !DONE.includes(m.card.state) && !m.card.askCooked && (m.card.meal.dishes.length > 0 || (m.card.state === "not_picked" && m.tone === "act" && now < askCookedAt(m.card.meal, f.schedule)));

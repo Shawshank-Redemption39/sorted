@@ -203,6 +203,7 @@ export function mealCard(f: HomeFacts, m: MealRow, now: Date): MealCard {
     case "not_picked":
       if (away) line = f.schedule!.leave_dates.includes(m.date) ? `${cook} is on leave` : `${cook} is off`;
       else if (deadline && now < deadline) line = `Pick by ${whenLabel(deadline)} so ${cook} can check it`;
+      else if (m.date === today && now >= askCookedAt(m, f.schedule)) line = "Nothing was picked";
       else line = "Not picked yet";
       break;
     case "waiting_check":
@@ -216,8 +217,10 @@ export function mealCard(f: HomeFacts, m: MealRow, now: Date): MealCard {
       break;
     case "needs_buying": {
       const names = missing.map((r) => r.name);
-      const by = f.schedule ? whenLabel(neededBy(m.date, f.schedule)) : null;
-      line = `${listWords(names)} ${names.length > 1 ? "are" : "is"} needed${by ? `. Buy by ${by}` : ""}`;
+      // The buy-by time is only worth saying while it is still ahead.
+      const due = f.schedule ? neededBy(m.date, f.schedule) : null;
+      const by = due && now < due ? whenLabel(due) : null;
+      line = `${listWords(names)} ${names.length > 1 ? "are" : "is"} needed${by ? `. Buy by ${by}` : due ? " now" : ""}`;
       break;
     }
     case "in_cart": {

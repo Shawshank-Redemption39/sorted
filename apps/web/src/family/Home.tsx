@@ -104,7 +104,7 @@ function NextMeal({ f, meals, first }: { f: HomeFacts; meals: HomeMeal[]; first:
   const m = c.meal;
   const names = c.state === "no_cooking" ? [] : m.dishes.map((d) => d.name);
   const notes = c.state !== "no_cooking" ? notesLine(notesFor(f, m.date, m.meal), peopleFor(f, m), m.meal) : null;
-  const canChange = !c.locked && c.state !== "cooked";
+  const canChange = !c.locked && c.state !== "cooked" && shown.word !== "Not picked"; // a meal whose time has gone by is not offered
   return (
     <div className="card next-meal">
       <div className="nm-head">

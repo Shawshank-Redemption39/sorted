@@ -121,3 +121,26 @@ describe("a new home's first plan covers two days", () => {
     expect(firstPlanDays(evening([]), at(17, "09:41"))).toEqual([]);
   });
 });
+
+describe("the time of day is respected", () => {
+  it("a lunch whose time has gone by with nothing picked is over, not something to pick", () => {
+    // Lunch and dinner home, cook at 10:30. Thursday 4 PM: lunch was never picked, dinner is.
+    const f = sharma([meal(D(17), "dinner", ["rajma"], ok), meal(D(18), "lunch", ["aloo_gobi"], ok), meal(D(18), "dinner", ["rajma"], ok)]);
+    const p = homePlan(f, at(17, "16:00"));
+    const lunch = p.meals.find((m) => m.today && m.card.meal.meal === "lunch")!;
+    expect(lunch).toMatchObject({ word: "Not picked", tone: "off" });
+    expect(lunch.card.line).toBe("Nothing was picked");
+    expect(p.asks.some((a) => a.kind === "pick" && a.when === "today")).toBe(false);
+    // In the morning it is still worth asking.
+    expect(homePlan(f, at(17, "09:00")).asks[0]).toMatchObject({ kind: "pick", when: "today", meal: "lunch" });
+  });
+
+  it("'Buy by' is said only while that time is still ahead", () => {
+    const need = row("Paneer", "paneer", D(17), ["dinner"]);
+    const f = sharma([meal(D(17), "dinner", ["matar_paneer"], { ...ok, checked_at: at(17, "08:00").toISOString() })], [need]);
+    const line = (hhmm: string) => homePlan(f, at(17, hhmm)).meals.find((m) => m.card.meal.meal === "dinner")!.card.line;
+    expect(line("09:00")).toMatch(/Buy by/);
+    expect(line("16:00")).not.toMatch(/Buy by/);
+    expect(line("16:00")).toMatch(/needed now$/);
+  });
+});
