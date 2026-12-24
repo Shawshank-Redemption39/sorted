@@ -23,6 +23,15 @@ node tests/e2e/cook.e2e.mjs         # sets up two homes sharing one cook itself 
 
 Screenshots are saved in `build/e2e-shots/cook/`.
 
+## Where buttons and back lead
+
+`back.e2e.mjs` checks that the phone's back and the app's ‹ return people to where they came from,
+and that what is started in Week ends in Week.
+
+```
+node tests/e2e/back.e2e.mjs
+```
+
 ## Ordering from Zepto
 
 `zepto.e2e.mjs` connects a home to the stand-in Zepto that `dev:stack` runs (no real orders), picks the

@@ -54,7 +54,7 @@ export function List() {
 
   return (
     <div className="page">
-      <Top back="/kitchen" title="Shopping list" />
+      <Top back="/groceries" title="Shopping list" />
       {!open.length && (
         <div className="card flat">
           <h3>Nothing to buy</h3>

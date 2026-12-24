@@ -1,7 +1,7 @@
 // The parts of Week where everyone at home has a say: who is out, late or bringing guests,
 // adding a dish, and a thank-you for the cook. (These used to be a tab of their own, "The Table";
 // it did much the same job as Week, so it was folded in.)
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Chip, ErrorNote, Sheet, Stepper } from "../components/ui";
 import { useCatalog, useFacts, useHomeDishes, type DishOption } from "../lib/data";
 import { addDays, dayLabel, isCookDay, isLocked, ist, mealsOfDay, normalizeName, pronouns, shortDay, type HomeFacts, type Meal, type NoteKind, type Suggestion } from "../lib/engines";
@@ -162,6 +162,7 @@ function AddDishSheet({ f, onClose }: { f: HomeFacts; onClose: (added?: string) 
       <input className="input" placeholder="Search dishes" value={q} onChange={(e) => setQ(e.target.value)} />
       <ErrorNote error={error} />
       <div className="stack">
+        {q.trim() && !shown.length && <p className="muted small">Nothing matches "{q.trim()}". Try another word.</p>}
         {shown.map((d) => (
           <button key={d.key} className="dish" disabled={busy || locked || has(d)} onClick={() => add(d)}>
             <span className="grow stack tight">
@@ -187,9 +188,14 @@ export function KitchenNotes({ f, initialDate }: { f: HomeFacts; initialDate?: s
   const now = new Date();
   const today = ist(now).date;
   const meals: Meal[] = f.schedule?.meals.length ? f.schedule.meals : ["lunch", "dinner"];
-  const days = Array.from({ length: 7 }, (_, i) => addDays(today, i));
+  const days = Array.from({ length: 11 }, (_, i) => addDays(today, i)); // as far ahead as Week shows
   const [date, setDate] = useState(initialDate && initialDate >= today ? initialDate : today);
   const [meal, setMeal] = useState<Meal>(meals[meals.length - 1]!);
+  // The day this was opened for can be past the edge of the row.
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    strip.current?.querySelector(".on")?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, []);
   const notes = (f.notes ?? []).filter((n) => n.date === date && n.meal === meal);
   const mine = (k: NoteKind) => notes.find((n) => n.kind === k && n.member_id === f.me?.id);
   const guests = mine("guest")?.count ?? 0;
@@ -198,7 +204,7 @@ export function KitchenNotes({ f, initialDate }: { f: HomeFacts; initialDate?: s
   const set = (kind: NoteKind, count: number) => run("set_meal_note", { p_household: f.household.id, p_date: date, p_meal: meal, p_kind: kind, p_count: count });
   return (
     <div className="card">
-      <div className="days">
+      <div className="days" ref={strip}>
         {days.map((d) => (
           <button key={d} className={`day${d === date ? " on" : ""}`} onClick={() => setDate(d)}>
             <div className="d">{d === today ? "Today" : shortDay(d)}</div>

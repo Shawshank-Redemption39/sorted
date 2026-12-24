@@ -18,7 +18,7 @@ export function Kitchen() {
   const lines = kitchenLines(f, new Date());
   return (
     <div className="page">
-      <Top title="Kitchen" />
+      <Top back="/settings" title="Kitchen" />
       <Link className="card" to="/list" style={{ textDecoration: "none", color: "inherit" }}>
         <div className="row between">
           <h3>Shopping list</h3>

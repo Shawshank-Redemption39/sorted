@@ -2,14 +2,16 @@
 // only, or always for this home), what the cook will be told, and after the meal, how it was.
 // No photos anywhere: the dish is its name and its ingredients.
 import { Fragment, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { flash } from "../components/Flash";
 import { Chip, ErrorNote, Top } from "../components/ui";
 import { useCatalog, useFacts } from "../lib/data";
 import { dayLabel, isLocked, ist, menuLine, normalizeName, peopleFor, pronouns, type FamilyDish, type HomeFacts, type Ingredient, type MealRow } from "../lib/engines";
+import { goBack } from "../lib/back";
 import { useSession } from "../lib/session";
 import { plateFor, rupees, useFood } from "../lib/food";
 import { amountText, type Plate } from "../lib/engines";
-import { RateDish, cookOf, useRun } from "./common";
+import { RateDish, capital, cookOf, useRun } from "./common";
 
 const keyOf = (i: { item_id: string | null; name: string }) => i.item_id ?? i.name.toLowerCase();
 const ROLES = [
@@ -29,7 +31,7 @@ export function Dish() {
   if (!m || !d) {
     return (
       <div className="page no-nav">
-        <Top back="/" title="Dish" />
+        <Top back title="Dish" />
         <div className="note">This dish is no longer in the plan.</div>
       </div>
     );
@@ -38,6 +40,7 @@ export function Dish() {
 }
 
 function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
+  const nav = useNavigate();
   const now = new Date();
   const today = ist(now).date;
   const cook = cookOf(f);
@@ -65,7 +68,10 @@ function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
   const fatsNames = new Set(fats.map((l) => l.name));
   // Salt, turmeric and the like: part of the dish, always at home, never checked or bought.
   const everyday = (d.dish_id ? catalog.data?.everyday?.[d.dish_id] ?? [] : []).filter((n) => !fatsNames.has(n));
-  const locked = isLocked(m, now) || Boolean(m.cooked_at);
+  // Approved by someone else: only they can change it (the database checks this too).
+  const approver = m.approved_by_id && m.approved_by_id !== f.me?.id && (f.members ?? []).some((x) => x.id === m.approved_by_id) ? capital(m.approved_by ?? "someone") : null;
+  const started = isLocked(m, now) || Boolean(m.cooked_at);
+  const locked = started || Boolean(approver);
   const changed = out.join() !== startOut.join() || added.map(keyOf).join() !== startAdded.map(keyOf).join() || always !== !d.this_meal_only;
   const matches = useMemo(() => {
     const k = normalizeName(q);
@@ -77,8 +83,8 @@ function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
   const preview: MealRow = { ...m, dishes: m.dishes.map((x) => (x.position === d.position ? { ...d, left_out: base.filter((i) => out.includes(keyOf(i))) } : x)) };
   const when = `${m.date === today ? "Today's" : `${dayLabel(m.date, today)}'s`} ${m.meal}`;
 
-  const save = () =>
-    run(
+  const save = async () => {
+    const ok = await run(
       "save_dish_change",
       {
         p_household: f.household.id,
@@ -90,8 +96,11 @@ function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
         p_added: added.map((a) => (a.item_id ? { item_id: a.item_id } : { name: a.name })),
         p_always: always,
       },
-      always ? `Saved for every ${d.name.toLowerCase()} from now on. ${cook} sees it.` : `Saved for ${when.toLowerCase()}. ${cook} sees it.`,
     );
+    if (!ok) return;
+    flash(always ? `Saved for every ${d.name.toLowerCase()} from now on. ${cook} sees it.` : `Saved for ${when}. ${cook} sees it.`);
+    goBack(nav, "/week");
+  };
 
   return (
     <div className="page no-nav">
@@ -177,7 +186,14 @@ function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
 
       {nowPlate && <PlateCard now={nowPlate} was={changed ? wasPlate : null} own={!d.dish_id} />}
 
-      {locked ? (
+      {approver && !started ? (
+        <>
+          <div className="note">{approver} approved this meal, so only {approver} can change it.</div>
+          <Link className="btn secondary" to={`/pick/${m.date}/${m.meal}`}>
+            Ask {approver} for a change
+          </Link>
+        </>
+      ) : locked ? (
         <div className="note">{m.cooked_at ? "This meal is cooked." : `${cook[0]!.toUpperCase() + cook.slice(1)} has started cooking. This dish can't be changed now.`}</div>
       ) : (
         <>

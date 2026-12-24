@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Chip, ErrorNote, Sheet, Stepper, Top } from "../components/ui";
 import { Plate } from "../components/Plate";
 import { rpc, useCatalog, useFacts, useRefreshFacts } from "../lib/data";
 import { clock, fitsDiet, pronouns, type CookGender, type HomeDiet, type HomeFacts, type Meal, type Weekday } from "../lib/engines";
 import { SORTED_WHATSAPP, shortHomeName } from "./Tour";
+import { goBack } from "../lib/back";
 import { useSession } from "../lib/session";
 import { dishMatches } from "./Pick";
 import { friendlyError } from "../lib/supabase";
@@ -45,6 +46,8 @@ function StepHome({ facts }: { facts: HomeFacts }) {
   const [error, setError] = useState<string | null>(null);
   const [startOver, setStartOver] = useState(false);
   const { signOut } = useSession();
+  // Once the home is made, starting again would lock its owner out of it.
+  const made = facts.household.setup_step >= 3;
   async function goBackToStart() {
     setBusy(true);
     setError(null);
@@ -73,9 +76,11 @@ function StepHome({ facts }: { facts: HomeFacts }) {
   return (
     <div className="page no-nav">
       <div className="top">
-        <button className="back" aria-label="Back" onClick={() => setStartOver(true)}>
-          ‹
-        </button>
+        {!made && (
+          <button className="back" aria-label="Back" onClick={() => setStartOver(true)}>
+            ‹
+          </button>
+        )}
       </div>
       <Progress step={1} />
       <h2>Who eats at home?</h2>
@@ -276,7 +281,7 @@ function StepCook({ facts }: { facts: HomeFacts }) {
       <Progress step={4} />
       <h2>Your cook</h2>
       <p className="muted">Your cook uses WhatsApp. Nothing to install.</p>
-      <CookForm facts={facts} submitLabel="Next" why onDone={() => nav("/setup/link", { replace: true })} />
+      <CookForm facts={facts} submitLabel="Next" why onDone={() => nav("/setup/link")} />
     </div>
   );
 }
@@ -339,13 +344,19 @@ function StepTaste({ facts }: { facts: HomeFacts }) {
   );
 }
 
+/** Dishes ticked on step 3 but not saved yet, so going back a step doesn't lose them. */
+let picksDraft: { home: string; ids: string[] } | null = null;
+
 /** Step 3: the 3 to 5 dishes the cook makes often. Sorted suggests from these first. */
 function StepDishes({ facts }: { facts: HomeFacts }) {
   const nav = useNavigate();
   const edit = useLocation().search.includes("edit");
   const refresh = useRefreshFacts();
   const catalog = useCatalog();
-  const [picked, setPicked] = useState<string[]>(facts.household.regulars ?? []);
+  const [picked, setPicked] = useState<string[]>(picksDraft?.home === facts.household.id ? picksDraft.ids : (facts.household.regulars ?? []));
+  useEffect(() => {
+    if (!edit) picksDraft = { home: facts.household.id, ids: picked };
+  }, [edit, facts.household.id, picked]);
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -366,7 +377,10 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
     try {
       await rpc("set_home_taste", { p_household: facts.household.id, p_diet: home.diet, p_no_onion_garlic: home.no_onion_garlic, p_regulars: picked });
       await refresh();
-      nav(edit ? "/settings" : "/setup/2");
+      picksDraft = null;
+      // Profile is two steps back: taste, then dishes.
+      if (edit) goBack(nav, "/settings", 2);
+      else nav("/setup/2");
     } catch (e) {
       setError(friendlyError(e));
     } finally {

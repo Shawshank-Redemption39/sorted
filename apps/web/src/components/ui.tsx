@@ -1,12 +1,14 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { goBack, useBackCloses } from "../lib/back";
 
+/** `back`: ‹ returns to the page the person came from. A path is where it goes when there is none. */
 export function Top({ title, back, right }: { title?: ReactNode; back?: string | true; right?: ReactNode }) {
   const nav = useNavigate();
   return (
     <div className="top">
       {back && (
-        <button className="back" aria-label="Back" onClick={() => (back === true ? (window.history.state?.idx > 0 ? nav(-1) : nav("/")) : nav(back))}>
+        <button className="back" aria-label="Back" onClick={() => goBack(nav, back === true ? "/" : back)}>
           ‹
         </button>
       )}
@@ -98,7 +100,9 @@ export function Icon({ name }: { name: IconName }) {
   }
 }
 
-export function Sheet({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+/** The phone's back closes it. `backLeaves`: the page behind is already finished, so back leaves that page instead. */
+export function Sheet({ onClose, backLeaves, children }: { onClose: () => void; backLeaves?: boolean; children: ReactNode }) {
+  useBackCloses(onClose, !backLeaves);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", k);

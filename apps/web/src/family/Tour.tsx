@@ -3,9 +3,10 @@ import { useNavigate } from "react-router-dom";
 import QRCode from "qrcode";
 import { Top } from "../components/ui";
 import { rpc, useFacts } from "../lib/data";
-import { addDays, ist, planDays, pronouns, shortDay, type HomeFacts } from "../lib/engines";
+import { addDays, ist, nextCookingDay, planDays, pronouns, shortDay, type HomeFacts } from "../lib/engines";
 import { useSuggestDays } from "../lib/suggest";
 import { DaysRule } from "./Story";
+import { goBack } from "../lib/back";
 import { useSession } from "../lib/session";
 
 /** Sorted's WhatsApp number, digits only (Meta's test number in the pilot). */
@@ -17,7 +18,7 @@ export const shortHomeName = (name: string) => name.replace(/\s+(ghar|home|house
  *  opens Today, where the first day waits to be approved; Sorted fills in suggestions while this screen is up. */
 export function Tour() {
   const nav = useNavigate();
-  const { householdId, refresh } = useSession();
+  const { householdId, active, refresh } = useSession();
   const facts = useFacts(householdId).data;
   useSuggestDays(facts);
   const [busy, setBusy] = useState(false);
@@ -28,7 +29,9 @@ export function Tour() {
   const open = days.filter((d) => facts.meals.some((m) => m.date === d && m.suggested) || !facts.meals.some((m) => m.date === d && (m.dishes.length || m.no_cooking)));
   // From tomorrow: the next two days are already planned, the day after is the one to pick.
   const tomorrow = addDays(today, 1);
-  const second = [tomorrow, addDays(tomorrow, 1), addDays(tomorrow, 2)];
+  const after = (d: string) => (facts.schedule && nextCookingDay(d, facts.schedule)) || addDays(d, 1);
+  const second = [tomorrow, after(tomorrow), after(after(tomorrow))];
+  const replay = Boolean(active?.tour_seen_at);
   const cook = facts.cook?.name ?? "your cook";
   async function finish(to: string) {
     setBusy(true);
@@ -40,11 +43,11 @@ export function Tour() {
   return (
     <div className="page no-nav story">
       <div className="brand-mark">You're set :)</div>
-      <DaysRule first={days} second={second} later={addDays(days[days.length - 1] ?? today, 1)} />
+      <DaysRule first={days} second={second} later={after(days[days.length - 1] ?? today)} />
       <p className="muted center">So {cook} can check the kitchen a day early.</p>
       <div className="bottom-bar">
-        <button className="btn" disabled={busy} onClick={() => finish("/")}>
-          {first ? `Plan ${days.map(shortDay).join(" and ")}` : "Go to Today"}
+        <button className="btn" disabled={busy} onClick={() => (replay ? goBack(nav, "/settings") : finish("/"))}>
+          {replay ? "Done" : first ? `Plan ${days.map(shortDay).join(" and ")}` : "Go to Today"}
         </button>
       </div>
     </div>
@@ -62,7 +65,7 @@ export function StartCook() {
       <Top back="/" title={`Show ${facts.cook?.name ?? "your cook"}`} />
       <StartCookBody facts={facts} />
       <div className="bottom-bar">
-        <button className="btn" onClick={() => nav("/", { replace: true })}>
+        <button className="btn" onClick={() => goBack(nav, "/")}>
           Done
         </button>
       </div>

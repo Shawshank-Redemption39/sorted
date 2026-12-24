@@ -5,7 +5,7 @@ import { rpc } from "../lib/data";
 import { formatHouseCode, normalizeHouseCode, normalizeUsername } from "../lib/engines";
 import { rememberHomeName, useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
-import { SetupStory, storySeen } from "./Story";
+import { SetupStory, markStorySeen, storySeen } from "./Story";
 
 export function Welcome() {
   const nav = useNavigate();
@@ -117,6 +117,7 @@ export function JoinHome() {
         setError(JOIN_ERRORS[r.status]!);
         return;
       }
+      markStorySeen(); // it is about setting up a new home, not for someone joining one
       await refresh();
       if (r.status === "signed_in" && r.household_id) {
         if (r.household_name) rememberHomeName(r.household_id, r.household_name);

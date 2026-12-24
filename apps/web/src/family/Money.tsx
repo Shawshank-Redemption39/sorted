@@ -3,6 +3,7 @@
 // She ticks "Mil gaya" in her Hisaab, and both sides see the same record. Each home sees
 // only its own line. Below it: what the home paid Zepto through Sorted.
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import QRCode from "qrcode";
 import { Chip, ErrorNote, Sheet, Top } from "../components/ui";
 import { useFacts } from "../lib/data";
@@ -17,6 +18,12 @@ export function Money() {
   const f = useFacts(householdId).data;
   const { run, error, toast, busy } = useRun();
   const [amount, setAmount] = useState<string | null>(null);
+  // "Rekha's salary" and "Pay Rekha" open here on the cook's pay, not on the food above it.
+  const wantsPay = useLocation().hash === "#pay";
+  const ready = Boolean(f);
+  useEffect(() => {
+    if (wantsPay && ready) document.getElementById("pay")?.scrollIntoView();
+  }, [wantsPay, ready]);
   if (!f) return <div className="page" />;
   const today = ist(new Date()).date;
   const cook = f.cook?.name ?? "Your cook";
@@ -26,13 +33,15 @@ export function Money() {
 
   return (
     <div className="page">
-      <Top title="Money" />
+      <Top back="/settings" title="Money" />
       <FoodWeek />
       {!f.cook ? (
         <div className="note">Add your cook in Settings to keep the cook's pay here.</div>
       ) : (
         <>
-          <div className="section-title">{cook}'s pay</div>
+          <div className="section-title" id="pay">
+            {cook}'s pay
+          </div>
           {pay?.monthly_inr == null ? (
             <div className="card">
               <h3>How much do you pay {cook} a month?</h3>

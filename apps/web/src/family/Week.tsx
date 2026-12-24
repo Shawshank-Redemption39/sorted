@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useFacts } from "../lib/data";
-import { addDays, dayLabel, isCookDay, ist, mealCard, mealsOfDay, shortDay, weekDays, weekStart, type HomeFacts } from "../lib/engines";
+import { addDays, dayLabel, isCookDay, ist, mealCard, mealsOfDay, needsApproval, planDays, shortDay, weekDays, weekStart, type HomeFacts } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { MealLine } from "./Home";
 import { FamilyNav } from "./common";
@@ -22,7 +22,18 @@ export function Week() {
   const [params, setParams] = useSearchParams();
   const [notesFor, setNotesFor] = useState<string | null>(null);
   const [small, setSmall] = useState(() => localStorage.getItem(SMALL_KEY) === "1");
-  const [picked, setPicked] = useState<string | null>(null);
+  // Kept in the address, so coming back from a dish or Pick shows the same day.
+  const picked = params.get("d");
+  const setPicked = (d: string | null) =>
+    setParams(
+      (now) => {
+        const next = new URLSearchParams(now);
+        if (d) next.set("d", d);
+        else next.delete("d");
+        return next;
+      },
+      { replace: true },
+    );
   if (!f) return <div className="page" />;
   const now = new Date();
   const today = ist(now).date;
@@ -61,9 +72,10 @@ export function Week() {
               href={open ? `#day-${d}` : undefined}
               aria-current={small && d === shownDay ? "date" : undefined}
               onClick={(e) => {
-                if (!small || !open) return;
                 e.preventDefault();
-                setPicked(d);
+                if (!open) return;
+                if (small) setPicked(d);
+                else document.getElementById(`day-${d}`)?.scrollIntoView({ behavior: "smooth" });
               }}
             >
               <span className="d">{shortDay(d)}</span>
@@ -78,10 +90,10 @@ export function Week() {
         })}
       </div>
       <div className="chips">
-        <button className={`chip${start === thisWeek ? " on" : ""}`} onClick={() => setParams({})}>
+        <button className={`chip${start === thisWeek ? " on" : ""}`} onClick={() => setParams({}, { replace: true })}>
           This week
         </button>
-        <button className={`chip${start !== thisWeek ? " on" : ""}`} onClick={() => setParams({ w: "next" })}>
+        <button className={`chip${start !== thisWeek ? " on" : ""}`} onClick={() => setParams({ w: "next" }, { replace: true })}>
           Next week
         </button>
         <button className="week-size" aria-expanded={!small} onClick={() => resize(!small)}>
@@ -130,14 +142,16 @@ function WeekDay({ f, date, today, onNotes }: { f: HomeFacts; date: string; toda
   const now = new Date();
   const off = f.schedule && !isCookDay(date, f.schedule);
   const cards = mealsOfDay(f, date).map((m) => mealCard(f, m, now));
+  const ideas = cards.some((c) => c.meal.suggested);
+  const waits = ideas || (planDays(f, now).includes(date) && cards.some((c) => needsApproval(c.meal)));
   return (
     <div className="week-day" id={`day-${date}`}>
       <div className={`card${date === today ? " today" : ""}`}>
         <div className="row between">
           <h3 className="day-title">{date === today ? "Today" : dayLabel(date, today)}</h3>
-          {cards.some((c) => c.meal.suggested) && (
+          {waits && (
             <Link className="tag suggested" to={`/tomorrow/${date}`}>
-              Suggested · Check
+              {ideas ? "Suggested · Check" : "Needs OK · Approve"}
             </Link>
           )}
         </div>
@@ -147,7 +161,7 @@ function WeekDay({ f, date, today, onNotes }: { f: HomeFacts; date: string; toda
           cards.map((c) => <MealLine key={c.meal.meal} c={c} f={f} />)
         )}
         {cards.some((c) => c.state === "not_picked" && !off) && (
-          <Link className="btn sm" to={`/pick/${date}/${cards.find((c) => c.state === "not_picked")!.meal.meal}`}>
+          <Link className="btn sm" to={`/pick/${date}/${cards.find((c) => c.state === "not_picked")!.meal.meal}?flow=1`}>
             Pick {date === today ? "today's" : `${dayLabel(date, today)}'s`} food
           </Link>
         )}

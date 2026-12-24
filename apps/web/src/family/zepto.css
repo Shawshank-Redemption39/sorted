@@ -239,5 +239,6 @@ body:has(.zp-cartbar) .toast { bottom: calc(152px + env(safe-area-inset-bottom))
 /* The bill and Pay buttons float above the page at all times; the page leaves room under them. */
 .zp-float { position: fixed; left: 0; right: 0; bottom: 0; max-width: 480px; margin: 0 auto; z-index: 12; padding: 14px 18px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--bg) 72%, transparent); }
 body:has(.nav) .zp-float { bottom: calc(66px + env(safe-area-inset-bottom)); padding-bottom: 10px; }
-body:has(.zp-float) .page, body:has(.zp-float) .zp-page { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+body:has(.zp-float) { --zp-room: calc(110px + env(safe-area-inset-bottom)); }
+body:has(.zp-float) .page, body:has(.zp-float) .zp-page { padding-bottom: var(--zp-room); }
 body:has(.zp-float) .zp-cartbar { display: none; }

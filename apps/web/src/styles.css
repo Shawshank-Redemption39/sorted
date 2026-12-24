@@ -440,9 +440,9 @@ body:has(.nav) .page:has(.bottom-bar) { padding-bottom: calc(270px + env(safe-ar
 .card.staples .chips .chip { font-weight: 700; }
 
 /* Easy to tap: text links and small toggles get a finger-sized touch area (44px) without changing how
-   they look. */
-.link, .dish-link, .card-head a, .card summary { position: relative; }
-.link::after, .dish-link::after, .card-head a::after, .card summary::after { content: ""; position: absolute; left: -8px; right: -8px; top: 50%; height: 44px; transform: translateY(-50%); }
+   they look. Not dish names: they wrap onto lines closer than that, so one dish would cover another. */
+.link, .card-head a, .card summary { position: relative; }
+.link::after, .card-head a::after, .card summary::after { content: ""; position: absolute; left: -8px; right: -8px; top: 50%; height: 44px; transform: translateY(-50%); }
 .toggle2 button { min-height: 44px; }
 
 /* Hold a blank part of the screen for three seconds to give feedback. The hint fills as you hold. */
@@ -667,7 +667,7 @@ a.pill { text-decoration: none; }
 /* One screen: the next meal, the month's money, and one bar above the tabs for what needs you. */
 .page.home { padding-bottom: calc(232px + env(safe-area-inset-bottom)); }
 body:has(.needs-you)::after { height: calc(196px + env(safe-area-inset-bottom)); }
-.page.home .toast { bottom: calc(180px + env(safe-area-inset-bottom)); }
+.page.home .toast, body:has(.page.home) .toast { bottom: calc(180px + env(safe-area-inset-bottom)); }
 
 .card.next-meal { gap: 10px; padding: 18px 18px 14px; }
 .nm-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

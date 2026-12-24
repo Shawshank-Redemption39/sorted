@@ -7,6 +7,7 @@ import { addDays, clock, ist, shortDay, weekdayOf, type IsoDate, type Weekday } 
 
 const STORY_KEY = "sorted-setup-story-seen";
 export const storySeen = () => localStorage.getItem(STORY_KEY) === "1";
+export const markStorySeen = () => localStorage.setItem(STORY_KEY, "1");
 
 // One chat, one story: a missing gobi turns into four messages and a late order, and the next
 // morning it happens again. Words are neutral for whoever in the home is typing.
@@ -23,7 +24,7 @@ const CHAT: { me?: boolean; text: string; at: string; sep?: string }[] = [
 export function SetupStory({ onDone, onSkip }: { onDone: () => void; onSkip: () => void }) {
   const [i, setI] = useState(0);
   const leave = (go: () => void) => {
-    localStorage.setItem(STORY_KEY, "1");
+    markStorySeen();
     go();
   };
   return (

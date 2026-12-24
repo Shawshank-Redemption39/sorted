@@ -159,6 +159,7 @@ export function usePeople(householdId: string | null | undefined) {
   return useQuery({
     queryKey: ["people", householdId],
     enabled: Boolean(householdId),
+    refetchOnMount: "always", // opening the app or Profile must show who is at the door now
     refetchInterval: 20_000,
     queryFn: async (): Promise<PersonRow[]> => {
       const { data, error } = await supabase.from("members").select("id, username, role, status, created_at").eq("household_id", householdId!).neq("status", "removed").order("created_at");

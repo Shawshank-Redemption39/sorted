@@ -4,11 +4,12 @@
 //
 // Zepto's connection has a search and nothing else, so an "aisle" is a search Sorted runs for you.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ErrorNote, Top, useToast } from "../components/ui";
 import { useCatalog, useFacts } from "../lib/data";
 import { kindOf, kindsFor, kindsForWord, nameWithKind, paiseText, type HomeFacts, type Kind, type ZeptoFacts, type ZeptoLine, type ZeptoProduct } from "../lib/engines";
+import { goBack, useBackCloses } from "../lib/back";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
 import { savedShelf, saveShelf, useRefreshZepto, useZepto, zeptoTap } from "../lib/zepto";
@@ -70,6 +71,7 @@ export function Groceries() {
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
   const [changingAddress, setChangingAddress] = useState(false);
+  useBackCloses(() => setChangingAddress(false), changingAddress);
   if (!f || !z)
     return (
       <div className="page">
@@ -83,7 +85,7 @@ export function Groceries() {
         {!z.connected || z.needs_signin ? (
           <Connect f={f} z={z} failed={params.get("zepto") === "failed"} onBack={() => nav("/list")} onDone={() => setParams({}, { replace: true })} />
         ) : !z.has_address || changingAddress ? (
-          <Address f={f} first={!z.has_address} onBack={() => (z.has_address ? setChangingAddress(false) : nav("/kitchen"))} onClose={() => setChangingAddress(false)} />
+          <Address f={f} first={!z.has_address} onBack={() => (z.has_address ? setChangingAddress(false) : goBack(nav, "/"))} onClose={() => setChangingAddress(false)} />
         ) : (
           <Shop f={f} z={z} onAddress={() => setChangingAddress(true)} />
         )}
@@ -93,6 +95,10 @@ export function Groceries() {
   );
 }
 
+type Shelf = { label: string; q: string; base?: { itemId: string; name: string }; row?: { id: string; itemId: string | null } };
+/** The shelf last open, so coming back from the cart returns to it. */
+let lastShelf: { home: string; shelf: Shelf } | null = null;
+
 function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () => void }) {
   const household = f.household.id;
   const { tap, error: tapError } = useTap(household);
@@ -101,8 +107,12 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
   const toast = useToast();
   const { run, busy, error: runError } = useRun();
   const [typing, setTyping] = useState("");
+  const cameBack = useNavigationType() === "POP";
   // `base`: the thing a kind belongs to ("Chicken"), so "Which chicken?" stays while its kinds are tried.
-  const [term, setTerm] = useState<{ label: string; q: string; base?: { itemId: string; name: string }; row?: { id: string; itemId: string | null } }>({ label: "Buy again", q: "" });
+  const [term, setTerm] = useState<Shelf>(() => (cameBack && lastShelf?.home === household ? lastShelf.shelf : { label: "Buy again", q: "" }));
+  useEffect(() => {
+    lastShelf = { home: household, shelf: term };
+  }, [household, term]);
   const [card, setCard] = useState<ShopProduct | null>(null);
   // Suggestions drop down while the person types; the one they tap goes first on the shelf.
   const [hint, setHint] = useState("");

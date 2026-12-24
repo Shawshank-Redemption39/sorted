@@ -13,9 +13,12 @@ export function weekDays(start: IsoDate): IsoDate[] {
   return Array.from({ length: 7 }, (_, i) => addDays(start, i));
 }
 
-/** How many eat a meal, as the database worked it out, or the home's usual number. */
-export function peopleFor(f: HomeFacts, m: Pick<MealRow, "people">): number {
-  return m.people ?? f.household.eaters;
+/** How many eat a meal, as the database worked it out. A meal nobody has picked yet isn't in the
+ *  database, so there it is the home's usual number with the day's guests and people out. */
+export function peopleFor(f: HomeFacts, m: Pick<MealRow, "people"> & Partial<Pick<MealRow, "date" | "meal">>): number {
+  if (m.people != null || !m.date || !m.meal) return m.people ?? f.household.eaters;
+  const notes = notesFor(f, m.date, m.meal);
+  return Math.max(1, f.household.eaters - notes.filter((n) => n.kind === "out").length + notes.reduce((n, x) => n + (x.kind === "guest" ? x.count : 0), 0));
 }
 
 /** The notes for one meal, and a short line: "Arjun is out · dinner for 3". */

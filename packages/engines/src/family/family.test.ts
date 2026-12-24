@@ -4,7 +4,7 @@ import { at, D, meal, row, sharma } from "../meals/fixtures.ts";
 import { menuLine } from "../conversation/cook.ts";
 import { kitchenLines } from "./kitchen.ts";
 import { payDue, payNote, previousMonth, upiLink } from "./pay.ts";
-import { dishKey, mealsToRate, notesLine, tally, weekStart } from "./week.ts";
+import { dishKey, mealsToRate, notesLine, peopleFor, tally, weekStart } from "./week.ts";
 
 const month = (m: string, extra: Partial<PayMonth> = {}): PayMonth => ({ month: m, days_worked: 0, leave_days: 0, amount_inr: 6000, method: null, paid_at: null, received_at: null, ...extra });
 const pay = (months: PayMonth[], monthly: number | null = 6000): HomePay => ({ monthly_inr: monthly, months });
@@ -51,6 +51,14 @@ describe("the week and the Table", () => {
   it("notes say who is out and how many eat", () => {
     const line = notesLine([{ id: "n", date: D(18), meal: "dinner", kind: "out", count: 1, member_id: "m", by: "Arjun" }], 3, "dinner");
     expect(line).toBe("Arjun is out · dinner for 3");
+  });
+
+  it("a meal nobody has picked yet still counts its guests and who is out", () => {
+    const note = { date: D(20), meal: "dinner" as const, member_id: "m", by: "Arjun" };
+    const f = sharma([], [], { notes: [{ ...note, id: "a", kind: "guest", count: 2 }, { ...note, id: "b", kind: "out", count: 1 }, { ...note, id: "c", kind: "late", count: 1 }] });
+    expect(peopleFor(f, { date: D(20), meal: "dinner", people: undefined })).toBe(f.household.eaters + 1);
+    expect(peopleFor(f, { date: D(20), meal: "dinner", people: 6 })).toBe(6); // the database's own number wins
+    expect(peopleFor(f, { date: D(21), meal: "dinner", people: undefined })).toBe(f.household.eaters);
   });
 
   it("counts taps on a dish and finds meals still to rate", () => {

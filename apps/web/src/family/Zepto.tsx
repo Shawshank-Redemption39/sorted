@@ -14,6 +14,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ErrorNote, Sheet, Stepper, useToast } from "../components/ui";
 import { rpc, useFacts, useRefreshFacts } from "../lib/data";
 import { cartTotalPaise, dayLabel, ist, kindOf, kindsFor, paiseText, parsePack, QUOTE_MINUTES, type HomeFacts, type Ranked, type ZeptoFacts, type ZeptoLine, type ZeptoOrderFacts, type ZeptoQuoteFacts } from "../lib/engines";
+import { goBack, useBackCloses } from "../lib/back";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
 import { useRefreshZepto, useZepto, zeptoTap } from "../lib/zepto";
@@ -111,11 +112,13 @@ export function Zepto() {
   const z = zq.data;
   const [view, setView] = useState<View>({ at: "cart" });
   const [orderMore, setOrderMore] = useState(false);
+  const home = () => goBack(nav, "/");
+  const cart = () => setView({ at: "cart" });
+  // Swap, the bill and the address open inside this page: the phone's back returns to the cart.
+  useBackCloses(cart, view.at !== "cart" && Boolean(z?.lines.length || view.at === "address"));
   if (!f || !z) return <div className="page">{zq.error ? <div className="error">{friendlyError(zq.error)}</div> : null}</div>;
   const waiting = z.order?.status === "awaiting_payment" ? z.order : null;
   const paid = z.order?.status === "paid" && Date.now() - Date.parse(z.order.paid_at ?? z.order.created_at) < RECENT ? z.order : null;
-  const home = () => nav("/groceries");
-  const cart = () => setView({ at: "cart" });
   let body: ReactNode;
   if (!z.connected || z.needs_signin) body = <Connect f={f} z={z} failed={signin === "failed"} onBack={home} onDone={() => setParams({}, { replace: true })} />;
   else if (!z.has_address || view.at === "address") body = <Address f={f} first={!z.has_address} onBack={z.has_address ? cart : home} onClose={cart} />;
@@ -144,7 +147,7 @@ export function Zepto() {
   // The ordering screens have no bottom bar, as in the mockups: one job, and nothing moving under the thumb.
   const done = Boolean(z.connected && !z.needs_signin && z.has_address && !waiting && paid && !z.lines.length && !orderMore);
   return (
-    <div className="page" style={done ? undefined : { paddingBottom: 40 }}>
+    <div className="page" style={done ? undefined : { paddingBottom: "var(--zp-room, 40px)" }}>
       <div className="zp">{body}</div>
       {done && <FamilyNav />}
     </div>
@@ -1316,7 +1319,7 @@ export function ZeptoCard({ f }: { f: HomeFacts }) {
     line = open ? `${open} on your list. Sorted adds what tomorrow needs at 7 pm, or shop now in Groceries.` : "Search anything, see every pack and price, pay Zepto yourself.";
   }
   return (
-    <Link className={`card${waiting ? " pay-due" : ""}`} to={waiting || z.lines.length ? "/zepto" : "/groceries"} style={{ textDecoration: "none", color: "inherit" }}>
+    <Link className={`card${waiting ? " pay-due" : ""}`} to={waiting ? "/zepto?order=waiting" : z.lines.length || paid ? "/zepto" : "/groceries"} style={{ textDecoration: "none", color: "inherit" }}>
       <div className="row between">
         <h3>{title}</h3>
         <span className="go-link">{z.connected ? "Open" : "Connect"}</span>

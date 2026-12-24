@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from "react";
 import { useIsRestoring } from "@tanstack/react-query";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Flash } from "./components/Flash";
 import { Spinner } from "./components/ui";
 import { CreateHome, JoinHome, Waiting, Welcome } from "./family/Welcome";
 import { Setup } from "./family/Setup";
@@ -59,6 +60,7 @@ export function App() {
   return (
     <div className="app">
       <Suspense fallback={<Spinner />}>{cook ? <CookSide /> : <Family />}</Suspense>
+      <Flash />
     </div>
   );
 }
@@ -110,16 +112,20 @@ function Family() {
   if (!facts.data) return facts.error ? <div className="page"><div className="error">{String((facts.error as Error).message)}</div></div> : <Spinner />;
 
   const step = facts.data.household.setup_step;
+  // The database counts three saved steps; the screens are four. After the home's name comes how it eats.
+  const resume = step === 2 && !facts.data.household.regulars?.length ? "taste" : step;
+  // Setup is finished and seen: the phone's back must not walk into it again. Profile edits with ?edit.
+  const setupOver = step >= 3 && Boolean(active.tour_seen_at) && !loc.search.includes("edit");
   return (
     <>
     {step >= 3 && <HoldForFeedback householdId={facts.data.household.id} />}
       {step >= 3 && <LoadCatalog />}
     <Routes>
-      <Route path="/setup/:step" element={<Setup />} />
-      <Route path="/create" element={<CreateHome />} />
+      <Route path="/setup/:step" element={setupOver ? <Navigate to="/" replace /> : <Setup />} />
+      <Route path="/create" element={<Navigate to="/" replace />} />
       <Route path="/join" element={<JoinHome />} />
       {step < 3 ? (
-        <Route path="*" element={<Navigate to={`/setup/${step}`} replace />} />
+        <Route path="*" element={<Navigate to={`/setup/${resume}`} replace />} />
       ) : (
         <>
           {/* Back from Zepto's sign-in: the server returns people to the front door with ?zepto=done. */}

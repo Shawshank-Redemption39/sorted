@@ -5,6 +5,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Chip, ErrorNote, Sheet, Top, useToast } from "../components/ui";
 import { rpc, useFacts, usePeople, useRefreshFacts } from "../lib/data";
 import { addDays, clock, formatHouseCode, ist, shortDay, type Weekday } from "../lib/engines";
+import { goBack } from "../lib/back";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
 import { CookForm } from "./Setup";
@@ -200,7 +201,7 @@ export function Settings() {
           <span className="grow name">Kitchen</span>
           <span className="sub">›</span>
         </Link>
-        <Link className="item" to="/money">
+        <Link className="item" to="/money#pay">
           <span className="grow name">{cook}'s salary</span>
           <span className="sub">›</span>
         </Link>
@@ -232,7 +233,16 @@ export function Settings() {
                 <span className="small muted">You're the only admin. Make someone else an admin first, using the ⋯ next to their name.</span>
               ) : (
                 <>
-                  <span className="small muted">You'll stop seeing this home's food. Someone here can let you back in with the link.</span>
+                  <span className="small muted">
+                    {others
+                      ? "You'll stop seeing this home's food. Someone here can let you back in with the link."
+                      : "You're the only one here, so nobody could let you back in. To stop using Sorted on this phone, sign out instead: your home stays as it is."}
+                  </span>
+                  {!others && (
+                    <button className="btn" onClick={signOut}>
+                      Sign out instead
+                    </button>
+                  )}
                   <button
                     className="btn danger"
                     onClick={async () => {
@@ -291,7 +301,7 @@ export function EditCook() {
   return (
     <div className="page no-nav">
       <Top back="/settings" title={f.cook ? `Edit ${f.cook.name}` : "Add your cook"} />
-      <CookForm facts={f} submitLabel="Save" onDone={() => nav("/settings", { replace: true })} />
+      <CookForm facts={f} submitLabel="Save" onDone={() => goBack(nav, "/settings")} />
     </div>
   );
 }

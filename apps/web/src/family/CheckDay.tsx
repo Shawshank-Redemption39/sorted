@@ -1,16 +1,18 @@
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
+import { flash } from "../components/Flash";
 import { ErrorNote, Top } from "../components/ui";
 import { rpc, useFacts, useRefreshFacts } from "../lib/data";
 import { amountText, dayLabel, ingredientsOf, ist, isCookDay, mealsOfDay, missingForDay, neededBy, peopleFor, type Missing } from "../lib/engines";
 import { plateFor, useFood } from "../lib/food";
+import { useTrail } from "../lib/back";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
 
 /** Picked late, or the cook didn't check: the family ticks what isn't at home. */
 export function CheckDay() {
   const { date } = useParams() as { date: string };
-  const nav = useNavigate();
+  const trail = useTrail();
   const { householdId } = useSession();
   const f = useFacts(householdId).data;
   const refresh = useRefreshFacts();
@@ -40,7 +42,9 @@ export function CheckDay() {
       const by = f!.schedule && isCookDay(date, f!.schedule) ? neededBy(date, f!.schedule).toISOString() : null;
       await rpc("family_check", { p_household: f!.household.id, p_date: date, p_missing: missingForDay(meals, missing), p_needed_by: by });
       await refresh();
-      nav(missing.length ? "/list" : "/", { replace: true });
+      if (missing.length) return trail.swapTo("/list");
+      flash("Everything is at home");
+      trail.finish();
     } catch (e) {
       setError(friendlyError(e));
     } finally {
@@ -50,9 +54,9 @@ export function CheckDay() {
 
   return (
     <div className="page no-nav">
-      <Top back="/" title={`Check ${day === "Today" ? "today" : day}`} />
+      <Top back title={`Check ${day === "Today" ? "today" : day}`} />
       <p className="muted">
-{cookComes ? `${f.cook?.name ?? "Your cook"} has left for the day, so this one is yours.` : `${f.cook?.name ?? "Your cook"} isn't coming ${day === "Today" ? "today" : `on ${day}`}, so this one is yours.`} Is there enough of each at home{eaters ? ` for ${eaters}` : ""}? Tap Low or Need and it goes on your list.
+{cookComes ? `${f.cook?.name ?? "Your cook"} hasn't checked this, so this one is yours.` : `${f.cook?.name ?? "Your cook"} isn't coming ${day === "Today" ? "today" : `on ${day}`}, so this one is yours.`} Is there enough of each at home{eaters ? ` for ${eaters}` : ""}? Tap Low or Need and it goes on your list.
       </p>
       {!meals.length && <p className="muted">Nothing is picked for {day} yet.</p>}
       {meals.map((m) => (
