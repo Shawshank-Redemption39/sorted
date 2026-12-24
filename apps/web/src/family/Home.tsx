@@ -15,7 +15,7 @@ import { ChangeAsks } from "./ApproveFood";
 import { Chip, ErrorNote, Sheet, useToast } from "../components/ui";
 import { Plate, Plates } from "../components/Plate";
 import { rpc, useFacts, usePeople } from "../lib/data";
-import { dayName, homePlan, ist, monthName, notesFor, notesLine, payDue, peopleFor, rupeesText, type HomeAsk, type HomeFacts, type HomeMeal, type HomeSpend, type MealCard, type MealState, type SpendPayment, isNewHome, planDays } from "../lib/engines";
+import { dayName, homePlan, ist, monthName, notesFor, notesLine, payDue, peopleFor, rupeesText, type HomeAsk, type HomeFacts, type HomeMeal, type HomeSpend, type MealCard, type MealState, type SpendPayment, firstPlanDays } from "../lib/engines";
 import { DishLinks, FamilyNav, SettingsGear, capital, useRun } from "./common";
 import { useSession } from "../lib/session";
 import { useSuggestDays } from "../lib/suggest";
@@ -50,19 +50,9 @@ export function Home() {
   }, [householdId, refresh]);
   if (!f) return <div className="page" />;
   const now = new Date();
-  // A new home's first plan is two cooking days (setup ends on "Plan Tue and Wed"); after that Home
-  // asks about the next day only. The two days are remembered on this phone until they pass.
-  const firstKey = `sorted.firstplan.${f.household.id}`;
-  let firstDays: string[] = [];
-  try {
-    const kept = localStorage.getItem(firstKey);
-    if (kept === null) {
-      firstDays = isNewHome(f, now) ? planDays(f, now) : [];
-      localStorage.setItem(firstKey, JSON.stringify(firstDays));
-    } else firstDays = JSON.parse(kept) as string[];
-  } catch {
-    firstDays = [];
-  }
+  // A new home's first plan is two cooking days (setup ends on "Plan Tue and Wed"); after that Today
+  // asks about the next day only.
+  const firstDays = firstPlanDays(f, now);
   const plan = homePlan(f, now, firstDays);
 
   return (

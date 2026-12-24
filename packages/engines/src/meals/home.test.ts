@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { homePlan, isNewHome } from "./home.ts";
+import { firstPlanDays, homePlan } from "./home.ts";
 import { at, D, meal, row, sharma } from "./fixtures.ts";
 
 // A home like the owner's test home: the cook comes at 6:30 PM and makes dinner only.
@@ -92,24 +92,32 @@ describe("what Home asks, most urgent first", () => {
 });
 
 describe("a new home's first plan covers two days", () => {
-  it("asks for both days the first time, and only the next day after that", () => {
-    // Thursday morning, a home set up just now: Sorted's ideas sit on Friday and Saturday, nothing approved.
-    const idea = { suggested: true };
-    const f = evening([meal(D(18), "dinner", ["rajma"], idea), meal(D(19), "dinner", ["aloo_gobi"], idea)]);
-    expect(isNewHome(f, at(17, "09:41"))).toBe(true);
-    const first = homePlan(f, at(17, "09:41"), [D(18), D(19)]);
-    expect(first.asks.filter((a) => a.kind === "pick").map((a) => a.when)).toEqual(["today", "Friday", "Saturday"]);
+  const idea = { suggested: true };
+  const made = (f: ReturnType<typeof evening>, iso: string) => ({ ...f, household: { ...f.household, created_at: iso } });
+
+  it("asks for both days the first time, before anything else, and only the next day after that", () => {
+    // Thursday morning, a home set up just now: Sorted's ideas sit on Friday and Saturday.
+    const f = made(evening([meal(D(18), "dinner", ["rajma"], idea), meal(D(19), "dinner", ["aloo_gobi"], idea)]), at(17, "09:30").toISOString());
+    const days = firstPlanDays(f, at(17, "09:41"));
+    expect(days).toEqual([D(18), D(19)]);
+    const first = homePlan(f, at(17, "09:41"), days);
+    expect(first.asks.filter((a) => a.kind === "pick").map((a) => a.when)).toEqual(["Friday", "Saturday", "today"]);
     expect(first.meals.map((m) => m.card.meal.date)).toEqual([D(17), D(18), D(19)]);
     // Without the first plan, Saturday stays in Week.
     expect(JSON.stringify(homePlan(f, at(17, "09:41")))).not.toContain("Saturday");
   });
 
-  it("stops once a first day has passed, and a home with approved food is not new", () => {
-    const f = evening([meal(D(18), "dinner", ["rajma"], ok), meal(D(19), "dinner", [])]);
-    expect(isNewHome(f, at(17, "09:41"))).toBe(false);
-    // On Saturday itself the remembered days are today or behind: nothing extra is asked.
-    const p = homePlan(f, at(19, "09:41"), [D(18), D(19)]);
-    expect(p.meals.every((m) => m.card.meal.date >= D(19))).toBe(true);
-    expect(p.asks.filter((a) => a.when !== "today").length).toBeLessThanOrEqual(1);
+  it("is the same for everyone at home, and ends as its days pass", () => {
+    const f = made(evening([meal(D(18), "dinner", ["rajma"], ok), meal(D(19), "dinner", [])]), at(17, "09:30").toISOString());
+    // Friday approved by one member: Saturday is still asked of whoever opens Today.
+    expect(homePlan(f, at(17, "12:00"), firstPlanDays(f, at(17, "12:00"))).asks.map((a) => a.when)).toContain("Saturday");
+    expect(firstPlanDays(f, at(18, "09:41"))).toEqual([D(19)]);
+    expect(firstPlanDays(f, at(19, "09:41"))).toEqual([]);
+  });
+
+  it("an old home is never new, however quiet it has been", () => {
+    const f = made(evening([]), "2026-11-01T05:00:00Z");
+    expect(firstPlanDays(f, at(17, "09:41"))).toEqual([]);
+    expect(firstPlanDays(evening([]), at(17, "09:41"))).toEqual([]);
   });
 });

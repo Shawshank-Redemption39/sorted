@@ -148,7 +148,7 @@ async function screen(page, name) {
   await screen(page, "check-staples-today");
   await page.waitForTimeout(300);
 
-  for (const [path, name] of [["/", "today"], ["/week", "week"], ["/groceries", "groceries"], ["/kitchen", "kitchen"], ["/list", "list"], ["/zepto", "zepto"], ["/money", "money"], ["/eat", "what-we-ate"], ["/settings", "settings"], ["/settings/cook", "settings-cook"]]) {
+  for (const [path, name] of [["/", "today"], ["/week", "week"], ["/groceries", "groceries"], ["/kitchen", "kitchen"], ["/list", "list"], ["/zepto", "zepto"], ["/money", "money"], ["/settings", "settings"], ["/settings/cook", "settings-cook"]]) {
     await page.goto(APP + path);
     await screen(page, name);
   }

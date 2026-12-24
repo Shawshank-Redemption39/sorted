@@ -12,7 +12,7 @@
 
 import type { HomeFacts, IsoDate, Meal } from "../../../shared/src/index.ts";
 import { checkDeadline, clock, dayName, ist, isCookDay, mealWord, whenLabel } from "../days/days.ts";
-import { askCookedAt, cookCanCheck, listWords, mealCard, mealsOfDay, needsApproval, nextDay, type MealCard, type MealState } from "./meals.ts";
+import { askCookedAt, cookCanCheck, listWords, mealCard, mealsOfDay, needsApproval, nextDay, planDays, type MealCard, type MealState } from "./meals.ts";
 
 export type HomeTone = "go" | "wait" | "act" | "off";
 
@@ -132,10 +132,13 @@ function dayAsk(f: HomeFacts, date: IsoDate, cards: MealCard[], todayDate: IsoDa
   return null;
 }
 
-/** A home nobody has planned in yet: no food approved, and nothing on the table before today. */
-export function isNewHome(f: HomeFacts, now: Date): boolean {
+/** A new home's first plan: the two cooking days after it was made (setup's "Plan Tue and Wed"),
+ *  for as long as they are still ahead. The same for every member, on every phone. */
+export function firstPlanDays(f: HomeFacts, now: Date): IsoDate[] {
+  const made = f.household.created_at;
+  if (!made) return [];
   const today = ist(now).date;
-  return !f.meals.some((m) => m.approved_by_id || (m.date < today && m.dishes.length > 0));
+  return planDays(f, new Date(made)).filter((d) => d > today);
 }
 
 export function homePlan(f: HomeFacts, now: Date, firstDays: IsoDate[] = []): HomePlan {
@@ -163,13 +166,11 @@ export function homePlan(f: HomeFacts, now: Date, firstDays: IsoDate[] = []): Ho
     asks.push({ kind: "cooked", date: todayDate, meal: c.meal.meal, when: "today", title: `Was ${c.meal.meal} cooked?`, sub: c.meal.dishes.map((d) => d.name).join(", "), action: "Yes" });
   }
   const t = dayAsk(f, todayDate, todayCards, todayDate, now);
-  if (t) asks.push(t);
   const n = nextDate ? dayAsk(f, nextDate, nextCards, todayDate, now) : null;
-  if (n) asks.push(n);
-  for (const m of moreCards) {
-    const a = dayAsk(f, m.date, m.cards, todayDate, now);
-    if (a) asks.push(a);
-  }
+  const later = moreCards.map((m) => dayAsk(f, m.date, m.cards, todayDate, now));
+  // While a new home's first plan is open, its days come first: setup just said "Plan Fri and Sat".
+  const firstOpen = firstDays.some((d) => d > todayDate);
+  for (const a of firstOpen ? [n, ...later, t] : [t, n, ...later]) if (a) asks.push(a);
 
   let calm: HomePlan["calm"] = null;
   if (!asks.length) {

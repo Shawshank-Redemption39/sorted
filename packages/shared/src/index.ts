@@ -18,6 +18,7 @@ export interface Household {
   house_code: string; // family members join with it
   eaters: number;
   setup_step: number; // 1 who eats, 2 the cook, 3 done
+  created_at?: IsoDateTime; // when the home was made; its first plan is the two cooking days after
   diet?: HomeDiet; // how the home eats; Sorted only suggests dishes that fit
   no_onion_garlic?: boolean;
   regulars?: string[]; // catalog dish ids the cook makes often
