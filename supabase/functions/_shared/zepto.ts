@@ -468,7 +468,7 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
       const old = (await lines()).find((l) => l.id === str(body.line) || (body.variant && l.variant_id === str(body.variant)));
       if (!old) return {};
       await withZepto(d, household, (z) => z.setCart([change(old, 0)]));
-      await d.rpc("zepto_srv_line_remove", { p_household: household, p_line: old.id });
+      await d.rpc("zepto_srv_line_taken_out", { p_household: household, p_line: old.id });
       return {};
     }
 
@@ -519,7 +519,7 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
     case "undo_fill": {
       const auto = (await lines()).filter((l) => l.added_by === "Sorted");
       if (auto.length) await withZepto(d, household, (z) => z.setCart(auto.map((l) => change(l, 0))));
-      for (const l of auto) await d.rpc("zepto_srv_line_remove", { p_household: household, p_line: l.id });
+      for (const l of auto) await d.rpc("zepto_srv_line_taken_out", { p_household: household, p_line: l.id });
       return { removed: auto.length };
     }
 
