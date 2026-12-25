@@ -6,6 +6,10 @@
 //   each day  takes away daily use (milk in tea, fruit), at this home's own rate
 //   seen      at least that much was there
 //   low, out  what is really left: the moment Sorted learns this home's rate
+//   bought again without a word: the last pack was probably nearly finished, which teaches a little
+//
+// Only foods where one pack lasts many meals (atta, dal, onion) are followed by amount. Others (gobhi,
+// paneer) are simply there until cooked or too old, and jars and packets are only what someone says.
 //
 // The rate is the learning part. If the recipes say an onion bag lasts 10 days and it ran out in
 // 7, this home uses more than the recipes say, and the next guess is made at the new rate.
@@ -15,7 +19,7 @@
 import type { IsoDate, IsoDateTime, Meal } from "../../../shared/src/index.ts";
 import { addDays, ist } from "../days/days.ts";
 
-export type KitchenWhat = "bought" | "used" | "seen" | "plenty" | "low" | "out" | "spoiled";
+export type KitchenWhat = "bought" | "used" | "seen" | "low" | "out";
 
 export interface KitchenEvent {
   id: number;
@@ -29,6 +33,9 @@ export interface KitchenEvent {
   at: IsoDateTime;
 }
 
+/** How closely an item is followed: how much is left, there or not, or only what someone says. */
+export type Track = "amount" | "yesno" | "no";
+
 /** How an item runs down, from the catalog. All starting guesses. */
 export interface KitchenItem {
   id: string;
@@ -38,6 +45,7 @@ export interface KitchenItem {
   buy_g: number | null;
   keeps_days: number | null; // null: keeps for months
   everyday: boolean; // salt, oil: never asked about before cooking
+  track: Track;
 }
 
 export interface KitchenNeed {
@@ -116,12 +124,17 @@ class Guess {
   batches: { g: number; at: number }[] = [];
   outAt: number | null = null;
   heardAt = 0;
+  private there = 1; // not followed by amount: chance some is left
   private at: number;
 
   constructor(readonly item: KitchenItem | null, readonly eaters: number, start: number, readonly home: HomeRecord) {
     this.at = start;
   }
 
+  /** Something typed by hand isn't in the catalog: there or not. */
+  get track(): Track {
+    return this.item?.track ?? "yesno";
+  }
   get daily() {
     return (this.item?.daily_g ?? 0) * this.eaters;
   }
@@ -133,6 +146,12 @@ class Guess {
   }
 
   take(atRecipeRate: number) {
+    if (this.track !== "amount") {
+      // Most of a usual buy: probably all gone. A little of it: probably some left.
+      const share = atRecipeRate / this.usualBuy;
+      this.there *= share >= 0.4 ? 0.3 : 1 - share * 0.8;
+      return;
+    }
     this.expected += atRecipeRate;
     const g = atRecipeRate * this.rate;
     this.usedSince += g;
@@ -155,14 +174,20 @@ class Guess {
     }
   }
 
+  /** Chance it hasn't been used up, leaving aside whether it is still good. */
+  enough(need: number): number {
+    return this.track === "amount" ? chanceAbove(this.left - need, Math.max(this.width, need * 0.15, 1)) : this.there;
+  }
+
   /** Chance there is at least this much, still good to eat. */
   chance(need: number, t: number): number {
     if (!this.known) return 0.5;
-    const enough = chanceAbove(this.left - need, Math.max(this.width, need * 0.15, 1));
     if (this.outAt !== null) {
       // Said to be finished. After a few days somebody may well have bought some nearby.
       return Math.min(0.5, ((t - this.outAt) / DAY) * 0.1);
     }
+    const enough = this.enough(need);
+    if (this.track !== "amount") return enough * this.good(t);
     return enough * this.good(t) + (1 - enough) * 0.03;
   }
 
@@ -204,13 +229,45 @@ class Guess {
     if (this.hits.length > RECENT) this.hits.shift();
   }
 
+  /** A food not followed by amount: no weights, nothing to learn. */
+  private hearSimple(e: KitchenEvent, t: number) {
+    const fresh = (at: number) => {
+      this.there = 0.97;
+      this.batches = [{ g: 1, at }];
+    };
+    if (e.what === "used") {
+      if (this.outAt !== null && t - this.outAt < 1.5 * DAY) return; // that was the last of it
+      if (this.known && (this.outAt !== null || this.there < 0.3 || this.good(t) < 0.3)) {
+        fresh(t); // somebody bought some, and we can't say how much is left
+        this.there = 0.5;
+        this.outAt = null;
+      } else if (this.known) this.take(e.amount_g ?? this.usualBuy * 0.1);
+      this.heardAt = t;
+      return;
+    }
+    if (e.what === "seen") this.score(true, 0, t);
+    if (e.what === "out") this.score(false, 0, t);
+    if (e.what === "bought" || !this.known || this.outAt !== null || this.good(t) < 0.5) fresh(t);
+    else if (e.what === "seen") this.there = 0.97;
+    this.known = true;
+    this.outAt = e.what === "out" ? t : null;
+    this.heardAt = t;
+  }
+
   hear(e: KitchenEvent) {
     const t = Date.parse(e.at);
     this.until(t);
+    if (this.track !== "amount") return this.hearSimple(e, t);
     switch (e.what) {
       case "bought": {
         const g = e.amount_g ?? this.usualBuy;
         if (e.amount_g) this.buys.push(e.amount_g);
+        if (this.known && this.outAt === null && this.good(t) > 0.5 && this.startedWith > g * 0.5 && !((this.item?.keeps_days ?? Infinity) < 15)) {
+          // Nobody said it was low, but people buy the next pack when this one is nearly finished.
+          const before = this.learned;
+          this.learn(this.startedWith * 0.9, 0.4);
+          if (this.learned > before) this.reset(Math.min(Math.max(this.left, 0), this.startedWith * 0.25), this.startedWith * 0.12, t, this.batches[0]?.at ?? t);
+        }
         // Never heard of before, or the guess had run dry: this pack is all we can vouch for.
         if (!this.known || this.left <= 0 || this.good(t) < 0.3) this.reset(0, this.known ? 0 : g * 0.2, t);
         this.left += g;
@@ -248,12 +305,6 @@ class Guess {
         this.heardAt = t;
         break;
       }
-      case "plenty":
-        this.score(true, 0, t);
-        if (this.left < this.usualBuy * 0.7 || !this.known) this.reset(this.usualBuy * 0.9, this.usualBuy * 0.3, t);
-        this.outAt = null;
-        this.heardAt = t;
-        break;
       case "low": {
         const left = this.usualBuy * 0.15;
         if (this.startedWith > left) this.learn(this.startedWith - left, 0.35);
@@ -262,21 +313,19 @@ class Guess {
         this.heardAt = t;
         break;
       }
-      case "out":
-      case "spoiled":
-        if (e.what === "out") {
-          this.score(false, e.amount_g ?? this.usualBuy * 0.05, t);
-          // Food past its best may have been thrown away, which says nothing about the rate.
-          // "Out" at a check means less than the meal needs, so up to that much may still be there.
-          // Learn only if our guess falls outside what that allows.
-          const least = Math.max(0, this.startedWith - (e.amount_g ?? 0) * this.rate);
-          const really = Math.min(this.startedWith, Math.max(least, this.expected * this.rate));
-          if (this.outAt === null && this.good(t) > 0.5) this.learn(really, 0.25);
-        }
+      case "out": {
+        this.score(false, e.amount_g ?? this.usualBuy * 0.05, t);
+        // Food past its best may have been thrown away, which says nothing about the rate.
+        // "Out" at a check means less than the meal needs, so up to that much may still be there.
+        // Learn only if our guess falls outside what that allows.
+        const least = Math.max(0, this.startedWith - (e.amount_g ?? 0) * this.rate);
+        const really = Math.min(this.startedWith, Math.max(least, this.expected * this.rate));
+        if (this.outAt === null && this.good(t) > 0.5) this.learn(really, 0.25);
         this.reset(0, 0, t);
         this.outAt = t;
         this.heardAt = t;
         break;
+      }
     }
   }
 }
@@ -307,17 +356,17 @@ export function stockNow(facts: KitchenFacts, now: Date): Stock[] {
   return [...walk(facts, now)].map(([key, { name, item, events, guess: g }]) => {
     g.until(t);
     const last = events.at(-1)!;
-    const said = lastOf(events, "bought", "seen", "plenty", "low", "out", "spoiled");
+    const said = lastOf(events, "bought", "seen", "low", "out");
     let status: StockStatus;
     if (!said) status = "not_sure"; // cooked with, but nobody ever said it was there
-    else if (said.what === "out" || said.what === "spoiled") status = g.chance(1, t) >= 0.4 ? "not_sure" : "out";
+    else if (said.what === "out") status = g.chance(1, t) >= 0.4 ? "not_sure" : "out";
     else if (g.chance(g.usualBuy * 0.05, t) < 0.7) status = "not_sure";
     else status = said.what === "low" ? "low" : "have";
     const oldest = g.batches[0];
     return {
       key, name, item, status, last,
       proof: said ?? last,
-      left_g: g.known ? Math.max(0, g.left) : null,
+      left_g: g.known && g.track === "amount" ? Math.max(0, g.left) : null,
       unsure_g: g.width,
       rate: g.rate,
       learned: g.learned,
@@ -351,13 +400,14 @@ export interface NeedAnswer extends KitchenNeed {
  */
 export function answerNeeds(facts: KitchenFacts, now: Date): NeedAnswer[] {
   const all = walk(facts, now);
+  const items = new Map<string | null, KitchenItem>(facts.items.map((i) => [i.id, i]));
   const order: Record<Meal, number> = { breakfast: 0, lunch: 1, dinner: 2 };
   const hour: Record<Meal, string> = { breakfast: "08:00", lunch: "12:00", dinner: "19:00" };
   return [...facts.needs]
     .sort((a, b) => a.date.localeCompare(b.date) || order[a.meal] - order[b.meal])
     .map((n) => {
       const x = all.get(kitchenKey(n));
-      if (!x) return { ...n, verdict: "ask" as Verdict, chance: 0.5 };
+      if (!x) return { ...n, verdict: (items.get(n.item_id)?.everyday ? "there" : "ask") as Verdict, chance: 0.5 };
       const g = x.guess;
       const t = Math.max(now.getTime(), Date.parse(`${n.date}T${hour[n.meal]}:00+05:30`));
       const need = n.grams ?? g.usualBuy * 0.1;
@@ -365,6 +415,7 @@ export function answerNeeds(facts: KitchenFacts, now: Date): NeedAnswer[] {
       const chance = g.chance(need, t);
       let verdict: Verdict = "ask";
       if (g.outAt !== null && t - g.outAt < 2 * DAY) verdict = "buy"; // someone just said it ran out
+      else if (g.track === "no") verdict = "there"; // a jar or packet, heard of before: only what someone says
       else if (x.item?.everyday) verdict = chance < 0.3 ? "buy" : "there";
       else if (trusted(g, t)) verdict = chance >= 0.75 ? "there" : chance <= 0.25 ? "buy" : "ask";
       if (g.known) g.take(need);
@@ -390,7 +441,7 @@ export function buySoon(facts: KitchenFacts, now: Date, days = 7): BuySoon[] {
   for (const [key, x] of walk(facts, now)) {
     const g = x.guess;
     g.until(t0);
-    if (!g.known || g.outAt !== null) continue;
+    if (!g.known || g.outAt !== null || g.track === "no") continue;
     const used = x.events.filter((e) => e.what === "used" && Date.parse(e.at) > since);
     const span = Math.max(7, Math.min(28, (t0 - Date.parse(x.events[0]!.at)) / DAY));
     const pace = used.reduce((s, e) => s + (e.amount_g ?? 0), 0) / span;
@@ -409,7 +460,7 @@ export function buySoon(facts: KitchenFacts, now: Date, days = 7): BuySoon[] {
       if (c < 0.75 && !doubtful) doubtful = date;
       if (c < 0.5) {
         const before = addDays(doubtful!, -1);
-        out.push({ key, name: x.name, finishes: date, buy_by: before < today ? today : before, why: chanceAbove(g.left - least, Math.max(g.width, 1)) >= 0.5 ? "goes_off" : "runs_out", sure: trusted(g, t0) });
+        out.push({ key, name: x.name, finishes: date, buy_by: before < today ? today : before, why: g.enough(least) >= 0.5 ? "goes_off" : "runs_out", sure: trusted(g, t0) });
         break;
       }
     }

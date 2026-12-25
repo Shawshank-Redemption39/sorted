@@ -6,27 +6,31 @@
 #           onion in a salad. Leave it out when only dishes use the item.
 #   keeps   days it stays good at home, when that differs from items.yaml.
 #   buy     grams (or ml) a home usually buys at once, used only when nobody said how much.
+#   track   how closely Sorted follows it:
+#             amount  one pack lasts many meals, so it works out how much is left
+#             yesno   it's there until cooked or too old
+#             no      only what someone says: finished, low or bought
 #
 # DRAFT starting guesses, not measurements. Each home's own rate replaces them as Sorted learns
 # (packages/engines/src/kitchen/stock.ts). Items not listed use their shelf's line.
 
 shelves:
-  vegetables: {buy: 500}
-  fruits: {buy: 750, daily: 20}
-  dairy: {buy: 200}
-  grains: {buy: 1000}
-  dals: {buy: 1000}
-  masalas: {buy: 100}
-  oils: {buy: 1000}
-  packaged: {buy: 250}
-  meat_fish: {buy: 500}
-  bakery: {buy: 400, daily: 20}
+  vegetables: {buy: 500, track: yesno}
+  fruits: {buy: 750, daily: 20, track: yesno}
+  dairy: {buy: 200, track: yesno}
+  grains: {buy: 1000, track: amount}
+  dals: {buy: 1000, track: amount}
+  masalas: {buy: 100, track: no}
+  oils: {buy: 1000, track: amount}
+  packaged: {buy: 250, track: no}
+  meat_fish: {buy: 500, track: yesno}
+  bakery: {buy: 400, daily: 20, track: yesno}
 
 items:
   # vegetables
-  onion: {buy: 1000, daily: 10}
-  tomato: {buy: 500, daily: 8, keeps: 7}
-  potato: {buy: 1000}
+  onion: {buy: 1000, daily: 10, track: amount}
+  tomato: {buy: 500, daily: 8, keeps: 7, track: amount}
+  potato: {buy: 1000, track: amount}
   garlic: {buy: 100}
   ginger: {buy: 100, daily: 1}
   green_chilli: {buy: 100}
@@ -48,10 +52,10 @@ items:
   apple: {buy: 600, daily: 30}
   coconut: {buy: 150, daily: 0}
   # dairy
-  milk: {buy: 1000, daily: 200}
-  curd: {buy: 400, daily: 40}
-  butter: {buy: 100, daily: 4, keeps: 60}
-  egg: {buy: 300, daily: 12}
+  milk: {buy: 1000, daily: 200, track: amount}
+  curd: {buy: 400, daily: 40, track: amount}
+  butter: {buy: 100, daily: 4, keeps: 60, track: amount}
+  egg: {buy: 300, daily: 12, track: amount}
   buttermilk: {daily: 40}
   dosa_batter: {buy: 1000}
   fresh_cream: {buy: 250}
@@ -67,7 +71,7 @@ items:
   peanuts: {buy: 500}
   # masalas: used a pinch at a time
   salt: {buy: 1000, daily: 2}
-  sugar: {buy: 1000, daily: 12}
+  sugar: {buy: 1000, daily: 12, track: amount}
   jaggery: {buy: 500}
   hing: {buy: 50}
   bay_leaf: {buy: 50}
@@ -79,8 +83,8 @@ items:
   ghee: {buy: 455, daily: 3}
   coconut_oil: {buy: 460}
   # packaged
-  tea: {buy: 250, daily: 4}
-  coffee: {buy: 100, daily: 2}
+  tea: {buy: 250, daily: 4, track: amount}
+  coffee: {buy: 100, daily: 2, track: amount}
   almonds: {daily: 5}
   honey: {buy: 500, daily: 2}
   pickle: {buy: 400, daily: 4}

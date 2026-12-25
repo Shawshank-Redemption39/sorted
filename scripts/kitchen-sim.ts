@@ -16,7 +16,7 @@ const FRESH: Record<string, number | null> = { fast: 4, week: 7, long: null };
 export const simItems = new Map<string, KitchenItem>(
   catalog.items.map((i) => {
     const k = { ...kitchen.shelves[i.shelf], ...kitchen.items[i.id] };
-    return [i.id, { id: i.id, name: i.name, shelf: i.shelf, daily_g: k.daily || null, buy_g: k.buy ?? null, keeps_days: k.keeps ?? i.shelf_life_days ?? FRESH[i.freshness] ?? null, everyday: i.assumed_present }];
+    return [i.id, { id: i.id, name: i.name, shelf: i.shelf, daily_g: k.daily || null, buy_g: k.buy ?? null, keeps_days: k.keeps ?? i.shelf_life_days ?? FRESH[i.freshness] ?? null, everyday: i.assumed_present, track: k.track! }];
   }),
 );
 

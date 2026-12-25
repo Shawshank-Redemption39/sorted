@@ -44,12 +44,13 @@ describe("the diary fills itself in", () => {
     await as(db, priya, "select public.mark_bought($1)", [id]);
   });
 
-  it("cooked: every ingredient is used, for the people eating, everyday masalas too", async () => {
+  it("cooked: the food is used, for the people eating, and nothing is stored twice", async () => {
     await as(db, priya, "select public.say_cooked($1, private.today_ist(), 'dinner', true)", [sharma]);
     expect(await lines("cauliflower")).toEqual([["seen", "family", 250], ["used", "meal", 250]]);
-    expect((await lines("turmeric"))[0]).toEqual(["used", "meal", 1.5]);
+    expect(await lines("turmeric")).toEqual([]); // jars are only what someone says
     const e = (await facts()).events.find((x: any) => x.item_id === "cauliflower" && x.what === "used");
     expect(e).toMatchObject({ detail: "aloo gobi", by: "Priya" });
+    expect((await db.query("select count(*)::int as n from private.kitchen_events where item_id = 'cauliflower'")).rows[0].n).toBe(0);
   });
 
   it("made less than usual uses less; taking back 'cooked' takes back what it used", async () => {
@@ -57,8 +58,6 @@ describe("the diary fills itself in", () => {
     expect((await lines("cauliflower")).at(-1)).toEqual(["used", "meal", 187.5]);
     await as(db, priya, "select public.undo_cooked($1, private.today_ist(), 'dinner')", [sharma]);
     expect((await lines("cauliflower")).map((l: any) => l[0])).toEqual(["seen"]);
-    const kept = (await db.query("select count(*)::int as n from private.kitchen_events where item_id = 'cauliflower' and undone_at is not null")).rows[0].n;
-    expect(kept).toBeGreaterThan(0); // nothing is deleted
   });
 
   it("someone adding a thing to the list wants more; taking it off the list takes that back", async () => {
@@ -68,6 +67,7 @@ describe("the diary fills itself in", () => {
     const id = (await db.query("select id from public.shopping_items where household_id = $1 and item_id = 'rice'", [sharma])).rows[0].id;
     await as(db, priya, "select public.remove_from_list($1)", [id]);
     expect(await lines("rice")).toEqual([]);
+    expect((await db.query("select count(*)::int as n from private.kitchen_events where item_id = 'rice' and undone_at is not null")).rows[0].n).toBe(1); // nothing is deleted
   });
 
   it("a paid Zepto order adds the weight once, even when it also ticks off a list row", async () => {
@@ -88,15 +88,63 @@ describe("the diary fills itself in", () => {
     const n = f.needs.filter((x: any) => x.item_id === "cauliflower");
     expect(n.length).toBe(2); // today's was taken back, tomorrow's is ahead
     expect(Number(n[0].grams)).toBe(187.5);
-    expect(f.items.find((i: any) => i.id === "milk")).toMatchObject({ daily_g: 200, keeps_days: 2 });
+    expect(f.items.find((i: any) => i.id === "milk")).toMatchObject({ daily_g: 200, keeps_days: 2, track: "amount" });
+  });
+});
+
+describe("At home: Finished, low, We have it", () => {
+  const say = (what: string, item: string | null, name = "", who = priya, home = sharma) => as(db, who, "select public.kitchen_say($1, $2, $3, $4)", [home, item, name, what]);
+  const open = async (name: string) => (await db.query("select id, source, status from public.shopping_items where household_id = $1 and name = $2 and bought_at is null and removed_at is null", [sharma, name])).rows;
+  const kinds = async (item: string) => (await lines(item)).map((l: any) => l[0]);
+
+  it("Finished saves, and puts it on the list once however often it is tapped", async () => {
+    await say("out", "sugar");
+    await say("out", "sugar");
+    expect(await kinds("sugar")).toEqual(["out"]);
+    expect(await open("Sugar")).toMatchObject([{ source: "family", status: "out" }]);
+    expect((await facts()).events.find((e: any) => e.item_id === "sugar")).toMatchObject({ how: "family", by: "Priya" });
+  });
+
+  it("We have it corrects that, and takes off only the row Finished added", async () => {
+    await say("have", "sugar");
+    expect(await kinds("sugar")).toEqual(["out", "seen"]);
+    expect(await open("Sugar")).toEqual([]);
+    await as(db, priya, "select public.add_to_list($1, $2)", [sharma, JSON.stringify([{ item_id: "tea", name: "Tea" }])]);
+    await say("out", "tea");
+    expect((await open("Tea")).length).toBe(1);
+    await say("have", "tea");
+    expect((await open("Tea")).length).toBe(1);
+  });
+
+  it("bought after Finished is bought", async () => {
+    await say("out", "coffee");
+    await as(db, priya, "select public.mark_bought($1)", [(await db.query("select id from public.shopping_items where household_id = $1 and item_id = 'coffee'", [sharma])).rows[0].id]);
+    expect(await kinds("coffee")).toEqual(["out", "bought"]);
+  });
+
+  it("low is only noted; a typed name works too; nonsense is refused", async () => {
+    await say("low", "butter");
+    expect(await kinds("butter")).toEqual(["low"]);
+    expect((await db.query("select count(*)::int as n from public.shopping_items where item_id = 'butter'")).rows[0].n).toBe(0);
+    await say("out", null, "Cat litter");
+    await say("out", null, "cat litter");
+    expect((await facts()).events.filter((e: any) => e.name === "Cat litter").map((e: any) => e.what)).toEqual(["out"]);
+    expect((await open("Cat litter")).length).toBe(1);
+    await expect(say("maybe", "butter")).rejects.toThrow();
+    await expect(say("out", null, " ")).rejects.toThrow();
+  });
+
+  it("only people in the home can say it", async () => {
+    await refused(db, anil, "select public.kitchen_say($1, 'milk', null, 'out')", [sharma]);
+    await refused(db, anon, "select public.kitchen_say($1, 'milk', null, 'out')", [sharma]);
   });
 });
 
 describe("it never gets in the way, and stays private", () => {
-  it("a broken diary doesn't stop a meal being marked cooked", async () => {
-    await db.query("alter table private.kitchen_events add constraint broken check (what <> 'used') not valid");
-    await as(db, priya, "select public.say_cooked($1, private.today_ist(), 'dinner', true)", [sharma]);
-    expect((await db.query("select cooked_at from public.meals where id = $1", [await mealId()])).rows[0].cooked_at).toBeTruthy();
+  it("a broken diary doesn't stop the shopping list", async () => {
+    await db.query("alter table private.kitchen_events add constraint broken check (what <> 'low') not valid");
+    await as(db, priya, "select public.add_to_list($1, $2)", [sharma, JSON.stringify([{ item_id: "atta", name: "Atta" }])]);
+    expect((await db.query("select count(*)::int as n from public.shopping_items where household_id = $1 and item_id = 'atta'", [sharma])).rows[0].n).toBe(1);
     await db.query("alter table private.kitchen_events drop constraint broken");
   });
 
