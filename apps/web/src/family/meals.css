@@ -1,17 +1,18 @@
 /* Meals: the next meal on the thali, then the days ahead. */
-/* The plate ends above the row of buttons, so no button ever sits on the food. */
-.next-meal { height: 302px; padding: 18px 0 0 16px; }
-.nm-words { position: relative; z-index: 1; width: 190px; line-height: 1.35; }
+/* The box is as tall as what is in it: the words beside the plate, and under them the buttons, when there are any. */
+.nm-top { position: relative; display: flex; align-items: center; gap: 8px; padding: 8px 0 8px 16px; }
+.nm-words { flex: 1; min-width: 0; padding: 8px 0; line-height: 1.35; }
 .next-meal .nm-words h2 { font-size: 30px; line-height: 1.16; letter-spacing: -0.025em; margin: 4px 0 5px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .next-meal .nm-words h2.long { font-size: 23px; }
 .next-meal .nm-words h2.longer { font-size: 19px; }
-.nm-words > span { display: block; }
-/* Beside the plate's widest part, so the words stop before it. */
-.next-meal .nm-words h2.long, .next-meal .nm-words h2.longer, .nm-words .muted { max-width: calc(min(100vw, 480px) - 220px); }
+.nm-words > span { display: block; text-wrap: balance; }
 .nm-words .muted { font-size: 14px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
-.next-meal .thali { position: absolute; right: -62px; top: -4px; width: 240px; height: 240px; }
-.nm-open { position: absolute; right: 0; top: 0; width: 44%; height: 100%; border: 0; background: none; cursor: pointer; }
-.nm-acts { position: absolute; left: 16px; bottom: 16px; z-index: 1; display: flex; gap: 8px; }
+/* It runs off the right side a little; the food is drawn left of its middle for that. */
+.next-meal .thali { flex: none; width: min(46vw, 184px); height: min(46vw, 184px); margin-right: -28px; }
+.nm-open { position: absolute; right: 0; top: 0; width: 42%; height: 100%; border: 0; background: none; cursor: pointer; }
+.nm-acts { display: flex; gap: 8px; padding: 4px 12px 12px; }
+.nm-acts:empty { display: none; } /* nothing to press: no room is kept for it */
+.nm-acts > * { flex: 1 1 auto; }
 
 .day-row { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .day-date { padding-top: 12px; line-height: 1.2; }
@@ -42,10 +43,7 @@
 .protein-bars i { display: block; margin: 4px 0 6px; border-radius: 7px 7px 3px 3px; background: var(--ink); }
 .protein-bars .low i { background: var(--haldi); }
 @media (max-width: 374px) {
-  .nm-words { width: 158px; }
-  .next-meal .nm-words h2 { font-size: 27px; max-width: calc(100vw - 188px); }
+  .next-meal .nm-words h2 { font-size: 27px; }
   .next-meal .nm-words h2.long { font-size: 21px; }
   .next-meal .nm-words h2.longer { font-size: 18px; }
-  .next-meal .thali { right: -84px; }
-  .next-meal .nm-words h2.long, .next-meal .nm-words h2.longer, .nm-words .muted { max-width: calc(100vw - 196px); }
 }

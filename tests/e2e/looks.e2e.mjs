@@ -50,6 +50,17 @@ for (const [kind, name, cook, more] of [
       await meals();
       await shot(page, `cooking-${plate[0]}`);
       await db.query("update public.meals set started_at = null where household_id = $1 and date = $2 and meal = 'dinner'", [home.id, today.d]);
+      // The same for someone who said they're out: there is nothing to press.
+      if (plate[0] === "aloo_paratha") {
+        await home.as("select public.set_meal_note($1, $2, 'dinner', 'out', 1)", [home.id, today.d]);
+        await db.query("update public.meals set started_at = now() where household_id = $1 and date = $2 and meal = 'dinner'", [home.id, today.d]);
+        await page.waitForTimeout(10_500);
+        await meals();
+        if (await page.locator(".nm-acts button").count()) throw new Error("Not as expected: there is a button for someone who is out");
+        await shot(page, "cooking-nothing-to-press");
+        await db.query("update public.meals set started_at = null where household_id = $1 and date = $2 and meal = 'dinner'", [home.id, today.d]);
+        await home.as("select public.set_meal_note($1, $2, 'dinner', 'out', 0)", [home.id, today.d]);
+      }
     }
   const dish = await w.one("select id from public.meals where household_id = $1 and date = $2 and meal = 'lunch'", [home.id, next.d]);
   for (const [path, what] of [["/groceries", "groceries"], ["/list", "list"], ["/at-home", "at-home"], ["/house", "house"], ["/money", "salary"], ["/settings", "you"], [`/pick/${next.d}/lunch`, "pick"], [`/tomorrow/${next.d}`, "approve"], [`/check/${today.d}`, "check"], [`/dish/${dish.id}/0`, "dish"]]) {

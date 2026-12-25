@@ -2,6 +2,7 @@
 //   - two texts, or a button and a picture, on top of each other
 //   - a text or button that is cut off, or outside the screen
 //   - a button that something else covers, so a tap doesn't reach it
+//   - a coloured box with empty room left under what is in it
 //   - a bar with see-through parts, so the page shows through its words
 // It works for any screen: nothing here knows what is on it. `data-look-ok` on an element says that
 // covering what is under it is meant. Lines of news (.toast) come and go, so they may cover things too.
@@ -101,6 +102,14 @@ const inPage = () => {
       if (p === t.layer) break;
     }
     if (!ok) found.add(`${say(under.e)} shows through behind ${say(t.e)}`);
+  }
+
+  // A coloured box ends where its content ends: no room kept for something that isn't there.
+  for (const box of top.querySelectorAll(".tray, .card")) {
+    if (!shown(box)) continue;
+    const b = box.getBoundingClientRect();
+    const low = Math.max(...[...box.querySelectorAll("*")].filter((e) => shown(e) && (e.matches("svg, img, video, input") || (e.matches("button, a") && css(e).backgroundColor !== "rgba(0, 0, 0, 0)") || [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()))).map((e) => e.getBoundingClientRect().bottom));
+    if (Number.isFinite(low) && b.bottom - low > 32) found.add(`${Math.round(b.bottom - low)} pixels of empty space at the bottom of the box ${say(box)}`);
   }
 
   // Every button, link and box: scrolled into view, a tap on it must reach it.
