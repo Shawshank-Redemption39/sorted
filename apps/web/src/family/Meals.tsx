@@ -45,6 +45,7 @@ export function Meals() {
   const [params, setParams] = useSearchParams();
   const more = params.has("more");
   const [open, setOpen] = useState<Opened | null>(null);
+  const [away, setAway] = useState(false);
   if (!f) return <div className="page tab" />;
   const now = new Date();
   const today = ist(now).date;
@@ -68,6 +69,9 @@ export function Meals() {
 
       <div className="tab-sec">
         <h2>This week</h2>
+        <button className="tab-link" onClick={() => setAway(true)}>
+          Away for a few days?
+        </button>
       </div>
       {days.map((d) => (
         <Day key={d} f={f} date={d} today={today} now={now} hide={isNext} asked={asked.has(d)} onOpen={setOpen} />
@@ -90,6 +94,12 @@ export function Meals() {
       {open?.sheet === "meal" && <MealSheet f={f} at={open} now={now} onWho={() => setOpen({ ...open, sheet: "who" })} onClose={() => setOpen(null)} />}
       {open?.sheet === "who" && <WhoSheet f={f} at={open} onClose={() => setOpen(null)} />}
       {open?.sheet === "off" && <OffSheet f={f} date={open.date} onClose={() => setOpen(null)} />}
+      {away && (
+        <Sheet onClose={() => setAway(false)}>
+          <h3>Away for a few days</h3>
+          <AwayForm f={f} from={next?.card.meal.date ?? today} onSaved={() => setAway(false)} />
+        </Sheet>
+      )}
       <FirstPrompts f={f} />
       {toast.node}
       <MealsNav f={f} asks={plan.asks} />
