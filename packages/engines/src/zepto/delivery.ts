@@ -8,33 +8,62 @@ import type { IsoDate, ListRow } from "../../../shared/src/index.ts";
 import { dayLabel, ist } from "../days/days.ts";
 import { answerNeeds, buySoon, kitchenKey, stockNow, type KitchenFacts } from "../kitchen/stock.ts";
 
+export interface BillLine {
+  label: string;
+  paise: number;
+  said?: string; // what Zepto wrote beside "Free delivery", in its own words
+}
 export interface DeliveryBill {
   total_paise: number;
-  bill: { label: string; paise: number }[];
+  bill: BillLine[];
 }
 
 /** Where Zepto's free delivery is known to have started, in paise. */
 export const FREE_FROM = [9900, 14900, 19900, 29900];
 const USUAL = 19900;
 const EVIDENCE_DAYS = 30; // older bills say little: Zepto moved the limit twice in 2026
-/** Nothing dearer than this is offered: nobody should spend ₹100 to save ₹30. */
+/** No single thing dearer than this is offered: nobody should spend ₹100 to save ₹30. */
 export const MOST_PAISE = 10000;
+/** Fees worth a word even when the home needs nothing: a quarter of the bill. */
+const HEAVY = 0.25;
 
 const isDelivery = (label: string) => /deliver/i.test(label);
+const isFreeNote = (label: string) => /free/i.test(label) && isDelivery(label);
+const isSmallCart = (label: string) => /small.?(cart|order)/i.test(label);
 const isGoods = (label: string) => /item|sub.?total|discount|saving/i.test(label);
+const sum = (ls: BillLine[]) => ls.reduce((s, l) => s + l.paise, 0);
 
-/** What the bill takes for delivery: 0 when free, null when it doesn't say, or says both. */
-export function deliveryFee(b: DeliveryBill): number | null {
-  const lines = b.bill.filter((l) => isDelivery(l.label));
-  if (!lines.length) return null;
-  const fee = lines.reduce((s, l) => s + l.paise, 0);
-  // "Free delivery" beside a charge: Zepto's words don't agree, so nothing is said about it.
-  if (fee > 0 && lines.some((l) => /free/i.test(l.label))) return null;
-  return fee;
+/**
+ * Zepto sometimes writes "Free delivery" beside a delivery fee. The total says which is true: with the
+ * fee in it, delivery is charged and the note goes; without it, the fee was waived. `items` is what the
+ * things in the cart cost, for a bill that doesn't say. Null when the total fits neither.
+ */
+function settled(b: DeliveryBill, items?: number): BillLine[] | null {
+  const charged = b.bill.filter((l) => isDelivery(l.label) && !isFreeNote(l.label) && l.paise > 0);
+  if (!charged.length || !b.bill.some((l) => isFreeNote(l.label))) return b.bill;
+  const rest = b.bill.filter((l) => !isFreeNote(l.label));
+  const goods = rest.some((l) => /item|sub.?total/i.test(l.label)) ? 0 : items;
+  if (goods == null) return null;
+  const all = goods + sum(rest);
+  if (Math.abs(all - b.total_paise) <= 100) return rest;
+  if (Math.abs(all - sum(charged) - b.total_paise) <= 100) return rest.map((l) => (charged.includes(l) ? { ...l, paise: 0 } : l));
+  return null;
 }
 
+/** The bill's lines as the family should see them: never a delivery fee and "Free delivery" together. */
+export const billLines = (b: DeliveryBill, items?: number): BillLine[] => settled(b, items) ?? b.bill;
+
+/** What the bill takes for delivery: 0 when free, null when it doesn't say, or can't be made out. */
+export function deliveryFee(b: DeliveryBill, items?: number): number | null {
+  const lines = settled(b, items)?.filter((l) => isDelivery(l.label));
+  return lines?.length ? sum(lines) : null;
+}
+
+/** Everything Zepto adds on top of the things themselves. */
+export const feesPaise = (b: DeliveryBill, items?: number): number => sum(billLines(b, items).filter((l) => l.paise > 0 && !isGoods(l.label)));
+
 /** What the things themselves cost on a bill, after discounts: the total without Zepto's charges. */
-export const goodsPaise = (b: DeliveryBill): number => b.total_paise - b.bill.filter((l) => l.paise > 0 && !isGoods(l.label)).reduce((s, l) => s + l.paise, 0);
+export const goodsPaise = (b: DeliveryBill, items?: number): number => b.total_paise - feesPaise(b, items);
 
 /** Where free delivery probably starts for this home, going by its bills, the newest counting most. */
 export function freeFrom(past: (DeliveryBill & { created_at: string })[], now: Date): number {
@@ -50,14 +79,59 @@ export function freeFrom(past: (DeliveryBill & { created_at: string })[], now: D
   return from;
 }
 
-/** How much more would probably make delivery free. Null when there is no fee, or it is too far to be worth it. */
-export function deliveryGap(bill: DeliveryBill, past: (DeliveryBill & { created_at: string })[], now: Date): number | null {
-  const fee = deliveryFee(bill);
+/**
+ * The limit, if Zepto wrote it beside "Free delivery" while charging for it: "on orders above ₹199",
+ * "add ₹132 more". An amount alone counts only when it is one of the known limits: it may as well be the fee waived.
+ */
+function saidLimit(b: DeliveryBill, goods: number): number | null {
+  const said = b.bill.find((l) => isFreeNote(l.label))?.said ?? "";
+  const m = /(?:₹|rs\.?|inr)\s*([\d,]+(?:\.\d+)?)/i.exec(said);
+  if (!m) return null;
+  const paise = Math.round(Number(m[1]!.replace(/,/g, "")) * 100);
+  const limit = /\b(add|more|away)\b/i.test(said) ? goods + paise : /\b(above|over|from|orders?)\b/i.test(said) || FREE_FROM.includes(paise) ? paise : null;
+  return limit != null && limit > goods ? limit : null;
+}
+
+export interface FeeHelp {
+  gap: number; // how much more would probably end the delivery fee
+  near: boolean; // close enough that one thing is worth it for the fee alone
+  fees: number; // all of Zepto's charges on this bill
+  avoidable: number; // the ones that go with a bigger cart: delivery, small cart
+  small: boolean; // there is a small cart fee
+  heavy: boolean; // the fees are a big part of the bill
+}
+
+/** What a bigger cart would save on this bill. Null when delivery is free, or past every known limit. */
+export function feeHelp(bill: DeliveryBill, past: (DeliveryBill & { created_at: string })[], now: Date, items?: number): FeeHelp | null {
+  const fee = deliveryFee(bill, items);
   if (!fee) return null;
-  const goods = goodsPaise(bill);
-  const from = Math.max(freeFrom(past, now), FREE_FROM.find((s) => s > goods) ?? Infinity);
-  const gap = from - goods;
-  return gap <= 2 * fee ? gap : null;
+  const goods = goodsPaise(bill, items);
+  const from = saidLimit(bill, goods) ?? Math.max(freeFrom(past, now), FREE_FROM.find((s) => s > goods) ?? Infinity);
+  if (!Number.isFinite(from)) return null;
+  const small = sum(bill.bill.filter((l) => isSmallCart(l.label) && l.paise > 0));
+  const fees = feesPaise(bill, items);
+  return { gap: from - goods, near: from - goods <= 2 * fee, fees, avoidable: fee + small, small: small > 0, heavy: fees >= HEAVY * bill.total_paise };
+}
+
+/**
+ * Which of these together cover the gap: the surest needs first, then without any that turned out not to
+ * be needed for it. When all of them don't cover it, all of them (five at most), and `covers` is false.
+ */
+export function fillGap<T extends { paise: number }>(offers: T[], gap: number, most = 5): { pick: T[]; covers: boolean } {
+  let pick: T[] = [];
+  let total = 0;
+  for (const o of offers.filter((x) => x.paise <= MOST_PAISE).slice(0, most)) {
+    if (total >= gap) break;
+    pick.push(o);
+    total += o.paise;
+  }
+  if (total < gap) return { pick, covers: false };
+  for (const o of [...pick].reverse())
+    if (total - o.paise >= gap) {
+      pick = pick.filter((x) => x !== o);
+      total -= o.paise;
+    }
+  return { pick, covers: true };
 }
 
 export interface Needed {
@@ -69,7 +143,7 @@ export interface Needed {
 }
 
 /** What the home needs in the next days, the surest first: its list, what is finishing, then the meals ahead. */
-export function neededSoon(list: ListRow[], kitchen: KitchenFacts | null | undefined, now: Date, skip: ReadonlySet<string>, most = 8): Needed[] {
+export function neededSoon(list: ListRow[], kitchen: KitchenFacts | null | undefined, now: Date, skip: ReadonlySet<string>, most = 8, days = 3): Needed[] {
   const today = ist(now).date;
   const out = new Map<string, Needed>();
   const add = (x: { item_id: string | null; name: string }, why: string, row: string | null = null) => {
@@ -90,7 +164,7 @@ export function neededSoon(list: ListRow[], kitchen: KitchenFacts | null | undef
     }
     // Sorted's own guess, and said as one. What came in these last days is not suggested again.
     const fresh = new Set(kitchen.events.filter((e) => e.what === "bought" && now.getTime() - Date.parse(e.at) < 3 * 86_400_000).map(kitchenKey));
-    for (const b of buySoon(kitchen, now, 3)) if (items.has(b.key) && !quiet(b.key) && !fresh.has(b.key)) add({ item_id: b.key, name: b.name }, "may finish soon");
+    for (const b of buySoon(kitchen, now, days)) if (items.has(b.key) && !quiet(b.key) && !fresh.has(b.key)) add({ item_id: b.key, name: b.name }, "may finish soon");
     for (const n of answerNeeds(kitchen, now)) if (n.verdict !== "there" && !quiet(n.item_id) && !(n.verdict === "ask" && have.has(kitchenKey(n)))) add(n, day(n.date));
   }
   return [...out.values()].filter((x) => !waiting.has(x.key)).slice(0, most);

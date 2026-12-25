@@ -16,7 +16,7 @@ describe("Zepto's answers", () => {
 
   it("does not count a waived charge or a savings summary as money to pay", () => {
     const bill = readBillText("Item Total: ₹705\nFree delivery: ₹99\nHandling Fee: ₹10\nDiscount: ₹241\nTotal savings on this order: ₹241\n**Amount To Pay: ₹464**");
-    expect(bill?.lines).toEqual([{ label: "Item total", paise: 70500 }, { label: "Free delivery", paise: 0 }, { label: "Handling fee", paise: 1000 }, { label: "Discount", paise: -24100 }]);
+    expect(bill?.lines).toEqual([{ label: "Item total", paise: 70500 }, { label: "Free delivery", paise: 0, said: "₹99" }, { label: "Handling fee", paise: 1000 }, { label: "Discount", paise: -24100 }]);
     expect(bill?.totalPaise).toBe(46400);
   });
 
