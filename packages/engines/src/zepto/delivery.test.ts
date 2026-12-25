@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ListRow } from "../../../shared/src/index.ts";
 import type { KitchenFacts } from "../kitchen/stock.ts";
-import { billLines, coversGap, deliveryFee, feeHelp, feesPaise, fillGap, freeFrom, goodsPaise, neededSoon } from "./delivery.ts";
+import { billLines, coversGap, deliveryFee, feeHelp, feesPaise, fillGap, freeFrom, goodsPaise, neededSoon, paidThisWeek } from "./delivery.ts";
 
 const now = new Date("2026-12-25T13:00:00Z"); // Friday evening
 const bill = (goods: number, fee: number, more: { label: string; paise: number }[] = []) => ({
@@ -52,7 +52,7 @@ describe("a small cart: a real bill of 25 December", () => {
   const lines = [{ label: "Delivery fee", paise: 3500 }, { label: "Packaging fee", paise: 1300 }, { label: "Small cart fee", paise: 1500 }];
   const real = { total_paise: 13000, bill: [...lines, { label: "Free delivery", paise: 0 }] };
   it("₹63 of the ₹130 is fees, ₹50 of it goes with a bigger cart, with or without the item total on the bill", () => {
-    const want = { gap: 13200, near: false, fees: 6300, avoidable: 5000, small: true, heavy: true };
+    const want = { ends: "delivery", gap: 13200, near: false, fees: 6300, avoidable: 5000, small: true, heavy: true };
     expect(feeHelp(real, [], now, 6700)).toEqual(want);
     expect(feeHelp({ ...real, bill: [{ label: "Item total", paise: 6700 }, ...real.bill] }, [], now)).toEqual(want);
   });
@@ -62,7 +62,7 @@ describe("a small cart: a real bill of 25 December", () => {
     expect(billLines(waived, 6700).map((l) => l.paise)).toEqual([0, 1300, 1500]);
     expect(deliveryFee(waived, 6700)).toBe(0);
     expect(feesPaise(waived, 6700)).toBe(2800);
-    expect(feeHelp(waived, [], now, 6700)).toBeNull();
+    expect(feeHelp(waived, [], now, 6700)).toMatchObject({ ends: "small cart", avoidable: 1500 });
   });
   it("goes by the limit when Zepto writes it beside Free delivery", () => {
     const said = (w: string) => feeHelp({ ...real, bill: [...lines, { label: "Free delivery", paise: 0, said: w }] }, [], now, 6700)!.gap;
@@ -76,6 +76,52 @@ describe("a small cart: a real bill of 25 December", () => {
     expect(fillGap([o(4200), o(1900), o(26900), o(3200), o(8900)], 13200)).toEqual({ pick: [o(4200), o(1900), o(8900)], covers: true });
     expect(fillGap([o(4200), o(1900)], 13200)).toEqual({ pick: [o(4200), o(1900)], covers: false });
     expect(fillGap([], 13200)).toEqual({ pick: [], covers: false });
+  });
+});
+
+describe("every kind of cart", () => {
+  // Things in the cart, Zepto's lines, and what a bigger cart would do: [the fee it ends, the gap, the share is big].
+  const D = { label: "Delivery fee", paise: 3500 }, F = { label: "Delivery fee", paise: 0 }, P = { label: "Packaging fee", paise: 1300 }, S = { label: "Small cart fee", paise: 1500 };
+  const cases: [string, number, { label: string; paise: number }[], [string, number, boolean] | null][] = [
+    ["one cheap thing", 2000, [D, P, S], ["delivery", 17900, true]],
+    ["a small cart", 6700, [D, P, S], ["delivery", 13200, true]],
+    ["past the small cart fee", 12000, [D, P], ["delivery", 7900, true]],
+    ["just short", 18200, [D, P], ["delivery", 1700, false]],
+    ["free delivery, packaging only", 21700, [F, P], null],
+    ["well past it", 90000, [F, P], null],
+    ["charged past ₹199, a busy evening", 21700, [D, P, { label: "Surge fee", paise: 2000 }], ["delivery", 8200, false]],
+    ["charged past every known limit", 40000, [D, P], null],
+    ["packaging and handling only, on one cheap thing", 2000, [P, { label: "Item handling charge", paise: 500 }], null],
+    ["a member: free delivery, still a small cart fee", 6700, [F, P, S], ["small cart", 3200, true]],
+    ["a member with a bigger cart", 12000, [F, P, S], null],
+    ["a delivery discount as big as the fee", 6700, [D, { label: "Delivery discount", paise: -3500 }, P], null],
+    ["no fees at all", 6700, [], null],
+  ];
+  it.each(cases)("%s", (_, goods, lines, want) => {
+    const total_paise = goods + lines.reduce((s, l) => s + l.paise, 0);
+    for (const b of [{ total_paise, bill: lines }, { total_paise, bill: [{ label: "Item total", paise: goods }, ...lines] }]) {
+      const h = feeHelp(b, [], now, goods);
+      expect(h && [h.ends, h.gap, h.heavy]).toEqual(want);
+    }
+  });
+  it("a bill that doesn't add up: no advice, and still no Free beside a fee", () => {
+    const b = { total_paise: 99900, bill: [D, P, { label: "Free delivery", paise: 0 }] };
+    expect(feeHelp(b, [], now, 6700)).toBeNull();
+    expect(billLines(b, 6700)).toEqual([D, P]);
+  });
+  it("leaves out a discount that is already in the prices shown", () => {
+    const b = { total_paise: 20800, bill: [{ label: "Item total", paise: 24000 }, { label: "Discount", paise: -6200 }, { label: "Delivery fee", paise: 3000 }] };
+    expect(billLines(b, 17800).map((l) => l.label)).toEqual(["Item total", "Delivery fee"]);
+    expect(billLines(b, 24000).map((l) => l.label)).toEqual(["Item total", "Discount", "Delivery fee"]);
+  });
+  it("offers nothing beyond what the food budget has left", () => {
+    const o = (paise: number) => ({ paise });
+    expect(fillGap([o(4200), o(8900), o(1900)], 13200, 7000)).toEqual({ pick: [o(4200), o(1900)], covers: false });
+    expect(fillGap([o(4200)], 1700, -500)).toEqual({ pick: [], covers: false });
+  });
+  it("counts what was paid to Zepto this week, Monday to Sunday in India", () => {
+    const o = (status: string, total_paise: number, paid_at: string | null, created_at = "2026-12-22T06:00:00Z") => ({ status, total_paise, paid_at, created_at });
+    expect(paidThisWeek([o("paid", 30000, "2026-12-20T19:00:00Z"), o("paid", 5000, "2026-12-20T18:00:00Z"), o("paid", 700, null), o("failed", 9000, null)], now)).toBe(30700);
   });
 });
 
