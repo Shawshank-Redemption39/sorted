@@ -8,21 +8,11 @@ import { KEEP_MS, keepOptions } from "./lib/keep";
 import { App } from "./App";
 import { SessionProvider } from "./lib/session";
 import { healStuckViewport } from "./lib/iosViewport";
+import { keepFresh } from "./lib/freshApp";
 import "./styles.css";
 import "./tabs.css";
 
-// When a new version is published, the new service worker takes over and the
-// page reloads once, so nobody keeps seeing yesterday's app until they fully
-// close it. The first install (no old version yet) doesn't reload.
-if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
-  let reloaded = false;
-  navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (reloaded) return;
-    reloaded = true;
-    window.location.reload();
-  });
-}
-
+keepFresh();
 healStuckViewport();
 
 const queryClient = new QueryClient({

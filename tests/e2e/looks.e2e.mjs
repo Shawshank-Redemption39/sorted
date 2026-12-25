@@ -44,6 +44,12 @@ for (const [kind, name, cook, more] of [
       await page.waitForTimeout(10_500); // what is on the phone counts as fresh for 10 seconds
       await meals();
       await shot(page, `plate-${plate[0]}`);
+      // On the stove: the longest line beside the plate, and other buttons under it.
+      await db.query("update public.meals set started_at = now() where household_id = $1 and date = $2 and meal = 'dinner'", [home.id, today.d]);
+      await page.waitForTimeout(10_500);
+      await meals();
+      await shot(page, `cooking-${plate[0]}`);
+      await db.query("update public.meals set started_at = null where household_id = $1 and date = $2 and meal = 'dinner'", [home.id, today.d]);
     }
   const dish = await w.one("select id from public.meals where household_id = $1 and date = $2 and meal = 'lunch'", [home.id, next.d]);
   for (const [path, what] of [["/groceries", "groceries"], ["/list", "list"], ["/at-home", "at-home"], ["/house", "house"], ["/money", "salary"], ["/settings", "you"], [`/pick/${next.d}/lunch`, "pick"], [`/tomorrow/${next.d}`, "approve"], [`/check/${today.d}`, "check"], [`/dish/${dish.id}/0`, "dish"]]) {
