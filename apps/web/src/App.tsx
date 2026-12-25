@@ -11,7 +11,6 @@ import { Meals } from "./family/Meals";
 import { Pick, PickStart } from "./family/Pick";
 import { CheckDay } from "./family/CheckDay";
 import { Tomorrow, TomorrowNeeds } from "./family/Tomorrow";
-import { List } from "./family/List";
 import { EditCook, Settings } from "./family/Settings";
 import { Dish } from "./family/Dish";
 import { HoldForFeedback } from "./family/Feedback";
@@ -29,11 +28,13 @@ const loadZepto = () => import("./family/Zepto");
 const loadGroceries = () => import("./family/Groceries");
 const loadAtHome = () => import("./family/AtHome");
 const loadMoney = () => import("./family/Money");
+const loadList = () => import("./family/List");
 const loadHouse = () => import("./family/House");
 const CookSide = lazy(() => loadCook().then((m) => ({ default: m.CookSide })));
 const Zepto = lazy(() => loadZepto().then((m) => ({ default: m.Zepto })));
 const Groceries = lazy(() => loadGroceries().then((m) => ({ default: m.Groceries })));
 const AtHome = lazy(() => loadAtHome().then((m) => ({ default: m.AtHome })));
+const List = lazy(() => loadList().then((m) => ({ default: m.List })));
 const House = lazy(() => loadHouse().then((m) => ({ default: m.House })));
 const Money = lazy(() => loadMoney().then((m) => ({ default: m.Money })));
 
@@ -41,7 +42,7 @@ function useLoadTheRestSoon(cook: boolean) {
   useEffect(() => {
     const go = () => {
       if (cook) return void loadCook();
-      for (const load of [loadGroceries, loadZepto, loadHouse, loadAtHome, loadMoney]) void load();
+      for (const load of [loadGroceries, loadZepto, loadHouse, loadList, loadAtHome, loadMoney]) void load();
     };
     const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
     if (w.requestIdleCallback) w.requestIdleCallback(go, { timeout: 2500 });
