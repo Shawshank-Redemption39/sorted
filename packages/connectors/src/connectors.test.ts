@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createHmac } from "node:crypto";
-import { parseWebhook, sendButtons, sendList, sendText, verifySignature } from "./whatsapp/cloudApi.ts";
+import { parseWebhook, sendButtons, sendList, sendText, sendVideo, verifySignature } from "./whatsapp/cloudApi.ts";
 
 describe("WhatsApp connector", () => {
   it("accepts only bodies signed with the app secret", async () => {
@@ -52,6 +52,20 @@ describe("WhatsApp connector", () => {
     expect(r).toEqual({ ok: true, wa_id: "wamid.1" });
     expect(sent.to).toBe("919800000001");
     expect(sent.interactive.action.buttons.map((b: any) => b.reply.title)).toEqual(["Shuru", "Ho gaya", "Kuch khatam"]);
+  });
+
+  it("sends a video that plays in the chat, and its words alone if WhatsApp refuses it", async () => {
+    const sent: any[] = [];
+    const fake = (refuse: boolean) => (async (_u: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body));
+      sent.push(body);
+      return refuse && body.type === "video" ? new Response(JSON.stringify({ error: { message: "no" } }), { status: 400 }) : new Response(JSON.stringify({ messages: [{ id: "wamid.3" }] }));
+    }) as unknown as typeof fetch;
+    const c = { token: "t", phoneNumberId: "1", appSecret: "s" };
+    expect(await sendVideo({ ...c, fetch: fake(false) }, "+919800000001", "Shukriya ji!", "https://x/hi.mp4")).toEqual({ ok: true, wa_id: "wamid.3" });
+    expect(sent[0]).toMatchObject({ to: "919800000001", type: "video", video: { link: "https://x/hi.mp4", caption: "Shukriya ji!" } });
+    expect(await sendVideo({ ...c, fetch: fake(true) }, "+919800000001", "Shukriya ji!", "https://x/hi.mp4")).toEqual({ ok: true, wa_id: "wamid.3" });
+    expect(sent.at(-1)).toMatchObject({ type: "text", text: { body: "Shukriya ji!" } });
   });
 
   it("sends a list, cut to WhatsApp's 10 rows, and reads a tapped row by its id", async () => {

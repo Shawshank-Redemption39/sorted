@@ -61,8 +61,8 @@ export type OpenQuestion =
   | { type: "say_again"; household_id: string; back: OpenQuestion | null; expires_at: string }
   // "Have you reached the home?", for the day it was asked.
   | { type: "arrived"; household_id: string; date: IsoDate; asked_at: string; expires_at: string }
-  // One dish at a time, by name: the first of `queue` is the one asked. explained: its description was already sent once. done: how many she said yes to.
-  | { type: "confirm_dish"; household_id: string; queue: DishAsked[]; explained?: boolean; done?: number; expires_at: string };
+  // Every dish by name in one message (together); after "Samajh nahi aaya" one at a time: the first of `queue` is the one asked. explained: its description was already sent once. done: how many she said yes to.
+  | { type: "confirm_dish"; household_id: string; queue: DishAsked[]; together?: boolean; explained?: boolean; done?: number; expires_at: string };
 
 /** The rest of a note about missing things: words for the family, and days off. Both go only after her Haan. */
 export type AlsoSaid = { note?: string; leave?: IsoDate[] };
@@ -71,7 +71,7 @@ export type DishAsked = { meal_id: string; position: number; name?: string };
 /** "Aloo gobi ke liye maida": the planned meal her note named, so the things go on the list for that day and meal. */
 export type MealFor = { date: IsoDate; meal_id: string };
 /** The dish questions a note about missing things interrupted: they go on once the note is settled. */
-export type DishesLeft = { queue: DishAsked[]; done: number };
+export type DishesLeft = { queue: DishAsked[]; done: number; together?: boolean };
 
 /** Today's meals in a check: what she has to cook now. */
 export interface TodayCheck {
@@ -89,12 +89,15 @@ export interface CookInput {
   reading: Reading; // the engine's understanding of the text
   /** The text came from a voice note, for what the family is told when her words are passed on. */
   voice?: boolean;
+  /** The short welcome video in each WhatsApp language, once there is one. Sent once, after her first Haan. */
+  welcome_video?: Partial<Record<WaWords["lang"], string>>;
 }
 
 export interface Out {
   household_id: string | null;
   body: string;
   buttons?: string[]; // up to 3 reply buttons, 20 characters each
+  video?: string; // the address of a short video that plays in the chat, with the body as its caption
   list?: PickList; // a button that opens a list she taps one row of (WhatsApp allows 10 rows in all)
 }
 
@@ -445,6 +448,8 @@ export function checkMessage(f: HomeFacts, now: Date, opts: { onlyIfPicked?: boo
     dedupe: `cook_here_unpicked:${today}`,
   };
   if (!visit && !meals.length) return { replies: [], actions: [], question: null, lines: [], ask: null };
+  // Something to make today: the next day is in names only. Its amounts come when it is that food's turn.
+  const brief = visit && !!opts.today?.length;
   const parts: DayPart[] = [];
   // Off tomorrow: she is told so, and the food after it is under its own day's name.
   if (visit && date !== addDays(today, 1)) parts.push({ full: false, lines: [w.tomorrowOff] });
@@ -452,12 +457,13 @@ export function checkMessage(f: HomeFacts, now: Date, opts: { onlyIfPicked?: boo
     const t = w.nextTitle(date, today, m.meal);
     if (meals.includes(m)) {
       const people = m.people ?? f.household.eaters;
-      parts.push({ full: true, lines: [`*${t.title}* (${t.day ? `${t.day}, ` : ""}${w.people(people, null)}):`, ...m.dishes.map((d) => dishWithIngredients(d, people, (i) => spokenIn(f, i)))] });
-    } else if (unpicked.includes(m)) parts.push({ full: false, lines: [w.nextUndecided(t.plain, visit && !meals.length)] });
+      if (brief) parts.push({ full: false, lines: [people === f.household.eaters ? w.inShort(t.plain, dishNames(f, m)) : `*${t.plain}* (${w.people(people, null)}): ${dishNames(f, m)}.`] });
+      else parts.push({ full: true, lines: [`*${t.title}* (${t.day ? `${t.day}, ` : ""}${w.people(people, null)}):`, ...m.dishes.map((d) => dishWithIngredients(d, people, (i) => spokenIn(f, i)))] });
+    } else if (unpicked.includes(m)) parts.push({ full: false, lines: [w.nextUndecided(t.plain)] });
     else if (!visit) continue;
     else if (m.no_cooking) parts.push({ full: false, lines: [w.nextNotCooking(t.plain)] });
-    else if (!m.dishes.length) parts.push({ full: false, lines: [w.nextUndecided(t.plain, false)] });
-    else if (checked.includes(m)) parts.push({ full: false, lines: [w.nextChecked(t.plain, t.day, dishNames(f, m), m.checked_by === "family")] });
+    else if (!m.dishes.length) parts.push({ full: false, lines: [w.nextUndecided(t.plain)] });
+    else if (checked.includes(m)) parts.push({ full: false, lines: [w.nextChecked(t.plain, dishNames(f, m))] });
     else parts.push({ full: false, lines: [w.inShort(t.plain, dishNames(f, m))] });
   }
   const lines = joinParts(parts);
@@ -581,12 +587,20 @@ const dishAt = (f: HomeFacts, x: DishAsked) => {
   return meal && dish && !meal.cooked_at && !meal.no_cooking && (x.name === undefined || dish.name === x.name) ? { meal, dish } : null;
 };
 
+/** Two messages as one: the second one's question and buttons under the first one's words. */
+const joined = (a: Out, b: Out): Out => ({ ...b, body: `${a.body}\n\n${b.body.replace(/^\*[^*]+\*: /, "")}` });
+
 /** The question for the first dish still on the plan, or null when none is left. Dishes that were changed away are dropped. */
 function askDish(f: HomeFacts, q: Extract<OpenQuestion, { type: "confirm_dish" }>, now: Date): { out: Out; question: Extract<OpenQuestion, { type: "confirm_dish" }> } | null {
   const queue = q.queue.filter((x) => dishAt(f, x));
   const head = queue[0] ? dishAt(f, queue[0]) : null;
   if (!head) return null;
   const w = W(f);
+  if (q.together && queue.length > 1) {
+    const meals = [...new Set(queue.map((x) => x.meal_id))].map((id) => f.meals.find((m) => m.id === id)!);
+    const lines = meals.map((m) => `*${dishTitle(f, m, now)}*: ${queue.filter((x) => x.meal_id === m.id).map((x) => dishAt(f, x)!.dish.name).join(", ")}`).join("\n");
+    return { out: { household_id: f.household.id, body: `${homeTag(f)}: ${w.dishesAsk(lines)}`, buttons: w.dishButtons }, question: { ...q, queue } };
+  }
   return { out: { household_id: f.household.id, body: `${homeTag(f)}: ${w.dishAsk(dishTitle(f, head.meal, now), head.dish.name)}`, buttons: w.dishButtons }, question: { ...q, queue } };
 }
 
@@ -615,17 +629,28 @@ function answerDish(f: HomeFacts, q: Extract<OpenQuestion, { type: "confirm_dish
   const w = W(f);
   const base = { household_id: f.household.id };
   // The dish she was asked about was changed by the family since: her answer is for the old one, so nothing is saved and the dishes as they are now are asked.
-  const asked = q.queue[0];
+  const asked = q.together ? q.queue.find((x) => !dishAt(f, x) && !f.meals.find((m) => m.id === x.meal_id)?.cooked_at) : q.queue[0];
   if (asked && !dishAt(f, asked)) {
     const meals = [...new Set(q.queue.map((x) => x.meal_id))].map((id) => f.meals.find((m) => m.id === id)).filter((m): m is MealRow => !!m && !m.cooked_at && !m.no_cooking);
-    const fresh = askDish(f, { type: "confirm_dish", household_id: f.household.id, queue: dishQueue(meals), done: q.done ?? 0, expires_at: expiry }, now);
+    const fresh = askDish(f, { type: "confirm_dish", household_id: f.household.id, queue: dishQueue(meals), ...(q.together ? { together: true } : {}), done: q.done ?? 0, expires_at: expiry }, now);
     const changed: Out = { household_id: f.household.id, body: `${homeTag(f)}: ${w.dishChanged}` };
-    if (fresh) return { replies: [changed, fresh.out], actions: [], question: fresh.question, ...base };
+    if (fresh) return { replies: [joined(changed, fresh.out)], actions: [], question: fresh.question, ...base };
     const end = dishesDone(f, q.done ?? 0, now);
-    return { replies: [changed, ...end.replies], actions: end.actions, question: null, ...base };
+    return { replies: end.replies.length ? end.replies : [{ household_id: f.household.id, body: `${homeTag(f)}: ${w.ok}` }], actions: end.actions, question: null, ...base };
   }
   const live = askDish(f, q, now);
   if (!live) return { replies: [], actions: [], question: null, ...base };
+  if (live.question.together && live.question.queue.length > 1) {
+    // Not clear: the same dishes one at a time, so she can say which one.
+    if (!yes) {
+      const one = askDish(f, { ...live.question, together: false, expires_at: expiry }, now)!;
+      return { replies: [joined({ household_id: f.household.id, body: `${homeTag(f)}: ${w.oneByOne}` }, one.out)], actions: [], question: one.question, ...base };
+    }
+    const all = live.question.queue;
+    const after = { ...f, meals: f.meals.map((m) => ({ ...m, dishes: m.dishes.map((d) => (all.some((x) => x.meal_id === m.id && x.position === d.position) ? { ...d, confirmed_at: now.toISOString() } : d)) })) };
+    const end = dishesDone(after, all.length, now);
+    return { replies: end.replies, actions: [...all.map((x): CookAction => ({ type: "dish_confirmed", household_id: f.household.id, meal_id: x.meal_id, position: x.position })), ...end.actions], question: null, ...base };
+  }
   const head = dishAt(f, live.question.queue[0]!)!;
   const rest = live.question.queue.slice(1);
   const done = (q.done ?? 0) + (yes ? 1 : 0);
@@ -649,14 +674,14 @@ function answerDish(f: HomeFacts, q: Extract<OpenQuestion, { type: "confirm_dish
   };
   if (!q.explained) {
     const what = describeDish(f, head.dish);
-    const body = [`${homeTag(f)}: ${w.dishExplain}`, `*${dishTitle(f, head.meal, now)}*: ${head.dish.name}.${what ? ` ${what}` : ""}`, `${w.explainVideo}: ${videoLink(head.dish.name)}`, "", w.dishAsk(dishTitle(f, head.meal, now), head.dish.name)].join("\n");
+    const body = [`${homeTag(f)}: *${dishTitle(f, head.meal, now)}*: ${head.dish.name}.${what ? ` ${what}` : ""}`, `${w.explainVideo}: ${videoLink(head.dish.name)}`, "", w.dishAgain].join("\n");
     return { replies: [{ household_id: f.household.id, body, buttons: w.dishButtons }], actions: [told], question: { ...live.question, explained: true, expires_at: expiry }, ...base };
   }
   // Still not clear: it is left for the family, and she goes on to the next dish.
   const n = next();
   const end = n ? null : dishesDone(f, done, now);
   return {
-    replies: [{ household_id: f.household.id, body: `${homeTag(f)}: ${w.dishFamilyWillTell}` }, ...(n ? [n.out] : end!.replies)],
+    replies: [n ? joined({ household_id: f.household.id, body: `${homeTag(f)}: ${w.dishFamilyWillTell}` }, n.out) : { household_id: f.household.id, body: `${homeTag(f)}: ${w.dishFamilyWillTell}` }],
     actions: end ? end.actions : [],
     question: n ? n.question : null,
     ...base,
@@ -695,7 +720,7 @@ function mealsToAskCooked(f: HomeFacts, now: Date): MealRow[] {
 const BUTTONS_FIT = 1000;
 
 /**
- * The whole visit, in one message: a greeting, today's meals, then the next day's, and one question.
+ * The whole visit, in one message: today's meals, then the next day's, and one question.
  * Too long for buttons, and the question comes in a message of its own.
  */
 export function visitReply(f: HomeFacts, now: Date): Piece & { question: OpenQuestion | null } {
@@ -708,7 +733,7 @@ export function visitReply(f: HomeFacts, now: Date): Piece & { question: OpenQue
     : b.question;
   const ask = cooked[0] ? w.cookedAsk(cooked[0].meal) : b.ask;
   const buttons = cooked.length ? w.cookedButtons : w.checkButtons;
-  const food = [`${w.hello} ${homeTag(f)}`, a.lines.join("\n"), b.lines.join("\n")].filter((x) => x.trim()).join("\n\n");
+  const food = [homeTag(f), a.lines.join("\n"), b.lines.join("\n")].filter((x) => x.trim()).join("\n\n");
   const id = f.household.id;
   const replies: Out[] = !ask
     ? [{ household_id: id, body: food }]
@@ -774,12 +799,12 @@ export function decideCook(input: CookInput): CookDecision {
     const w = waWords(said.language);
     const open = input.open && Date.parse(input.open.expires_at) > input.now.getTime() ? input.open : null;
     const relang = homes.map((h) => ({ ...h, cook: h.cook ? { ...h.cook, language: said.language } : h.cook }));
-    // Still waiting for her first Haan: the hello again, in her language.
+    // Still waiting for her first Haan: only what it is for, in her language. Never the whole hello again.
     const unasked = relang.filter((h) => !h.cook?.consent_at);
     if (unasked.length && !relang.some((h) => h.cook?.consent_at)) {
       const first = unasked[0]!;
       return {
-        replies: [{ household_id: null, body: w.consentFirst(listHindi(unasked.map((h) => h.household.name), w.and), shortName(first)), buttons: w.yesNo }],
+        replies: [{ household_id: null, body: `${w.languageSet}\n\n${w.consentShort}`, buttons: w.yesNo }],
         actions: [{ type: "language", language: said.language }],
         question: { type: "consent", expires_at: new Date(input.now.getTime() + QUESTION_LIFETIME_MS).toISOString() },
         household_id: null,
@@ -845,15 +870,21 @@ function consentStep(input: CookInput, agreed: HomeFacts[], pending: HomeFacts[]
         null,
       );
     }
+    // The food at once, in one message: the hello already said how it works.
     const v = home ? visitReply(home, now) : askWhichHome(nowAgreed, expiry);
+    // How it works, said once: under the video, or above the food when there is none.
+    const w = W(nowAgreed[0]);
+    const howTo = agreed.length ? null : w.howTo(listHindi(nowAgreed.map(shortName), w.or));
+    const video = input.welcome_video?.[w.lang];
+    const replies: Out[] = !howTo ? v.replies : video ? [{ household_id: null, body: howTo, video }, ...v.replies] : [{ ...v.replies[0]!, body: `${howTo}\n\n${v.replies[0]!.body}` }, ...v.replies.slice(1)];
     return out(
-      [{ household_id: null, body: W(nowAgreed[0]).consentThanks(listHindi(nowAgreed.map((h) => `*${shortName(h)}*`), W(nowAgreed[0]).or)) }, ...v.replies],
+      replies,
       [{ type: "consent", household_ids: ids(asked) }, ...v.actions],
       v.question,
       home?.household.id ?? null,
     );
   }
-  if (asked.length && intent.kind === "no") {
+  if (asked.length && (intent.kind === "no" || saysStop(input.text))) {
     const w = W(asked[0]);
     if (!agreed.length) return out([{ household_id: null, body: `${listHindi(asked.map(homeTag), w.and)}: ${w.consentNoFirst}` }], [], open);
     return out([{ household_id: null, body: w.consentNoLater(listHindi(asked.map((h) => h.household.name), w.and)) }], [], null);
@@ -862,11 +893,12 @@ function consentStep(input: CookInput, agreed: HomeFacts[], pending: HomeFacts[]
   // The very first time: say what Sorted keeps and why, in her words, before anything else.
   if (!agreed.length) {
     const first = pending[0]!;
+    if (open?.type === "consent" && intent.kind !== "login") return out([{ household_id: null, body: W(first).consentAgain, buttons: W(first).yesNo }], [], open);
     return out(
       [
         {
           household_id: null,
-          body: W(first).consentFirst(listHindi(pending.map((h) => h.household.name), W(first).and), shortName(first)),
+          body: W(first).consentFirst(listHindi(pending.map(homeTag), W(first).and)),
           buttons: W(first).yesNo,
         },
       ],
@@ -1128,7 +1160,7 @@ function decideNote(input: CookInput, repeated = false): CookDecision {
         if (intent.kind === "no" || intent.kind === "not_clear") return answerDish(f, open, false, now, expiry);
         if (intent.kind === "free" || intent.kind === "something_missing") {
           // "Paneer nahi hai" in between: read back as always, and the dish questions go on after her Haan.
-          const d = takeNote(f, heard, { ...noteFor(input.text, f, now), after: { queue: open.queue, done: open.done ?? 0 } }, false, now, expiry);
+          const d = takeNote(f, heard, { ...noteFor(input.text, f, now), after: { queue: open.queue, done: open.done ?? 0, ...(open.together ? { together: true } : {}) } }, false, now, expiry);
           if (d) return d;
         }
         break;
@@ -1152,8 +1184,8 @@ function decideNote(input: CookInput, repeated = false): CookDecision {
         if (open.type === "confirm_missing" && intent.kind === "yes" && !saysLeaveIt(input.text) && !saysFound(input.text)) {
           const d = withAlso(f, open.also, checked ? applyCheck(f, open, open.missing, now) : open.missing.length ? applyMissing(f, open, now) : null, now);
           // The dish questions her note interrupted go on from where they stopped.
-          const rest = open.after && !d.question ? askDish(f, { type: "confirm_dish", household_id: f.household.id, queue: open.after.queue, done: open.after.done, expires_at: expiry }, now) : null;
-          return rest ? { ...d, replies: [...d.replies, rest.out], question: rest.question } : d;
+          const rest = open.after && !d.question ? askDish(f, { type: "confirm_dish", household_id: f.household.id, queue: open.after.queue, ...(open.after.together ? { together: true } : {}), done: open.after.done, expires_at: expiry }, now) : null;
+          return rest ? { ...d, replies: d.replies.length ? [...d.replies.slice(0, -1), joined(d.replies.at(-1)!, rest.out)] : [rest.out], question: rest.question } : d;
         }
         // "Mat mangwao", "rehne do", "haan mil gaya": what was read back is not wanted. Never listed.
         // (A thing she names as found is taken off on its own, below.)
@@ -1285,7 +1317,8 @@ function confirmNote(input: CookInput, f: HomeFacts, back: OpenQuestion | null, 
 
 function passOnWords(text: string, voice: boolean, f: HomeFacts, asking: OpenQuestion | null, now: Date, title?: string): CookDecision {
   const input = { text, voice };
-  const again = asking ? askAgain(asking, new Map([[f.household.id, f]]), now) : null;
+  // One thing at a time: only things waiting for her Haan are asked again. Any other question still has its buttons above.
+  const again = asking?.type === "confirm_missing" ? askAgain(asking, new Map([[f.household.id, f]]), now) : null;
   const sameHome = again && (!again.home || again.home.household.id === f.household.id);
   const words = input.text.trim().replace(/\s+/g, " ").slice(0, 500);
   return {
@@ -1406,7 +1439,7 @@ function askAgain(q: OpenQuestion, byId: Map<string, HomeFacts>, now: Date): { h
       const f = byId.get(q.household_id);
       if (!f) return null;
       const list = pickList(f, q, now);
-      const ask = W(f).whatMissing(!!list).replace(/^[^.]*\. /, "");
+      const ask = W(f).whatMissing(!!list);
       return { home: f, line: capital(ask), ...(list ? { list } : {}) };
     }
     case "confirm_missing": {
@@ -1623,7 +1656,7 @@ function askWhichHome(homes: HomeFacts[], expiry: string): Piece & { question: E
   };
   const options = homes.map((h, i) => ({ number: i + 1, household_id: h.household.id, name: name(h) }));
   return {
-    replies: [{ household_id: null, body: `${W(homes[0]).hello} ${W(homes[0]).whichHome(optionLines({ options }))}` }],
+    replies: [{ household_id: null, body: W(homes[0]).whichHome(optionLines({ options })) }],
     actions: [],
     question: { type: "which_home", options, expires_at: expiry },
   };
@@ -1933,10 +1966,10 @@ function applyCheck(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[];
   const named = namedLines(f, q, now);
   const readBack = named.length ? `\n\n${W(f).confirmedIntro}\n${named.join("\n")}` : "";
   const first = found.length ? addedLine(f, found) : `${homeTag(f)}: ${W(f).allGood}`;
-  // With dishes still to confirm they are asked one by one; otherwise she gets them read back together.
+  // With dishes still to confirm, they are asked by name in the same message; otherwise she gets them read back together.
   const reply = `${first}${readBack}`;
-  const chain = askDish(f, { type: "confirm_dish", household_id: f.household.id, queue: dishQueue(seenMeals(f, q, now).map((x) => x.meal)), done: 0, expires_at: new Date(now.getTime() + QUESTION_LIFETIME_MS).toISOString() }, now);
-  return { replies: [{ household_id: f.household.id, body: chain ? first : reply }, ...(chain ? [chain.out] : [])], actions, question: chain ? chain.question : null, household_id: f.household.id };
+  const chain = askDish(f, { type: "confirm_dish", household_id: f.household.id, queue: dishQueue(seenMeals(f, q, now).map((x) => x.meal)), together: true, done: 0, expires_at: new Date(now.getTime() + QUESTION_LIFETIME_MS).toISOString() }, now);
+  return { replies: [chain ? joined({ household_id: f.household.id, body: first }, chain.out) : { household_id: f.household.id, body: reply }], actions, question: chain ? chain.question : null, household_id: f.household.id };
 }
 
 /** When the check's things are needed: the visit that cooks them (the evening visit for dinner). */

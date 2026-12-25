@@ -70,7 +70,7 @@ function wholePlan(reply: string) {
 describe("a new home's name on WhatsApp", () => {
   it("the first time it asks for a Haan for this home, then gives today and tomorrow", async () => {
     const ask = await send("Test 25");
-    expect(ask).toContain("*Test 25* ne bhi aapko Sorted par joda hai");
+    expect(ask).toContain("*Test 25* ne bhi aapko joda hai");
     wholePlan(await send("Haan ji"));
   });
 
@@ -86,7 +86,7 @@ describe("a new home's name on WhatsApp", () => {
     expect(r).toContain("Aaj ka breakfast ban gaya?");
     expect(await send("Ban gaya")).toContain("Aaj ka lunch ban gaya?");
     expect(await send("Ban gaya")).toContain("Aaj ka dinner ban gaya?");
-    expect(await send("Ban gaya")).toContain("Kal ka sab saamaan ghar mein hai?");
+    expect(await send("Ban gaya")).toContain("Kal ka saamaan hai ji?");
     const f = await facts(fresh);
     expect(f.meals.filter((m) => m.date === today).every((m) => m.cooked_at)).toBe(true);
     expect((await facts(old)).meals.every((m) => !m.cooked_at)).toBe(true);
@@ -96,7 +96,7 @@ describe("a new home's name on WhatsApp", () => {
     const r = await send("Test 25");
     wholePlan(r);
     expect(r).toContain("*Aaj lunch* ban gaya hai: Aloo gobi aur Roti.");
-    expect(await send("Haan ji")).toContain("bahut accha");
+    expect(await send("Haan ji")).toContain("shukriya ji!");
     // Tomorrow is checked now: still named the next time.
     wholePlan(await send("Test 25"));
   });

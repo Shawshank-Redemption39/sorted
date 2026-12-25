@@ -135,7 +135,7 @@ describe("have you reached the home?", () => {
   it("STOP: the bot answers, and never writes first again", async () => {
     await lastWrote(20);
     expect(await sent(() => sweep(deps))).toHaveLength(1);
-    expect((await says("mujhe message mat bhejo"))[0]).toContain("pehle message nahi aayega");
+    expect((await says("mujhe message mat bhejo"))[0]).toContain("pehle se message nahi aayega");
     await lastWrote(20);
     expect(await sent(() => sweep(deps))).toEqual([]);
     expect((await as(db, service, "select public.bot_claim_ask($1, 'y') as c", [home]))[0].c).toBe(false);
@@ -150,7 +150,7 @@ describe("have you reached the home?", () => {
   it("Aaj nahi marks the day off and tells the family", async () => {
     await lastWrote(20);
     expect(await sent(() => sweep(deps))).toHaveLength(1);
-    expect(await says("Aaj nahi")).toEqual(["*Sharma ghar*: theek hai ji, ghar walon ko bata diya. Shukriya!"]);
+    expect(await says("Aaj nahi")).toEqual(["*Sharma ghar*: theek hai ji, ghar walon ko bata diya."]);
     const f = await facts();
     expect(f.schedule!.leave_dates).toEqual([today]);
     expect(f.events[0]!.title).toBe("Rekha isn't coming today");

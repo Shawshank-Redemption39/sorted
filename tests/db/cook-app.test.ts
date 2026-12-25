@@ -79,7 +79,7 @@ afterAll(async () => {
 describe("WhatsApp se login", () => {
   it("before she has said Haan, Login gets the consent question, not a link", async () => {
     const r = await cookSays("Login");
-    expect(r.join("\n")).toContain("Theek hai?");
+    expect(r.join("\n")).toContain("Theek hai ji?");
     expect(tokenIn(r)).toBeNull();
     expect(await cookFacts()).toBeNull();
   });

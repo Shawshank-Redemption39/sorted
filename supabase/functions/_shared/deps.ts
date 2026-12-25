@@ -1,7 +1,7 @@
 // Builds the bot's connections from the server's secrets (Supabase → Edge Functions → Secrets).
 // Deno only. Nothing here is ever sent to the app.
 import { createClient } from "@supabase/supabase-js";
-import { downloadMedia, sendButtons, sendList, sendText, type WhatsAppConfig } from "../../../packages/connectors/src/whatsapp/cloudApi.ts";
+import { downloadMedia, sendButtons, sendList, sendText, sendVideo, type WhatsAppConfig } from "../../../packages/connectors/src/whatsapp/cloudApi.ts";
 import { transcribe } from "../../../packages/connectors/src/speech/sarvam.ts";
 import { transcribeWithGroq } from "../../../packages/connectors/src/speech/groq.ts";
 import { addFeedbackToNotion } from "../../../packages/connectors/src/notion/feedback.ts";
@@ -47,7 +47,7 @@ export function botDeps(): BotDeps {
       }
       return itemsCache;
     },
-    send: (phone, body, buttons, list) => (list ? sendList(wa, phone, body, list) : buttons?.length ? sendButtons(wa, phone, body, buttons) : sendText(wa, phone, body)),
+    send: (phone, body, buttons, list) => (list && "video" in list ? sendVideo(wa, phone, body, list.video) : list ? sendList(wa, phone, body, list) : buttons?.length ? sendButtons(wa, phone, body, buttons) : sendText(wa, phone, body)),
     downloadAudio: (id) => downloadMedia(wa, id),
     // Voice notes: Sarvam if SARVAM_API_KEY is set (best at Hinglish), otherwise Groq's free Whisper.
     transcribe: sarvamKey

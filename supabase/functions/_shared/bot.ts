@@ -2,7 +2,7 @@
 // Runtime-neutral (Deno in Supabase, Node in tests): everything outside comes in through BotDeps.
 // Every database write goes through a bot_* function, so this file never writes a table directly.
 
-import { CONSENT_VERSION, LOGIN_LINK_SLOT, decideCook, spokenName, sweepHome, arrivalAsk, type CookAction, type CookDecision, type OpenQuestion, type Out } from "../../../packages/engines/src/conversation/index.ts";
+import { CONSENT_VERSION, LOGIN_LINK_SLOT, decideCook, spokenName, sweepHome, arrivalAsk, type CookAction, type CookDecision, type CookInput, type OpenQuestion, type Out } from "../../../packages/engines/src/conversation/index.ts";
 import { readNote } from "../../../packages/engines/src/voice/index.ts";
 import { parseWebhook, type WhatsAppList } from "../../../packages/connectors/src/whatsapp/cloudApi.ts";
 import type { HomeFacts } from "../../../packages/shared/src/index.ts";
@@ -16,9 +16,11 @@ export interface CatalogItem {
 export interface BotDeps {
   rpc<T = unknown>(fn: string, args: Record<string, unknown>): Promise<T>;
   items(): Promise<CatalogItem[]>;
-  send(phone: string, body: string, buttons: string[] | null, list?: WhatsAppList | null): Promise<{ ok: boolean; wa_id?: string; error?: string }>;
+  send(phone: string, body: string, buttons: string[] | null, list?: WhatsAppList | { video: string } | null): Promise<{ ok: boolean; wa_id?: string; error?: string }>;
   downloadAudio?(mediaId: string): Promise<{ bytes: Uint8Array; mime: string }>;
   transcribe?(audio: Uint8Array, mime: string, hints: string[]): Promise<string>;
+  /** The cook's short welcome video, a public .mp4 for each language. Left out: no video is sent. */
+  welcomeVideo?: CookInput["welcome_video"];
   /** Where the app lives, for her one-time login link. */
   appUrl?: string;
   now?(): Date;
@@ -151,6 +153,7 @@ async function processOne(deps: BotDeps, m: Incoming, items: CatalogItem[]) {
     now,
     reading,
     voice: isVoice,
+    welcome_video: deps.welcomeVideo,
   };
   const d: CookDecision = decideCook(input);
 
@@ -177,7 +180,7 @@ async function processOne(deps: BotDeps, m: Incoming, items: CatalogItem[]) {
 
 async function queueReplies(deps: BotDeps, phone: string, replies: Out[]) {
   for (const r of replies) {
-    await deps.rpc("bot_queue_out", { p_phone: phone, p_body: r.body, p_household: r.household_id, p_buttons: r.buttons ?? null, p_list: r.list ?? null });
+    await deps.rpc("bot_queue_out", { p_phone: phone, p_body: r.body, p_household: r.household_id, p_buttons: r.buttons ?? null, p_list: r.video ? { video: r.video } : r.list ?? null });
   }
 }
 
@@ -300,7 +303,7 @@ export async function flushOutgoing(deps: BotDeps): Promise<number> {
 }
 
 async function flushRound(deps: BotDeps): Promise<number> {
-  const rows = await deps.rpc<{ id: string; phone: string; body: string; buttons: string[] | null; list: WhatsAppList | null }[]>("bot_take_outgoing", { p_limit: 30 });
+  const rows = await deps.rpc<{ id: string; phone: string; body: string; buttons: string[] | null; list: WhatsAppList | { video: string } | null }[]>("bot_take_outgoing", { p_limit: 30 });
   for (const r of rows) {
     let ok = false;
     let wa: string | undefined;
