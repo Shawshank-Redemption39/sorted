@@ -52,10 +52,8 @@ function sourceOf(s: Stock, cook: string, when: (iso: string) => string): string
   const heard = `${
     e.what === "bought" ? (e.how === "zepto" ? "Zepto" : e.by ? `${e.by} bought it` : "Bought")
     : e.what === "seen" ? `${who} saw it`
-    : e.what === "plenty" ? `${who} said there's plenty`
     : e.what === "low" ? (e.how === "cook" ? `${who} said it's running low` : "On the list")
     : e.what === "out" ? `${who} said it ran out`
-    : e.what === "spoiled" ? `${who} said it went off`
     : `Used for ${e.detail ?? "a meal"}`
   } · ${when(e.at)}`;
   const cookedSince = s.last.what === "used" && e.what !== "used" && s.last.detail;

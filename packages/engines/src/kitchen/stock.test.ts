@@ -4,14 +4,15 @@ import { kitchenLines } from "../family/kitchen.ts";
 import { at, D, meal, sharma } from "../meals/fixtures.ts";
 import { answerNeeds, buySoon, stockNow, type KitchenEvent, type KitchenFacts, type KitchenItem, type KitchenNeed } from "./stock.ts";
 
-const item = (id: string, name: string, extra: Partial<KitchenItem> = {}): KitchenItem => ({ id, name, shelf: "vegetables", daily_g: null, buy_g: 500, keeps_days: 7, everyday: false, ...extra });
+const item = (id: string, name: string, extra: Partial<KitchenItem> = {}): KitchenItem => ({ id, name, shelf: "vegetables", daily_g: null, buy_g: 500, keeps_days: 7, everyday: false, track: "yesno", ...extra });
 const ITEMS = [
   item("spinach", "Spinach", { buy_g: 250, keeps_days: 3 }),
   item("cauliflower", "Cauliflower", { keeps_days: 6 }),
-  item("toor_dal", "Toor dal", { shelf: "dals", buy_g: 1000, keeps_days: null }),
-  item("milk", "Milk", { shelf: "dairy", buy_g: 1000, daily_g: 200, keeps_days: 2 }),
-  item("atta", "Atta", { shelf: "grains", buy_g: 5000, keeps_days: null }),
-  item("salt", "Salt", { shelf: "masalas", buy_g: 1000, keeps_days: null, everyday: true }),
+  item("toor_dal", "Toor dal", { shelf: "dals", track: "amount", buy_g: 1000, keeps_days: null }),
+  item("milk", "Milk", { shelf: "dairy", track: "amount", buy_g: 1000, daily_g: 200, keeps_days: 2 }),
+  item("atta", "Atta", { shelf: "grains", track: "amount", buy_g: 5000, keeps_days: null }),
+  item("kasuri_methi", "Kasuri methi", { shelf: "masalas", track: "no", buy_g: 50, keeps_days: null }),
+  item("salt", "Salt", { shelf: "masalas", track: "no", buy_g: 1000, keeps_days: null, everyday: true }),
 ];
 let n = 0;
 const ev = (id: string, what: KitchenEvent["what"], when: Date, amount_g: number | null = null, extra: Partial<KitchenEvent> = {}): KitchenEvent => ({
@@ -40,6 +41,20 @@ describe("what is left", () => {
     expect(one(f, at(11, "10:00"), "spinach").status).toBe("have");
     expect(one(f, at(16, "10:00"), "spinach").status).toBe("not_sure");
     expect(one(f, at(16, "10:00"), "toor_dal").status).toBe("have");
+  });
+
+  it("a food not followed by amount is there until cooked, and never carries an amount", () => {
+    const bought = ev("cauliflower", "bought", at(14, "18:00"), 500);
+    expect(one(facts([bought]), at(15, "10:00"), "cauliflower")).toMatchObject({ status: "have", left_g: null });
+    expect(one(facts([bought, ev("cauliflower", "used", at(15, "13:00"), 50)]), at(15, "18:00"), "cauliflower").status).toBe("have"); // a little of it
+    expect(one(facts([bought, ev("cauliflower", "used", at(15, "13:00"), 400)]), at(15, "18:00"), "cauliflower")).toMatchObject({ status: "not_sure", learned: 0 });
+  });
+
+  it("something typed by hand, not in the catalog, still works", () => {
+    const e = (what: KitchenEvent["what"], d: number) => ev("x", what, at(d, "10:00"), null, { item_id: null, name: "Dog food" });
+    expect(one(facts([e("bought", 14)]), at(16, "10:00"), "dog food").status).toBe("have");
+    expect(one(facts([e("bought", 14), e("out", 15)]), at(16, "10:00"), "dog food").status).toBe("out");
+    expect(one(facts([e("out", 15), e("seen", 16)]), at(16, "11:00"), "dog food").status).toBe("have");
   });
 
   it("milk goes down every day for the people at home, with no dish using it", () => {
@@ -97,6 +112,19 @@ describe("learning this home's pace", () => {
     expect(daysAfterBuying).toBeLessThan(9);
   });
 
+  it("bought again without a word: the last pack was nearly finished, so this home uses more", () => {
+    const start = Date.parse("2026-10-01T06:00:00Z"), day = (d: number) => new Date(start + d * 86_400_000);
+    const events: KitchenEvent[] = [];
+    for (let c = 0; c < 4; c++) {
+      events.push(ev("toor_dal", "bought", day(c * 6), 1000));
+      for (let d = 1; d < 6; d++) events.push(ev("toor_dal", "used", day(c * 6 + d), 100));
+    }
+    const s = one(facts(events), day(24), "toor_dal");
+    expect(s.learned).toBe(3);
+    expect(s.rate).toBeGreaterThan(1.3);
+    expect(s.left_g).toBeLessThan(800); // not four packs' leftovers piled up
+  });
+
   it("not enough for a meal is not the same as empty: it teaches less", () => {
     const run = (need: number | null) => one(facts([ev("toor_dal", "bought", at(1, "18:00"), 1000), ...[2, 4, 6].map((d) => ev("toor_dal", "used", at(d, "13:00"), 200)), ev("toor_dal", "out", at(8, "10:00"), need)]), at(8, "11:00"), "toor_dal").rate;
     expect(run(300)).toBeLessThan(run(null));
@@ -129,6 +157,13 @@ describe("who has to do anything", () => {
     const a = answerNeeds(facts(start, [D(9), D(10), D(11)].map((d) => need("toor_dal", 240, d))), at(8, "10:00"));
     expect(a[0]!.verdict).toBe("there");
     expect(a[2]!.chance).toBeLessThan(0.3);
+  });
+
+  it("asks about a jar or packet once, then leaves it alone until someone says it's finished", () => {
+    const verdict = (...events: KitchenEvent[]) => answerNeeds(facts(events, [need("kasuri_methi", 5, D(16))]), at(15, "10:00"))[0]!.verdict;
+    expect(verdict()).toBe("ask");
+    expect(verdict(ev("kasuri_methi", "seen", at(1, "10:00"), 5))).toBe("there");
+    expect(verdict(ev("kasuri_methi", "out", at(15, "09:00")))).toBe("buy");
   });
 
   it("never asks about salt", () => {
