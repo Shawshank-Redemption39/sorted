@@ -104,11 +104,12 @@ export function useShop(f: HomeFacts, z: ZeptoFacts, show: (t: ToastMsg) => void
   const once = useRef<{ items: WallItem[]; empty: boolean; first: boolean; fresh: boolean } | null>(null);
   const [opened] = useState(() => Date.now());
   const touched = useRef(false);
+  const tookOff = useRef(new Set<string>()); // taken off the list on this visit: never a guess, so Undo has its place on the list back
   const fresh = kitchen.isFetchedAfterMount;
   if (catalog && (kitchen.data || kitchen.isError) && (!once.current || (fresh && !once.current.fresh && !touched.current && Date.now() - opened < 1500))) {
     const none = { eaters: 0, events: [], items: [], needs: [] };
     once.current = {
-      items: likelyFinished(kitchen.data ?? none, catalog.items, f.household, new Date(), onList),
+      items: likelyFinished(kitchen.data ?? none, catalog.items, f.household, new Date(), new Set([...onList, ...tookOff.current])),
       empty: !open.length,
       first: !f.list.length && !z.orders.length && !z.lines.length,
       fresh,
@@ -235,6 +236,7 @@ export function useShop(f: HomeFacts, z: ZeptoFacts, show: (t: ToastMsg) => void
   /** Off the list, at once; back with a word when it couldn't be saved, or when they tap Undo. */
   const takeOff = async (t: Thing, fn: "remove_from_list" | "mark_bought", words: string) => {
     const id = t.row!.id;
+    tookOff.current.add(t.key);
     const back = () => setGone((g) => new Set([...g].filter((x) => x !== id)));
     setGone((g) => new Set(g).add(id));
     const saved = (async () => await rpc(fn, { p_row: id }))();

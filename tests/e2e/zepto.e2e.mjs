@@ -64,7 +64,10 @@ await btn(page, "Take Onion off the list").click();
 await sees(page.getByText("Onion taken off the list"), "the ✕ takes one thing off the list");
 await sees(btn(page, /^Add all 2, ₹/), "and the rest stay");
 ok((await line("Onion").count()) === 0, "it is gone from the page");
-ok((await w.one("select count(*)::int as n from public.shopping_items where household_id = $1 and item_id = 'onion' and removed_at is null", [home.id])).n === 0, "and from the home's list");
+// The page shows it at once and saves it a moment later.
+const onionLeft = async () => (await w.one("select count(*)::int as n from public.shopping_items where household_id = $1 and item_id = 'onion' and removed_at is null", [home.id])).n;
+for (let i = 0; i < 40 && (await onionLeft()) > 0; i++) await page.waitForTimeout(100);
+ok((await onionLeft()) === 0, "and from the home's list");
 await btn(page, "Undo").click();
 await sees(btn(page, /^Add all 3, ₹/), "Undo puts it back");
 await shot(page, "groceries-list", true);
