@@ -24,7 +24,7 @@ import { whichHome, type CookHome } from "../mapping/whichHome.ts";
 import { dishWithIngredients } from "../meals/amounts.ts";
 import type { Reading } from "../voice/ruleReader.ts";
 import { COULD_BE, hear, leaveDates, type Heard, type UnclearThing } from "./heard.ts";
-import { saysComing, saysHere, soundsNearest, soundsSame } from "../voice/understand.ts";
+import { saysComing, saysFound, saysLeaveIt, saysHere, soundsNearest, soundsSame } from "../voice/understand.ts";
 import { pronouns } from "../words/pronouns.ts";
 import { dishesToConfirm, isEverydaySide } from "../meals/home.ts";
 import { waWords, type WaWords } from "../words/cookWhatsApp.ts";
@@ -1004,7 +1004,8 @@ function decideNote(input: CookInput, repeated = false): CookDecision {
     if (intent.kind === "no" && !saysComing(input.text) || tomorrowInstead) {
       return out([{ household_id: null, body: capital(W(f).leaveAsk(leaveDays(W(f), [today], today), f.household.name)), buttons: W(f).yesNo }], [], { type: "confirm_leave", date: today, household_ids: [f.household.id], expires_at: expiry });
     }
-    if (saysComing(input.text) || (intent.kind === "wait" && !heard.tell.length)) return reply(W(f).ok);
+    // On the way: the question stays open quietly, so its buttons still work when she gets there.
+    if (saysComing(input.text) || (intent.kind === "wait" && !heard.tell.length)) return { ...reply(W(f).ok), question: "keep" };
     if (intent.kind === "yes" || intent.kind === "thanks" || intent.kind === "menu" || (intent.kind === "free" && !heard.says && !heard.tell.length && !heard.items.length && input.text.trim())) {
       const v = visitReply(f, now);
       return out(v.replies, v.actions, v.question ?? null, f.household.id);
@@ -1146,18 +1147,22 @@ function decideNote(input: CookInput, repeated = false): CookDecision {
           const a = askAgain(open, byId, now)!;
           return out([{ household_id: f.household.id, body: tagged(f, a.line), buttons: a.buttons! }], [], "keep", f.household.id);
         }
-        if (open.type === "confirm_missing" && intent.kind === "yes") {
+        if (open.type === "confirm_missing" && intent.kind === "yes" && !saysLeaveIt(input.text) && !saysFound(input.text)) {
           const d = withAlso(f, open.also, checked ? applyCheck(f, open, open.missing, now) : open.missing.length ? applyMissing(f, open, now) : null, now);
           // The dish questions her note interrupted go on from where they stopped.
           const rest = open.after && !d.question ? askDish(f, { type: "confirm_dish", household_id: f.household.id, queue: open.after.queue, done: open.after.done, expires_at: expiry }, now) : null;
           return rest ? { ...d, replies: [...d.replies, rest.out], question: rest.question } : d;
         }
-        if (open.type === "confirm_missing" && (intent.kind === "free" || intent.kind === "something_missing")) {
+        // "Mat mangwao", "rehne do", "haan mil gaya": what was read back is not wanted. Never listed.
+        // (A thing she names as found is taken off on its own, below.)
+        const listed = open.type === "confirm_missing" ? open.missing.map((m) => m.item_id) : [];
+        const dropped = saysLeaveIt(input.text) ? !heard.items.some((i) => isGone(i.status) && !listed.includes(i.item_id)) : saysFound(input.text) && !heard.items.length;
+        if (open.type === "confirm_missing" && !dropped && (intent.kind === "free" || intent.kind === "something_missing")) {
           // More things while the read-back waits: added, and the whole list read back again.
           const d = takeNote(f, heard, open, true, now, expiry, open.missing);
           if (d) return d;
         }
-        if (open.type === "confirm_missing" && intent.kind === "no") {
+        if (open.type === "confirm_missing" && (intent.kind === "no" || dropped)) {
           return out([{ household_id: f.household.id, body: `${homeTag(f)}: ${W(f).tellAgain}` }], [], { type: "what_missing", household_id: f.household.id, date: open.date, meal_ids: open.meal_ids, today: open.today ?? null, tries: 0, expires_at: expiry }, f.household.id);
         }
         if (open.type !== "confirm_missing" && checked && (intent.kind === "all_there" || (open.type === "check" && intent.kind === "yes"))) {

@@ -139,7 +139,12 @@ describe("have you reached the home?", () => {
     await lastWrote(20);
     expect(await sent(() => sweep(deps))).toEqual([]);
     expect((await as(db, service, "select public.bot_claim_ask($1, 'y') as c", [home]))[0].c).toBe(false);
+    const toSweep = async () => (await as(db, service, "select * from public.bot_homes_to_sweep()")).length;
+    await db.query("insert into public.messages (phone, household_id, direction, type, body, status, created_at) values ($1, $2, 'in', 'text', 'just now', 'done', now())", [COOK, home]);
+    expect(await toSweep()).toBe(0);
     await db.query("update public.cooks set no_asking_at = null");
+    expect(await toSweep()).toBe(1);
+    await db.query("delete from public.messages where body = 'just now'");
   });
 
   it("Aaj nahi marks the day off and tells the family", async () => {
