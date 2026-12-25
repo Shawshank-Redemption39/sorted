@@ -1,7 +1,8 @@
 // On Zepto's bill, right under the fees. Just short of free delivery: one or two things the home needs
 // soon, either of which would cover it. A small cart: how much of the bill is fees, and several needed
 // things that cover the gap together. Nothing needed: that ordering more at once saves the fees. Zepto's
-// new bill has the last word, and nothing shows when delivery is free.
+// new bill has the last word. Nothing shows when no fee would go with a bigger cart, and nothing is
+// offered beyond what the week's food budget has left.
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useCatalog, useKitchen } from "../lib/data";
@@ -25,12 +26,14 @@ interface Props {
   items: number; // what everything in the Zepto cart costs, in paise
   busy: boolean;
   adding: string[]; // products on their way into the cart
+  room: number; // what the week's food budget has left after this bill, in paise
+  refused: ReadonlySet<string>; // products Zepto just wouldn't take
   more: boolean; // something was already added from here
   /** `covers`: with these, delivery should be free by Sorted's reckoning. */
   onAdd: (xs: Extra[], covers: boolean) => void;
 }
 
-export function DeliveryHelp({ f, z, quote, items: goods, busy, adding, more, onAdd }: Props) {
+export function DeliveryHelp({ f, z, quote, items: goods, busy, adding, room, refused, more, onAdd }: Props) {
   const household = f.household.id;
   const [now] = useState(() => new Date());
   const help = feeHelp(quote, z.orders, now, goods);
@@ -56,10 +59,10 @@ export function DeliveryHelp({ f, z, quote, items: goods, busy, adding, more, on
   const inZepto = new Set([...z.lines.map((l) => l.variant_id), ...(quote.others ?? []).map((o) => o.variantId)]);
   const priced = needed.flatMap((n) => {
     const p = packsOf(n.want, shelves.of(zeptoQuery(n.want)) ?? [], z, bought).find((x) => x.fits);
-    return p && !inZepto.has(p.variantId) ? [{ n, p, paise: p.pricePaise }] : [];
+    return p && !inZepto.has(p.variantId) && !refused.has(p.variantId) ? [{ n, p, paise: p.pricePaise }] : [];
   });
   const extra = ({ n, p }: (typeof priced)[number]): Extra => ({ p: { ...p, bought: bought.has(p.variantId) }, row: { id: n.row, itemId: n.item_id }, wanted: n.want.name, name: homeName(n.name) });
-  const ones = help.near ? priced.filter((x) => coversGap(x.paise, help.gap)).slice(0, 2) : [];
+  const ones = help.near ? priced.filter((x) => coversGap(x.paise, help.gap) && x.paise <= room).slice(0, 2) : [];
   const rows = (xs: typeof priced) =>
     xs.map((x, i) => {
       const name = homeName(x.n.name);
@@ -89,7 +92,7 @@ export function DeliveryHelp({ f, z, quote, items: goods, busy, adding, more, on
     );
   // Several together: not before every price is here, so the list doesn't change under a thumb.
   if (!shelves.failed && needed.some((n) => shelves.of(zeptoQuery(n.want)) === undefined)) return null;
-  const { pick, covers } = fillGap(priced, help.gap);
+  const { pick, covers } = fillGap(priced, help.gap, room);
   if (!covers && (!help.heavy || (more && !pick.length))) return null;
   const share = `${paiseText(help.fees)} of this ${paiseText(quote.total_paise)} is Zepto's fees`;
   return (
@@ -97,7 +100,7 @@ export function DeliveryHelp({ f, z, quote, items: goods, busy, adding, more, on
       <b style={{ fontSize: 15 }}>{share}</b>
       <span className="zp-sub">
         {covers
-          ? `Add about ${about} more and delivery may be free${help.small ? ", and the small cart fee may go too" : ""}. Things your home needs soon:`
+          ? `Add about ${about} more and ${help.ends === "small cart" ? "the small cart fee may go" : `delivery may be free${help.small ? ", and the small cart fee may go too" : ""}`}. Things your home needs soon:`
           : pick.length
             ? "Your home needs these soon too. In one order, you pay the fees once:"
             : `If this can wait, ordering more at once may save about ${paiseText(help.avoidable)}.`}

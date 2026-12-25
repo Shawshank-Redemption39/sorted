@@ -5,7 +5,8 @@
 // and at busy times it is ₹299. So the limit here is a guess, corrected by the home's own bills, and
 // the words say "may be free" until Zepto's new bill says so.
 import type { IsoDate, ListRow } from "../../../shared/src/index.ts";
-import { dayLabel, ist } from "../days/days.ts";
+import { addDays, dayLabel, ist } from "../days/days.ts";
+import { weekStart } from "../family/week.ts";
 import { answerNeeds, buySoon, kitchenKey, stockNow, type KitchenFacts } from "../kitchen/stock.ts";
 
 export interface BillLine {
@@ -30,7 +31,9 @@ const HEAVY = 0.25;
 const isDelivery = (label: string) => /deliver/i.test(label);
 const isFreeNote = (label: string) => /free/i.test(label) && isDelivery(label);
 const isSmallCart = (label: string) => /small.?(cart|order)/i.test(label);
-const isGoods = (label: string) => /item|sub.?total|discount|saving/i.test(label);
+/** What the things cost, as Zepto's own line. "Item handling charge" is a charge. */
+export const isItemTotal = (label: string) => /\bitems?\b|sub.?total/i.test(label) && !/fee|charge|handling/i.test(label);
+const isGoods = (label: string) => isItemTotal(label) || /discount|saving/i.test(label);
 const sum = (ls: BillLine[]) => ls.reduce((s, l) => s + l.paise, 0);
 
 /**
@@ -42,7 +45,7 @@ function settled(b: DeliveryBill, items?: number): BillLine[] | null {
   const charged = b.bill.filter((l) => isDelivery(l.label) && !isFreeNote(l.label) && l.paise > 0);
   if (!charged.length || !b.bill.some((l) => isFreeNote(l.label))) return b.bill;
   const rest = b.bill.filter((l) => !isFreeNote(l.label));
-  const goods = rest.some((l) => /item|sub.?total/i.test(l.label)) ? 0 : items;
+  const goods = rest.some((l) => isItemTotal(l.label)) ? 0 : items;
   if (goods == null) return null;
   const all = goods + sum(rest);
   if (Math.abs(all - b.total_paise) <= 100) return rest;
@@ -50,8 +53,17 @@ function settled(b: DeliveryBill, items?: number): BillLine[] | null {
   return null;
 }
 
-/** The bill's lines as the family should see them: never a delivery fee and "Free delivery" together. */
-export const billLines = (b: DeliveryBill, items?: number): BillLine[] => settled(b, items) ?? b.bill;
+/**
+ * The bill's lines as the family should see them: never a delivery fee and "Free delivery" together, and
+ * no discount that is already in the prices of the things (`items`): Zepto takes it off the full prices.
+ */
+export function billLines(b: DeliveryBill, items?: number): BillLine[] {
+  const charged = b.bill.some((l) => isDelivery(l.label) && !isFreeNote(l.label) && l.paise > 0);
+  const lines = settled(b, items) ?? b.bill.filter((l) => !charged || !isFreeNote(l.label));
+  const full = sum(lines.filter((l) => isItemTotal(l.label)));
+  const off = sum(lines.filter((l) => l.paise < 0 && !isDelivery(l.label)));
+  return items != null && full > 0 && off < 0 && Math.abs(full + off - items) <= 100 ? lines.filter((l) => l.paise >= 0 || isDelivery(l.label)) : lines;
+}
 
 /** What the bill takes for delivery: 0 when free, null when it doesn't say, or can't be made out. */
 export function deliveryFee(b: DeliveryBill, items?: number): number | null {
@@ -93,7 +105,8 @@ function saidLimit(b: DeliveryBill, goods: number): number | null {
 }
 
 export interface FeeHelp {
-  gap: number; // how much more would probably end the delivery fee
+  ends: "delivery" | "small cart"; // the fee a bigger cart would end
+  gap: number; // how much more would probably end it
   near: boolean; // close enough that one thing is worth it for the fee alone
   fees: number; // all of Zepto's charges on this bill
   avoidable: number; // the ones that go with a bigger cart: delivery, small cart
@@ -101,27 +114,34 @@ export interface FeeHelp {
   heavy: boolean; // the fees are a big part of the bill
 }
 
-/** What a bigger cart would save on this bill. Null when delivery is free, or past every known limit. */
+/**
+ * What a bigger cart would save on this bill. Null when no fee depends on the size of the cart (packaging,
+ * handling, a busy hour), when the bill can't be made out, or when the cart is past every known limit.
+ * Free delivery with a small cart fee, as a member may get: the smallest known limit is the guess.
+ */
 export function feeHelp(bill: DeliveryBill, past: (DeliveryBill & { created_at: string })[], now: Date, items?: number): FeeHelp | null {
-  const fee = deliveryFee(bill, items);
-  if (!fee) return null;
+  if (!settled(bill, items)) return null;
+  const fee = deliveryFee(bill, items) ?? 0;
   const goods = goodsPaise(bill, items);
-  const from = saidLimit(bill, goods) ?? Math.max(freeFrom(past, now), FREE_FROM.find((s) => s > goods) ?? Infinity);
-  if (!Number.isFinite(from)) return null;
   const small = sum(bill.bill.filter((l) => isSmallCart(l.label) && l.paise > 0));
+  if (fee <= 0 && !small) return null;
+  const from = fee <= 0 ? (goods < FREE_FROM[0]! ? FREE_FROM[0]! : Infinity) : saidLimit(bill, goods) ?? Math.max(freeFrom(past, now), FREE_FROM.find((s) => s > goods) ?? Infinity);
+  if (!Number.isFinite(from)) return null;
   const fees = feesPaise(bill, items);
-  return { gap: from - goods, near: from - goods <= 2 * fee, fees, avoidable: fee + small, small: small > 0, heavy: fees >= HEAVY * bill.total_paise };
+  return { ends: fee > 0 ? "delivery" : "small cart", gap: from - goods, near: fee > 0 && from - goods <= 2 * fee, fees, avoidable: fee + small, small: small > 0, heavy: fees >= HEAVY * bill.total_paise };
 }
 
 /**
  * Which of these together cover the gap: the surest needs first, then without any that turned out not to
  * be needed for it. When all of them don't cover it, all of them (five at most), and `covers` is false.
+ * `room`: what the food budget has left for more; nothing is offered beyond it.
  */
-export function fillGap<T extends { paise: number }>(offers: T[], gap: number, most = 5): { pick: T[]; covers: boolean } {
+export function fillGap<T extends { paise: number }>(offers: T[], gap: number, room = Infinity, most = 5): { pick: T[]; covers: boolean } {
   let pick: T[] = [];
   let total = 0;
-  for (const o of offers.filter((x) => x.paise <= MOST_PAISE).slice(0, most)) {
-    if (total >= gap) break;
+  for (const o of offers.filter((x) => x.paise <= MOST_PAISE)) {
+    if (total >= gap || pick.length >= most) break;
+    if (total + o.paise > room) continue;
     pick.push(o);
     total += o.paise;
   }
@@ -172,3 +192,13 @@ export function neededSoon(list: ListRow[], kitchen: KitchenFacts | null | undef
 
 /** One of these is enough to cover the gap, and costs little. */
 export const coversGap = (pricePaise: number, gap: number) => pricePaise >= gap && pricePaise <= MOST_PAISE;
+
+/** What this home paid Zepto in this Monday-to-Sunday week, in paise. */
+export function paidThisWeek(orders: { status: string; total_paise: number; paid_at: string | null; created_at: string }[], now: Date): number {
+  const start = weekStart(ist(now).date);
+  const end = addDays(start, 6);
+  return orders.reduce((s, o) => {
+    const d = ist(new Date(o.paid_at ?? o.created_at)).date;
+    return o.status === "paid" && d >= start && d <= end ? s + o.total_paise : s;
+  }, 0);
+}
