@@ -74,7 +74,7 @@ New database files are applied together as one change: if one fails, none is kep
 2. **Secrets** (Edge Functions → Secrets): `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`,
    `WHATSAPP_VERIFY_TOKEN` (any long random text you choose), `WORKER_SECRET` (another one), and one key for voice notes and notes the rules can't read:
    `GROQ_API_KEY` (free, console.groq.com) or `SARVAM_API_KEY` (paid, best at Hinglish; used first if both are set).
-   Optionally `ANTHROPIC_API_KEY`: if set, Claude reads the hard notes instead.
+   What the words mean is worked out by Sorted's own engine (`packages/engines/src/voice/understand.ts`): no AI service, no cost.
 3. **Deploy the bot from GitHub**: add the repo secret `SUPABASE_ACCESS_TOKEN` (make one at
    supabase.com/dashboard/account/tokens), then Actions > "Deploy WhatsApp bot to Supabase" > Run workflow.
    It applies any new files in `migrations/` (it remembers which have run), deploys `whatsapp-webhook`, `bot-worker` and `cook-app`, turns on `pg_cron` and `pg_net`, sets a steady

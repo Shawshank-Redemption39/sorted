@@ -126,6 +126,22 @@ export interface WaWords {
   pickDoneRow: string;
   day(date: IsoDate, today: IsoDate): string;
   languageSet: string;
+  /** She asked for a moment: the question waits. */
+  takeYourTime: string;
+  /** A photo, sticker or anything else without words. */
+  noPictures: string;
+  voiceEmpty: string;
+  /** What was clear in a note with an unclear thing in it. */
+  noted(things: string): string;
+  whichThing(words: string, choose: boolean): string;
+  somethingElse: string;
+  typeItsName: string;
+  /** The question at the end of every read-back. */
+  rightAsk: string;
+  leaveNoted(days: string): string;
+  willPassOn(words: string): string;
+  leaveDay(date: IsoDate, today: IsoDate): string;
+  fromTo(a: string, b: string): string;
 }
 
 const SPICE_HI: Record<Spice, string> = { mild: "kam teekha", medium: "medium teekha", hot: "zyada teekha" };
@@ -234,6 +250,18 @@ const hinglish: WaWords = {
   pickDoneRow: "Bas, itna hi",
   day: (date, today) => hindiDay(date, today),
   languageSet: "Theek hai ji, ab se Hinglish mein likhenge.",
+  takeYourTime: "koi baat nahi ji, aaram se dekh kar bata dijiye.",
+  noPictures: "yahan sirf likha hua ya voice note samajh aata hai. Likh kar ya bol kar bata dijiye.",
+  voiceEmpty: "voice note mein awaaz saaf nahi aayi. Phir se bol dijiye, ya likh dijiye.",
+  noted: (things) => `${things} likh liya.`,
+  whichThing: (words, choose) => `*${words}* matlab kya, ji? ${choose ? "Neeche se chuniye." : "Naam likh ya bol dijiye."}`,
+  somethingElse: "Kuch aur",
+  typeItsName: "uska naam likh ya bol dijiye.",
+  rightAsk: "Sahi hai ji?",
+  leaveNoted: (days) => `${days} chhutti.`,
+  willPassOn: (words) => `Ghar walon ko yeh bhi bata dein: "${words}".`,
+  leaveDay: (date, today) => (daysBetween(today, date) === 2 ? "parso" : daysBetween(today, date) > 6 ? `${Number(date.slice(8))} tarikh` : hindiDay(date, today)),
+  fromTo: (a, b) => `${a} se ${b} tak`,
 };
 
 /** "today", "tomorrow", or the day's name. */
@@ -242,6 +270,8 @@ function enDay(date: IsoDate, today: IsoDate): string {
   return diff === 0 ? "today" : diff === 1 ? "tomorrow" : dayName(date);
 }
 const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
+
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
 
 const en: WaWords = {
   lang: "en",
@@ -344,6 +374,18 @@ const en: WaWords = {
   pickDoneRow: "That's all",
   day: (date, today) => enDay(date, today),
   languageSet: "Okay, I'll write in English from now on.",
+  takeYourTime: "no problem, please check and tell me.",
+  noPictures: "I can only read text and voice notes here. Please type it or say it.",
+  voiceEmpty: "I couldn't hear the voice note clearly. Please say it again, or type it.",
+  noted: (things) => `Noted ${things}.`,
+  whichThing: (words, choose) => `What is *${words}*? ${choose ? "Please choose below." : "Please type or say its name."}`,
+  somethingElse: "Something else",
+  typeItsName: "please type or say its name.",
+  rightAsk: "Is that right?",
+  leaveNoted: (days) => `Day off: ${days}.`,
+  willPassOn: (words) => `I'll also tell the family: "${words}".`,
+  leaveDay: (date, today) => (daysBetween(today, date) > 6 ? `on the ${ordinal(Number(date.slice(8)))}` : enDay(date, today)),
+  fromTo: (a, b) => `from ${a} to ${b}`,
 };
 
 export function waWords(l: CookLanguage | WaLanguage | null | undefined): WaWords {
