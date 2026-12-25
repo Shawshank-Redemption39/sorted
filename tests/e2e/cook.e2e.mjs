@@ -21,7 +21,7 @@ const ok = (cond, what) => {
 tsx("tests/e2e/cook-seed.ts");
 cook("Sharma");
 cook("Haan");
-tsx("tests/e2e/cook-seed.ts", "another");
+tsx("tests/e2e/cook-seed.ts", COOK, "another");
 
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: "en-IN", timezoneId: "Asia/Kolkata" });

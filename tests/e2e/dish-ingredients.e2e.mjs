@@ -46,6 +46,7 @@ await btn(priya, "Next").click();
 await priya.locator("#cname").fill("Rekha");
 await priya.locator("#cphone").fill("98000 00001");
 await priya.locator("#carr").fill("10:30");
+await priya.getByRole("button", { name: "Sun", exact: true }).click(); // Sunday is off unless told otherwise; here every day is a cooking day, so this runs the same any day of the week
 for (const m of ["Lunch", "Dinner"]) await priya.getByRole("button", { name: m, exact: true }).click();
 await btn(priya, "Next").click();
 await btn(priya, "Yes, that's right").click();

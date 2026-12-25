@@ -73,12 +73,12 @@
 .start-why .daystrip .d.check { background: var(--mud); box-shadow: none; }
 
 .plan-days { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.plan-day { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; min-width: 0; }
+.plan-days .plan-day { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; min-width: 0; }
 .pd-plates { display: flex; justify-content: center; margin-bottom: 6px; }
 .pd-plates .plate + .plate { margin-left: -18px; margin-top: 14px; }
 .pd-plates .plate, .pd-plates .plate-empty { filter: drop-shadow(0 10px 10px rgba(70, 48, 24, 0.24)); }
-.plan-day b { font-size: 15px; font-weight: 900; }
-.plan-day span:last-child { font-size: 12.5px; font-weight: 600; color: var(--muted); line-height: 1.3; }
+.plan-days .plan-day b { font-size: 15px; font-weight: 900; }
+.plan-days .plan-day span:last-child { font-size: 12.5px; font-weight: 600; color: var(--muted); line-height: 1.3; }
 
 /* ---------- The days rule (end of setup, tour): each day a plate ---------- */
 .start-rule { gap: 28px; margin-top: 0; }

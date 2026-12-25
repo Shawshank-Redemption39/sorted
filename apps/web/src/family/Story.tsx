@@ -132,9 +132,9 @@ export function CookSees({ word, eaters }: { word: string; eaters: number }) {
           <mark>{w}</mark>
         </div>
         <div className="wa-b">
-          Namaste ji! <b><mark>{w}</mark> ghar</b>
+          <b><mark>{w}</mark> ghar</b>
           <br />
-          <b>Kal lunch</b> (<mark>{eaters} log</mark>)
+          <b>Aaj lunch</b> (<mark>{eaters} log</mark>)
           <br />
           Aloo gobi: 1 gobi, 2 aloo…
         </div>

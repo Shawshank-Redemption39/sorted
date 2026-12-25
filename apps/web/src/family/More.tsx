@@ -4,11 +4,11 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ChangeAsks } from "./ApproveFood";
 import { CookAsks } from "./CookAsks";
-import { JoinAsks } from "./JoinAsks";
+import { doorWords, JoinSheet, useHomePeople } from "./People";
 import { ErrorNote, Sheet, Top } from "../components/ui";
-import { useFacts, usePeople } from "../lib/data";
+import { useFacts } from "../lib/data";
 import { cookNotes, cookUnsure, dayName, homePlan, ist, mealCard, monthName, payDue, rupeesText, swappedToday, type HomeFacts } from "../lib/engines";
-import { capital, useRun } from "./common";
+import { askWords, capital, useRun } from "./common";
 import { useSession } from "../lib/session";
 import "./today.css";
 
@@ -16,8 +16,8 @@ type Need = { key: string; kicker: string; title: string; sub: string; act: Reac
 
 /** What waits for this person's answer, most urgent first. */
 export function useNeeds(f: HomeFacts) {
-  const { isAdmin, householdId } = useSession();
-  const people = usePeople(f.household.id);
+  const { householdId } = useSession();
+  const home = useHomePeople(f);
   const { run, busy, error, toast } = useRun();
   const [sheet, setSheet] = useState<string | null>(null);
   const cook = capital(f.cook?.name ?? "your cook");
@@ -31,10 +31,10 @@ export function useNeeds(f: HomeFacts) {
     </button>
   );
 
-  // 1. Someone waiting at the door (admins only).
-  const joiners = isAdmin ? (people.data ?? []).filter((p) => p.status === "waiting") : [];
-  if (joiners.length) {
-    needs.push({ key: "join", kicker: "Your home", title: joiners.length === 1 ? `${capital(joiners[0]!.username)} wants to join` : `${joiners.length} people want to join`, sub: "Let them in, or decline", act: see("join"), sheet: <JoinAsks f={f} /> });
+  // 1. Someone at the door: new people answer to admins, a known person on a new phone to anyone at home.
+  for (const p of home.waiting) {
+    const words = doorWords(p, f.me?.id);
+    needs.push({ key: `join-${p.id}`, kicker: "Your home", title: words.title, sub: words.sub, act: see(`join-${p.id}`), sheet: <JoinSheet f={f} id={p.id} onClose={() => setSheet(null)} /> });
   }
   // 2. Someone asks to change food you approved.
   const changes = (f.change_requests ?? []).filter((r) => r.status === "open" && r.ask_to_id === f.me?.id);
@@ -186,7 +186,7 @@ export function useNeeds(f: HomeFacts) {
       title: `Pay ${cook} for ${monthName(due.month.month)}`,
       sub: `${due.month.amount_inr !== null ? `${rupeesText(due.month.amount_inr)} · ` : ""}${due.month.days_worked} days cooked`,
       act: (
-        <Link className="btn sm" to="/money#pay">
+        <Link className="btn sm" to="/money">
           Pay
         </Link>
       ),
@@ -215,9 +215,9 @@ function MoreInner({ f }: { f: HomeFacts }) {
     ["/week", "This week", "Every meal, day by day"],
     ["/groceries", "Groceries", "Shop for anything else"],
     ["/list", "Shopping list", toBuy ? `${toBuy} to buy` : "Nothing to buy"],
-    ["/kitchen", "Kitchen", "What's at home"],
-    ["/money", "Money", "Who paid what, and the cook's pay"],
-    ["/settings", "Profile and home", "People, the cook, Zepto"],
+    ["/at-home", "At home", "What's in the kitchen"],
+    ["/house", "House", "People, spending, the cook"],
+    ["/settings", "You", "Alerts, feedback, sign out"],
   ];
   return (
     <div className="page no-nav more-page">

@@ -48,6 +48,7 @@ await priya.locator("#cname").fill("Rekha");
 await priya.locator("#cphone").fill("98000 00001");
 // The visit is just after midnight, so at any hour the test runs it is over and the home checks tomorrow itself.
 await priya.locator("#carr").fill("00:05");
+await priya.getByRole("button", { name: "Sun", exact: true }).click(); // Sunday is off unless told otherwise; here every day is a cooking day, so this runs the same any day of the week
 for (const m of ["Lunch", "Dinner"]) await priya.getByRole("button", { name: m, exact: true }).click();
 await btn(priya, "Next").click();
 await btn(priya, "Yes, that's right").click();
@@ -74,7 +75,7 @@ ok(true, "Today counts who is waiting to join");
 await shot(priya, "today-join");
 await bell.click();
 await priya.locator(".more-ask", { hasText: "Rohan wants to join" }).getByRole("button", { name: "See" }).click();
-await btn(priya, "Let in").click();
+await priya.locator(".sheet").getByRole("button", { name: "Let them in" }).click();
 await priya.getByText("Rohan is in").waitFor();
 await priya.getByText("Rohan wants to join").waitFor({ state: "detached" });
 ok(true, "Let in works from Today, and the card goes");
@@ -116,7 +117,7 @@ await priya.evaluate(() => {
   const s = JSON.parse(localStorage.getItem("sorted-zepto-signin"));
   localStorage.setItem("sorted-zepto-signin", JSON.stringify({ ...s, at: s.at - 10 * 60_000 }));
 });
-await priya.reload();
+await priya.goto(`${APP}/groceries?connect=1`);
 await btn(priya, "Connect Zepto").waitFor();
 ok(true, "after 10 minutes it starts from the beginning");
 await btn(priya, "Connect Zepto").click();
@@ -137,7 +138,7 @@ await shot(priya, "zepto-connected");
 // An address from a sign-in that was replaced: back to the Connect button, with the reason.
 await db.query("delete from private.zepto_connections where household_id = $1", [home.id]);
 await priya.waitForTimeout(10500); // the kept copy counts as fresh for 10 seconds
-await priya.reload();
+await priya.goto(`${APP}/groceries?connect=1`);
 await btn(priya, "Connect Zepto").click();
 await link.click();
 await priya.evaluate((t) => navigator.clipboard.writeText(t), old);

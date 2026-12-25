@@ -1,0 +1,46 @@
+/* House, the cook's salary and the You page. Shared pieces are in pieces.css, people in start.css. */
+
+.house { overflow-wrap: break-word; } /* a very long name never widens the page */
+.house h4 { margin: 8px 0 0; font-size: 17px; font-weight: 900; letter-spacing: -0.01em; }
+.house .chip { min-height: 44px; }
+.house .pf-people { margin-top: 2px; gap: 18px 6px; }
+.house .pf-person { width: 78px; }
+.pf-av.new { background: none; border: 2px dashed var(--mud); color: var(--mud); box-shadow: none; }
+
+.big-money { font-size: clamp(52px, 16vw, 68px); font-weight: 900; line-height: 1; letter-spacing: -0.04em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.sheet .big-money { font-size: 44px; }
+.payers { margin-top: 12px; }
+.payer { display: block; width: 100%; padding: 12px 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.payer b { font-size: 16.5px; font-weight: 800; }
+.payer .who { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.track { display: block; height: 12px; margin-top: 8px; border-radius: 999px; background: var(--bg-deep); overflow: hidden; }
+.track i { display: block; height: 100%; border-radius: 999px; background: var(--mud); transition: width 0.35s; }
+
+.cook-tray { margin-top: 18px; }
+.cook-top { display: flex; align-items: center; gap: 14px; width: 100%; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.cook-top .pf-av { width: 60px; height: 60px; margin: 0; }
+.cook-top .muted { font-size: 14px; font-weight: 600; }
+.cook-top > svg { flex: none; color: var(--mud); }
+/* A dot for every day of the month. */
+.cook-days { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 8px; margin: 18px 0 10px; }
+.cook-days i { width: 100%; max-width: 20px; aspect-ratio: 1; justify-self: center; border-radius: 50%; }
+.cook-days .worked { background: var(--mud); }
+.cook-days .off { box-shadow: inset 0 0 0 2px var(--mud); }
+.cook-days .ahead { background: var(--bg-deep); }
+.cook-days .ahead-off { box-shadow: inset 0 0 0 2px #dccfbd; }
+/* Nothing is known about that day: only a mark where it would be. */
+.cook-days .unknown { transform: scale(0.4); background: #cdbba4; }
+.cook-tray > .num { font-weight: 700; }
+.cook-acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.cook-acts > * { flex: 1 1 auto; min-width: 0; padding: 0 14px; }
+
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; justify-items: center; }
+.cal span { font-size: 12px; font-weight: 700; color: var(--muted); }
+.cal button { width: 44px; max-width: 100%; height: 44px; padding: 0; border: 0; border-radius: 50%; background: #fff; box-shadow: var(--ring); font: inherit; font-weight: 700; color: var(--ink); cursor: pointer; }
+.cal .now, .cal .now:disabled { background: var(--ink); color: #fff; }
+.cal .off { background: var(--mud); color: #fff; box-shadow: none; }
+.cal button:disabled:not(.now) { background: none; box-shadow: none; color: var(--faint); cursor: default; }
+.cal .off:disabled:not(.now) { box-shadow: inset 0 0 0 2px var(--line); }
+
+/* While a sheet is open, a "saved" line shows at the top, clear of the sheet's buttons. */
+body:has(.house .sheet-back .sheet) .toast { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }

@@ -1,20 +1,11 @@
-// Small pieces the family's tabs share: the nav with the list count, and running a database
-// function with an error line and a toast.
+// Small pieces the family's pages share, and running a database function with an error line and a toast.
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { BottomNav, Chip, useToast } from "../components/ui";
+import { Chip, useToast } from "../components/ui";
 import { flash } from "../components/Flash";
-import { rpc, useFacts, useRefreshFacts } from "../lib/data";
+import { rpc, useRefreshFacts } from "../lib/data";
 import { dishKey, tally, type ChangeRequest, type FamilyDish, type HomeFacts, type Meal, type MealRow, type Rating } from "../lib/engines";
-import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
-
-export function FamilyNav() {
-  const { householdId } = useSession();
-  const f = useFacts(householdId).data;
-  // The number matches the "still to buy" box in Groceries: list items not bought and not yet in the cart.
-  return <BottomNav listCount={f?.list.filter((r) => !r.bought_at && !r.in_cart && !r.ordered).length} />;
-}
 
 /** Run a database function, refresh the home, and show a toast or the error. */
 export function useRun() {
@@ -32,6 +23,8 @@ export function useRun() {
       if (done) flash(done);
       return true;
     } catch (e) {
+      // Refused: the home may have let this person go. Its facts say so, and the session moves on.
+      if ((e as { code?: string }).code === "42501") void refresh();
       setError(friendlyError(e));
       return false;
     } finally {
@@ -41,22 +34,13 @@ export function useRun() {
   return { run, error, setError, busy, toast };
 }
 
-/** The profile circle: your first letter. Opens Profile and home (people, house link, settings). */
-export function SettingsGear() {
-  const { active } = useSession();
-  const letter = (active?.username ?? "").trim().charAt(0).toUpperCase() || "•";
-  return (
-    <Link className="circle" to="/settings" aria-label="Profile and home">
-      {letter}
-    </Link>
-  );
-}
-
 /** My request to change a meal someone else approved, while they haven't answered it. */
 export const myAsk = (f: HomeFacts, date: string, meal: Meal) => (f.change_requests ?? []).find((r) => r.status === "open" && r.asked_by_id === f.me?.id && r.date === date && r.meal === meal);
 export const askWords = (r: ChangeRequest) => (r.no_cooking ? "no cooking" : r.names.map(capital).join(", "));
 
 export const cookOf = (f: HomeFacts) => f.cook?.name ?? "your cook";
+/** The letter in someone's circle. A whole character: an emoji is two halves, and one half shows as "�". */
+export const initial = (name: string) => ([...name][0] ?? "").toUpperCase();
 export const capital = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 
 /** Dish names, each a link to the dish screen when the meal exists. */

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { HomePay, PayMonth } from "../../../shared/src/index.ts";
 import { at, D, meal, row, sharma } from "../meals/fixtures.ts";
 import { menuLine } from "../conversation/cook.ts";
-import { kitchenLines } from "./kitchen.ts";
 import { payDue, payNote, previousMonth, upiLink } from "./pay.ts";
 import { dishKey, mealsToRate, notesLine, peopleFor, tally, weekStart } from "./week.ts";
 
@@ -84,20 +83,3 @@ describe("what the cook is told", () => {
   });
 });
 
-describe("the kitchen", () => {
-  it("says where each line came from, and never more", () => {
-    const now = at(17, "18:00");
-    const cooked = meal(D(16), "lunch", ["aloo_gobi"], { cooked_at: at(16, "13:00").toISOString() });
-    const checked = meal(D(17), "lunch", ["rajma"], { checked_at: at(16, "10:40").toISOString(), checked_by: "cook" });
-    const ahead = meal(D(18), "lunch", ["matar_paneer"]);
-    const list = [row("Tomato", "tomato", D(17), ["lunch"]), row("Rice", "rice", D(15), ["lunch"], { bought_at: at(15, "18:00").toISOString(), bought_by: "Priya" })];
-    const lines = kitchenLines(sharma([cooked, checked, ahead], list), now);
-    const by = (k: string) => lines.find((l) => l.key === k);
-    expect(by("tomato")).toMatchObject({ status: "out", source: "Rekha said it ran out · on the list" });
-    expect(by("rice")).toMatchObject({ status: "have", source: "Priya bought it · Tuesday" });
-    expect(by("potato")).toMatchObject({ status: "have", source: "Used for aloo gobi · yesterday" });
-    expect(by("rajma")).toMatchObject({ status: "have", source: "Rekha saw it · yesterday" });
-    expect(by("paneer")).toMatchObject({ status: "needed", source: "Needed for tomorrow lunch" });
-    expect(lines[0]!.status).toBe("out");
-  });
-});

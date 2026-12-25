@@ -229,7 +229,7 @@ export function CookForm({ facts, submitLabel, onDone, why }: { facts: HomeFacts
       <div className="field start-field">
         <label htmlFor="cphone">WhatsApp number (you can add it later)</label>
         <input id="cphone" className="input" inputMode="tel" placeholder="98123 45678" value={phone} onChange={(e) => setPhone(e.target.value)} />
-        <span className="small muted">Talk to {p.them} first. Leave this empty for now and add it later in Profile. Sorted only replies when {p.they} write{p.s} to it. It never messages {p.them} first.</span>
+        <span className="small muted">Talk to {p.them} first. Leave this empty for now and add it later in House. Sorted only replies when {p.they} write{p.s} to it. It never messages {p.them} first.</span>
       </div>
       <div className="field start-field">
         <label>Which meals does {name.trim() || "your cook"} make?</label>
@@ -341,7 +341,7 @@ function StepTaste({ facts }: { facts: HomeFacts }) {
   }
   return (
     <div className="page no-nav start setup">
-      <Top back={edit ? "/settings" : "/setup/1"} />
+      <Top back={edit ? "/house" : "/setup/1"} />
       <div className="start-head">
         {!edit && <Progress step={2} />}
         <h1 className="hl-big mid">How does your home eat?</h1>
@@ -437,8 +437,8 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
       await rpc("set_home_taste", { p_household: facts.household.id, p_diet: home.diet, p_no_onion_garlic: home.no_onion_garlic, p_regulars: picked });
       await refresh();
       keepPicks(null);
-      // Profile is two steps back: taste, then dishes.
-      if (edit) goBack(nav, "/settings", 2);
+      // House is two steps back: taste, then dishes.
+      if (edit) goBack(nav, "/", 2);
       else nav("/setup/2");
     } catch (e) {
       setError(friendlyError(e));
@@ -484,7 +484,7 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
   );
 }
 
-/** After the cook is saved: send the cook the link now, or later from Today or Profile. */
+/** After the cook is saved: send the cook the link now, or later from Today or House. */
 function StepLink({ facts }: { facts: HomeFacts }) {
   const nav = useNavigate();
   const cook = facts.cook?.name ?? "your cook";
@@ -520,7 +520,7 @@ function StepLink({ facts }: { facts: HomeFacts }) {
   );
 }
 
-/** Remembers on this phone that the cook was sent the link, so Today doesn't ask again. */
+/** Remembers on this phone that the cook was sent the link, so Meals doesn't ask again. */
 export const cookLinkSentKey = (home: string) => `sorted-cook-link-sent-${home}`;
 
 /** The message a family sends its cook: polite, Hinglish, names the home, with the bot link. */

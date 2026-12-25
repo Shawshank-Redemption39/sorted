@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { goBack, useBackCloses } from "../lib/back";
 
 /** `back`: ‹ returns to the page the person came from. A path is where it goes when there is none. */
@@ -42,37 +42,38 @@ export function Stepper({ value, onChange, min = 1, max = 20 }: { value: number;
   );
 }
 
-/** The family's three tabs: Today, Week and Groceries. Settings and the home's people live behind
- *  the profile circle on Today. Screens inside a tab keep it lit. The number on Groceries is what
- *  is still to buy. */
-export function BottomNav({ listCount }: { listCount?: number }) {
-  const { pathname } = useLocation();
-  const inside = (paths: string[]) => (paths.some((p) => pathname === p || pathname.startsWith(p + "/")) ? "active" : undefined);
+/** Holds a Strip at the bottom of the page. Nothing to do: nothing there. */
+export function StripDock({ strip }: { strip: ReactNode }) {
+  return strip ? <div className="strip-dock">{strip}</div> : null;
+}
+
+/** The one thing to do next on a page (the cart, on Groceries): a white bar floating at the bottom, with one button. */
+export function Strip({ title, sub, kicker, act, tone }: { title: ReactNode; sub?: ReactNode; kicker?: ReactNode; act?: ReactNode; tone?: "go" | "no" }) {
   return (
-    <nav className="nav three" aria-label="Main">
-      <NavLink to="/" end className={inside(["/money", "/settings", "/dish", "/tomorrow"])}>
-        <Icon name="home" />
-        Today
-      </NavLink>
-      <NavLink to="/week" className={inside(["/pick", "/check"])}>
-        <Icon name="calendar" />
-        Week
-      </NavLink>
-      <NavLink to="/groceries" className={inside(["/list", "/kitchen", "/zepto"])}>
-        <Icon name="basket" />
-        Groceries{listCount ? <span className="badge">{listCount}</span> : null}
-      </NavLink>
-    </nav>
+    <div className="strip" role={tone ? "status" : undefined}>
+      <span className="strip-text">
+        {kicker && <span className="strip-kicker">{kicker}</span>}
+        <b>{title}</b>
+        {sub && <small>{sub}</small>}
+      </span>
+      {act}
+    </div>
   );
 }
 
-export type IconName = "home" | "pick" | "list" | "settings" | "check" | "bell" | "whatsapp" | "copy" | "calendar" | "rupee" | "table" | "basket" | "kitchen" | "heart";
+export type IconName = "meals" | "right" | "plus" | "home" | "pick" | "list" | "settings" | "check" | "bell" | "whatsapp" | "copy" | "calendar" | "rupee" | "table" | "basket" | "kitchen" | "heart";
 
 export function Icon({ name }: { name: IconName }) {
   const p = { width: 22, height: 22, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
   switch (name) {
     case "basket":
       return <svg {...p}><path d="M4 9.5h16l-1.6 9.5H5.6L4 9.5Z" /><path d="M8.5 9.5 12 4l3.5 5.5" /><path d="M9.5 13v3M14.5 13v3" /></svg>;
+    case "meals":
+      return <svg {...p}><path d="M3 11h18a9 9 0 0 1-6 8.5V21H9v-1.5A9 9 0 0 1 3 11Z" /><path d="M8 7c0-2 2-2 2-4M14 7c0-2 2-2 2-4" /></svg>;
+    case "right":
+      return <svg {...p} width={18} height={18}><path d="m9 5 7 7-7 7" /></svg>;
+    case "plus":
+      return <svg {...p}><path d="M12 5v14M5 12h14" /></svg>;
     case "home":
       return <svg {...p}><path d="M3 11.5 12 4l9 7.5" /><path d="M5.5 10v9.5h13V10" /></svg>;
     case "pick":
@@ -100,6 +101,28 @@ export function Icon({ name }: { name: IconName }) {
     case "copy":
       return <svg {...p}><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8" /></svg>;
   }
+}
+
+/** One line of a list that opens something: a name, a quiet line under it, and an arrow. */
+export function RowLink({ title, sub, to, onClick }: { title: ReactNode; sub?: ReactNode; to?: string; onClick?: () => void }) {
+  const inside = (
+    <>
+      <span className="grow stack tight">
+        <b>{title}</b>
+        {sub && <span className="sub">{sub}</span>}
+      </span>
+      <Icon name="right" />
+    </>
+  );
+  return to ? (
+    <Link className="row-link" to={to}>
+      {inside}
+    </Link>
+  ) : (
+    <button className="row-link" onClick={onClick}>
+      {inside}
+    </button>
+  );
 }
 
 /** The phone's back closes it. `backLeaves`: the page behind is already finished, so back leaves that page instead. */

@@ -2,18 +2,19 @@
 // It can be minimised to one day, like Google Calendar: the strip of days stays, and a tap on it
 // picks the day shown. This phone remembers which way it was left.
 // The meals float as plates zig-zagging down the page; an empty plate is a meal still to pick.
-import { useEffect, useState, type CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Sheet, Top } from "../components/ui";
+import { AwayForm, AwayLines } from "./Eating";
+import { KeepMyFood, OffSheet, WhoSheet, YourFood, offWords } from "./MealBits";
 import { Plate, platePhoto, wellKnown } from "../components/Plate";
 import { Dock } from "../components/Cutout";
 import { useFacts } from "../lib/data";
-import { addDays, cookUnsure, dayApproval, dayLabel, isCookDay, ist, mealCard, mealsOfDay, needsApproval, notesFor, notesLine, peopleFor, planDays, shortDay, swappedToday, weekDays, weekStart, type HomeFacts, type MealCard } from "../lib/engines";
+import { addDays, cookUnsure, dayLabel, isCookDay, ist, mealCard, mealsOfDay, listWords, needsApproval, notesFor, notesLine, peopleFor, planDays, shortDay, swappedToday, weekDays, weekStart, type HomeFacts, type Meal, type MealCard, type MealRow } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { TONE } from "./Home";
-import { DishLinks, FamilyNav, askWords, capital, useRun } from "./common";
-import { AddDish, AwayLines, KitchenNotes, ThankCook } from "./WeekTogether";
-import "./week.css";
+import { DishLinks, askWords, capital, useRun } from "./common";
+import { AddDish } from "./WeekTogether";
 import "./more.css";
 import "./plan.css";
 
@@ -25,9 +26,9 @@ export function Week() {
   const { householdId } = useSession();
   const f = useFacts(householdId).data;
   const [params, setParams] = useSearchParams();
-  const [notesFor, setNotesFor] = useState<string | null>(null);
-  const [awayForm, setAwayForm] = useState(false);
-  useEffect(() => setAwayForm(false), [notesFor]);
+  // Opened over the page: who eats one meal, a day the cook is off, or a trip of a few days.
+  const [open, setOpen] = useState<Opened | null>(null);
+  const close = () => setOpen(null);
   const [small, setSmall] = useState(() => localStorage.getItem(SMALL_KEY) === "1");
   // Kept in the address, so coming back from a dish or Pick shows the same day.
   const picked = params.get("d");
@@ -131,25 +132,15 @@ export function Week() {
           );
         })}
       </div>
-      {/* Out, late or guests: folded shut until someone needs it, so the meals stay first. */}
-      <details className="fold" id="kitchen-notes">
-        <summary>
-          Out, late or guests?
-          <span className="small muted">Tell the kitchen who's eating</span>
-        </summary>
-        <KitchenNotes f={f} />
-      </details>
-      {/* The link on a day opens the same form right there, on that day. */}
-      {notesFor && (
-        <Sheet onClose={() => setNotesFor(null)}>
-          <h3>Guests or someone out?</h3>
-          <KitchenNotes key={notesFor} f={f} initialDate={notesFor} onAway={setAwayForm} onSaved={() => setNotesFor(null)} />
-          {/* The several-days form has its own button; two main buttons would read as two ways to save. */}
-          {!awayForm && (
-            <button className="btn" onClick={() => setNotesFor(null)}>
-              Done
-            </button>
-          )}
+      <button className="tab-link week-away" onClick={() => setOpen({ s: "away" })}>
+        Someone away for a few days?
+      </button>
+      {open?.s === "who" && <WhoSheet f={f} at={open} onClose={close} />}
+      {open?.s === "off" && <OffSheet f={f} date={open.date} onClose={close} />}
+      {open?.s === "away" && (
+        <Sheet onClose={close}>
+          <h3>Away for a few days</h3>
+          <AwayForm f={f} from={shownDay ?? today} onSaved={close} />
         </Sheet>
       )}
       {/* What the cook said today that changed, or may change, the plan: kept here for the day. */}
@@ -161,14 +152,14 @@ export function Week() {
       ))}
       <div className="wk-field">
         {shownDays.map((d) => {
-          const node = <WeekDay key={d} f={f} date={d} today={today} onNotes={() => setNotesFor(d)} first={slot} />;
+          const node = <WeekDay key={d} f={f} date={d} today={today} onOpen={setOpen} first={slot} />;
           slot += weekSlots(f, d);
           return node;
         })}
       </div>
       {!small && strip.some((d) => d > addDays(today, AHEAD)) && <p className="small muted center">Days further ahead open here as they come closer.</p>}
       <AddDish f={f} />
-      <ThankCook f={f} />
+      <YourFood f={f} days={days} />
       {firstOpen && firstOpenMeal && (
         <Dock>
           <Link className="btn" to={`/pick/${firstOpen}/${firstOpenMeal}?flow=1`}>
@@ -176,10 +167,11 @@ export function Week() {
           </Link>
         </Dock>
       )}
-      <FamilyNav />
     </div>
   );
 }
+
+type Opened = { s: "who"; date: string; meal: Meal } | { s: "off"; date: string } | { s: "away" };
 
 function Chevron({ up }: { up: boolean }) {
   return (
@@ -196,15 +188,22 @@ function weekSlots(f: HomeFacts, date: string) {
   return off && meals.every((m) => !m.dishes.length) ? 0 : meals.length;
 }
 
+/** Who said yes to a day's food: only once nothing on it still waits for a yes. */
+function approvedBy(meals: MealRow[]): string | null {
+  const food = meals.filter((m) => m.dishes.length && !m.no_cooking);
+  if (!food.length || food.some(needsApproval)) return null;
+  const names = [...new Set(food.map((m) => m.approved_by).filter((x): x is string => Boolean(x)))];
+  return names.length ? listWords(names) : null;
+}
+
 /** One day: its meals as plates, then a line with who approved it and what's left to do. */
-function WeekDay({ f, date, today, onNotes, first }: { f: HomeFacts; date: string; today: string; onNotes: () => void; first: number }) {
+function WeekDay({ f, date, today, onOpen, first }: { f: HomeFacts; date: string; today: string; onOpen: (o: Opened) => void; first: number }) {
   const now = new Date();
   const off = f.schedule && !isCookDay(date, f.schedule);
   const cards = mealsOfDay(f, date).map((m) => mealCard(f, m, now));
   const label = date === today ? "Today" : dayLabel(date, today);
   const short = shortDay(date).toUpperCase();
-  // The same head as the day's card on Today: who approved it, or that it waits for an Approve.
-  const approval = off ? null : dayApproval(cards.map((c) => c.meal));
+  const approved = off ? null : approvedBy(cards.map((c) => c.meal));
   const people = Math.max(0, ...cards.filter((c) => c.state !== "no_cooking").map((c) => peopleFor(f, c.meal)));
   // Check it yourself, when the cook didn't (or has no WhatsApp number to check with), as Today offers.
   const yours = cards.some((c) => c.state === "check_yourself" || (c.state === "waiting_check" && !f.cook?.phone && !needsApproval(c.meal)));
@@ -213,6 +212,9 @@ function WeekDay({ f, date, today, onNotes, first }: { f: HomeFacts; date: strin
       <div className="wk-off week-day" id={`day-${date}`}>
         <span className="day-k">{date === today ? `${short} · Today` : short}</span>
         <p className="muted">{cards[0]?.line ?? "No cooking"}.</p>
+        <button className="tab-link" onClick={() => onOpen({ s: "off", date })}>
+          {offWords(cards[0]?.meal.no_cooking ?? null)}
+        </button>
       </div>
     );
   const ideas = cards.some((c) => c.meal.suggested);
@@ -227,6 +229,7 @@ function WeekDay({ f, date, today, onNotes, first }: { f: HomeFacts; date: strin
             key={c.meal.meal}
             f={f}
             c={c}
+            onWho={() => onOpen({ s: "who", date, meal: c.meal.meal })}
             i={n}
             dayK={`${date === today ? `${short} · Today` : short} · ${c.meal.meal}`}
             style={{ gridColumn: right ? 2 : 1, marginTop: right && cards.length > 1 ? 72 : 0 }}
@@ -238,26 +241,19 @@ function WeekDay({ f, date, today, onNotes, first }: { f: HomeFacts; date: strin
           {label}
           {!off && people ? <small> · for {people}</small> : null}
         </span>
-        {approval?.by ? (
-          <span className="st ok">Approved by {approval.by}</span>
+        {approved ? (
+          <span className="st ok">Approved by {approved}</span>
         ) : waits ? (
           <Link className="st no" to={`/tomorrow/${date}`}>
             {ideas ? "Suggested · Check" : "Needs OK · Approve"}
           </Link>
         ) : null}
         <AwayLines f={f} date={date} />
-        {(yours || !off) && (
+        {yours && (
           <span className="acts">
-            {yours && (
-              <Link className="btn sm secondary" to={`/check/${date}`}>
-                Check {date === today ? "today's" : `${label}'s`} ingredients
-              </Link>
-            )}
-            {!off && (
-              <button className="link" style={{ textAlign: "left" }} onClick={onNotes}>
-                Guests or someone out?
-              </button>
-            )}
+            <Link className="btn sm secondary" to={`/check/${date}`}>
+              Check {date === today ? "today's" : `${label}'s`} ingredients
+            </Link>
           </span>
         )}
         {(f.change_requests ?? [])
@@ -282,7 +278,7 @@ function heroDish(c: MealCard) {
 
 /** A meal floating as a plate: the day and meal, the dishes (each opens its screen), the status word,
  *  and what Today's meal line offers: Change, Undo, "Was it cooked?". An empty plate goes to Pick. */
-function WeekPlate({ f, c, i, dayK, style }: { f: HomeFacts; c: MealCard; i: number; dayK: string; style?: CSSProperties }) {
+function WeekPlate({ f, c, i, dayK, style, onWho }: { f: HomeFacts; c: MealCard; i: number; dayK: string; style?: CSSProperties; onWho: () => void }) {
   const { householdId } = useSession();
   const { run, busy, error } = useRun();
   const m = c.meal;
@@ -342,10 +338,16 @@ function WeekPlate({ f, c, i, dayK, style }: { f: HomeFacts; c: MealCard; i: num
       )}
       {notes && cooking && <small className="wk-notes">{capital(notes)}</small>}
       {canChange && m.dishes.length > 0 && (
-        <Link className="link wk-change" to={`/pick/${m.date}/${m.meal}`}>
-          Change
-        </Link>
+        <span className="wk-acts">
+          <Link className="tab-link" to={`/pick/${m.date}/${m.meal}`}>
+            Change
+          </Link>
+          <button className="tab-link" onClick={onWho} aria-label={`Who's eating: ${dayK}`}>
+            For {peopleFor(f, m)}
+          </button>
+        </span>
       )}
+      {c.state === "cooking" && <KeepMyFood f={f} m={m} className="tab-link" />}
       {error && <span className="error">{error}</span>}
     </div>
   );

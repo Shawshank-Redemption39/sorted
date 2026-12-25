@@ -61,6 +61,7 @@ body:has(.nav)::after { display: none; }
 .bottom-bar .btn, .dock .btn { width: auto; align-self: center; min-width: 200px; max-width: 100%; }
 .bottom-bar .btn.ghost, .dock .btn.ghost, .bottom-bar .btn.secondary, .dock .btn.secondary { min-width: 0; min-height: 44px; box-shadow: none; background: none; text-decoration: underline; text-underline-offset: 4px; }
 .page:has(.bottom-bar), .page:has(.dock) { padding-bottom: calc(170px + env(safe-area-inset-bottom)); }
+.start-head .hl-big, .plan-head .hl-big { overflow-wrap: anywhere; }
 .dock-hint { font-size: 12.5px; font-weight: 600; color: var(--muted); min-height: 24px; display: flex; align-items: center; }
 .toast { bottom: calc(104px + env(safe-area-inset-bottom)); }
 
@@ -85,7 +86,7 @@ body:has(.nav)::after { display: none; }
 .plate-empty.stone { border: 0; background: url("/img/plate/empty.webp") center / contain no-repeat; position: relative; display: block; border-radius: 50%; }
 .plate-empty.stone::after { content: ""; position: absolute; inset: 24%; border-radius: 50%; border: 2px dashed rgba(255, 236, 222, 0.7); }
 /* Two columns of plates, zig-zagging down the page. */
-.plate-field { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; row-gap: 0; padding: 6px 0 10px; }
+.plate-field { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; row-gap: 0; align-items: start; padding: 6px 0 10px; }
 .plate-field > :nth-child(even) { margin-top: 92px; }
 .plate-field > :nth-child(n + 3) { margin-top: -58px; }
 .plate-field > :nth-child(2n + 4) { margin-top: 34px; }
@@ -98,7 +99,7 @@ body:has(.nav)::after { display: none; }
 .stack-row { display: flex; align-items: center; gap: 16px; padding: 6px 0; }
 .stack-row > .ing-img { width: 76px !important; height: 76px !important; }
 .stack-row .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
-.stack-row .nm b { font-size: 17px; font-weight: 800; letter-spacing: -0.01em; }
+.stack-row .nm b { max-width: 100%; overflow-wrap: anywhere; font-size: 17px; font-weight: 800; letter-spacing: -0.01em; }
 .stack-row .nm .amt { font-size: 13.5px; font-weight: 600; color: var(--muted); }
 .stack-row .side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: 13px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
 .stack-row.out > .ing-img { filter: grayscale(0.9) drop-shadow(0 8px 8px rgba(70, 48, 24, 0.1)); opacity: 0.5; }

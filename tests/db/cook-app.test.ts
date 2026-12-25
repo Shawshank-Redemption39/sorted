@@ -5,8 +5,11 @@ import type pg from "pg";
 import { as, freshDatabase, newPhone, refused, rpcAdapter, anon } from "./helpers.ts";
 import { processQueue, saveWebhook, type BotDeps } from "../../supabase/functions/_shared/bot.ts";
 import { handleCookTap, type CookTap } from "../../supabase/functions/_shared/cookApp.ts";
-import { addDays, ist } from "../../packages/engines/src/days/days.ts";
+import { addDays, atIst, ist } from "../../packages/engines/src/days/days.ts";
 import type { CookFacts, HomeFacts } from "../../packages/shared/src/index.ts";
+
+/** Her morning visit, whatever the hour the tests run at: later in the day the bot asks if lunch is cooked first. Never ahead of the database's clock. */
+const morning = () => new Date(Math.min(Date.now(), atIst(ist(new Date()).date, "10:35").getTime()));
 
 let db: pg.Client;
 const priya = newPhone(); // admin, Sharma ghar
@@ -48,6 +51,7 @@ beforeAll(async () => {
   deps = {
     rpc: rpcAdapter(db),
     items: async () => items,
+    now: morning,
     send: async (phone, body) => {
       outbox.push({ phone, body });
       return { ok: true, wa_id: `wamid.out.${++n}` };
@@ -75,7 +79,7 @@ afterAll(async () => {
 describe("WhatsApp se login", () => {
   it("before she has said Haan, Login gets the consent question, not a link", async () => {
     const r = await cookSays("Login");
-    expect(r.join("\n")).toContain("Theek hai?");
+    expect(r.join("\n")).toContain("Theek hai ji?");
     expect(tokenIn(r)).toBeNull();
     expect(await cookFacts()).toBeNull();
   });

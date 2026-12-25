@@ -487,7 +487,8 @@ export interface ZeptoQuoteFacts {
   cart_key: string;
   total_paise: number;
   at: IsoDateTime;
-  bill: { label: string; paise: number }[];
+  /** `said`: Zepto's own words beside "Free delivery". */
+  bill: { label: string; paise: number; said?: string }[];
   methods: string[];
   /** Things in the real Zepto cart that are not from this order, as Zepto names them. */
   others?: { variantId: string; name: string; pack: string | null; quantity: number; pricePaise: number | null }[];

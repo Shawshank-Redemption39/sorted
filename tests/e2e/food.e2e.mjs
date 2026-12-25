@@ -1,6 +1,6 @@
 // The food estimates and the "out or away" choices, in a phone-sized browser: the pick screen
 // (Eating out / We're away at the top), Week (out, late or guests first), a dish with
-// amounts and a plate's calories and cost, "What we ate" for the last 7 days, and Money's
+// amounts and a plate's calories and cost, "What we ate" for the last 7 days, and House's
 // weekly food budget. Needs: pnpm db:local, pnpm dev:stack, the web app on :5173.
 // Screenshots go to build/e2e-shots/food/.
 import { createRequire } from "node:module";
@@ -47,6 +47,7 @@ await click("Next");
 await page.fill("#cname", "Lakshmi");
 await page.fill("#cphone", "98000 00091");
 await page.fill("#carr", "10:30");
+await page.getByRole("button", { name: "Sun", exact: true }).click(); // Sunday is off unless told otherwise; here every day is a cooking day, so this runs the same any day of the week
 for (const m of ["Lunch", "Dinner"]) await page.getByRole("button", { name: m, exact: true }).click();
 await click("Next");
 await click("Yes, that's right");
@@ -117,9 +118,9 @@ await page.waitForTimeout(1000);
 
 await page.goto(`${APP}/week`);
 await page.waitForTimeout(800);
-const notes = await page.getByText("Out, late or guests?").boundingBox();
+const notes = await page.getByRole("button", { name: "Someone away for a few days?" }).boundingBox();
 const firstDay = await page.locator("[id^='day-']").first().boundingBox();
-ok(notes.y < firstDay.y, "out, late or guests comes first on Week");
+ok(notes.y < firstDay.y, "going away for a few days comes first on Week");
 await shot("week-top", false);
 
 // A dish: amounts for the people eating, and a plate's calories and cost.
@@ -133,9 +134,11 @@ ok(await page.getByText(/^was /i).isVisible(), "leaving something out shows the 
 await shot("dish-changed");
 
 
-await page.goto(`${APP}/money`);
-await page.getByText("Cost of meals cooked this week").waitFor();
-await shot("money-food-week");
+await page.goto(`${APP}/house`);
+await page.getByRole("button", { name: /^Food this week/ }).click();
+await page.locator(".sheet").getByText("Food this week").waitFor();
+await shot("house-food-week", false);
+await page.keyboard.press("Escape");
 
 await page.goto(`${APP}/`);
 await page.locator(".today").waitFor();

@@ -4,9 +4,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type pg from "pg";
 import { as, freshDatabase, newPhone, refused, rpcAdapter, service, anon } from "./helpers.ts";
 import { flushOutgoing, processQueue, saveWebhook, sweep, type BotDeps } from "../../supabase/functions/_shared/bot.ts";
-import { addDays, ist } from "../../packages/engines/src/days/days.ts";
+import { addDays, atIst, ist } from "../../packages/engines/src/days/days.ts";
 import { homeSummary } from "../../packages/engines/src/meals/meals.ts";
 import type { HomeFacts } from "../../packages/shared/src/index.ts";
+
+/** Her morning visit, whatever the hour the tests run at: later in the day the bot asks if lunch is cooked first. Never ahead of the database's clock. */
+const morning = () => new Date(Math.min(Date.now(), atIst(ist(new Date()).date, "10:35").getTime()));
 
 let db: pg.Client;
 const priya = newPhone();
@@ -43,6 +46,7 @@ beforeAll(async () => {
   deps = {
     rpc: rpcAdapter(db),
     items: async () => items,
+    now: morning,
     send: async (phone, body, buttons, list) => {
       if (failNextSend) {
         failNextSend = false;
@@ -107,22 +111,21 @@ describe("setup", () => {
 describe("the cook's visit on WhatsApp", () => {
   it("a number no family added is told how to join, and nothing else happens", async () => {
     const r = await cookSays("hi", "+919811111111");
-    expect(r[0]).toContain("abhi kisi ghar se juda nahi hai");
+    expect(r[0]).toContain("kisi ghar se juda nahi hai");
   });
 
   it("her first message asks for consent in her words", async () => {
     const r = await cookSays("Sharma");
     expect(r).toHaveLength(1);
-    expect(r[0]).toContain("sirf khane ke kaam ke liye");
+    expect(r[0]).toContain("sirf isi kaam ke liye");
   });
 
-  it("Haan: one message with today's and tomorrow's food, every ingredient, and one check for both", async () => {
+  it("Haan: one message with today's food in full, tomorrow's by name, and one check for both", async () => {
     const r = await cookSays("Haan");
-    expect(r).toHaveLength(2);
-    expect(r[0]).toContain("dhanyavaad ji");
-    expect(r[1]).toMatch(/^Namaste ji! \*Sharma ghar\*\n\n\*Aaj lunch\* \(4 log\):\nAloo gobi: 1 gobi, 2 aloo, 1 tamatar, dhaniya, adrak, hari mirch\n\n\*Aaj dinner\* \(4 log\):\nNani's kadhi: dahi, besan, kadhi patta\n\n\*Kal lunch ke liye\* \(\w+, 4 log\):\nMatar paneer: 250 g paneer, 250 g matar, 2 pyaz, 3 tamatar, dhaniya, ginger garlic paste\nRoti: 12\n/);
-    expect(r[1]).toContain("*Kal dinner* abhi tay nahi hua.");
-    expect(r[1]).toMatch(/Aaj aur kal ka sab saamaan ghar mein hai\?$/);
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatch(/^Shukriya ji! Ghar pahunch kar bas \*Sharma\* likh dijiye\.\n\n\*Sharma ghar\*\n\n\*Aaj lunch\* \(4 log\):\nAloo gobi: 1 gobi, 2 aloo, 1 tamatar, dhaniya, adrak, hari mirch\n\n\*Aaj dinner\* \(4 log\):\nNani's kadhi: dahi, besan, kadhi patta\n\n\*Kal lunch\*: Matar paneer aur Roti\.\n/);
+    expect(r[0]).toContain("*Kal dinner* abhi tay nahi hua.");
+    expect(r[0]).toMatch(/Aaj aur kal ka saamaan hai ji\?$/);
     expect(outbox.at(-1)!.buttons).toEqual(["Haan ji", "Kuch kam hai"]);
     const f = await facts();
     expect(f.meals.filter((m) => m.date === today).every((m) => m.with_cook_at)).toBe(true);
@@ -135,8 +138,8 @@ describe("the cook's visit on WhatsApp", () => {
     expect(await cookSays("paneer nahi hai, tamatar thoda hai")).toEqual(["*Sharma ghar*: Aaj: tamatar kam. Kal ke liye: paneer nahi. Sahi hai ji?"]);
     expect(outbox.at(-1)!.buttons).toEqual(["Haan ji", "Nahi"]);
     expect((await facts()).list).toEqual([]); // nothing goes to the family before her Haan
-    // What she told us, then the first dish to confirm by name, the day in front.
-    expect(await cookSays("Haan ji")).toEqual(["*Sharma ghar*: paneer aur tamatar (kam) ghar walon ko bhej diya. Woh dekh kar mangwa lenge, shukriya ji!", expect.stringMatching(/^\*Sharma ghar\*: \*AAJ [A-Z]+\*: .+\. Theek hai ji\?$/)]);
+    // What she told us, then the dishes to confirm by name, in one message.
+    expect(await cookSays("Haan ji")).toEqual([expect.stringMatching(/^\*Sharma ghar\*: paneer aur tamatar \(kam\) ghar walon ko bata diya\. Shukriya ji!\n\n\*AAJ LUNCH\*: Aloo gobi\n[^]+\n\nTheek hai ji\?$/)]);
     const f = await facts();
     expect(f.list.map((r) => [r.name, r.status, r.for_date, r.for_meals, r.source])).toEqual([
       // Tomato is in today's aloo gobi, so it is needed today; paneer only tomorrow.
@@ -145,7 +148,7 @@ describe("the cook's visit on WhatsApp", () => {
     ]);
     expect(f.list[1]!.needed_by).not.toBeNull();
     expect(f.events[0]!.title).toMatch(/^Rekha checked today's and \w+'s food$/);
-    expect(f.events[0]!.body).toMatch(/^Needed today: Tomato \(running low\)\. Needed for \w+: Paneer\. Buy by \w{3} 10:30 AM\. Approve it on Home and it goes into the Zepto cart\.$/);
+    expect(f.events[0]!.body).toMatch(/^Needed today: Tomato \(running low\)\. Needed for \w+: Paneer\. Buy by \w{3} 10:30 AM\. Approve it in Groceries and it goes into the Zepto cart\.$/);
     const card = homeSummary(f, new Date()).today; // today's meals are with Rekha
     expect(card.map((c) => c.state)).toEqual(["with_cook", "with_cook"]);
   });
@@ -163,10 +166,10 @@ describe("the cook's visit on WhatsApp", () => {
     await as(db, priya, `select public.plan_meal($1, $2, 'dinner', '[{"dish_id":"rajma"}]')`, [home, tomorrow]);
     const before = outbox.length;
     await sweep(deps);
-    expect(outbox.slice(before).map((o) => o.body)[0]).toMatch(/^\*Sharma ghar\*\n\n\*Kal dinner ke liye\* \(\w+, 4 log\):\nRajma: 1 cup rajma[^\n]*\n\nKya sab saamaan ghar mein hai\?$/);
-    expect(await cookSays("Haan ji")).toEqual(["*Sharma ghar*: bahut accha, shukriya ji!", "*Sharma ghar*: *KAL DINNER*: Rajma. Theek hai ji?"]);
+    expect(outbox.slice(before).map((o) => o.body)[0]).toMatch(/^\*Sharma ghar\*\n\n\*Kal dinner ke liye\* \(\w+, 4 log\):\nRajma: 1 cup rajma[^\n]*\n\nSab saamaan hai ji\?$/);
+    expect(await cookSays("Haan ji")).toEqual(["*Sharma ghar*: shukriya ji!\n\n*KAL DINNER*: Rajma. Theek hai ji?"]);
     // Her yes to the dish is kept on the dish, and the family's facts carry it.
-    expect(await cookSays("Theek hai")).toEqual(["*Sharma ghar*: sab pakka. Bahut shukriya ji!"]);
+    expect(await cookSays("Theek hai")).toEqual(["*Sharma ghar*: shukriya ji!"]);
     expect((await facts()).meals.find((m) => m.date === tomorrow && m.meal === "dinner")!.dishes[0]!.confirmed_at).toBeTruthy();
     const f = await facts();
     expect(f.meals.find((m) => m.date === tomorrow && m.meal === "dinner")!.checked_at).not.toBeNull();
@@ -174,6 +177,23 @@ describe("the cook's visit on WhatsApp", () => {
     const again = outbox.length;
     await sweep(deps);
     expect(outbox.length).toBe(again);
+  });
+
+  it("a missing thing the cook never confirms is asked about once more, and stays off the list", async () => {
+    await cookSays("paneer khatam");
+    const list = (await facts()).list.length;
+    const events = (await facts()).events.length;
+    const later = { ...deps, now: () => new Date(deps.now!().getTime() + 16 * 60_000) };
+    const sent = outbox.length;
+    await sweep(deps);
+    expect(outbox.length).toBe(sent);
+    await Promise.all([sweep(later), sweep(later)]);
+    await sweep(later);
+    expect(outbox.slice(sent).map((o) => o.body)).toEqual([expect.stringMatching(/^\*Sharma ghar\*: ek baar bata dijiye ji\. .*paneer nahi.*Sahi hai ji\?$/)]);
+    expect((await facts()).list.length).toBe(list);
+    expect((await facts()).events.length).toBe(events);
+    await cookSays("Nahi");
+    await db.query("update public.cooks set open_question = null");
   });
 
   it("a list Sorted sends ('Saamaan chuniye') is saved with the message and goes out with it", async () => {
@@ -184,7 +204,7 @@ describe("the cook's visit on WhatsApp", () => {
     expect(outbox.slice(before)).toMatchObject([{ body: "*Sharma ghar*: kya kam hai?", list }]);
     // and her tap comes back as the row's id
     expect(await cookSays("sorted:miss:rajma")).toEqual(["*Sharma ghar*: Kal ke liye: rajma nahi. Sahi hai ji?"]);
-    expect(await cookSays("Haan ji")).toEqual(["*Sharma ghar*: rajma ghar walon ko bhej diya. Woh dekh kar mangwa lenge, shukriya ji!"]);
+    expect(await cookSays("Haan ji")).toEqual(["*Sharma ghar*: rajma ghar walon ko bata diya. Shukriya ji!"]);
   });
 
   it("Shuru locks today's food for the family", async () => {
@@ -194,7 +214,7 @@ describe("the cook's visit on WhatsApp", () => {
   });
 
   it("Ho gaya closes it", async () => {
-    expect(await cookSays("Ho gaya")).toEqual(["*Sharma ghar*: bahut shukriya ji!"]);
+    expect(await cookSays("Ho gaya")).toEqual(["*Sharma ghar*: shukriya ji!"]);
     const f = await facts();
     expect(f.meals.filter((m) => m.date === today).every((m) => m.cooked_at)).toBe(true);
   });
@@ -366,7 +386,7 @@ describe("a cook shared by two homes", () => {
     // She names the new home: asked first.
     const ask = await cookSays("Mehta");
     expect(ask).toHaveLength(1);
-    expect(ask[0]).toContain("*Mehta ghar* ne bhi aapko Sorted par joda hai");
+    expect(ask[0]).toContain("*Mehta ghar* ne bhi aapko joda hai");
     await cookSays("Haan");
     expect((await facts(stranger, other)).cook?.consent_at).not.toBeNull();
   });

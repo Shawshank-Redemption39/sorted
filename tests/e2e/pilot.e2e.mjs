@@ -42,6 +42,7 @@ await click("Next");
 await page.fill("#cname", "Rekha");
 await page.fill("#cphone", "98000 00001");
 await page.fill("#carr", "10:30");
+await page.getByRole("button", { name: "Sun", exact: true }).click(); // Sunday is off unless told otherwise; here every day is a cooking day, so this runs the same any day of the week
 for (const m of ["Lunch", "Dinner"]) await page.getByRole("button", { name: m, exact: true }).click();
 await shot("setup-cook");
 await click("Next");
@@ -89,10 +90,10 @@ cook(COOK, "Haan");
 await page.reload();
 await page.waitForTimeout(1200);
 await shot("home-after-cook-check");
-// Kitchen is on More; its list circle opens the shopping list.
+// Groceries is on More; it opens the shopping list.
 await page.getByRole("link", { name: /^More/ }).click();
-await page.getByRole("link", { name: "Kitchen", exact: true }).click();
-await page.waitForURL(/kitchen/);
+await page.getByRole("link", { name: "Groceries", exact: true }).click();
+await page.waitForURL(/groceries/);
 await page.getByRole("link", { name: /^Shopping list/ }).first().click();
 await page.waitForURL(/list/);
 await shot("list");
@@ -100,8 +101,8 @@ await click("Bought");
 await page.waitForTimeout(800);
 await shot("list-one-bought");
 
-// Late pick: Settings shows the cook, then a day to check yourself
-await page.goto(APP + "/settings");
-await shot("settings");
+// Late pick: House shows the cook, then a day to check yourself
+await page.goto(APP + "/house");
+await shot("house");
 await browser.close();
 console.log("Screenshots in", OUT);

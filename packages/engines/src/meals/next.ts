@@ -11,6 +11,7 @@
 import type { HomeFacts, Ingredient, IsoDate, ListRow, Meal, MealRow } from "../../../shared/src/index.ts";
 import { clock, dayName, ist } from "../days/days.ts";
 import { kitchenLines } from "../family/kitchen.ts";
+import type { KitchenFacts } from "../kitchen/stock.ts";
 import { homePlan, type HomeMeal } from "./home.ts";
 import { mealsOfDay, needsApproval, rowsForMeal, toBuy } from "./meals.ts";
 
@@ -73,17 +74,15 @@ export interface NeedLine {
   row: ListRow | null; // its line on the shopping list, when it has one
 }
 
-/** What was seen in the kitchen longer ago than this may well be finished. */
-const SEEN_FOR_MS = 10 * 86_400_000;
 export const itemKey = (i: { item_id: string | null; name: string }): string => (i.item_id ?? i.name).toLowerCase();
 
 /**
- * A meal's ingredients, each to buy, on Zepto already, or at home. Sorted says "at home" only when it
- * heard so (the cook saw it, someone bought it, it was cooked with lately); anything else is to buy
- * until the person taps it away.
+ * A meal's ingredients, each to buy, on Zepto already, or at home. Sorted says "at home" only when
+ * the kitchen's diary says "we have it" (the same as the At home page); anything else, "not sure" too, is
+ * to buy until the person taps it away.
  */
-export function needLines(f: HomeFacts, m: Pick<MealRow, "date" | "meal" | "checked_at" | "picked_at">, ingredients: Ingredient[], now: Date): NeedLine[] {
-  const known = new Map(kitchenLines(f, now).map((l) => [l.key.toLowerCase(), l]));
+export function needLines(f: HomeFacts, m: Pick<MealRow, "date" | "meal" | "checked_at" | "picked_at">, ingredients: Ingredient[], now: Date, kitchen?: KitchenFacts | null): NeedLine[] {
+  const known = new Map((kitchen ? kitchenLines(f, kitchen, now) : []).map((l) => [l.key.toLowerCase(), l]));
   // Looked at since it was picked: whatever isn't on the list for it is there.
   const checked = Boolean(m.checked_at && Date.parse(m.checked_at) >= Date.parse(m.picked_at ?? m.checked_at));
   const seen = new Set<string>();
@@ -94,7 +93,7 @@ export function needLines(f: HomeFacts, m: Pick<MealRow, "date" | "meal" | "chec
     seen.add(key);
     const row = f.list.find((r) => !r.bought_at && itemKey(r) === key) ?? null;
     const k = known.get(key);
-    const home = !row && (checked || (k?.status === "have" && now.getTime() - k.at < SEEN_FOR_MS));
+    const home = !row && (checked || k?.status === "have");
     out.push({ key, item, row, where: row ? (row.in_cart || row.ordered ? "cart" : "need") : home ? "home" : "need" });
   }
   const order = { need: 0, cart: 1, home: 2 };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cookCanCheck, dayApproval, homeSummary, isLocked, mealCard, mealState, missingForDay, pickDay, planDays } from "./meals.ts";
+import { cookCanCheck, homeSummary, isLocked, mealCard, mealState, missingForDay, pickDay, planDays } from "./meals.ts";
 import { at, D, meal, row, sharma } from "./fixtures.ts";
 
 const ctx = (now: Date, f = sharma()) => ({ now, schedule: f.schedule, list: f.list, cookPresent: false });
@@ -15,6 +15,16 @@ describe("meal states", () => {
     const m = meal(D(17), "lunch", ["matar_paneer"], { picked_at: at(16, "20:00").toISOString() });
     expect(mealState(m, ctx(at(16, "20:05")))).toBe("check_yourself");
     expect(mealCard(sharma([m]), m, at(16, "20:05")).line).toBe("Rekha has left for today. Check these yourself");
+  });
+
+  it("doesn't say the cook has left before the cook has come, or in a home with no cook", () => {
+    const m = meal(D(17), "lunch", ["matar_paneer"], { picked_at: at(16, "20:00").toISOString() });
+    const line = (day: number, time: string, extra = {}) => mealCard(sharma([m], [], extra), m, at(day, time)).line;
+    expect(line(17, "08:00")).toBe("Not checked yet. Check these yourself");
+    expect(line(17, "12:00")).toBe("Rekha has left for today. Check these yourself");
+    const twice = { schedule: { ...sharma().schedule!, second_arrives_at: "18:00" } };
+    expect(line(17, "12:00", twice)).toBe("Not checked yet. Check these yourself");
+    expect(line(16, "20:05", { cook: null, schedule: null })).toBe("Check these yourself");
   });
 
   it("picked just after the deadline while she is still here goes to her", () => {
@@ -91,14 +101,6 @@ describe("today's day cards say where each day stands", () => {
     card = mealCard(sharma([cook]), cook, at(16, "14:00"));
     expect(card.line).toBe("Cooked · Rekha said done at 1:40 PM");
     expect(card.canUndoCooked).toBe(false);
-  });
-
-  it("each day says who approved it, or that it needs an Approve", () => {
-    const a = meal(D(17), "lunch", ["rajma"], { approved_by_id: "M1", approved_by: "Veer" });
-    const b = meal(D(17), "dinner", ["aloo_gobi"], { approved_by_id: "M1", approved_by: "Veer" });
-    expect(dayApproval([a, b])).toEqual({ by: "Veer", waiting: false });
-    expect(dayApproval([a, { ...b, approved_by_id: null, approved_by: null }])).toEqual({ by: null, waiting: true });
-    expect(dayApproval([meal(D(17), "lunch", [])])).toBeNull();
   });
 });
 

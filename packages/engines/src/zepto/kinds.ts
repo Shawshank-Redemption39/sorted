@@ -153,3 +153,40 @@ export function kindOf(w: { item_id?: string | null; name: string }): Kind | nul
   if (!after) return null;
   return k.kinds.find((x) => short(x.label) === after || x.key.replace(/_/g, " ") === after) ?? null;
 }
+
+/** Which kind a product is, read from its name: "Licious Chicken Boneless Cubes" → Boneless. Null when it is none of them. */
+export function kindOfProduct(itemId: string | null | undefined, productName: string): Kind | null {
+  const name = productName.toLowerCase();
+  const has = (m: string | string[]) => (Array.isArray(m) ? m.some((x) => name.includes(x)) : name.includes(m));
+  return kindsFor(itemId)?.kinds.find((k) => (k.must ?? []).every(has) && !(k.avoid ?? []).some((a) => name.includes(a))) ?? null;
+}
+
+/** What a home's "always buy this brand" choice is filed under: the catalog item and its kind, or the thing's name. */
+export function usualKey(w: { item_id?: string | null; name: string }): string {
+  const kind = kindOf(w);
+  return w.item_id ? (kind ? `${w.item_id}:${kind.key}` : w.item_id) : plainName(w.name).toLowerCase();
+}
+
+/**
+ * A plain ask ("Chicken") as the kind this home buys. A home that always buys boneless, or has only
+ * ever bought boneless, should not be sent curry cut. In order: the kind it chose to always buy, then
+ * the kinds it bought before (the usual one if that is among them). With nothing to go on, or when the
+ * ask already names a kind, it stays as it was.
+ */
+export function asUsualKind<T extends { item_id: string | null; name: string }>(w: T, always: Record<string, string>, bought: { variantId: string; name: string }[]): T {
+  const k = kindsFor(w.item_id);
+  if (!k || !w.item_id || kindOf(w)) return w;
+  const as = (kind: Kind): T => ({ ...w, name: nameWithKind(w.name, kind) });
+  const chosen = k.kinds.filter((x) => always[`${w.item_id}:${x.key}`]);
+  const plain = always[w.item_id];
+  if (plain) {
+    // The last "always" tapped on the plain ask is kept under the plain name too, so it says which kind.
+    const past = bought.find((p) => p.variantId === plain);
+    const kind = chosen.find((x) => always[`${w.item_id}:${x.key}`] === plain) ?? (past && kindOfProduct(w.item_id, past.name));
+    return kind ? as(kind) : w;
+  }
+  if (chosen[0]) return as(chosen[0]);
+  const had = bought.map((p) => kindOfProduct(w.item_id, p.name)).filter((x): x is Kind => x !== null);
+  const first = k.kinds.find((x) => had.includes(x)); // the usual one is listed first
+  return first ? as(first) : w;
+}

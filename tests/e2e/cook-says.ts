@@ -19,7 +19,7 @@ const deps: BotDeps = {
   appUrl: process.env.APP_URL ?? "http://localhost:5173/",
   send: async (phone, body, buttons, list) => {
     if (json) console.log(JSON.stringify({ to: phone, body, buttons: buttons ?? null, list: list ?? null }));
-    else console.log(`\n→ ${phone}\n${body}${buttons?.length ? `\n[ ${buttons.join(" ] [ ")} ]` : ""}${list ? `\n[${list.button} ▾]` : ""}`);
+    else console.log(`\n→ ${phone}\n${body}${buttons?.length ? `\n[ ${buttons.join(" ] [ ")} ]` : ""}${list ? ("button" in list ? `\n[${list.button} ▾]` : `\n[video ${list.video}]`) : ""}`);
     return { ok: true, wa_id: `wamid.out.${Date.now()}.${Math.random()}` };
   },
   downloadAudio: async (id) => ({ bytes: new Uint8Array([0]), mime: "audio/ogg", id }),

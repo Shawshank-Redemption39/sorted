@@ -1,7 +1,7 @@
 // "What's for dinner?": four plates to tap. Each is a whole meal, with how much of it has to be bought.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FloatPlate, MealPlate } from "../components/Cutout";
-import { useCatalog, type DishOption } from "../lib/data";
+import { useCatalog, useKitchen, type DishOption } from "../lib/data";
 import { addDays, asMeal, ingredientsOf, mealIdeas, needLines, type HomeFacts, type MealRow, type SuggestDish } from "../lib/engines";
 import { platePhoto } from "../components/Plate";
 
@@ -16,8 +16,22 @@ export function suggestDishes(dishes: DishOption[]): SuggestDish[] {
     .map((d) => ({ dish_id: d.dish_id!, meals: d.meals, tags: d.tags ?? [], diet: d.diet!, jain_safe: Boolean(d.jain_safe), has_onion_garlic: Boolean(d.has_onion_garlic) }));
 }
 
+const plateSize = () => Math.round(Math.max(118, Math.min((Math.min(window.innerWidth, 480) - 56) / 2, (window.innerHeight - 380) / 2.7, 172)));
+
+/** As big as fits, also after the phone is turned or the window changes. */
+function usePlateSize() {
+  const [size, setSize] = useState(plateSize);
+  useEffect(() => {
+    const fit = () => setSize(plateSize());
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
+  return size;
+}
+
 export function Ideas({ f, meal, what }: { f: HomeFacts; meal: MealRow; what: string }) {
   const catalog = useCatalog().data;
+  const kitchen = useKitchen(f.household.id).data;
   const [page, setPage] = useState(0);
   const now = new Date();
   const plans = useMemo(() => {
@@ -44,13 +58,12 @@ export function Ideas({ f, meal, what }: { f: HomeFacts; meal: MealRow; what: st
   const pages = plans ? Math.max(1, Math.floor(plans.length / PAGE)) : 1;
   const shown = plans?.slice((page % pages) * PAGE, (page % pages) * PAGE + PAGE);
   // Four plates and the question fit the screen without a scroll, on small phones too.
-  const w = Math.min(window.innerWidth, 480);
-  const size = Math.round(Math.max(118, Math.min((w - 56) / 2, (window.innerHeight - 380) / 2.7, 172)));
+  const size = usePlateSize();
   return (
     <>
       <div className="ideas" key={page} style={{ "--s": `${size}px` } as React.CSSProperties}>
         {shown?.map((dishes, i) => {
-          const buy = needLines(f, { ...meal, checked_at: null }, ingredientsOf(dishes), now).filter((l) => l.where === "need").length;
+          const buy = needLines(f, { ...meal, checked_at: null }, ingredientsOf(dishes), now, kitchen).filter((l) => l.where === "need").length;
           const [main, ...sides] = dishes;
           return (
             <FloatPlate

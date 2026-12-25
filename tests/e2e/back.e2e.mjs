@@ -64,6 +64,7 @@ await ok(await says("4 of 5 picked"), "and saved ones show when the step is open
 await btn("Next").click();
 await page.locator("#cname").fill("Rekha");
 for (const meal of ["Lunch", "Dinner"]) await page.getByRole("button", { name: meal, exact: true }).click();
+await page.getByRole("button", { name: "Sun", exact: true }).click(); // Sunday is off unless told otherwise; here every day is a cooking day
 await btn("Next").click();
 await btn("Send link later").click();
 await page.getByText("You're set.").waitFor();
@@ -76,11 +77,11 @@ await phoneBack();
 await ok(!at().includes("setup"), "the phone's back after setup doesn't reopen setup");
 await page.goto(APP);
 await link(/^More/).click();
-await link("Money").click();
-await btn("+ Add").click();
+await link("House").click();
+await btn("All payments").click();
 await settle();
 await phoneBack();
-await ok(at() === "/money" && !(await popups()), "the phone's back closes a pop-up and stays on the page");
+await ok(at() === "/house" && !(await popups()), "the phone's back closes a pop-up and stays on the page");
 await phoneBack();
 await phoneBack();
 await ok(at() === "/", "two more backs: More, then Today");

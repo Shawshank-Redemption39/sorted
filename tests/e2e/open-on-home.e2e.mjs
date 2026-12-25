@@ -51,6 +51,7 @@ async function setUp(p) {
   await p.locator("#cname").fill("Rekha");
   await p.locator("#cphone").fill(`98000 0010${++cook}`);
   await p.locator("#carr").fill("10:30");
+  await p.getByRole("button", { name: "Sun", exact: true }).click(); // Sunday is off unless told otherwise; here every day is a cooking day, so this runs the same any day of the week
   for (const m of ["Lunch", "Dinner"]) await p.getByRole("button", { name: m, exact: true }).click();
   await btn(p, "Next").click();
   await btn(p, "Yes, that's right").click();
@@ -61,7 +62,7 @@ async function setUp(p) {
 async function signOut(p) {
   await p.goto(`${APP}/settings`);
   await btn(p, /Sign out/).click();
-  await p.getByText("Stay signed in").waitFor();
+  await p.getByRole("button", { name: "Stay", exact: true }).waitFor();
   await p.getByRole("button", { name: "Sign out", exact: true }).last().click();
   await btn(p, "Skip").or(p.getByText("Set up my home")).first().waitFor();
 }
@@ -83,7 +84,7 @@ try {
   await two.reload();
   await isAt(two, "/", "Groceries tab after signing out");
   await setUp(one);
-  await isAt(one, "/", "new home after signing out from Profile");
+  await isAt(one, "/", "new home after signing out from You");
   await one.screenshot({ path: `${OUT}/after-setup.png` });
   await two.reload();
   await isAt(two, "/", "old Groceries tab reloaded");
@@ -97,8 +98,10 @@ try {
   await btn(one, /Ask to join/).click();
   await isAt(one, "/", "signed back in with the house code");
 
-  await one.goto(`${APP}/groceries`);
-  await btn(one, "Connect Zepto").click(); // the stand-in signs in at once and returns to the app
+  await one.goto(`${APP}/groceries?connect=1`);
+  await one.getByRole("dialog", { name: "How connecting Zepto works" }).getByRole("button", { name: "Close" }).click();
+  await one.waitForTimeout(10_500); // what is on the phone counts as fresh for 10 seconds
+  await btn(one, /^Connect Zepto$/).click(); // the stand-in signs in at once and returns to the app
   // The stand-in signs in within a second, so the phone's saved "not connected" still counts as fresh
   // until the next 20-second refresh. A real sign-in, with its OTP, takes longer than that copy lasts.
   await one.getByText("Where should Zepto deliver?").waitFor({ timeout: 25_000 });

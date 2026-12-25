@@ -152,36 +152,10 @@ await veer.getByLabel("Search dishes").fill("chawal");
 await veer.locator(".find-grid .float-plate").first().waitFor();
 await shot(veer, "other-dishes");
 
-// 4. Money: real payments and who paid, behind More. Veer types one in.
+// 4. Everything else is one tap away, behind More. (Payments are walked in house.e2e.mjs.)
 await veer.goto(`${APP}/more`);
 await shot(veer, "more");
-await veer.getByRole("link", { name: "Money", exact: true }).click();
-await veer.locator(".sp-amount").waitFor();
-ok((await veer.locator(".sp-amount").innerText()) === "₹0", "the month starts at nothing");
-await btn("+ Add").click();
-await veer.locator(".sheet input").fill("240");
-await veer.locator(".sheet").getByRole("button", { name: "Vegetables", exact: true }).click();
-await shot(veer, "add-a-payment");
-await veer.locator(".sheet").getByRole("button", { name: "Save", exact: true }).click();
-await veer.locator(".sheet").waitFor({ state: "detached" });
-await veer.waitForTimeout(600);
-ok((await veer.locator(".sp-amount").innerText()) === "₹240", "what Veer typed in counts at once");
-// Rohan joins; he paid a Zepto order through Sorted, and Veer paid the cook.
-const rohan = (await db.query("insert into public.members (household_id, username, auth_user_ids, status) values ($1, 'Rohan', array[gen_random_uuid()], 'active') returning id", [home])).rows[0].id;
-await db.query("insert into public.zepto_orders (household_id, zepto_order_id, status, total_paise, placed_by, placed_by_name, paid_at) values ($1, 'E2E-1', 'paid', 18250, $2, 'Rohan', now())", [home, rohan]);
-const cook = (await db.query("select cook_id from public.links where household_id = $1 limit 1", [home])).rows[0].cook_id;
-await db.query("insert into public.cook_payments (household_id, cook_id, month, amount_inr, method, paid_at, paid_by) values ($1, $2, date_trunc('month', private.today_ist())::date, 6000, 'upi', now(), $3)", [home, cook, me.id]);
-await veer.goto(`${APP}/money`);
-await veer.locator(".sp-amount", { hasText: "6,423" }).waitFor();
-ok((await veer.locator(".sp-amount").innerText()) === "₹6,423", "Zepto orders and the cook's pay add themselves");
-const chips = await veer.locator(".sp-chip").allInnerTexts();
-ok(chips.length === 2 && chips[0].includes("You paid") && chips[0].includes("₹6,240") && chips[1].includes("Rohan paid") && chips[1].includes("₹183"), "each person's share shows");
-await shot(veer, "money-who-paid");
-await veer.locator(".sp-chip").first().click();
-ok((await veer.locator(".sheet .item").count()) === 2, "a tap on a person lists what they paid");
-ok((await veer.locator(".sheet").getByRole("button", { name: /Remove/ }).count()) === 1, "only the typed-in one can be removed");
-await shot(veer, "what-one-person-paid");
-await veer.keyboard.press("Escape");
+ok((await veer.locator(".more-links a").allInnerTexts()).map((t) => t.split("\n")[0]).join() === "This week,Groceries,Shopping list,At home,House,You", "More leads to the week, the shop, the list, the kitchen, the home and you");
 
 // 5. The cook asks for something: a count on the round button, the ask on More, a sheet to approve it.
 await db.query("insert into public.shopping_items (household_id, name, status, for_date, for_meals, source, added_by) values ($1, 'Paneer', 'out', null, '{}', 'cook', 'Rekha')", [home]);

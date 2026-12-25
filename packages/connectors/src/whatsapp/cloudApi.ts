@@ -115,6 +115,19 @@ export async function sendText(c: WhatsAppConfig, toPhone: string, body: string)
   return { ok: false, error: json.error?.message ?? `HTTP ${res.status}`, outside_window: json.error?.code === 131047 };
 }
 
+/** A video that plays inside the chat and stays there. WhatsApp fetches it from `link`. If it can't be sent, its words still go. */
+export async function sendVideo(c: WhatsAppConfig, toPhone: string, caption: string, link: string): Promise<{ ok: true; wa_id: string } | { ok: false; error: string; outside_window: boolean }> {
+  const f = c.fetch ?? fetch;
+  const res = await f(`${graph(c)}/${c.phoneNumberId}/messages`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${c.token}`, "content-type": "application/json" },
+    body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to: toPhone.replace(/^\+/, ""), type: "video", video: { link, caption: caption.slice(0, 1024) } }),
+  });
+  const json = (await res.json().catch(() => ({}))) as { messages?: { id: string }[] };
+  if (res.ok && json.messages?.[0]?.id) return { ok: true, wa_id: json.messages[0].id };
+  return sendText(c, toPhone, caption);
+}
+
 /**
  * A message with up to 3 reply buttons ("Shuru", "Ho gaya", "Kuch khatam"). Allowed without a template
  * inside the 24 hours after she last wrote. Falls back to plain text when it can't carry buttons.

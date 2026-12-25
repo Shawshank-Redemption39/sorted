@@ -41,7 +41,7 @@ export function ensureSession(): Promise<string> {
 /** Turn a database error into words a family can act on. */
 export function friendlyError(e: unknown): string {
   const msg = (e as { message?: string })?.message ?? String(e);
-  if (/Failed to fetch|NetworkError|network/i.test(msg)) return "No internet right now. We'll try again when you're back online.";
+  if (/Failed to fetch|NetworkError|network/i.test(msg)) return "No internet right now. This isn't saved yet. Please try again.";
   // A few older database messages say "her". The cook is gender neutral unless the home says otherwise.
   return msg
     .replace("Use her 10-digit mobile number", "Use the cook's 10-digit mobile number")

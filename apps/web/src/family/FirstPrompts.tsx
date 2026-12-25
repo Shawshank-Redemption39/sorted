@@ -1,4 +1,4 @@
-// The first time someone lands on Today: three quick prompts, one at a time, each skippable, each
+// The first time someone lands on Meals: three quick prompts, one at a time, each skippable, each
 // saying where it lives for later. Add your family, send the cook the link (only if it wasn't sent
 // in setup), connect Zepto. Never during setup: setup stays short.
 import { useState } from "react";
@@ -8,7 +8,7 @@ import type { HomeFacts } from "../lib/engines";
 import { useZepto } from "../lib/zepto";
 import { useSession } from "../lib/session";
 import { cookInviteText, cookLinkSentKey } from "./Setup";
-import { joinLinkFor, joinShareText } from "./Settings";
+import { joinLinkFor, joinShareText } from "./People";
 
 type Prompt = "family" | "cook" | "zepto";
 const doneKey = (home: string) => `sorted-first-prompts-${home}`;
@@ -46,11 +46,12 @@ export function FirstPrompts({ f }: { f: HomeFacts }) {
       Later
     </button>
   );
-  const where = <span className="small muted">You'll always find this in Profile.</span>;
+  const where = <span className="small muted">You'll always find this in {now === "zepto" ? "Groceries" : "House"}.</span>;
   const cook = f.cook?.name ?? "your cook";
 
+  // One sheet each, so the phone's back closes the second prompt too instead of leaving the page.
   return (
-    <Sheet onClose={() => finish(now)}>
+    <Sheet key={now} onClose={() => finish(now)}>
       {now === "family" && (
         <>
           <h3>Who else is in your home?</h3>

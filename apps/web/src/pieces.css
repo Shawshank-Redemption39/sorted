@@ -1,0 +1,62 @@
+/* Pieces the pages behind More share (House, Groceries, At home, the list, You), in the cut-out look:
+   open paper, hairlines, white floating cards, pills. Rust is only for what you can tap. */
+
+.num { font-variant-numeric: tabular-nums; }
+.page-head { display: flex; flex-direction: column; margin-top: 4px; }
+.page-head .hl-big { font-size: clamp(38px, 11.4vw, 48px); overflow-wrap: anywhere; }
+
+/* A section: its name, and at most one thing to tap beside it. */
+.tab-sec { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-top: 14px; }
+.tab-sec h2, .tray h2 { margin: 0; font-size: 22px; font-weight: 900; line-height: 1.1; letter-spacing: -0.025em; color: var(--ink); min-width: 0; }
+.tab-link { display: inline-flex; align-items: center; gap: 5px; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-size: 14.5px; font-weight: 800; color: var(--mud-dark); text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; cursor: pointer; }
+.tab-link:disabled { opacity: 0.5; }
+
+/* The one block of a page that floats. */
+.tray { position: relative; border-radius: 26px; background: #fff; padding: 18px; box-shadow: 0 22px 44px -18px rgba(70, 40, 20, 0.28), 0 0 0 1px rgba(70, 40, 20, 0.04); }
+.tray-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--cream); color: var(--mud-dark); font: inherit; font-size: 14.5px; font-weight: 800; white-space: nowrap; text-decoration: none; cursor: pointer; }
+.tray-btn.go { background: var(--mud); color: #fff; box-shadow: 0 10px 20px -8px rgba(150, 72, 30, 0.5); }
+.tray-btn:disabled { opacity: 0.45; }
+
+.row-link, .info-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 66px; padding: 12px 0; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; color: var(--ink); text-align: left; text-decoration: none; }
+.row-link { cursor: pointer; }
+.row-link:first-child, .info-row:first-child { border-top: 0; }
+.row-link b, .info-row b { font-size: 17px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.25; overflow-wrap: anywhere; }
+.row-link .sub, .info-row .sub { font-size: 13.5px; font-weight: 600; line-height: 1.35; color: var(--muted); }
+.row-link > svg { flex: none; color: var(--mud); }
+.info-row .num { flex: none; font-weight: 800; }
+.info-row .tab-link { flex: none; }
+.info-row .said { min-width: 0; max-width: 50%; text-align: right; overflow-wrap: anywhere; }
+
+/* The one thing to do next, floating at the bottom of Groceries and House. */
+.strip-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 11; max-width: 480px; margin: 0 auto; padding: 34px 14px calc(16px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--bg) 40%, rgba(246, 243, 236, 0)); pointer-events: none; }
+.strip-dock > * { pointer-events: auto; }
+.page:has(.strip-dock) { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+body:has(.strip-dock) .toast { bottom: calc(116px + env(safe-area-inset-bottom)); }
+.strip { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 68px; padding: 10px 10px 10px 20px; border-radius: 34px; background: #fff; color: var(--ink); box-shadow: 0 20px 40px -14px rgba(70, 40, 20, 0.42), 0 0 0 1px rgba(70, 40, 20, 0.05); }
+.strip-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; text-align: left; }
+.strip-text b { font-size: 16px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.25; overflow-wrap: anywhere; }
+.strip-text small { font-size: 13px; font-weight: 600; line-height: 1.3; color: var(--muted); }
+.strip-kicker { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; color: var(--mud-dark); }
+.strip-kicker button, .strip-kicker a { position: relative; border: 0; padding: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.strip-kicker button::after, .strip-kicker a::after { content: ""; position: absolute; inset: -14px -10px; }
+.strip-pill { flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--mud); color: #fff; font: inherit; font-size: 15px; font-weight: 800; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.strip-pill.quiet { padding: 0 8px; background: none; color: var(--mud-dark); text-decoration: underline; text-underline-offset: 4px; }
+.strip-pill:disabled { opacity: 0.5; }
+.strip-two { flex: none; display: flex; gap: 4px; }
+
+/* On or off. */
+.switch { flex: none; width: 52px; height: 44px; padding: 6px 0; border: 0; background: none; cursor: pointer; }
+.switch i { display: block; width: 52px; height: 32px; padding: 3px; border-radius: 16px; background: #d9cfc0; transition: background 0.15s; }
+.switch i::before { content: ""; display: block; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 3px 8px rgba(70, 40, 20, 0.25); transition: transform 0.15s; }
+.switch.on i { background: var(--mud); }
+.switch.on i::before { transform: translateX(20px); }
+
+/* Who eats a meal, person by person; and the week's protein. */
+.who-row { display: flex; align-items: center; gap: 14px; min-height: 68px; border-top: 1px solid var(--line); }
+.who-row:first-child { border-top: 0; }
+.who-row b { font-size: 16.5px; font-weight: 800; }
+.protein-bars { display: flex; gap: 10px; height: 176px; align-items: flex-end; margin: 10px 0 0; text-align: center; font-size: 13px; font-weight: 600; }
+.protein-bars div { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+.protein-bars i { display: block; margin: 6px 0 8px; border-radius: 999px; background: var(--mud); }
+.protein-bars .low i { background: var(--haldi); }
+.who-row .pf-av { width: 46px; height: 46px; margin: 0; font-size: 18px; }

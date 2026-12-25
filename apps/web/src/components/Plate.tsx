@@ -12,7 +12,7 @@ const V = "?v=2";
 const PLATES = new Set(DISH_PICS.split(" "));
 const INGS = new Set(ITEM_PICS.split(" "));
 // Names people type that mean an item we have a picture of.
-const ING_ALIASES: Record<string, string> = { coriander: "coriander_leaves", dhaniya: "coriander_leaves", eggs: "egg", anda: "egg", aloo: "potato", pyaaz: "onion", pyaz: "onion", tamatar: "tomato", dahi: "curd", palak: "spinach", matar: "green_peas", peas: "green_peas", chawal: "rice", basmati_rice: "rice", toor: "toor_dal", arhar_dal: "toor_dal", mirchi: "green_chilli", adrak: "ginger", lehsun: "garlic", doodh: "milk", nimbu: "lemon", gajar: "carrot", shimla_mirch: "capsicum" };
+const ING_ALIASES: Record<string, string> = { chickpea: "kabuli_chana", chickpeas: "kabuli_chana", coriander: "coriander_leaves", dhaniya: "coriander_leaves", eggs: "egg", anda: "egg", aloo: "potato", pyaaz: "onion", pyaz: "onion", tamatar: "tomato", dahi: "curd", palak: "spinach", matar: "green_peas", peas: "green_peas", chawal: "rice", basmati_rice: "rice", toor: "toor_dal", arhar_dal: "toor_dal", mirchi: "green_chilli", adrak: "ginger", lehsun: "garlic", doodh: "milk", nimbu: "lemon", gajar: "carrot", shimla_mirch: "capsicum" };
 
 export const slug = (s: string) =>
   s
@@ -29,9 +29,13 @@ const KNOWN = new Set(
   "aloo_gobi aloo_matar aloo_paratha chicken_biryani chicken_curry chole curd_rice dal_tadka egg_bhurji egg_curry kanda_poha khichdi lemon_rice masala_dosa masala_omelette mix_veg palak_paneer rajma upma veg_pulao".split(" "),
 );
 export const wellKnown = (id?: string | null) => Boolean(id && KNOWN.has(id));
-export function ingPhoto(idOrName: string): string | null {
+/** The name of Sorted's own cut-out for a word, without its address: "onion". */
+export function ingKey(idOrName: string): string | null {
   const s = slug(idOrName);
-  const k = INGS.has(s) ? s : ING_ALIASES[s] ?? (INGS.has(s.replace(/s$/, "")) ? s.replace(/s$/, "") : null);
+  return INGS.has(s) ? s : ING_ALIASES[s] ?? (INGS.has(s.replace(/s$/, "")) ? s.replace(/s$/, "") : null);
+}
+export function ingPhoto(idOrName: string): string | null {
+  const k = ingKey(idOrName);
   return k ? `${BASE}ing/${k}.webp${V}` : null;
 }
 

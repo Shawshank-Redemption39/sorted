@@ -20,6 +20,7 @@ import { ZeptoBag } from "./ZeptoBag";
 import { rpc, useFacts, useRefreshFacts } from "../lib/data";
 import { cartTotalPaise, firstPlanDays, listWords, nextStep, paiseText, type HomeFacts, type MealState, type NextStep } from "../lib/engines";
 import { capital } from "./common";
+import { KeepMyFood } from "./MealBits";
 import { useSession } from "../lib/session";
 import { useSuggestDays } from "../lib/suggest";
 import { useZepto } from "../lib/zepto";
@@ -49,7 +50,7 @@ export function Home() {
   useSuggestDays(f);
   useEffect(() => {
     if (!householdId) return;
-    const t = setTimeout(() => rpc("mark_events_seen", { p_household: householdId }).then(refresh), 4000);
+    const t = setTimeout(() => rpc("mark_events_seen", { p_household: householdId }).then(refresh).catch(() => {}), 4000);
     return () => clearTimeout(t);
   }, [householdId, refresh]);
   if (!f) return <div className="page" />;
@@ -144,6 +145,7 @@ function Calm({ f, step }: { f: HomeFacts; step: Extract<NextStep, { kind: "calm
             "Nothing needs you right now."
           )}
         </p>
+        {m && step.cooking && <KeepMyFood f={f} m={m} className="tab-link" />}
         <Link className="btn secondary today-week" to="/week">
           Plan another day
         </Link>

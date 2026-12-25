@@ -1,7 +1,7 @@
 // Reads and writes. Every write is a database function that checks who is asking.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabase";
-import type { HomeFacts, Ingredient, Meal } from "./engines";
+import type { HomeFacts, Ingredient, KitchenFacts, Meal } from "./engines";
 
 export async function rpc<T = unknown>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = await supabase.rpc(fn, args);
@@ -23,6 +23,27 @@ export function useFacts(householdId: string | null | undefined) {
     refetchInterval: 15_000,
     refetchIntervalInBackground: false,
   });
+}
+
+/**
+ * The kitchen diary. It is big, so it is kept apart from the home's facts and read again only when a
+ * page needs it and it is over five minutes old, or after something that changes it (useRefreshKitchen).
+ * `now`: the page is about the diary itself, so it is read on every opening.
+ */
+export function useKitchen(householdId: string | null | undefined, now = false) {
+  return useQuery({
+    queryKey: ["kitchen", householdId],
+    queryFn: () => rpc<KitchenFacts>("kitchen_facts", { p_household: householdId }),
+    enabled: Boolean(householdId),
+    staleTime: 5 * 60_000,
+    refetchOnMount: now ? "always" : true,
+  });
+}
+
+/** After "it's finished", "we have it", something bought, or a paid order. */
+export function useRefreshKitchen() {
+  const qc = useQueryClient();
+  return () => qc.invalidateQueries({ queryKey: ["kitchen"] });
 }
 
 export function useRefreshFacts() {
@@ -52,10 +73,11 @@ export interface CatalogItem {
   name: string;
   names: string[];
   shelf: string;
+  price_per?: string | null; // "kg", "bunch": the pack a home usually buys
 }
 
 /** Sorted's dishes with their main ingredients, and every item (for typing your own dish or list). Loaded once. */
-const CATALOG_KEY = "sorted-catalog-v3";
+const CATALOG_KEY = "sorted-catalog-v4";
 /** everyday: per dish, the masalas always at home (salt, turmeric, oil...), shown on the dish page but never checked or bought. */
 type Catalog = { dishes: DishOption[]; items: CatalogItem[]; everyday?: Record<string, string[]> };
 /** The copy saved on this phone last time, so Pick food opens with dishes at once. Read once: it is big, and screens ask on every tap. */
@@ -63,6 +85,7 @@ let catalogCopy: { data: Catalog; at: number } | null | undefined;
 function savedCatalog(): { data: Catalog; at: number } | undefined {
   if (catalogCopy === undefined) {
     try {
+      localStorage.removeItem("sorted-catalog-v3"); // before items had price_per
       const raw = localStorage.getItem(CATALOG_KEY);
       catalogCopy = raw ? (JSON.parse(raw) as { data: Catalog; at: number }) : null;
     } catch {
@@ -84,7 +107,7 @@ export function useCatalog() {
       const [dishes, recipes, items] = await Promise.all([
         supabase.from("dishes").select("id, name, name_hi, cuisine, meals, tags").order("name"),
         supabase.from("recipes").select("catalog_key, dish_id, diet, jain_safe, has_onion_garlic, recipe_ingredients(role, items(id, name, names, assumed_present, shelf))").eq("author_kind", "sorted"),
-        supabase.from("items").select("id, name, names, shelf").order("name"),
+        supabase.from("items").select("id, name, names, shelf, price_per").order("name"),
       ]);
       for (const r of [dishes, recipes, items]) if (r.error) throw r.error;
       const ings = new Map<string, Ingredient[]>();
@@ -153,7 +176,13 @@ export interface PersonRow {
   username: string;
   role: "admin" | "member";
   status: "waiting" | "active" | "removed";
+  /** Only while waiting: a new phone that says it belongs to this person of the home. */
+  return_of: string | null;
 }
+
+/** Whether this one at the door is for the person holding this phone to answer: new people are the
+ *  admin's, a known person's new phone is anyone's. The database uses the same rule. */
+export const atMyDoor = (p: PersonRow, isAdmin: boolean) => p.status === "waiting" && (isAdmin || Boolean(p.return_of));
 
 export function usePeople(householdId: string | null | undefined) {
   return useQuery({
@@ -162,7 +191,7 @@ export function usePeople(householdId: string | null | undefined) {
     refetchOnMount: "always", // opening the app or Profile must show who is at the door now
     refetchInterval: 20_000,
     queryFn: async (): Promise<PersonRow[]> => {
-      const { data, error } = await supabase.from("members").select("id, username, role, status, created_at").eq("household_id", householdId!).neq("status", "removed").order("created_at");
+      const { data, error } = await supabase.from("members").select("id, username, role, status, return_of, created_at").eq("household_id", householdId!).neq("status", "removed").order("created_at");
       if (error) throw error;
       return data as PersonRow[];
     },

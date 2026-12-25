@@ -105,6 +105,7 @@ async function screen(page, name) {
   await page.fill("#cname", "Sunita");
   await page.fill("#cphone", "98000 00077");
   await page.fill("#carr", "10:00");
+  await page.getByRole("button", { name: "Sun", exact: true }).click(); // Sunday is off unless told otherwise; here every day is a cooking day, so this runs the same any day of the week
   for (const m of ["Lunch", "Dinner"]) await page.getByRole("button", { name: m, exact: true }).click();
   await page.getByRole("button", { name: /^Next/ }).click();
   await screen(page, "setup-confirm");
@@ -160,7 +161,7 @@ async function screen(page, name) {
   await screen(page, "check-staples-today");
   await page.waitForTimeout(300);
 
-  for (const [path, name] of [["/", "today"], ["/week", "week"], ["/groceries", "groceries"], ["/kitchen", "kitchen"], ["/list", "list"], ["/zepto", "zepto"], ["/money", "money"], ["/settings", "settings"], ["/settings/cook", "settings-cook"]]) {
+  for (const [path, name] of [["/", "today"], ["/week", "week"], ["/groceries", "groceries"], ["/more", "more"], ["/house", "house"], ["/at-home", "at-home"], ["/list", "list"], ["/zepto", "zepto"], ["/money", "money"], ["/settings", "settings"], ["/settings/cook", "settings-cook"]]) {
     await page.goto(APP + path);
     await screen(page, name);
   }
@@ -168,7 +169,7 @@ async function screen(page, name) {
   await page.goto(`${APP}/settings`);
   await page.getByRole("button", { name: "Sign out on this phone" }).click();
   await screen(page, "settings-sign-out-asks");
-  await page.getByRole("button", { name: "Stay signed in" }).click();
+  await page.getByRole("button", { name: "Stay", exact: true }).click();
   // Feedback: holding a blank part of the screen for three seconds opens the pop-up; a short
   // press or holding a button does not.
   await page.goto(`${APP}/week`);
@@ -224,27 +225,27 @@ async function screen(page, name) {
   };
   await db.query("update public.cooks set upi_id = null where id in (select cook_id from public.links where household_id = $1)", [home]);
   let money = await body("/money");
-  if (!/hasn't added their UPI ID yet\. They can add it in their Hisaab/.test(money)) problems.push("money: a cook with no gender set should read 'their'");
+  if (!/hasn't added their UPI ID yet\. They can add it in the Hisaab tab/.test(money)) problems.push("money: a cook with no gender set should read 'their'");
   if (/\b(she|her|he|his|him)\b/i.test(money)) problems.push("money: a gendered word shows for a cook with no gender set");
   await screen(page, "money-cook-not-said");
   await page.goto(`${APP}/settings/cook`);
   await page.getByRole("button", { name: "Man", exact: true }).click();
   await screen(page, "settings-cook-gender");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await page.waitForURL(`${APP}/settings`);
+  await page.waitForURL(`${APP}/house`);
   money = await body("/money");
-  if (!/hasn't added his UPI ID yet\. He can add it in his Hisaab/.test(money)) problems.push("money: after choosing Man the words should read 'his' and 'He'");
+  if (!/hasn't added his UPI ID yet\. He can add it in the Hisaab tab/.test(money)) problems.push("money: after choosing Man the words should read 'his' and 'He'");
   await screen(page, "money-cook-man");
   await page.goto(`${APP}/settings/cook`);
   await page.getByRole("button", { name: "Woman", exact: true }).click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await page.waitForURL(`${APP}/settings`);
+  await page.waitForURL(`${APP}/house`);
   money = await body("/money");
-  if (!/hasn't added her UPI ID yet\. She can add it in her Hisaab/.test(money)) problems.push("money: after choosing Woman the words should read 'her' and 'She'");
+  if (!/hasn't added her UPI ID yet\. She can add it in the Hisaab tab/.test(money)) problems.push("money: after choosing Woman the words should read 'her' and 'She'");
   await page.goto(`${APP}/settings/cook`);
   await page.getByRole("button", { name: "Not said", exact: true }).click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await page.waitForURL(`${APP}/settings`);
+  await page.waitForURL(`${APP}/house`);
   await ctx.close();
 }
 

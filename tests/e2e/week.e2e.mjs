@@ -48,6 +48,7 @@ await btn(priya, "Next").click();
 await priya.locator("#cname").fill("Rekha");
 await priya.locator("#cphone").fill("98000 00001");
 await priya.locator("#carr").fill("10:30");
+await priya.getByRole("button", { name: "Sun", exact: true }).click(); // Sunday is off unless told otherwise; here every day is a cooking day, so this runs the same any day of the week
 for (const m of ["Lunch", "Dinner"]) await priya.getByRole("button", { name: m, exact: true }).click();
 await btn(priya, "Next").click();
 await btn(priya, "Yes, that's right").click();
@@ -70,24 +71,31 @@ const all = await days.count();
 const strip = priya.locator("a.wpill:not(.past)");
 ok(all === (await strip.count()), "opens with every day still ahead this week");
 
-// "Guests or someone out?" on a day opens the form right there, on that day, every time.
+// "For 4" under a meal opens who eats that one: a guest more, saved, and the count follows.
 for (const round of [1, 2]) {
-  await priya.locator(`#day-${tomorrow}`).getByRole("button", { name: "Guests or someone out?" }).click();
+  await priya.locator(`#day-${tomorrow}`).getByRole("button", { name: /^Who's eating/ }).last().click();
   const sheet = priya.locator(".sheet");
-  await sheet.waitFor();
-  ok((await sheet.locator(".day.on .n").innerText()) === String(Number(tomorrow.slice(8))), `the guests form opens on the day tapped (time ${round})`);
-  if (round === 1) await shot(priya, "guests-or-out", false);
-  await sheet.getByRole("button", { name: "Done", exact: true }).click();
+  await sheet.getByText(/^Who's eating/).waitFor();
+  if (round === 1) {
+    await shot(priya, "whos-eating", false);
+    await sheet.getByRole("button", { name: "More" }).click();
+    await sheet.getByRole("button", { name: "Done, cook for 5" }).click();
+  } else {
+    await sheet.getByRole("button", { name: "Fewer" }).click();
+    await sheet.getByRole("button", { name: "Done, cook for 4" }).click();
+  }
   await sheet.waitFor({ state: "detached" });
+  await priya.locator(`#day-${tomorrow}`).getByRole("button", { name: /^Who's eating/ }).last().getByText(round === 1 ? "For 5" : "For 4").waitFor();
+  ok(true, round === 1 ? "one guest more: for 5" : "and back to 4");
 }
 
 // Away for a few days: one go marks every meal, each day says so, and "Not going after all" undoes it.
 {
   const d = (n) => db.query(`select (private.today_ist() + ${n})::text as d`).then((r) => r.rows[0].d);
   const [from, back] = [await d(1), await d(4)];
-  await priya.locator(`#day-${tomorrow}`).getByRole("button", { name: "Guests or someone out?" }).click();
+  await priya.getByRole("button", { name: "Someone away for a few days?" }).click();
   const sheet = priya.locator(".sheet");
-  await sheet.getByRole("button", { name: /Away for a few days/ }).click();
+  await sheet.getByRole("group", { name: "First day away" }).locator(".day").nth(1).click(); // from tomorrow
   await sheet.getByRole("group", { name: "Back on" }).locator(".day").nth(2).click(); // back on the fourth day from today
   ok((await sheet.locator(".line").innerText()).includes("for 3 days"), "the form says how long: 3 days");
   ok((await sheet.getByRole("button", { name: "Done", exact: true }).count()) === 0, "one main button on the several-days form");

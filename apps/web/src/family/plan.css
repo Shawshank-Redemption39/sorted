@@ -97,10 +97,6 @@
 
 /* ---------- Week ---------- */
 .week-page .week-strip { margin-top: 4px; }
-.week-page .fold { background: none; box-shadow: none; border-radius: 0; border-top: 1px solid var(--line); margin-top: 8px; }
-.week-page .fold > summary { padding: 18px 0 6px; }
-.week-page .fold > summary::after { right: 4px; }
-.week-page .fold > .card { padding: 6px 0 0; border-top: 0; }
 .wk-field { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 10px; row-gap: 22px; margin-top: 8px; }
 .wk-plate { min-width: 0; cursor: default; padding: 0 2px; }
 .wk-plate .wk-pv { display: block; border-radius: 50%; text-decoration: none; color: inherit; }
@@ -116,7 +112,9 @@
 .wk-plate small.act { color: var(--mud); }
 .wk-plate small.way::before { background: none; box-shadow: inset 0 0 0 2px var(--mud); }
 .wk-plate .wk-notes { font-weight: 600; color: var(--muted); font-size: 12.5px; }
-.wk-plate .wk-change { margin-top: 6px; font-size: 14px; }
+.wk-acts { display: flex; gap: 14px; }
+.wk-acts .tab-link { font-size: 13.5px; }
+.week-away { align-self: flex-start; }
 .wk-plate .linkish { font-size: 13px; }
 .wk-ask { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 8px; }
 .wk-ask span { font-size: 13.5px; font-weight: 800; }
@@ -175,3 +173,7 @@
 .week-day { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 10px; row-gap: 22px; scroll-margin-top: 16px; }
 .wk-off.week-day { display: flex; }
 .wk-foot .note { flex-basis: 100%; }
+/* Minimise the week to one day, or show every day again. */
+.week-size { margin-left: auto; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--mud-dark); font: inherit; font-size: 14px; font-weight: 800; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+/* Several dishes in one line: each is its own tap. */
+.wk-plate b .dish-link { display: inline-block; }

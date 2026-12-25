@@ -24,7 +24,7 @@ const shot = async (name) => {
 };
 const click = (text) => page.getByRole("button", { name: text, exact: false }).first().click();
 // Today has one round button to everything else: More. Each starts from there.
-const ROW = { Week: "This week", Groceries: "Groceries", Kitchen: "Kitchen", Money: "Money", Profile: "Profile and home" };
+const ROW = { Week: "This week", Groceries: "Groceries", "At home": "At home", House: "House" };
 const tab = async (name) => {
   await page.goto(APP + "/");
   await page.getByRole("link", { name: /^More/ }).click();
@@ -50,6 +50,7 @@ await click("Next");
 await page.fill("#cname", "Rekha");
 await page.fill("#cphone", "98000 00041");
 await page.fill("#carr", "10:30");
+await page.getByRole("button", { name: "Sun", exact: true }).click(); // Sunday is off unless told otherwise; here every day is a cooking day, so this runs the same any day of the week
 for (const m of ["Lunch", "Dinner"]) await page.getByRole("button", { name: m, exact: true }).click();
 await click("Next");
 await click("Yes, that's right");
@@ -115,7 +116,7 @@ await page.getByRole("button", { name: /^Save, / }).click();
 await page.waitForTimeout(800);
 await shot("dish-saved");
 
-// Week holds what the Table tab used to: add chole to the plan; a guest and a thank-you.
+// Week holds what the Table tab used to: add a dish to the plan; a guest and a thank-you.
 await tab("Week");
 await page.waitForURL(/week/);
 await page.goto(APP + "/more");
@@ -123,38 +124,47 @@ if (await page.getByRole("link", { name: "Table" }).count()) throw new Error("th
 await page.getByRole("link", { name: "This week", exact: true }).click();
 await page.waitForURL(/week/);
 await click("Add a dish");
-await page.fill(".sheet input", "chole");
-await page.getByRole("button", { name: /^Chole/ }).first().click();
+await page.fill(".sheet input", "aloo");
+await page.locator(".sheet .dish:not([disabled])").first().click();
 await page.waitForTimeout(800);
 await shot("week-dish-added");
-await page.getByText("Out, late or guests?").click();
-await page.getByRole("button", { name: "More" }).click();
+// Someone is late: the cook keeps their food. Then what the week's food adds up to.
+await page.getByRole("button", { name: /^Who's eating/ }).last().click();
+await page.locator(".sheet").getByRole("button", { name: "Late", exact: true }).click();
 await page.waitForTimeout(600);
-await click("Thank Rekha");
-await page.waitForTimeout(600);
-await shot("week-notes-thanks");
+await shot("whos-eating-late");
+await page.keyboard.press("Escape");
+await page.locator(".sheet").waitFor({ state: "detached" });
+await page.getByRole("button", { name: /protein a plate/ }).click();
+await shot("your-food");
+await page.keyboard.press("Escape");
 await page.goto(`${APP}/table`); // an old link to the Table lands on Week
 await page.waitForURL(/week/);
 
-await tab("Kitchen");
-await page.waitForURL(/kitchen/);
-await shot("kitchen");
+await tab("At home");
+await page.waitForURL(/at-home/);
+await shot("at-home");
+await page.goto(`${APP}/kitchen`); // an old link still lands there
+await page.waitForURL(/at-home/);
 
-await tab("Money");
+await tab("House");
+await page.waitForURL(/house/);
+await shot("house");
+await page.getByRole("link", { name: /^Salary, / }).click();
 await page.waitForURL(/money/);
-await shot("money");
-await page.getByRole("button", { name: "Paid by UPI or cash? Mark as paid" }).click();
+await shot("salary");
+await page.getByRole("button", { name: "Paid already? Mark as paid" }).click();
 await page.waitForTimeout(800);
-await shot("money-pay-sheet");
-await page.getByRole("button", { name: "Mark as paid", exact: true }).click();
+await shot("salary-pay-sheet");
+await page.locator(".sheet").getByRole("button", { name: "Mark as paid", exact: true }).click();
 await page.waitForTimeout(1000);
-await shot("money-marked-paid");
+await shot("salary-marked-paid");
 
 // The cook confirms "Mil gaya" (straight in the database here), and the family sees it.
 await db.query("update public.cook_payments set received_at = now() where household_id = $1", [home]);
 await page.reload();
 await page.waitForTimeout(1500);
-await shot("money-confirmed");
+await shot("salary-confirmed");
 
 await browser.close();
 await db.end();

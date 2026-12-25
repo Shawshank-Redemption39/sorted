@@ -17,8 +17,8 @@ export const SORTED_WHATSAPP = ((import.meta.env.VITE_SORTED_WHATSAPP as string 
 
 export const shortHomeName = (name: string) => name.replace(/\s+(ghar|home|house|family)$/i, "");
 
-/** Once after setup (and from Settings): today pick 2 days, from tomorrow pick 1. The button
- *  opens Today, where the first day waits to be approved; Sorted fills in suggestions while this screen is up. */
+/** Once after setup (and from your own page): today pick 2 days, from tomorrow pick 1. The button
+ *  opens Meals, where the first day waits to be approved; Sorted fills in suggestions while this screen is up. */
 export function Tour() {
   const nav = useNavigate();
   const { householdId, active, refresh, isAdmin } = useSession();
@@ -49,7 +49,7 @@ export function Tour() {
       <div className="start-head">
         <h1 className="hl-big">You're set.</h1>
         <p className="hl-sub">
-          {facts.cook?.phone ? `So ${cook} can check the kitchen a day early.` : `Until ${cook} is on Sorted's WhatsApp, you check the kitchen yourself. ${isAdmin ? "Add the number any time in Profile." : "An admin can add the number in Profile."}`}
+          {facts.cook?.phone ? `So ${cook} can check the kitchen a day early.` : `Until ${cook} is on Sorted's WhatsApp, you check the kitchen yourself. ${isAdmin ? "Add the number any time in House." : "An admin can add the number in House."}`}
         </p>
       </div>
       <DaysRule first={days} second={second} later={after(days[days.length - 1] ?? today)} />
@@ -94,7 +94,7 @@ export function StartCookBody({ facts }: { facts: HomeFacts }) {
     if (link) QRCode.toDataURL(link, { margin: 1, width: 220, color: { dark: "#1c1a16", light: "#ffffff" } }).then(setQr);
   }, [link]);
   if (!facts.cook?.phone)
-    return <div className="note">Add {cook}'s WhatsApp number first, in Profile, once {p.they} {p.has} agreed. Then come back here to show {p.them} how to start.</div>;
+    return <div className="note">Add {cook}'s WhatsApp number first, in House, once {p.they} {p.has} agreed. Then come back here to show {p.them} how to start.</div>;
   return (
     <>
       <p className="hl-sub start-lead">Hand {p.them} your phone, or let {p.them} scan this with {p.theirs}. It opens Sorted on WhatsApp with "{word}" already typed. {p.They} press{p.s ? "es" : ""} send.</p>

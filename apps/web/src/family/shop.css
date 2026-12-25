@@ -175,11 +175,12 @@ button.zp-thumb.tap::after { right: -2px; bottom: -2px; }
 .zp-purple .section-title { color: rgba(255, 255, 255, 0.66); margin: 6px 0 -6px; }
 
 /* What needs a person on purple floats as a white card. */
-.zp-purple > .zp > .zp-banner, .zp-purple > .zp > .zp-others, .zp-purple .zfloat {
+.zp-purple > .zp > .zp-banner, .zp-purple .zp-others, .zp-purple .zfloat {
   background: #fff; color: var(--ink); border-radius: 26px; padding: 16px 20px; box-shadow: 0 22px 44px -18px rgba(10, 0, 25, 0.6);
 }
 .zp-purple > .zp > button.zp-banner b, .zp-purple > .zp > .zp-banner b { color: var(--zp); }
-.zp-purple .zfloat .zp-sub, .zp-purple > .zp > .zp-others .zp-sub { color: var(--muted); }
+.zp-purple .zfloat .zp-sub, .zp-purple .zp-others .zp-sub, .zbill .zp-others .zp-line, .zbill .zp-others .zp-sub { color: var(--muted); }
+.zbill .zp-others b, .zbill .zp-others .zp-line b { color: var(--ink); }
 
 /* The cart: cut-out cards with − / + steppers, three to a row. */
 .zcart { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px 8px; padding: 6px 0 4px; }

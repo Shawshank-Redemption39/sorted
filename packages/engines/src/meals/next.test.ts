@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { at, D, meal, row, sharma } from "./fixtures.ts";
 import { ingredientsOf } from "./meals.ts";
+import type { KitchenEvent, KitchenFacts } from "../kitchen/stock.ts";
 import { needLines, nextStep } from "./next.ts";
 
 // The Sharma home: the cook comes at 10:30 AM, makes lunch and dinner, Sunday off. It is Thursday the 17th.
@@ -61,22 +62,28 @@ describe("the one next step", () => {
 });
 
 describe("what a meal needs", () => {
-  const need = (f = sharma(), m = meal(D(18), "lunch", ["rajma"])) => needLines(f, m, ingredientsOf(m.dishes), morning).map((l) => [l.key, l.where]);
+  const need = (f = sharma(), m = meal(D(18), "lunch", ["rajma"]), k?: KitchenFacts) => needLines(f, m, ingredientsOf(m.dishes), morning, k).map((l) => [l.key, l.where]);
 
   it("nobody has seen any of it: all of it is to buy", () => {
     expect(need()).toEqual([["rajma", "need"], ["onion", "need"], ["tomato", "need"]]);
   });
 
-  it("cooked with yesterday, or bought this week: at home. A fortnight ago doesn't count", () => {
-    const cooked = meal(D(16), "lunch", ["aloo_gobi"], { cooked_at: at(16, "12:00").toISOString() });
-    const old = { bought_at: at(1, "10:00").toISOString() };
-    const f = sharma([cooked], [row("Onion", "onion", D(15), ["lunch"], { bought_at: at(15, "10:00").toISOString() }), row("Tomato", "tomato", D(1), ["lunch"], old)]);
-    expect(need(f)).toEqual([["rajma", "need"], ["tomato", "need"], ["onion", "home"]]);
+  const heard = (id: number, item: string, what: KitchenEvent["what"], day: number): KitchenEvent => ({ id, item_id: item, name: item, what, amount_g: null, how: "cook", by: null, detail: null, at: at(day, "10:00").toISOString() });
+  const diary = (...events: KitchenEvent[]): KitchenFacts => ({
+    eaters: 4,
+    events,
+    items: ["onion", "tomato"].map((id) => ({ id, name: id, shelf: "Vegetables", daily_g: null, buy_g: 500, keeps_days: 10, everyday: false, track: "yesno" })),
+    needs: [],
   });
 
-  it("on the list is to buy, even when it was cooked with; in the cart is on its way", () => {
+  it("the cook saw it yesterday: at home. Said to be finished, or not heard of for weeks: to buy", () => {
+    expect(need(sharma(), undefined, diary(heard(1, "onion", "seen", 16), heard(2, "tomato", "out", 16)))).toEqual([["rajma", "need"], ["tomato", "need"], ["onion", "home"]]);
+    expect(need(sharma(), undefined, diary(heard(1, "onion", "seen", 1)))).toEqual([["rajma", "need"], ["onion", "need"], ["tomato", "need"]]);
+  });
+
+  it("on the list is to buy, even when it was seen at home; in the cart is on its way", () => {
     const f = sharma([], [row("Onion", "onion", D(18), ["lunch"]), row("Tomato", "tomato", D(18), ["lunch"], { in_cart: true })]);
-    expect(need(f)).toEqual([["rajma", "need"], ["onion", "need"], ["tomato", "cart"]]);
+    expect(need(f, undefined, diary(heard(1, "onion", "seen", 16)))).toEqual([["rajma", "need"], ["onion", "need"], ["tomato", "cart"]]);
   });
 
   it("checked since it was picked: whatever isn't on the list is there", () => {

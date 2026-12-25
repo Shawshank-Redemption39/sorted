@@ -332,3 +332,10 @@ body:has(.zp-purple)::after { background: linear-gradient(to top, #2c0853 55%, r
 
 /* The bill and Pay buttons float above the page; the page leaves room under them. */
 body:has(.zp-float) { --zp-room: calc(110px + env(safe-area-inset-bottom)); }
+
+/* Zepto's own shelf inside the cart: search boxes at 16px, so the phone doesn't zoom in. */
+.zp-search input { font-size: 16px; }
+select.zp-chip, .zp-sort select { font-size: 16px; }
+.zp-optwrap .zp-opt { box-shadow: none; background: none; padding-left: 12px; cursor: default; min-width: 0; }
+.zp-optwrap.out { opacity: 0.55; }
+.zp-clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 18px; }

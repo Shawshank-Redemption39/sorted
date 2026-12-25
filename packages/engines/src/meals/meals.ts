@@ -178,13 +178,12 @@ export function askCookedAt(m: Pick<MealRow, "date" | "meal">, schedule: CookSch
 
 const ASK_COOKED: MealState[] = ["waiting_check", "check_yourself", "all_there", "needs_buying", "in_cart", "ready", "with_cook", "cooking"];
 
-/** Who stands behind a day's food: the person who approved it, or that it still needs an Approve. */
-export function dayApproval(meals: MealRow[]): { by: string | null; waiting: boolean } | null {
-  const food = meals.filter((m) => m.dishes.length && !m.no_cooking);
-  if (!food.length) return null;
-  if (food.some(needsApproval)) return { by: null, waiting: !food.some((m) => m.cooked_at || m.started_at) };
-  const names = [...new Set(food.map((m) => m.approved_by).filter((x): x is string => Boolean(x)))];
-  return names.length ? { by: listWords(names), waiting: false } : null;
+/** The cook's last visit of today is over: an hour past its time, in case the cook is late. */
+function visitsOver(s: CookSchedule | null, now: Date): boolean {
+  const today = ist(now).date;
+  if (!s || !isCookDay(today, s)) return false;
+  const last = s.second_arrives_at && s.second_arrives_at > s.arrives_at ? s.second_arrives_at : s.arrives_at;
+  return now.getTime() > atIst(today, last).getTime() + LATE_GRACE_MS;
 }
 
 export function mealCard(f: HomeFacts, m: MealRow, now: Date): MealCard {
@@ -210,7 +209,10 @@ export function mealCard(f: HomeFacts, m: MealRow, now: Date): MealCard {
       line = ctx.cookPresent || (m.check_sent_at && Date.parse(m.check_sent_at) >= Date.parse(m.picked_at ?? "")) ? `${cook} is checking this now` : deadline ? `${cook} checks this on ${whenLabel(deadline)}` : `${cook} checks this on the next visit`;
       break;
     case "check_yourself":
-      line = away ? `${cook} isn't coming before this. Check these yourself` : m.check_sent_at ? `${cook} didn't answer. Check these yourself` : `${cook} has left for today. Check these yourself`;
+      if (!f.cook) line = "Check these yourself";
+      else if (away) line = `${cook} isn't coming before this. Check these yourself`;
+      else if (m.check_sent_at) line = `${cook} didn't answer. Check these yourself`;
+      else line = `${visitsOver(f.schedule, now) ? `${cook} has left for today` : "Not checked yet"}. Check these yourself`;
       break;
     case "all_there":
       line = `Everything is at home for ${m.date === today ? `today's ${m.meal}` : title}`;
@@ -328,7 +330,6 @@ export function cookCanCheck(f: HomeFacts, date: IsoDate, now: Date): boolean {
   return Boolean(deadline && (deadline > now || (cookPresent(f, now) && ist(deadline).date === ist(now).date)));
 }
 
-/** Home's first line: is today sorted, and is the next cooking day picked and checked? */
 export interface DayCards {
   date: IsoDate;
   label: string;
@@ -336,6 +337,7 @@ export interface DayCards {
   deadline: Date | null;
 }
 
+/** Is today sorted, and is the next cooking day picked and checked? */
 export interface HomeSummary {
   today: MealCard[];
   soon: DayCards[]; // cooking days before the pick day (tomorrow, usually)
