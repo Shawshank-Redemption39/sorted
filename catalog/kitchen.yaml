@@ -1,0 +1,93 @@
+# Sorted starter catalog: how each item runs down at home.
+#
+# Three things decide when something is finished:
+#   dishes  what planned dishes use. That comes from the recipes, not from this file.
+#   daily   grams (or ml) one person uses in a day OUTSIDE planned dishes: milk in tea, fruit,
+#           onion in a salad. Leave it out when only dishes use the item.
+#   keeps   days it stays good at home, when that differs from items.yaml.
+#   buy     grams (or ml) a home usually buys at once, used only when nobody said how much.
+#
+# DRAFT starting guesses, not measurements. Each home's own rate replaces them as Sorted learns
+# (packages/engines/src/kitchen/stock.ts). Items not listed use their shelf's line.
+
+shelves:
+  vegetables: {buy: 500}
+  fruits: {buy: 750, daily: 20}
+  dairy: {buy: 200}
+  grains: {buy: 1000}
+  dals: {buy: 1000}
+  masalas: {buy: 100}
+  oils: {buy: 1000}
+  packaged: {buy: 250}
+  meat_fish: {buy: 500}
+  bakery: {buy: 400, daily: 20}
+
+items:
+  # vegetables
+  onion: {buy: 1000, daily: 10}
+  tomato: {buy: 500, daily: 8, keeps: 7}
+  potato: {buy: 1000}
+  garlic: {buy: 100}
+  ginger: {buy: 100, daily: 1}
+  green_chilli: {buy: 100}
+  coriander_leaves: {buy: 100}
+  mint: {buy: 50}
+  curry_leaves: {buy: 30}
+  lemon: {buy: 160, daily: 3}
+  cucumber: {daily: 15}
+  spinach: {buy: 250}
+  fenugreek_leaves: {buy: 200}
+  spring_onion: {buy: 100}
+  dill_leaves: {buy: 100}
+  mustard_greens: {buy: 250}
+  bottle_gourd: {buy: 700}
+  mushroom: {buy: 200}
+  corn: {buy: 250}
+  # fruits
+  banana: {buy: 600, daily: 40}
+  apple: {buy: 600, daily: 30}
+  coconut: {buy: 150, daily: 0}
+  # dairy
+  milk: {buy: 1000, daily: 200}
+  curd: {buy: 400, daily: 40}
+  butter: {buy: 100, daily: 4, keeps: 60}
+  egg: {buy: 300, daily: 12}
+  buttermilk: {daily: 40}
+  dosa_batter: {buy: 1000}
+  fresh_cream: {buy: 250}
+  # grains
+  atta: {buy: 5000, daily: 0}
+  rice: {buy: 5000, daily: 0}
+  oats: {daily: 5}
+  besan: {buy: 500}
+  maida: {buy: 500}
+  suji: {buy: 500}
+  poha: {buy: 500}
+  # dals
+  peanuts: {buy: 500}
+  # masalas: used a pinch at a time
+  salt: {buy: 1000, daily: 2}
+  sugar: {buy: 1000, daily: 12}
+  jaggery: {buy: 500}
+  hing: {buy: 50}
+  bay_leaf: {buy: 50}
+  kasuri_methi: {buy: 50}
+  poppy_seeds: {buy: 50}
+  tamarind: {buy: 200}
+  # oils
+  cooking_oil: {buy: 920, daily: 5}
+  ghee: {buy: 455, daily: 3}
+  coconut_oil: {buy: 460}
+  # packaged
+  tea: {buy: 250, daily: 4}
+  coffee: {buy: 100, daily: 2}
+  almonds: {daily: 5}
+  honey: {buy: 500, daily: 2}
+  pickle: {buy: 400, daily: 4}
+  papad: {buy: 200, daily: 3}
+  noodles: {buy: 280, daily: 8}
+  tomato_ketchup: {buy: 1000, daily: 4}
+  frozen_peas: {buy: 500}
+  ginger_garlic_paste: {buy: 200}
+  # bakery
+  bread: {buy: 400, daily: 25}

@@ -1,7 +1,7 @@
 // Reads and writes. Every write is a database function that checks who is asking.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabase";
-import type { HomeFacts, Ingredient, Meal } from "./engines";
+import type { HomeFacts, Ingredient, KitchenFacts, Meal } from "./engines";
 
 export async function rpc<T = unknown>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = await supabase.rpc(fn, args);
@@ -22,6 +22,15 @@ export function useFacts(householdId: string | null | undefined) {
     enabled: Boolean(householdId),
     refetchInterval: 15_000,
     refetchIntervalInBackground: false,
+  });
+}
+
+/** The kitchen diary, read only when the Kitchen page is open. */
+export function useKitchen(householdId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["facts", householdId, "kitchen"], // under "facts", so a save refreshes it too
+    queryFn: () => rpc<KitchenFacts>("kitchen_facts", { p_household: householdId }),
+    enabled: Boolean(householdId),
   });
 }
 

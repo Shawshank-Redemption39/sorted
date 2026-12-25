@@ -2,20 +2,21 @@
 // Nothing to count or keep up. The Zepto card opens the cart Sorted fills from the list.
 import { Link } from "react-router-dom";
 import { Top } from "../components/ui";
-import { useFacts } from "../lib/data";
+import { useFacts, useKitchen } from "../lib/data";
 import { kitchenLines, type KitchenStatus } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { FamilyNav } from "./common";
 import { ZeptoCard } from "./Zepto";
 
-const TAG: Record<KitchenStatus, string> = { out: "Ran out", low: "Low", needed: "Needed", have: "Have" };
+const TAG: Record<KitchenStatus, string> = { out: "Ran out", low: "Low", needed: "Needed", have: "Have", not_sure: "Not sure" };
 
 export function Kitchen() {
   const { householdId } = useSession();
   const f = useFacts(householdId).data;
+  const kitchen = useKitchen(householdId);
   if (!f) return <div className="page" />;
   const open = f.list.filter((r) => !r.bought_at);
-  const lines = kitchenLines(f, new Date());
+  const lines = kitchen.data ? kitchenLines(f, kitchen.data, new Date()) : [];
   return (
     <div className="page">
       <Top back="/settings" title="Kitchen" />
@@ -30,10 +31,10 @@ export function Kitchen() {
       <ZeptoCard f={f} />
 
       <div className="section-title">What Sorted knows so far</div>
-      <p className="small muted">Filled in by itself from the list, what {f.cook?.name ?? "your cook"} checked, and what was cooked. Every line says where it came from.</p>
+      <p className="small muted">Filled in by itself from the list, Zepto, what {f.cook?.name ?? "your cook"} checked, and what was cooked. Every line says where it came from.</p>
       <div className="card">
         {lines.length ? (
-          lines.slice(0, 40).map((l) => (
+          lines.map((l) => (
             <div key={l.key} className="kline">
               <div className="grow stack tight">
                 <span className="name">{l.name}</span>
@@ -43,7 +44,7 @@ export function Kitchen() {
             </div>
           ))
         ) : (
-          <p className="muted">Nothing yet. Pick a few meals and this fills in.</p>
+          <p className="muted">{kitchen.isPending ? "Looking…" : kitchen.isError ? "Couldn't load this. Try again in a minute." : "Nothing yet. Pick a few meals and this fills in."}</p>
         )}
       </div>
       <FamilyNav />
