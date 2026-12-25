@@ -120,11 +120,13 @@ function NextMeal({ f, next, onOpen }: { f: HomeFacts; next: HomeMeal | undefine
   if (!next) {
     return (
       <section className="tray next-meal">
-        <div className="nm-words">
-          <span>Today</span>
-          <h2>Nothing planned</h2>
+        <div className="nm-top">
+          <div className="nm-words">
+            <span>Today</span>
+            <h2>Nothing planned</h2>
+          </div>
+          <Thali names={[]} />
         </div>
-        <Thali names={[]} />
       </section>
     );
   }
@@ -139,16 +141,18 @@ function NextMeal({ f, next, onOpen }: { f: HomeFacts; next: HomeMeal | undefine
   const line = asked ? askedLine(asked) : c.state === "not_picked" && title === "Nothing picked yet" && c.line === "Not picked yet" ? null : nextLine(f, next);
   return (
     <section className="tray next-meal">
-      <div className="nm-words">
-        <span>
-          {whenWords(m.date, m.meal, today)}
-          {has && `, for ${peopleFor(f, m)}`}
-        </span>
-        <h2 className={title.length > 60 ? "longer" : title.length > 34 ? "long" : undefined}>{title}</h2>
-        {line && <span className="muted">{line}</span>}
+      <div className="nm-top">
+        <div className="nm-words">
+          <span>
+            {whenWords(m.date, m.meal, today)}
+            {has && `, for ${peopleFor(f, m)}`}
+          </span>
+          <h2 className={title.length > 60 ? "longer" : title.length > 34 ? "long" : undefined}>{title}</h2>
+          {line && <span className="muted">{line}</span>}
+        </div>
+        <Thali names={has ? m.dishes.map((d) => d.name) : []} />
+        {has && <button className="nm-open" aria-label={`See ${whenWords(m.date, m.meal, today).toLowerCase()}`} onClick={() => onOpen({ sheet: "meal", ...at })} />}
       </div>
-      <Thali names={has ? m.dishes.map((d) => d.name) : []} />
-      {has && <button className="nm-open" aria-label={`See ${whenWords(m.date, m.meal, today).toLowerCase()}`} onClick={() => onOpen({ sheet: "meal", ...at })} />}
       {canChange && (
         <div className="nm-acts">
           {!asked && (
