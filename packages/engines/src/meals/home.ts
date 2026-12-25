@@ -1,7 +1,7 @@
-// Home, built around two questions: what are we eating next, and does anything need me?
+// Meals, built around two questions: what are we eating next, and does anything need me?
 //
-// Home looks at today and the next day the cook comes, and no further. Later days are planned
-// in Week. (The old Home asked for a further day the moment one was approved: on Thursday it
+// It asks about today and the next day the cook comes, and no further. Later days are planned
+// from the list under it. (The old Home asked for a further day the moment one was approved: on Thursday it
 // asked for Saturday, above tonight's dinner. The owner: "This can't happen on today but should
 // happen in week.") `pickDay` still plans two days ahead for Week and the bot; Home doesn't use it.
 //
@@ -44,11 +44,9 @@ export interface HomePlan {
   hero: number; // which of them is next: the first of today's still to come, else the next day's first
   nextDate: IsoDate | null; // the next cooking day, when it isn't today
   asks: HomeAsk[]; // most urgent first
-  calm: { title: string; sub: string } | null; // what to say when nothing needs anyone
 }
 
 const DONE: MealState[] = ["cooked", "not_cooked", "no_cooking"];
-const SETTLED: MealState[] = ["all_there", "ready", "waiting_check", "with_cook", "cooking", "cooked", "no_cooking", "in_cart"];
 
 /** When the cook comes to make this meal, as "6:30 PM"; null when Sorted doesn't know. */
 function visitClock(f: HomeFacts, meal: Meal): string | null {
@@ -176,24 +174,7 @@ export function homePlan(f: HomeFacts, now: Date, firstDays: IsoDate[] = []): Ho
   const firstOpen = firstDays.some((d) => d > todayDate);
   for (const a of firstOpen ? [n, ...later, t] : [t, n, ...later]) if (a) asks.push(a);
 
-  let calm: HomePlan["calm"] = null;
-  if (!asks.length) {
-    const cook = f.cook?.name ?? "Your cook";
-    const about = nextDate && nextCards.some((c) => c.meal.dishes.length || c.meal.no_cooking) ? nextCards : todayCards;
-    const day = about === nextCards ? dayName(nextDate!) : "Today";
-    const planned = about.filter((c) => c.meal.dishes.length || c.meal.no_cooking);
-    if (!planned.length) calm = { title: "Nothing needs you", sub: "Plan later days in Week" };
-    else if (planned.every((c) => SETTLED.includes(c.state))) {
-      const deadline = about === nextCards && f.schedule ? checkDeadline(nextDate!, f.schedule) : null;
-      const waits = planned.some((c) => c.state === "waiting_check");
-      const cart = planned.some((c) => c.state === "in_cart");
-      calm = {
-        title: `${day} is sorted`,
-        sub: cart ? "What's missing is in your Zepto cart" : waits && deadline && deadline > now ? `${cook} checks it ${whenLabel(deadline)}` : about === nextCards ? "Everything is at home" : dishWords(planned.filter((c) => !DONE.includes(c.state))) || "All done for today",
-      };
-    } else calm = { title: "Nothing needs you", sub: "Plan later days in Week" };
-  }
-  return { meals, hero, nextDate, asks, calm };
+  return { meals, hero, nextDate, asks };
 }
 
 // ---------- What the cook said about the dishes ----------

@@ -1,8 +1,8 @@
 /* Meals: the next meal on the thali, then the days ahead. */
 .next-meal { height: 268px; padding: 18px 0 0 16px; }
 .nm-words { position: relative; z-index: 1; width: 190px; line-height: 1.35; }
-.nm-words h2 { font-size: 30px; line-height: 1.08; letter-spacing: -0.025em; margin: 6px 0 8px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
-.nm-words h2.long { font-size: 23px; }
+.next-meal .nm-words h2 { font-size: 30px; line-height: 1.08; letter-spacing: -0.025em; margin: 6px 0 8px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.next-meal .nm-words h2.long { font-size: 23px; }
 .nm-words > span { display: block; }
 .nm-words .muted { font-size: 14px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .next-meal .thali { position: absolute; right: -74px; top: -4px; width: 276px; height: 276px; }
@@ -36,6 +36,8 @@
 .protein-bars i { display: block; margin: 4px 0 6px; border-radius: 7px 7px 3px 3px; background: var(--ink); }
 .protein-bars .low i { background: var(--haldi); }
 @media (max-width: 374px) {
-  .nm-words h2 { font-size: 27px; }
+  .nm-words { width: 158px; }
+  .next-meal .nm-words h2 { font-size: 27px; }
+  .next-meal .nm-words h2.long { font-size: 21px; }
   .next-meal .thali { right: -96px; }
 }

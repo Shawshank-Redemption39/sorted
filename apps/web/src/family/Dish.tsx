@@ -99,7 +99,7 @@ function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
     );
     if (!ok) return;
     flash(always ? `Saved for every ${d.name.toLowerCase()} from now on. ${cook} sees it.` : `Saved for ${when}. ${cook} sees it.`);
-    goBack(nav, "/week");
+    goBack(nav, "/");
   };
 
   return (

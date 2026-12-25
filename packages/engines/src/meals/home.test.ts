@@ -40,11 +40,10 @@ describe("Home looks at today and the next cooking day, and no further", () => {
     expect(night.asks.some((a) => a.when === "today")).toBe(false);
   });
 
-  it("is calm once both days are approved, and says when the cook checks", () => {
+  it("asks nothing once both days are approved", () => {
     const f = evening([meal(D(17), "dinner", ["rajma"], { ...ok, checked_at: at(16, "18:40").toISOString() }), meal(D(18), "dinner", ["aloo_gobi"], ok)]);
     const p = homePlan(f, at(17, "09:41"));
     expect(p.asks).toEqual([]);
-    expect(p.calm).toEqual({ title: "Friday is sorted", sub: "Rekha checks it Thu 6:30 PM" });
     expect(p.meals.map((m) => m.word)).toEqual(["6:30 PM", "Approved"]);
   });
 

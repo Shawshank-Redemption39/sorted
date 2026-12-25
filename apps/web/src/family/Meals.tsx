@@ -98,8 +98,8 @@ export function Meals() {
 
 type Opened = { sheet: "meal" | "who" | "off"; date: string; meal: Meal };
 
-/** "Dal tadka, roti": the first dish as written, the others joined to it. */
-const mealName = (m: MealRow) => m.dishes.map((d, i) => (i ? d.name[0]!.toLowerCase() + d.name.slice(1) : d.name)).join(", ");
+/** "Dal tadka, rice": the first dish as written, the others joined to it. */
+const mealName = (m: MealRow) => m.dishes.map(({ name }) => (name === "Steamed rice" ? "Rice" : name)).map((n, i) => (i ? n[0]!.toLowerCase() + n.slice(1) : n)).join(", ");
 const whenWords = (date: string, meal: Meal, today: string) => (date === today ? (meal === "dinner" ? "Tonight" : `Today's ${meal}`) : `${dayLabel(date, today)} ${meal}`);
 
 // ---------- The next meal ----------
@@ -188,7 +188,7 @@ function Day({ f, date, today, now, hide, asked, onOpen }: { f: HomeFacts; date:
             )}
           </div>
         ) : (
-          rows.map((c) => <MealLine key={c.meal.meal} f={f} c={c} off={off} onOpen={onOpen} />)
+          rows.map((c) => <MealLine key={c.meal.meal} f={f} c={c} onOpen={onOpen} />)
         )}
         {replies.map((r) => (
           <p key={r.id} className="day-note">
@@ -208,7 +208,7 @@ function Day({ f, date, today, now, hide, asked, onOpen }: { f: HomeFacts; date:
 
 const offWords = (n: NoCooking | null) => (n === "eating_out" ? "Eating out" : n === "away" ? "We're away" : n === "family_cooks" ? "We'll cook" : "Plan it");
 
-function MealLine({ f, c, off, onOpen }: { f: HomeFacts; c: MealCard; off: boolean; onOpen: (o: Opened) => void }) {
+function MealLine({ f, c, onOpen }: { f: HomeFacts; c: MealCard; onOpen: (o: Opened) => void }) {
   const m = c.meal;
   const word = mealWord(m.meal);
   const guests = notesFor(f, m.date, m.meal).reduce((n, x) => n + (x.kind === "guest" ? x.count : 0), 0);
@@ -254,7 +254,6 @@ function MealLine({ f, c, off, onOpen }: { f: HomeFacts; c: MealCard; off: boole
           {asked ? `, asked ${capital(asked.ask_to ?? "them")} for ${askWords(asked)}` : ""}
         </span>
         {missing.length > 0 && <span className="need">{missing.length === 1 ? missing[0] : `${missing.length} things`} to buy</span>}
-        {c.state === "check_yourself" && !off && !needsApproval(m) && <span className="need">Check what's at home</span>}
       </span>
       {tag}
     </button>
