@@ -126,6 +126,34 @@ export interface WaWords {
   pickDoneRow: string;
   day(date: IsoDate, today: IsoDate): string;
   languageSet: string;
+  /** She asked for a moment: the question waits. */
+  takeYourTime: string;
+  /** A photo, sticker or anything else without words. */
+  noPictures: string;
+  voiceEmpty: string;
+  /** A voice note whose words made no sense. */
+  sayAgain: string;
+  /** 15 minutes after the usual time, with no message yet. */
+  arrivedAsk: string;
+  arrivedButtons: string[];
+  notTodayDone: string;
+  /** "Mujhe message mat bhejo". */
+  stopped: string;
+  /** The read-back, once more, when it got no answer. */
+  remind(line: string): string;
+  /** Before the plan, when what the cook said they'd make is something else. */
+  planIs: string;
+  /** What was clear in a note with an unclear thing in it. */
+  noted(things: string): string;
+  whichThing(words: string, choose: boolean): string;
+  somethingElse: string;
+  typeItsName: string;
+  /** The question at the end of every read-back. */
+  rightAsk: string;
+  leaveNoted(days: string): string;
+  willPassOn(words: string): string;
+  leaveDay(date: IsoDate, today: IsoDate): string;
+  fromTo(a: string, b: string): string;
 }
 
 const SPICE_HI: Record<Spice, string> = { mild: "kam teekha", medium: "medium teekha", hot: "zyada teekha" };
@@ -158,7 +186,7 @@ const hinglish: WaWords = {
   consentNoLater: (names) => `Theek hai ji. ${names} ko kuch nahi bataya jayega.`,
   consentFirst: (homes, short) =>
     `Namaste ji! Main Sorted hoon. ${homes} ne aapko yahan joda hai.\n` +
-    `Har roz ghar pahunch kar bas *${short}* likh dijiye. Aaj kya banana hai aur kitna, yahin mil jayega. Agle din ka saamaan bhi ek baar dekh lijiye. Jo kam ho bata dijiye, ghar wale mangwa lenge. Phone karne ki zaroorat nahi padegi.\n\n` +
+    `Har roz ghar pahunch kar bas *${short}* likh dijiye. Aaj kya banana hai aur kitna, yahin mil jayega. Agle din ka saamaan bhi ek baar dekh lijiye. Jo kam ho bata dijiye, ghar wale mangwa lenge. Phone karne ki zaroorat nahi padegi. Kabhi aapka message na aaye to yahan se ek baar poochh lenge.\n\n` +
     `Aapka number aur voice note sirf khane ke kaam ke liye rakhe jaate hain. Theek hai?\n\n_English chahiye to *English* likh dijiye._`,
   switchedHome: (before, now) => `*${before}* ki baat band. Ab sirf *${now}* ki baat:`,
   consentLater: (tag) =>
@@ -234,6 +262,25 @@ const hinglish: WaWords = {
   pickDoneRow: "Bas, itna hi",
   day: (date, today) => hindiDay(date, today),
   languageSet: "Theek hai ji, ab se Hinglish mein likhenge.",
+  takeYourTime: "koi baat nahi ji, aaram se dekh kar bata dijiye.",
+  noPictures: "yahan sirf likha hua ya voice note samajh aata hai. Likh kar ya bol kar bata dijiye.",
+  voiceEmpty: "voice note mein awaaz saaf nahi aayi. Phir se bol dijiye, ya likh dijiye.",
+  planIs: "plan yeh hai:",
+  arrivedAsk: "kya aap ghar par hain?",
+  arrivedButtons: ["Haan ji", "Aaj nahi"],
+  notTodayDone: "theek hai ji, ghar walon ko bata diya. Shukriya!",
+  stopped: "theek hai ji, ab yahan se pehle message nahi aayega. Aap jab chahein likh dijiye.",
+  remind: (line) => `bas ek baar bata dijiye ji. ${line}`,
+  sayAgain: "awaaz saaf samajh nahi aayi. Ek baar phir bol dijiye, ya likh dijiye.",
+  noted: (things) => `${things} likh liya.`,
+  whichThing: (words, choose) => `*${words}* matlab kya, ji? ${choose ? "Neeche se chuniye." : "Naam likh ya bol dijiye."}`,
+  somethingElse: "Kuch aur",
+  typeItsName: "uska naam likh ya bol dijiye.",
+  rightAsk: "Sahi hai ji?",
+  leaveNoted: (days) => `${days} chhutti.`,
+  willPassOn: (words) => `Ghar walon ko yeh bhi bata dein: "${words}".`,
+  leaveDay: (date, today) => (daysBetween(today, date) === 2 ? "parso" : daysBetween(today, date) > 6 ? `${Number(date.slice(8))} tarikh` : hindiDay(date, today)),
+  fromTo: (a, b) => `${a} se ${b} tak`,
 };
 
 /** "today", "tomorrow", or the day's name. */
@@ -242,6 +289,8 @@ function enDay(date: IsoDate, today: IsoDate): string {
   return diff === 0 ? "today" : diff === 1 ? "tomorrow" : dayName(date);
 }
 const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
+
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
 
 const en: WaWords = {
   lang: "en",
@@ -268,7 +317,7 @@ const en: WaWords = {
   consentNoLater: (names) => `Okay. ${names} won't be told anything.`,
   consentFirst: (homes, short) =>
     `Namaste! I'm Sorted. ${homes} added you here.\n` +
-    `Every day when you reach the home, just send *${short}*. You'll get what to cook today and how much. Please also check the things for the next day. Tell me what's missing and the family will order it. No need to phone anyone.\n\n` +
+    `Every day when you reach the home, just send *${short}*. You'll get what to cook today and how much. Please also check the things for the next day. Tell me what's missing and the family will order it. No need to phone anyone. If I don't hear from you, I may ask you once here.\n\n` +
     `Your number and voice notes are kept only for the cooking. Is that okay?`,
   switchedHome: (before, now) => `Done with *${before}*. Now only *${now}*:`,
   consentLater: (tag) =>
@@ -344,6 +393,25 @@ const en: WaWords = {
   pickDoneRow: "That's all",
   day: (date, today) => enDay(date, today),
   languageSet: "Okay, I'll write in English from now on.",
+  takeYourTime: "no problem, please check and tell me.",
+  noPictures: "I can only read text and voice notes here. Please type it or say it.",
+  voiceEmpty: "I couldn't hear the voice note clearly. Please say it again, or type it.",
+  planIs: "this is the plan:",
+  arrivedAsk: "have you reached the home?",
+  arrivedButtons: ["Yes", "Not today"],
+  notTodayDone: "okay, I've told the family. Thank you!",
+  stopped: "okay, I won't message you first any more. You can still write to me any time.",
+  remind: (line) => `just one quick check, please. ${line}`,
+  sayAgain: "I couldn't make that out. Please say it once more, or type it.",
+  noted: (things) => `Noted ${things}.`,
+  whichThing: (words, choose) => `What is *${words}*? ${choose ? "Please choose below." : "Please type or say its name."}`,
+  somethingElse: "Something else",
+  typeItsName: "please type or say its name.",
+  rightAsk: "Is that right?",
+  leaveNoted: (days) => `Day off: ${days}.`,
+  willPassOn: (words) => `I'll also tell the family: "${words}".`,
+  leaveDay: (date, today) => (daysBetween(today, date) > 6 ? `on the ${ordinal(Number(date.slice(8)))}` : enDay(date, today)),
+  fromTo: (a, b) => `from ${a} to ${b}`,
 };
 
 export function waWords(l: CookLanguage | WaLanguage | null | undefined): WaWords {

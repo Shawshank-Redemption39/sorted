@@ -1,18 +1,27 @@
 // Small pieces the family's tabs share: the nav with the list count, and running a database
 // function with an error line and a toast.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { BottomNav, Chip, Icon, useToast } from "../components/ui";
-import { rpc, useFacts, useRefreshFacts } from "../lib/data";
-import { dishKey, tally, type ChangeRequest, type FamilyDish, type HomeFacts, type Meal, type MealRow, type Rating } from "../lib/engines";
+import { rpc, useFacts, usePeople, useRefreshFacts } from "../lib/data";
+import { dishKey, ist, payDue, tally, type ChangeRequest, type FamilyDish, type HomeFacts, type Meal, type MealRow, type Rating } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
 
-export function FamilyNav() {
-  const { householdId } = useSession();
+export function FamilyNav({ strip }: { strip?: ReactNode }) {
+  const { householdId, isAdmin } = useSession();
   const f = useFacts(householdId).data;
-  // The number matches the "still to buy" box in Groceries: list items not bought and not yet in the cart.
-  return <BottomNav listCount={f?.list.filter((r) => !r.bought_at && !r.in_cart && !r.ordered).length} />;
+  const people = usePeople(isAdmin ? householdId : null).data;
+  const due = payDue(f?.pay, ist(new Date()).date);
+  return (
+    <BottomNav
+      strip={strip}
+      // The number matches the list in Groceries: things not bought and not yet in the cart.
+      listCount={f?.list.filter((r) => !r.bought_at && !r.in_cart && !r.ordered).length}
+      // Someone at the door, and the cook's pay once it is due.
+      houseCount={(people ?? []).filter((p) => p.status === "waiting").length + (due?.remind && f?.cook ? 1 : 0)}
+    />
+  );
 }
 
 /** Run a database function, refresh the home, and show a toast or the error. */
@@ -30,6 +39,8 @@ export function useRun() {
       if (done) toast.show({ text: done });
       return true;
     } catch (e) {
+      // Refused: the home may have let this person go. Its facts say so, and the session moves on.
+      if ((e as { code?: string }).code === "42501") void refresh();
       setError(friendlyError(e));
       return false;
     } finally {
@@ -39,12 +50,12 @@ export function useRun() {
   return { run, error, setError, busy, toast };
 }
 
-/** The profile circle: your first letter. Opens Profile and home (people, house link, settings). */
+/** The profile circle: your first letter. Opens your own page (name, alerts, feedback, signing out). */
 export function SettingsGear() {
   const { active } = useSession();
-  const letter = (active?.username ?? "").trim().charAt(0).toUpperCase() || "•";
+  const letter = initial((active?.username ?? "").trim()) || "•";
   return (
-    <Link className="avatar" to="/settings" aria-label="Profile and home">
+    <Link className="avatar" to="/settings" aria-label="Your profile">
       {letter}
     </Link>
   );
@@ -55,6 +66,8 @@ export const myAsk = (f: HomeFacts, date: string, meal: Meal) => (f.change_reque
 export const askWords = (r: ChangeRequest) => (r.no_cooking ? "no cooking" : r.names.map(capital).join(", "));
 
 export const cookOf = (f: HomeFacts) => f.cook?.name ?? "your cook";
+/** The letter in someone's circle. A whole character: an emoji is two halves, and one half shows as "�". */
+export const initial = (name: string) => ([...name][0] ?? "").toUpperCase();
 export const capital = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 
 /** Dish names, each a link to the dish screen when the meal exists. */

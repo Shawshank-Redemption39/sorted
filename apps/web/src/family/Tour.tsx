@@ -14,8 +14,8 @@ export const SORTED_WHATSAPP = ((import.meta.env.VITE_SORTED_WHATSAPP as string 
 
 export const shortHomeName = (name: string) => name.replace(/\s+(ghar|home|house|family)$/i, "");
 
-/** Once after setup (and from Settings): today pick 2 days, from tomorrow pick 1. The button
- *  opens Today, where the first day waits to be approved; Sorted fills in suggestions while this screen is up. */
+/** Once after setup (and from your own page): today pick 2 days, from tomorrow pick 1. The button
+ *  opens Meals, where the first day waits to be approved; Sorted fills in suggestions while this screen is up. */
 export function Tour() {
   const nav = useNavigate();
   const { householdId, active, refresh } = useSession();
@@ -47,7 +47,7 @@ export function Tour() {
       <p className="muted center">So {cook} can check the kitchen a day early.</p>
       <div className="bottom-bar">
         <button className="btn" disabled={busy} onClick={() => (replay ? goBack(nav, "/settings") : finish("/"))}>
-          {replay ? "Done" : first ? `Plan ${days.map(shortDay).join(" and ")}` : "Go to Today"}
+          {replay ? "Done" : first ? `Plan ${days.map(shortDay).join(" and ")}` : "Go to Meals"}
         </button>
       </div>
     </div>
@@ -83,7 +83,7 @@ export function StartCookBody({ facts }: { facts: HomeFacts }) {
     if (link) QRCode.toDataURL(link, { margin: 1, width: 220, color: { dark: "#1c1a16", light: "#ffffff" } }).then(setQr);
   }, [link]);
   if (!facts.cook?.phone)
-    return <div className="note">Add {cook}'s WhatsApp number first, in Settings, once {p.they} {p.has} agreed. Then come back here to show {p.them} how to start.</div>;
+    return <div className="note">Add {cook}'s WhatsApp number first, in House, once {p.they} {p.has} agreed. Then come back here to show {p.them} how to start.</div>;
   return (
     <>
       <p className="muted">Hand {p.them} your phone, or let {p.them} scan this with {p.theirs}. It opens Sorted on WhatsApp with "{word}" already typed. {p.They} press{p.s ? "es" : ""} send.</p>

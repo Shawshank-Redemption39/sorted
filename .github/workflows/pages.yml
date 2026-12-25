@@ -20,6 +20,7 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  actions: read # to see whether the server's update is done
 
 concurrency:
   group: pages
@@ -30,8 +31,40 @@ jobs:
   tests:
     uses: ./.github/workflows/tests.yml
 
-  build:
+  # The app never goes live before the server it talks to. When this change also updates the server
+  # (the "Deploy WhatsApp bot to Supabase" workflow), wait for that. When it doesn't, the newest
+  # server update must have worked: an earlier change may still be on its way.
+  server:
     needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Wait for the server's update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNS: repos/${{ github.repository }}/actions/workflows/deploy-bot.yml/runs
+        run: |
+          newest='.workflow_runs[0] // empty | [.id, .status, (.conclusion // "-"), .html_url] | join(" ")'
+          for i in $(seq 1 60); do
+            # Both workflows start on the same push and this one has run the tests since, so a run for this change is there by now if there is one.
+            if run=$(gh api "$RUNS?branch=main&head_sha=$GITHUB_SHA&per_page=1" --jq "$newest") \
+               && { [ -n "$run" ] || run=$(gh api "$RUNS?branch=main&per_page=1" --jq "$newest"); }; then
+              if [ -z "$run" ]; then echo "The server has never been updated from here. Going on."; exit 0; fi
+              read -r id status conclusion url <<< "$run"
+              echo "Server update $id: $status $conclusion"
+              if [ "$status" = "completed" ]; then
+                [ "$conclusion" = "success" ] && exit 0
+                echo "::error::The server's update did not finish ($conclusion), so the app was not published. Fix or re-run $url, then re-run this."
+                exit 1
+              fi
+            fi
+            sleep 15
+          done
+          echo "::error::The server's update took more than 15 minutes, so the app was not published. Re-run this once it is done."
+          exit 1
+
+  build:
+    needs: server
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

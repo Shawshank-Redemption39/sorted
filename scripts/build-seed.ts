@@ -4,11 +4,14 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT, loadCatalog } from "./catalog.ts";
+import { checkKitchen, kitchenSql, loadKitchen } from "./kitchen.ts";
 import { checkNutrition, loadNutrition, nutritionSql } from "./nutrition.ts";
 
 const checkOnly = process.argv.includes("--check");
 const { catalog, errors } = loadCatalog();
 const nutrition = loadNutrition();
+const kitchen = loadKitchen();
+errors.push(...checkKitchen(kitchen, catalog.items));
 errors.push(...checkNutrition(nutrition, new Set(catalog.items.map((i) => i.id))));
 
 if (errors.length) {
@@ -65,6 +68,8 @@ for (const r of catalog.recipes) {
 
 lines.push("", "-- Weights and food values for the family's estimates (catalog/nutrition.yaml).");
 lines.push(...nutritionSql(nutrition));
+lines.push("", "-- How each item runs down at home (catalog/kitchen.yaml).");
+lines.push(...kitchenSql(kitchen, catalog.items));
 lines.push("", "commit;", "");
 
 const total = `${catalog.items.length} items, ${catalog.dishes.length} dishes, ${catalog.recipes.length} recipes`;

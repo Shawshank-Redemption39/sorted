@@ -1,41 +1,40 @@
 // The demo video of what a home does after setup, with the cook's WhatsApp beside the app:
 //   Day 1 (Monday evening): plan two days, Tuesday (the family checks it) and Wednesday (the cook
-//   checks it on Tuesday's visit); 7 PM the Zepto cart fills with what Tuesday needs.
+//   checks it on Tuesday's visit); 7 PM the Zepto cart fills with what Tuesday needs; pay.
 //   Day 2 (Tuesday): the cook types the home's name, gets today's food and Wednesday's check, and
-//   answers with a voice note; the family approves; 7 PM it is in the Zepto cart. From then on the
+//   answers with a voice note; the family adds it to the cart from Groceries. From then on the
 //   family plans one day: Thursday.
 //
-// The days are real days on the database's clock, so it needs a clock that can be moved:
-//   apt-get install faketime          (libfaketime)
-//   mkdir -p /tmp/fake && echo +0 > /tmp/fake/time && chmod 666 /tmp/fake/time
-//   LD_PRELOAD=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1 FAKETIME_TIMESTAMP_FILE=/tmp/fake/time FAKETIME_NO_CACHE=1 pnpm db:local
-//     (stop it first if it is already running: bash scripts/local-db.sh stop)
-//   LD_PRELOAD=... FAKETIME_TIMESTAMP_FILE=/tmp/fake/time FAKETIME_NO_CACHE=1 SORTED_TOKEN_HOURS=96 POSTGREST_BIN=/path/to/postgrest pnpm dev:stack
-//   pnpm --filter @sorted/web dev
+// The days are real days on the database's clock (day 1 is the next Monday), so it needs a clock that
+// can be moved. README.md says how to start it all.
 //   node tests/e2e/journey.e2e.mjs        -> build/e2e-shots/journey/journey.mp4 (and stills)
 // The browser's clock is moved with Playwright; the bot and dev:stack run with the same fake clock.
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { API, APP, laterToAll, setUpHome } from "./lib.mjs";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const pg = require("pg");
 
-const APP = process.env.APP_URL ?? "http://localhost:5173";
 const OUT = resolve("build/e2e-shots/journey");
 const TIME_FILE = process.env.FAKETIME_FILE ?? "/tmp/fake/time";
 const FAKETIME = { LD_PRELOAD: "/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1", FAKETIME_TIMESTAMP_FILE: TIME_FILE, FAKETIME_NO_CACHE: "1" };
 const COOK = "+919800000001";
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(join(OUT, "raw"), { recursive: true });
-const db = new pg.Client({ host: "localhost", port: Number(process.env.SORTED_PG_PORT ?? 54329), user: "postgres", database: "sorted_dev" });
+const db = new pg.Client({ host: "localhost", port: Number(process.env.SORTED_PG_PORT ?? 54329), user: "postgres", database: process.env.SORTED_DB ?? "sorted_dev" });
 await db.connect();
 
 // ---------- The clock: the database, the bot and the browser all move together ----------
 
-// Monday 21 Dec 2026 is day 1. Times are India time.
-const IST = (day, time) => new Date(`2026-12-${day}T${time}:00+05:30`);
+// Day 1 is the next Monday, day 2 the Tuesday after it. Times are India time.
+const DAY = 86_400_000;
+const isoIst = (ms) => new Date(ms + 330 * 60_000).toISOString().slice(0, 10);
+const monday = Date.now() + ((8 - new Date(Date.now() + 330 * 60_000).getUTCDay()) % 7 || 7) * DAY;
+const dateOf = (day) => isoIst(monday + (day - 1) * DAY);
+const IST = (day, time) => new Date(`${dateOf(day)}T${time}:00+05:30`);
 let ctx;
 async function setClock(at) {
   writeFileSync(TIME_FILE, `+${Math.round((at.getTime() - Date.now()) / 1000)}\n`);
@@ -62,7 +61,7 @@ const STAGE = `<!doctype html><html><head><meta charset="utf-8"><style>
   .cap p { font-size: 18px; line-height: 1.45; margin: 0 0 10px; color: #4a3428; }
   .cap .rule { margin-top: 18px; background: #fff8ef; border-radius: 14px; padding: 12px 14px; font-size: 15px; line-height: 1.4; box-shadow: inset 0 0 0 2px #e9b949; }
   .phone { position: absolute; top: 22px; width: 330px; height: 676px; border-radius: 38px; background: #1c1410; padding: 12px; box-shadow: 0 18px 40px rgba(60,30,10,.25); }
-  .phone .screen { width: 306px; height: 652px; border-radius: 28px; overflow: hidden; position: relative; background: #f5ede3; }
+  .phone .screen { width: 306px; height: 652px; border-radius: 28px; overflow: clip; position: relative; background: #f5ede3; }
   .label { position: absolute; top: 0; width: 330px; text-align: center; font-size: 13px; font-weight: 700; color: #6b5242; }
   #fam { left: 470px; } #famlabel { left: 470px; top: 2px; }
   #wa { left: 920px; } #walabel { left: 920px; top: 2px; }
@@ -103,8 +102,8 @@ const browser = await chromium.launch();
 ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: Number(process.env.JOURNEY_SCALE ?? 1), locale: "en-IN", timezoneId: "Asia/Kolkata", recordVideo: { dir: join(OUT, "raw"), size: { width: 1280, height: 720 } } });
 const started = Date.now();
 const cuts = []; // [from, to] seconds of the recording to leave out (waiting for the 7 PM worker)
-await setClock(IST(21, "18:30"));
-await ctx.clock.install({ time: IST(21, "18:30") });
+await setClock(IST(1, "18:30"));
+await ctx.clock.install({ time: IST(1, "18:30") });
 const page = await ctx.newPage();
 page.on("pageerror", (e) => console.error("page error:", e.message));
 // The stage is served from the app's own address, so the app inside it keeps its sign-in.
@@ -189,7 +188,7 @@ async function wa(entries) {
     .slice(-8)
     .map((m) => {
       if (m.from === "cook" && m.voice)
-        return `<div class="b out"><div class="voice"><div class="play"></div><div class="wave"></div><span style="font-size:11px;color:#667781">0:0${Math.min(9, 3 + Math.round(m.voice.length / 12))}</span></div><div class="heard">🎤 she said: “${esc(m.voice)}”</div></div>`;
+        return `<div class="b out"><div class="voice"><div class="play"></div><div class="wave"></div><span style="font-size:11px;color:#667781">0:0${Math.min(9, 3 + Math.round(m.voice.length / 12))}</span></div><div class="heard">🎤 heard as: “${esc(m.voice)}”</div></div>`;
       const b = `<div class="b ${m.from === "cook" ? "out" : "in"}">${waText(m.body)}</div>`;
       const btns = [...(m.buttons ?? []), ...(m.list ? [`☰ ${m.list.button}`] : [])];
       return b + (btns.length ? `<div class="btns">${btns.map((x) => `<span>${esc(x)}</span>`).join("")}</div>` : "");
@@ -221,55 +220,22 @@ async function waitForCart(home, count) {
 await full("", "Sorted: what a home does after setup", ["Priya runs the Sharma home. Rekha cooks lunch and dinner, comes at 10:30 AM, and is off on Sundays.", "Setup takes two minutes. This is everything after it."], 100);
 await page.evaluate(() => document.getElementById("full").classList.remove("hide"));
 await go("/");
-const f = () => frame();
-await app.getByRole("button", { name: "Skip" }).click(); // the opening story
-await app.getByText("Set up my home").click();
-await app.locator("#home").fill("Sharma ghar");
-await app.locator("#name").fill("Priya");
-await app.getByRole("button", { name: "Continue" }).click();
-for (let i = 0; i < 20; i++) {
-  await wait(800);
-  const url = f().url();
-  if (url === APP + "/") break;
-  if (await app.getByRole("button", { name: "Yes, that's right" }).isVisible().catch(() => false)) {
-    await app.getByRole("button", { name: "Yes, that's right" }).click();
-    continue;
-  }
-  if (await app.locator("#cname").isVisible().catch(() => false)) {
-    await app.locator("#cname").fill("Rekha");
-    await app.locator("#cphone").fill("98000 00001");
-    await app.locator("#carr").fill("10:30");
-    await app.getByRole("button", { name: "Woman", exact: true }).click();
-    for (const m of ["Lunch", "Dinner"]) {
-      const c = app.getByRole("button", { name: m, exact: true });
-      if ((await c.getAttribute("aria-pressed")) !== "true") await c.click();
-    }
-  }
-  const tiles = app.locator(".dish-tile");
-  if ((await tiles.count()) > 0 && !(await app.locator(".dish-tile.on").count())) for (let k = 0; k < 4; k++) await tiles.nth(k).click();
-  if (url.includes("/setup/link")) {
-    await app.locator(".btn.ghost").first().click();
-    continue;
-  }
-  const b = app.locator(".bottom-bar .btn").first();
-  if (await b.isVisible().catch(() => false)) {
-    await b.click();
-    continue;
-  }
-  await app.getByRole("button", { name: /^Next|Done/ }).first().click();
-}
+await setUpHome(frame(), { home: "Sharma ghar", number: COOK.slice(3), off: ["Sun"] });
+await laterToAll(frame());
 const home = (await db.query("select id from public.households where name = 'Sharma ghar' order by created_at desc limit 1")).rows[0].id;
-// Rekha said yes on WhatsApp in the afternoon (her first message), so she is a cook Sorted can
-// talk to. Earlier than now, so she isn't "here" this evening.
-await setClock(IST(21, "16:00"));
+// Rekha said yes on WhatsApp in the afternoon (the first message), so Sorted can talk to
+// this cook. Earlier than now, so Rekha isn't "here" this evening.
+await setClock(IST(1, "16:00"));
 cookSays("hi");
 cookSays("Haan ji");
-await setClock(IST(21, "18:30"));
+await setClock(IST(1, "18:30"));
 // Zepto: the stand-in signs in at once.
-await go("/zepto");
-await app.getByRole("button", { name: "Connect Zepto" }).click();
+await go("/groceries?connect=1");
+await app.getByRole("dialog", { name: "How connecting Zepto works" }).getByRole("button", { name: "Close" }).click();
+await wait(10_500); // a real sign-in takes longer than what is on the phone counts as fresh (10 seconds)
+await app.getByRole("button", { name: "Connect Zepto", exact: true }).click();
 await app.getByText("Where should Zepto deliver?").waitFor();
-await app.getByRole("button", { name: /Home/ }).first().click();
+await app.locator(".zp-card button.zp-row").filter({ hasText: "Home" }).click();
 await wait(1500);
 chat.length = 0;
 await wa([]);
@@ -277,32 +243,51 @@ await go("/");
 await page.evaluate(() => document.getElementById("full").classList.add("hide"));
 cuts.push([0, recordedSeconds()]);
 
+/** Turn the strip above the tabs to the thing with these words, as a person would, and tap its button. */
+const strip = app.locator(".strip");
+async function open(words) {
+  const it = strip.filter({ has: app.locator(".strip-text > b", { hasText: words }) });
+  for (let i = 0; i < 8 && !(await it.count()); i++) await tap(strip.getByRole("button", { name: "Show the next thing" }), 400);
+  await tap(it.locator(".strip-pill").first());
+}
+const primary = app.locator(".bottom-bar .btn").first();
+const reach = async (words) => {
+  await app.getByText(words).first().waitFor({ timeout: 15000 });
+  await wait(900);
+};
+/** A day's food from its line in the strip: Sorted's lunch, Sorted's dinner, and the page to approve it. */
+async function pickDay(day, name) {
+  await open(`Pick ${day}'s food`);
+  await reach("Not cooking this lunch?");
+  await still(`${name}-lunch`);
+  await wait(1800);
+  await tap(primary);
+  await reach("Not cooking this dinner?");
+  await wait(1500);
+  await tap(primary);
+  await reach(`Approve ${day}?`);
+  await still(`${name}-approve`);
+  await wait(2500);
+}
+
 // ---------- Day 1: Monday evening ----------
 
 await caption(
   "Day 1 · Monday, 6:30 PM",
   "Setup is done. Plan two days.",
-  ["Rekha already came today, so nobody can check Tuesday's food with her.", "So on the first day you plan two days: Tuesday, which you check yourself, and Wednesday, which Rekha checks tomorrow."],
-  "The rule: always plan the day after tomorrow, so the cook can check it on her visit the day before.",
+  ["Rekha already came today, so nobody can check Tuesday's food in the kitchen.", "So on the first day you plan two days: Tuesday, which you check yourself, and Wednesday, which Rekha checks tomorrow."],
+  "The rule: always plan the day after tomorrow, so the cook can check it on the visit the day before.",
 );
 await wait(1500);
-const later = app.getByRole("button", { name: "Later" });
-if (await later.isVisible().catch(() => false)) await tap(later);
-await wait(1200);
 await still("day1-home");
 await wait(3500);
-await tap(app.getByRole("link", { name: /Check tomorrow/ }));
-await wait(1200);
 
-await caption("Day 1 · Monday, 6:31 PM", "Tuesday: check the suggestion", ["Sorted picked lunch and dinner for Tuesday, with roughly how much to make for 4.", "Change a dish if you like, or tap Looks good."], "Day 1 of 2");
-await still("day1-tuesday");
-await wait(4000);
-await scrollApp(400);
-await wait(1200);
-await tap(app.getByRole("button", { name: "Looks good" }));
-await wait(1500);
+await caption("Day 1 · Monday, 6:31 PM", "Tuesday: keep it or change it", ["Sorted picked lunch and dinner for Tuesday.", "Change a dish if you like, then approve the day."], "Day 1 of 2");
+await pickDay("Tuesday", "day1-tuesday");
+await tap(primary);
+await reach("Going in your cart");
 
-await caption("Day 1 · Monday, 6:32 PM", "Tuesday: what's at home?", ["Rekha has no visit before Tuesday's cooking, so you are the check.", "Tap We have it on what's already in the kitchen. The rest goes in the Zepto cart."]);
+await caption("Day 1 · Monday, 6:32 PM", "Tuesday: what's at home?", ["Rekha has no visit before Tuesday's cooking, so you are the check.", "Tap Have on what's already in the kitchen. The rest goes on the list."]);
 await still("day1-tuesday-needs");
 await wait(3000);
 for (const thing of ["Wheat flour", "Onion"]) {
@@ -311,40 +296,34 @@ for (const thing of ["Wheat flour", "Onion"]) {
 }
 await wait(1200);
 await still("day1-tuesday-needs-ticked");
-await tap(app.getByRole("button", { name: /^Done/ }));
-await wait(1800);
+await tap(primary);
+await reach("This week");
 
-await caption("Day 1 · Monday, 6:33 PM", "Wednesday: Rekha will check it", ["Same thing for Wednesday. This time you don't check the kitchen.", "Rekha checks what these dishes need when she comes tomorrow at 10:30 AM, and tells Sorted what's missing."], "Day 2 of 2");
-await still("day1-wednesday");
-await wait(4500);
-await scrollApp(400);
-await tap(app.getByRole("button", { name: "Looks good" }));
-await wait(2000);
+await caption("Day 1 · Monday, 6:33 PM", "Wednesday: Rekha will check it", ["Same thing for Wednesday. This time you don't check the kitchen.", "Rekha checks what these dishes need tomorrow at 10:30 AM, and tells Sorted what's missing."], "Day 2 of 2");
+await pickDay("Wednesday", "day1-wednesday");
+await tap(primary);
+await reach(/Wednesday approved\. Rekha checks it/);
 await caption("Day 1 · Monday, 6:34 PM", "Both days are planned", ["Tuesday's things are waiting for the Zepto cart.", "Wednesday waits for Rekha's check tomorrow morning."]);
-await go("/");
 await still("day1-home-done");
 await wait(2500);
-await scrollApp(500);
+await scrollApp(300);
 await wait(2500);
 
 // 7 PM: the cart fills by itself.
 await caption("Day 1 · Monday, 7:00 PM", "7 PM: the Zepto cart fills itself", ["Sorted puts what Tuesday needs in Priya's Zepto cart, in the packs the home usually buys.", "Nothing is ordered until someone taps Pay."]);
-await setClock(IST(21, "19:00"));
+await setClock(IST(1, "19:00"));
 await waitForCart(home, 1);
-await go("/");
-await wait(2500);
-await still("day1-7pm-home");
 await go("/groceries");
-await wait(1500);
-const cartTab = app.getByRole("link", { name: /cart/i }).or(app.getByRole("button", { name: /cart/i })).first();
-if (await cartTab.isVisible().catch(() => false)) await tap(cartTab);
+await app.locator(".strip").getByText(/Sorted added \d+ of them/).waitFor({ timeout: 30000 });
+await still("day1-7pm-groceries");
 await wait(2500);
+await tap(app.locator(".strip").getByRole("link", { name: "View cart" }));
+await reach(/not you/);
 await still("day1-7pm-cart");
 await wait(3000);
 
-await setClock(IST(21, "19:05"));
+await setClock(IST(1, "19:05"));
 await caption("Day 1 · Monday, 7:05 PM", "Priya checks the bill and pays", ["Sorted reads the real Zepto bill first and names anything in the cart it didn't add.", "Pay needs a held thumb, never a quick tap. Zepto brings it in minutes."], "Sorted never orders by itself. A person always pays.");
-await go("/zepto");
 await tap(app.getByRole("button", { name: "See Zepto's bill" }));
 await app.getByText("Hold to pay").first().waitFor({ timeout: 15000 }).catch(async (e) => {
   await page.screenshot({ path: join(OUT, "failed.png") });
@@ -374,82 +353,85 @@ await wait(1700);
 await page.mouse.up();
 await app.getByText("Waiting for your payment").first().waitFor({ timeout: 15000 });
 await wait(2500);
-await fetch("http://localhost:54321/fake-zepto/paid", { method: "POST" }); // Priya pays in her UPI app
-await app.getByText("Ticked off your list").first().waitFor({ timeout: 20000 }).catch(() => {});
+await fetch(`${API}/fake-zepto/paid`, { method: "POST" }); // Priya pays in her UPI app
+await app.getByText("Ticked off your list").first().waitFor({ timeout: 20000 });
 await wait(3000);
 await still("day1-paid");
 
 // ---------- Day 2: Tuesday ----------
 
-await full("Day 2 · Tuesday", "The next morning", ["Rekha arrives at 10:30 AM. Tuesday's groceries came last night.", "Now she checks Wednesday's food, in her own words."], 3500);
-await setClock(IST(22, "10:31"));
+await full("Day 2 · Tuesday", "The next morning", ["Rekha arrives at 10:30 AM. Tuesday's groceries came last night.", "Now Rekha checks Wednesday's food, in Rekha's own words."], 3500);
+await setClock(IST(2, "10:31"));
 await go("/");
-await caption("Day 2 · Tuesday, 10:31 AM", "Rekha types the home's name", ["On WhatsApp she sends “Sharma”. Sorted replies with today's food and how much, then asks if Wednesday's things are at home.", "Sorted never messages her first."]);
+await caption("Day 2 · Tuesday, 10:31 AM", "Rekha types the home's name", ["On WhatsApp Rekha sends “Sharma”. Sorted replies with today's food and how much, then asks if Wednesday's things are at home."]);
 await wait(1500);
 await cook("Sharma");
 await wait(6500);
 await still("day2-cook-sharma");
 
-// What Wednesday's food needs, to say in her words.
+// What Wednesday's food needs, to say in the cook's words.
 const wed = (await db.query(
   `select distinct i.id, i.name, i.names from public.meals m join public.meal_dishes d on d.meal_id = m.id
      join public.recipes r on r.dish_id = d.dish_id and r.author_kind = 'sorted'
      join public.recipe_ingredients ri on ri.recipe_id = r.id and ri.role = 'main' join public.items i on i.id = ri.item_id
-   where m.household_id = $1 and m.date = '2026-12-23'`,
-  [home],
+   where m.household_id = $1 and m.date = $2
+     and i.id not in (select l.item_id from public.shopping_items l where l.household_id = $1 and l.item_id is not null and l.for_date = $3)
+     and i.id not in (select i2.item_id from public.meals m2 join public.meal_dishes d2 on d2.meal_id = m2.id join public.recipes r2 on r2.dish_id = d2.dish_id and r2.author_kind = 'sorted'
+       join public.recipe_ingredients i2 on i2.recipe_id = r2.id where m2.household_id = $1 and m2.date = $3)`,
+  [home, dateOf(3), dateOf(2)],
 )).rows;
-// Her words for things: the first that Tuesday's shopping didn't already bring.
-const SAY = { cauliflower: "gobi", kabuli_chana: "kabuli chana", rice: "chawal", paneer: "paneer", tomato: "tamatar", potato: "aloo", onion: "pyaz" };
+// Everyday words for things: things only Wednesday needs, so they are plainly for Wednesday, and that the stand-in Zepto sells.
+const SAY = { cauliflower: "gobi", fenugreek_leaves: "methi", curd: "dahi", atta: "atta", kabuli_chana: "kabuli chana", rice: "chawal", paneer: "paneer", tomato: "tamatar", potato: "aloo", onion: "pyaz" };
 const picks = Object.keys(SAY).filter((id) => wed.some((i) => i.id === id)).slice(0, 2);
-const words = picks.length === 2 ? `${SAY[picks[0]]} khatam ho gaya hai, aur ${SAY[picks[1]]} bhi nahi hai` : "gobi khatam ho gaya hai, aur tamatar bhi nahi hai";
+const words = picks.length === 2 ? `${SAY[picks[0]]} khatam ho gaya hai, aur ${SAY[picks[1]]} bhi nahi hai` : `${SAY[picks[0]] ?? "gobi"} khatam ho gaya hai`;
 console.log("cook says:", words);
 
-await caption("Day 2 · Tuesday, 10:33 AM", "She answers with a voice note", ["No typing, no phone call. Rekha just says what's missing for Wednesday.", "Sorted understands her Hinglish and notes it for Wednesday."]);
+await caption("Day 2 · Tuesday, 10:33 AM", "Rekha answers with a voice note", ["No typing, no phone call. Rekha just says what's missing for Wednesday.", "Sorted understands the Hinglish and notes it for Wednesday."]);
 await cook("", words);
 await wait(6000);
 await still("day2-cook-voice");
 const last = chat.at(-1);
-if (last?.buttons?.length && /sahi|theek|thik|haan/i.test(last.buttons.join(" ")) && /sahi hai\?|theek hai\?/i.test(last.body)) {
+if (last?.buttons?.length && /sahi|theek|thik|haan/i.test(last.buttons.join(" ")) && /(sahi|theek) hai( ji)?\?/i.test(last.body)) {
   await cook(last.buttons[0]);
   await wait(3000);
 }
 
-await setClock(IST(22, "10:40"));
-await caption("Day 2 · Tuesday, 10:40 AM", "Priya gets it in the app", ["What Rekha asked for shows at the top of Today.", "One tap to approve. Nothing goes in the cart without a yes from home."]);
+await setClock(IST(2, "10:40"));
+await caption("Day 2 · Tuesday, 10:40 AM", "Priya gets it in the app", ["What Rekha asked for waits above the tabs, and in Groceries under Rekha's name, with Zepto's price.", "One tap adds it to the cart. Nothing goes in without a yes from home."]);
 await go("/");
 await wait(3000);
 await still("day2-family-asks");
-const approveAll = app.getByRole("button", { name: /Approve all/ });
-if (await approveAll.isVisible().catch(() => false)) await tap(approveAll);
-else await tap(app.getByRole("button", { name: "Approve" }).first());
+await open(/^Rekha asked for/);
+await reach(/^Rekha asked for \d/);
+const add = app.locator(".g-tray .tray-btn.go").filter({ hasText: /₹/ });
+await add.waitFor({ timeout: 20000 });
+await still("day2-cook-asked");
 await wait(2500);
-await still("day2-approved");
-
-await caption("Day 2 · Tuesday, 7:00 PM", "7 PM: into the Zepto cart", ["What Priya approved goes into the Zepto cart by itself.", "Approved after 7 PM? It still goes in, within a minute."]);
-await setClock(IST(22, "19:00"));
-const before = (await db.query("select count(*)::int as n from public.zepto_cart_lines where household_id = $1 and order_id is null and removed_at is null", [home])).rows[0].n;
-await waitForCart(home, before + 1);
-await go("/groceries");
-await wait(1500);
-const cartTab2 = app.getByRole("link", { name: /cart/i }).or(app.getByRole("button", { name: /cart/i })).first();
-if (await cartTab2.isVisible().catch(() => false)) await tap(cartTab2);
-await wait(3000);
-await still("day2-7pm-cart");
+await tap(add);
+await app.locator(".strip").getByRole("link", { name: "View cart" }).waitFor({ timeout: 15000 });
+await wait(2500);
+await still("day2-in-the-cart");
+await tap(app.locator(".strip").getByRole("link", { name: "View cart" }));
+await reach(/added by Rekha/);
+await still("day2-cart");
 await wait(2500);
 
-await setClock(IST(22, "19:10"));
-await caption("Day 2 · Tuesday, 7:10 PM", "From now on: one day at a time", ["Tuesday and Wednesday are planned, so today you only check Thursday, the day after tomorrow.", "Rekha checks Thursday's things on Wednesday, and the loop repeats."], "Every day: check the day after tomorrow, before the cook's next visit.");
+await setClock(IST(2, "19:10"));
+await caption("Day 2 · Tuesday, 7:10 PM", "From now on: one day at a time", ["Tuesday and Wednesday are planned, so today you only plan Thursday, the day after tomorrow.", "Rekha checks Thursday's things on Wednesday, and the loop repeats."], "Every day: plan the day after tomorrow, before the cook's next visit.");
 await go("/");
-await wait(3500);
+await wait(3000);
 await still("day2-home-thursday");
-await tap(app.getByRole("link", { name: /Check Thursday/ }).first());
+await tap(app.getByRole("link", { name: "Approve Thursday" }));
+await reach("Approve Thursday?");
+await still("day2-thursday-approve");
 await wait(2500);
-await scrollApp(400);
-await tap(app.getByRole("button", { name: "Looks good" }));
-await wait(2500);
+await tap(primary);
+await reach(/Thursday approved\. Rekha checks it/);
+await wait(1500);
 await still("day2-thursday-set");
+await wait(1500);
 
-await full("", "That's the whole loop", ["Day 1: plan tomorrow and the day after.", "Every day after: plan only the day after tomorrow.", "Rekha checks on her visit and says what's missing, by voice if she likes. You approve. 7 PM: it's in your Zepto cart. You tap Pay."], 7000);
+await full("", "That's the whole loop", ["Day 1: plan tomorrow and the day after.", "Every day after: plan only the day after tomorrow.", "Rekha checks on each visit and says what's missing, by voice if that's easier. You say yes, it goes in your Zepto cart, and you hold Pay."], 7000);
 
 const video = page.video();
 await ctx.close();

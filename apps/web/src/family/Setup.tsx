@@ -212,7 +212,7 @@ export function CookForm({ facts, submitLabel, onDone, why }: { facts: HomeFacts
       <div className="field">
         <label htmlFor="cphone">WhatsApp number (you can add it later)</label>
         <input id="cphone" className="input" inputMode="tel" placeholder="98123 45678" value={phone} onChange={(e) => setPhone(e.target.value)} />
-        <span className="small muted">Talk to {p.them} first. Leave this empty for now and add it later in Settings. Sorted only replies when {p.they} write{p.s} to it. It never messages {p.them} first.</span>
+        <span className="small muted">Talk to {p.them} first. Leave this empty for now and add it later in House. Sorted only replies when {p.they} write{p.s} to it. It never messages {p.them} first.</span>
       </div>
       <div className="field">
         <label>Which meals does {name.trim() || "your cook"} make?</label>
@@ -317,7 +317,7 @@ function StepTaste({ facts }: { facts: HomeFacts }) {
   }
   return (
     <div className="page no-nav">
-      <Top back={edit ? "/settings" : "/setup/1"} />
+      <Top back={edit ? "/" : "/setup/1"} />
       {!edit && <Progress step={2} />}
       <h2>How does your home eat?</h2>
       <p className="muted">Sorted only suggests dishes that fit.</p>
@@ -399,7 +399,7 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
       await refresh();
       keepPicks(null);
       // Profile is two steps back: taste, then dishes.
-      if (edit) goBack(nav, "/settings", 2);
+      if (edit) goBack(nav, "/", 2);
       else nav("/setup/2");
     } catch (e) {
       setError(friendlyError(e));
@@ -469,7 +469,7 @@ function StepLink({ facts }: { facts: HomeFacts }) {
   );
 }
 
-/** Remembers on this phone that the cook was sent the link, so Today doesn't ask again. */
+/** Remembers on this phone that the cook was sent the link, so Meals doesn't ask again. */
 export const cookLinkSentKey = (home: string) => `sorted-cook-link-sent-${home}`;
 
 /** The message a family sends its cook: polite, Hinglish, names the home, with the bot link. */

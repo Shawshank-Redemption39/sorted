@@ -149,7 +149,7 @@ describe("the cook's visit on WhatsApp", () => {
     ]);
     expect(f.list[1]!.needed_by).not.toBeNull();
     expect(f.events[0]!.title).toMatch(/^Rekha checked today's and \w+'s food$/);
-    expect(f.events[0]!.body).toMatch(/^Needed today: Tomato \(running low\)\. Needed for \w+: Paneer\. Buy by \w{3} 10:30 AM\. Approve it on Home and it goes into the Zepto cart\.$/);
+    expect(f.events[0]!.body).toMatch(/^Needed today: Tomato \(running low\)\. Needed for \w+: Paneer\. Buy by \w{3} 10:30 AM\. Approve it in Groceries and it goes into the Zepto cart\.$/);
     const card = homeSummary(f, new Date()).today; // today's meals are with Rekha
     expect(card.map((c) => c.state)).toEqual(["with_cook", "with_cook"]);
   });
@@ -178,6 +178,23 @@ describe("the cook's visit on WhatsApp", () => {
     const again = outbox.length;
     await sweep(deps);
     expect(outbox.length).toBe(again);
+  });
+
+  it("a missing thing the cook never confirms is asked about once more, and stays off the list", async () => {
+    await cookSays("paneer khatam");
+    const list = (await facts()).list.length;
+    const events = (await facts()).events.length;
+    const later = { ...deps, now: () => new Date(deps.now!().getTime() + 16 * 60_000) };
+    const sent = outbox.length;
+    await sweep(deps);
+    expect(outbox.length).toBe(sent);
+    await Promise.all([sweep(later), sweep(later)]);
+    await sweep(later);
+    expect(outbox.slice(sent).map((o) => o.body)).toEqual([expect.stringMatching(/^\*Sharma ghar\*: bas ek baar bata dijiye ji\. .*paneer nahi.*Sahi hai ji\?$/)]);
+    expect((await facts()).list.length).toBe(list);
+    expect((await facts()).events.length).toBe(events);
+    await cookSays("Nahi");
+    await db.query("update public.cooks set open_question = null");
   });
 
   it("a list Sorted sends ('Saamaan chuniye') is saved with the message and goes out with it", async () => {

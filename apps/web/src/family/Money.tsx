@@ -1,155 +1,156 @@
-// Money: paying the cook each month. Sorted never touches the money: the family pays her on
-// their own UPI app (from her QR, or her UPI ID) or in cash, then taps "Mark as paid".
-// She ticks "Mil gaya" in her Hisaab, and both sides see the same record. Each home sees
-// only its own line. Below it: what the home paid Zepto through Sorted.
+// The cook's salary, opened from House. Sorted never touches the money: the family pays on their
+// own UPI app (from the cook's QR or UPI ID) or in cash, then taps "Mark as paid". The cook ticks
+// "Mil gaya" in the Hisaab, and both sides see the same record. Each home sees only its own line.
 import { useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { Link } from "react-router-dom";
 import QRCode from "qrcode";
-import { Chip, ErrorNote, Sheet, Top } from "../components/ui";
+import { Chip, ErrorNote, RowLink, Sheet, Top } from "../components/ui";
+import { flash } from "../components/Flash";
 import { useFacts } from "../lib/data";
-import { ist, monthName, payDue, payNote, pronouns, rupeesText, upiLink, type HomeFacts, type PayMonth } from "../lib/engines";
+import { addDays, ist, monthName, monthOf, payDue, payNote, pronouns, rupeesText, upiLink, type HomeFacts, type PayMonth } from "../lib/engines";
 import { useSession } from "../lib/session";
-import { FamilyNav, useRun } from "./common";
-import { GrocerySpend } from "./Zepto";
-import { FoodWeek } from "./FoodWeek";
-import { Spent } from "./Home";
+import { amountTyped, useRefreshSpend, wholeRupees } from "../lib/spend";
+import { FamilyNav, capital, cookOf, useRun } from "./common";
+import "./house.css";
+
+const dayMonth = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+const days = (n: number, word: string) => `${n} day${n === 1 ? "" : "s"} ${word}`;
 
 export function Money() {
-  const { householdId, isAdmin } = useSession();
-  const f = useFacts(householdId).data;
-  const { run, error, toast, busy } = useRun();
-  const [amount, setAmount] = useState<string | null>(null);
-  // "Rekha's salary" and "Pay Rekha" open here on the cook's pay, not on the food above it.
-  const wantsPay = useLocation().hash === "#pay";
-  const ready = Boolean(f);
-  useEffect(() => {
-    if (wantsPay && ready) document.getElementById("pay")?.scrollIntoView();
-  }, [wantsPay, ready]);
+  const f = useFacts(useSession().householdId).data;
   if (!f) return <div className="page" />;
-  const today = ist(new Date()).date;
-  const cook = f.cook?.name ?? "Your cook";
-  const pay = f.pay;
-  const due = payDue(pay, today);
-  const history = (pay?.months ?? []).filter((m) => m.paid_at || m.received_at);
-
   return (
-    <div className="page">
-      <Top back="/settings" title="Money" />
-      <FoodWeek />
-      {!f.cook ? (
-        <div className="note">Add your cook in Settings to keep the cook's pay here.</div>
-      ) : (
-        <>
-          <div className="section-title" id="pay">
-            {cook}'s pay
-          </div>
-          {pay?.monthly_inr == null ? (
-            <div className="card">
-              <h3>How much do you pay {cook} a month?</h3>
-              <span className="small muted">Only your home and {cook} see this. Sorted reminds you on the 1st.</span>
-              {isAdmin ? (
-                <PayAmount value={amount ?? ""} onChange={setAmount} onSave={() => run("set_cook_pay", { p_household: f.household.id, p_monthly_inr: Number(amount) }, "Saved")} busy={busy} />
-              ) : (
-                <span className="line">An admin at home can add it in this tab.</span>
-              )}
-            </div>
-          ) : (
-            <>
-              {due ? (
-                <>
-                  {due.remind && (
-                    <div className="pay-banner">
-                      <b>1 {monthName(nextMonthOf(due.month.month))}:</b> time to pay {cook} for {monthName(due.month.month)}.
-                    </div>
-                  )}
-                  <div className="card">
-                    <span className="label">
-                      {due.early ? "This month, so far" : monthName(due.month.month)} · {f.household.name}
-                    </span>
-                    <div className="amount">{rupeesText(due.month.amount_inr ?? pay.monthly_inr)}</div>
-                    <span className="small muted">
-                      {due.month.days_worked} days cooked{due.month.leave_days ? ` · ${due.month.leave_days} day${due.month.leave_days > 1 ? "s" : ""} off` : ""}
-                    </span>
-                  </div>
-                  {!due.early && <PayPanel f={f} month={due.month} />}
-                </>
-              ) : (
-                <div className="card">
-                  <span className="line go">✓ {cook} is paid up</span>
-                </div>
-              )}
-              {history.length > 0 && (
-                <div className="card list">
-                  {history.map((m) => (
-                    <div key={m.month} className="hist">
-                      <div className="grow stack tight">
-                        <b>{monthName(m.month)}</b>
-                        <span className="small muted">
-                          {m.amount_inr !== null ? `${rupeesText(m.amount_inr)} · ` : ""}
-                          {m.paid_at ? `paid ${new Date(m.paid_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })} ${m.method === "cash" ? "in cash" : "by UPI"}` : `${cook} marked it received`}
-                        </span>
-                      </div>
-                      {m.received_at ? (
-                        <span className="line go strong">{cook} confirmed ✓</span>
-                      ) : (
-                        <div className="stack tight right-text">
-                          <span className="small muted">Waiting for {cook}</span>
-                          <button className="link" onClick={() => run("unmark_cook_paid", { p_household: f.household.id, p_month: m.month }, "Undone")}>
-                            Undo
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-              {isAdmin && (
-                <details className="card flat">
-                  <summary>Change the monthly amount ({rupeesText(pay.monthly_inr)})</summary>
-                  <PayAmount value={amount ?? String(pay.monthly_inr)} onChange={setAmount} onSave={() => run("set_cook_pay", { p_household: f.household.id, p_monthly_inr: Number(amount ?? pay.monthly_inr) }, "Saved")} busy={busy} />
-                </details>
-              )}
-            </>
-          )}
-          <p className="small muted">Only your home's pay is shown here. Other homes {cook} cooks for are private. Sorted never holds the money.</p>
-        </>
-      )}
-
-      <div className="section-title">Everything spent</div>
-      <Spent f={f} />
-      <GrocerySpend />
-      <ErrorNote error={error} />
-      {toast.node}
+    <div className="page house">
+      <Top back="/house" title={f.cook ? `${capital(f.cook.name)}'s salary` : "Salary"} />
+      {f.cook ? <Salary f={f} /> : <NoCook />}
       <FamilyNav />
     </div>
   );
 }
 
-function PayAmount({ value, onChange, onSave, busy }: { value: string; onChange: (v: string) => void; onSave: () => void; busy: boolean }) {
-  const n = Number(value);
+function NoCook() {
+  const { isAdmin } = useSession();
+  return (
+    <>
+      <span className="muted">Once your cook is added, the salary is kept here.</span>
+      {isAdmin && (
+        <Link className="btn" to="/settings/cook">
+          Add your cook
+        </Link>
+      )}
+    </>
+  );
+}
+
+function Salary({ f }: { f: HomeFacts }) {
+  const { isAdmin } = useSession();
+  const { run, error, toast, busy } = useRun();
+  const refreshSpend = useRefreshSpend();
+  const [changing, setChanging] = useState(false);
+  const [marking, setMarking] = useState<PayMonth | null>(null);
+  const cook = capital(cookOf(f));
+  const monthly = f.pay?.monthly_inr ?? null;
+  const months = f.pay?.months ?? [];
+  const due = payDue(f.pay, ist(new Date()).date);
+  const history = months.filter((m) => m.paid_at || m.received_at);
+  const save = async (n: number) => {
+    if (await run("set_cook_pay", { p_household: f.household.id, p_monthly_inr: n }, "Saved")) setChanging(false);
+  };
+  const privacy = <span className="small muted">Only your home and {cook} see this. Sorted never holds the money.</span>;
+
+  if (monthly === null)
+    return (
+      <>
+        <h3>How much do you pay {cook} a month?</h3>
+        {isAdmin ? <PayAmount start="" onSave={save} busy={busy} /> : <span>An admin at home can add it here.</span>}
+        <ErrorNote error={error} />
+        {privacy}
+        {toast.node}
+      </>
+    );
+  return (
+    <>
+      <div className="stack">
+        <span className="big-money">{rupeesText(due?.month.amount_inr ?? monthly)}</span>
+        <span className="muted">{due ? dueWords(due.month, due.early) : `${cook} is paid up`}</span>
+      </div>
+      {due && <PayPanel f={f} month={due.month} onMark={() => setMarking(due.month)} />}
+      <div>
+        {history.map((m) => (
+          <div key={m.month} className="info-row">
+            <span className="grow stack tight">
+              <b>{monthName(m.month)}</b>
+              <span className="sub">
+                {m.amount_inr !== null && `${rupeesText(m.amount_inr)}, `}
+                {m.paid_at ? `paid on ${dayMonth(m.paid_at)} ${m.method === "cash" ? "in cash" : "by UPI"}` : "not marked as paid here"}
+              </span>
+            </span>
+            {m.received_at ? (
+              <span className="said stack tight" style={{ alignItems: "flex-end" }}>
+                <span>{cook} confirmed</span>
+                {!m.paid_at && (
+                  <button className="tab-link" onClick={() => setMarking(m)} aria-label={`Mark ${monthName(m.month)} as paid`}>
+                    Mark as paid
+                  </button>
+                )}
+              </span>
+            ) : (
+              <>
+                <span className="said small muted">Waiting for {cook}</span>
+                <button className="tab-link" disabled={busy} aria-label={`Undo, ${monthName(m.month)} isn't paid`} onClick={async () => (await run("unmark_cook_paid", { p_household: f.household.id, p_month: m.month }, `${monthName(m.month)} marked as not paid`)) && refreshSpend()}>
+                  Undo
+                </button>
+              </>
+            )}
+          </div>
+        ))}
+        {isAdmin && <RowLink title="Change the amount" sub={`${rupeesText(monthly)} a month`} onClick={() => setChanging(true)} />}
+      </div>
+      <ErrorNote error={error} />
+      {privacy}
+      {toast.node}
+      {marking && <PaidSheet f={f} month={marking} onClose={() => setMarking(null)} />}
+      {changing && (
+        <Sheet onClose={() => setChanging(false)}>
+          <h3>Monthly salary</h3>
+          <PayAmount start={String(monthly)} onSave={save} busy={busy} />
+          <ErrorNote error={error} />
+        </Sheet>
+      )}
+    </>
+  );
+}
+
+/** "December, due on 1 January. 21 days worked so far, 1 day marked off." The days off every week aren't counted. */
+function dueWords(m: PayMonth, early: boolean): string {
+  const next = monthName(monthOf(addDays(m.month, 31)));
+  const off = m.leave_days ? `, ${days(m.leave_days, "marked off")}` : "";
+  return `${monthName(m.month)}, ${early ? "due" : "was due"} on 1 ${next}. ${days(m.days_worked, "worked")}${early ? " so far" : ""}${off}.`;
+}
+
+function PayAmount({ start, onSave, busy }: { start: string; onSave: (n: number) => void; busy: boolean }) {
+  const [value, setValue] = useState(start);
+  const n = wholeRupees(value);
   return (
     <div className="row">
-      <input className="input" inputMode="numeric" placeholder="₹ a month, e.g. 6000" value={value} onChange={(e) => onChange(e.target.value.replace(/[^0-9]/g, ""))} aria-label="Monthly pay in rupees" />
-      <button className="btn sm" style={{ width: "auto" }} disabled={busy || !value || n <= 0 || n > 200000} onClick={onSave}>
+      <input className="input" inputMode="numeric" placeholder="₹ a month, e.g. 6000" value={value} onChange={(e) => setValue(amountTyped(e.target.value))} aria-label="Monthly salary in rupees" />
+      <button className="btn sm" style={{ minHeight: 48 }} disabled={busy || n <= 0 || n > 200000} onClick={() => onSave(n)}>
         Save
       </button>
     </div>
   );
 }
 
-/** As in the mockup: her QR with the amount and note, her UPI ID, "Copy UPI ID and open my UPI app",
- *  then "Paid by UPI or cash? Mark as paid", which asks which and saves it. */
-function PayPanel({ f, month }: { f: HomeFacts; month: PayMonth }) {
-  const { run, error, busy, toast } = useRun();
-  const cook = f.cook!.name;
+/** The cook's QR with the amount and note, the UPI ID, "Copy UPI ID and open my UPI app", then
+ *  "Mark as paid". */
+function PayPanel({ f, month, onMark }: { f: HomeFacts; month: PayMonth; onMark: () => void }) {
+  const cook = capital(f.cook!.name);
   const p = pronouns(f.cook?.gender);
   const upi = f.pay?.upi_id ?? null;
   const amount = month.amount_inr ?? f.pay?.monthly_inr ?? 0;
   const note = payNote(f.household.name, month.month);
   const [qr, setQr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [asking, setAsking] = useState(false);
-  const [method, setMethod] = useState<"upi" | "cash">(upi ? "upi" : "cash");
   useEffect(() => {
     if (upi) QRCode.toDataURL(upiLink(upi, cook, { amount, note }), { margin: 1, width: 360, color: { dark: "#1c1a16", light: "#ffffff" } }).then(setQr);
   }, [upi, cook, amount, note]);
@@ -162,10 +163,6 @@ function PayPanel({ f, month }: { f: HomeFacts; month: PayMonth }) {
       /* some browsers refuse; the ID is on screen to type */
     }
     location.href = upiLink(upi!, cook);
-  };
-
-  const mark = async () => {
-    if (await run("mark_cook_paid", { p_household: f.household.id, p_month: month.month, p_method: method, p_amount_inr: amount }, `Marked as paid. ${cook} sees it in ${p.their} Hisaab.`)) setAsking(false);
   };
 
   return (
@@ -188,38 +185,50 @@ function PayPanel({ f, month }: { f: HomeFacts; month: PayMonth }) {
         </>
       ) : (
         <div className="note">
-          {cook} hasn't added {p.their} UPI ID yet. {p.They} can add it in {p.their} Hisaab tab. You can still pay in cash, or by UPI to {p.their} number, and mark it here.
+          {cook} hasn't added {p.their} UPI ID yet. {p.They} can add it in the Hisaab tab. You can still pay in cash, or by UPI to {p.their} number, and mark it here.
         </div>
       )}
-      <button className="btn secondary" onClick={() => setAsking(true)}>
-        Paid by UPI or cash? Mark as paid
+      <button className="btn secondary" onClick={onMark}>
+        Paid already? Mark as paid
       </button>
-      {asking && (
-        <Sheet onClose={() => setAsking(false)}>
-          <h3>
-            How did you pay {cook} {rupeesText(amount)}?
-          </h3>
-          <div className="chips">
-            <Chip on={method === "upi"} onClick={() => setMethod("upi")}>
-              UPI
-            </Chip>
-            <Chip on={method === "cash"} onClick={() => setMethod("cash")}>
-              Cash
-            </Chip>
-          </div>
-          <ErrorNote error={error} />
-          <button className="btn" disabled={busy} onClick={mark}>
-            Mark as paid
-          </button>
-          <span className="small muted center">Sorted never touches the money. {cook} ticks “Mil gaya” when it reaches {p.them}.</span>
-        </Sheet>
-      )}
-      {toast.node}
     </>
   );
 }
 
-function nextMonthOf(month: string) {
-  const [y, m] = month.split("-").map(Number) as [number, number];
-  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+/** "Mark as paid" asks how, saves it, and says so once the page has moved on. */
+function PaidSheet({ f, month, onClose }: { f: HomeFacts; month: PayMonth; onClose: () => void }) {
+  const { run, error, busy } = useRun();
+  const refreshSpend = useRefreshSpend();
+  const cook = capital(cookOf(f));
+  const p = pronouns(f.cook?.gender);
+  const amount = month.amount_inr ?? f.pay?.monthly_inr ?? 0;
+  const [method, setMethod] = useState<"upi" | "cash">(f.pay?.upi_id ? "upi" : "cash");
+  const mark = async () => {
+    if (!(await run("mark_cook_paid", { p_household: f.household.id, p_month: month.month, p_method: method, p_amount_inr: amount }))) return;
+    void refreshSpend();
+    onClose();
+    flash(`Marked as paid. ${cook} sees it in ${p.their} Hisaab.`);
+  };
+  return (
+    <Sheet onClose={onClose}>
+      <h3>
+        How did you pay {cook} {rupeesText(amount)}?
+      </h3>
+      <div className="chips">
+        <Chip on={method === "upi"} onClick={() => setMethod("upi")}>
+          UPI
+        </Chip>
+        <Chip on={method === "cash"} onClick={() => setMethod("cash")}>
+          Cash
+        </Chip>
+      </div>
+      <ErrorNote error={error} />
+      <button className="btn" disabled={busy} onClick={mark}>
+        Mark as paid
+      </button>
+      <span className="small muted center">
+        Sorted never touches the money. {month.received_at ? `${cook} has already confirmed it.` : `${cook} ticks “Mil gaya” when it reaches ${p.them}.`}
+      </span>
+    </Sheet>
+  );
 }

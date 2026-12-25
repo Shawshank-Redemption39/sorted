@@ -3,7 +3,7 @@
 // this, every open waited for three trips to the database, one after the other, behind a spinner.
 //
 // Kept: the home's facts, who is signed in where, the cook's facts, people, the home's own dishes,
-// food facts, past meals, the budget and the Zepto status. Not kept: Zepto shelves and searches
+// food facts, past meals, the budget, the Zepto status and the kitchen diary. Not kept: Zepto shelves and searches
 // (Groceries keeps its own), and Sorted's dish list (kept on its own in lib/data.ts).
 // A copy from an older version of the app is dropped, a day's screens saved on an earlier day are
 // dropped (nobody ever sees yesterday's Today), and signing out clears it.
@@ -11,7 +11,7 @@ import type { Query } from "@tanstack/react-query";
 import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persister";
 import type { PersistQueryClientOptions, Persister } from "@tanstack/react-query-persist-client";
 
-const KEPT = new Set(["facts", "my-memberships", "cook-facts", "people", "home-dishes", "food", "meals-between", "food-budget", "zepto"]);
+const KEPT = new Set(["facts", "my-memberships", "cook-facts", "people", "home-dishes", "food", "meals-between", "food-budget", "zepto", "kitchen"]);
 
 /** Screens that change with the day: a copy saved on an earlier day is not shown. */
 const BY_DAY = new Set(["facts", "cook-facts", "meals-between"]);

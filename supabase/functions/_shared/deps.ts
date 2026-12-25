@@ -1,11 +1,9 @@
 // Builds the bot's connections from the server's secrets (Supabase → Edge Functions → Secrets).
 // Deno only. Nothing here is ever sent to the app.
 import { createClient } from "@supabase/supabase-js";
-import Anthropic from "@anthropic-ai/sdk";
 import { downloadMedia, sendButtons, sendList, sendText, type WhatsAppConfig } from "../../../packages/connectors/src/whatsapp/cloudApi.ts";
 import { transcribe } from "../../../packages/connectors/src/speech/sarvam.ts";
 import { transcribeWithGroq } from "../../../packages/connectors/src/speech/groq.ts";
-import { readNoteWithAi, readNoteWithGroq, readNoteWithSarvam } from "../../../packages/connectors/src/ai/readNote.ts";
 import { addFeedbackToNotion } from "../../../packages/connectors/src/notion/feedback.ts";
 import type { BotDeps, CatalogItem } from "./bot.ts";
 import type { FeedbackDeps } from "./feedback.ts";
@@ -35,8 +33,6 @@ export function botDeps(): BotDeps {
   const wa = whatsappConfig();
   const sarvamKey = env("SARVAM_API_KEY");
   const groqKey = env("GROQ_API_KEY");
-  const anthropicKey = env("ANTHROPIC_API_KEY");
-  const ai = anthropicKey ? new Anthropic({ apiKey: anthropicKey }) : null;
   return {
     async rpc(fn, args) {
       const { data, error } = await db.rpc(fn, args);
@@ -59,14 +55,6 @@ export function botDeps(): BotDeps {
       : groqKey
         ? async (bytes, mime, hints) => (await transcribeWithGroq(groqKey, bytes, mime, hints, { model: env("GROQ_SPEECH_MODEL") ?? "whisper-large-v3" })).text
         : undefined,
-    // Hard notes: Claude if ANTHROPIC_API_KEY is set, else Sarvam's chat model, else Groq's free chat model.
-    readWithAi: ai
-      ? async (note, items) => (await readNoteWithAi(ai, note, items, env("AI_MODEL") ?? "claude-opus-5-5")).map((c) => ({ item_id: c.item_id, action: c.action, amount: c.amount }))
-      : sarvamKey
-        ? async (note, items) => (await readNoteWithSarvam(sarvamKey, note, items, { model: env("SARVAM_CHAT_MODEL") ?? "sarvam-105b" })).map((c) => ({ item_id: c.item_id, action: c.action, amount: c.amount }))
-        : groqKey
-          ? async (note, items) => (await readNoteWithGroq(groqKey, note, items, { model: env("GROQ_CHAT_MODEL") ?? "openai/gpt-oss-120b" })).map((c) => ({ item_id: c.item_id, action: c.action, amount: c.amount }))
-          : undefined,
     // Where the app is published, for the cook's one-time login link.
     appUrl: env("APP_URL"),
     log: (...a) => console.error(...a),

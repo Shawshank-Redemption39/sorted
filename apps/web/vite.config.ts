@@ -44,5 +44,9 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    // The engines only calculate (CLAUDE.md), so a file of theirs that a screen doesn't use can wait for the screen that does.
+    rollupOptions: { treeshake: { moduleSideEffects: (id) => !id.includes("/packages/engines/src/") } },
+  },
   server: { host: true, port: 5173 },
 });

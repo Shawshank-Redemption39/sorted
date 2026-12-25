@@ -62,6 +62,9 @@ export class FakeZepto {
   calls: string[] = [];
   deliveryFee = 3000;
   tokenLife = 3600;
+  refuse = new Set<string>(); // products Zepto won't take: the whole change is refused
+  broken: string | null = null; // a tool that answers with an outage (HTTP 503)
+  silent = false; // takes the order, but its answer never arrives
   private n = 0;
 
   /** What the person does on Zepto's page: phone, OTP, and back to the app with a code. */
@@ -111,6 +114,7 @@ export class FakeZepto {
       case "update_cart": {
         if (!this.selected) throw new Error("Store not selected");
         if (!a.deviceId || a.replaceCart !== false || !Array.isArray(a.cartItems)) throw new Error("Bad input");
+        if (a.cartItems.some((i: any) => i.quantity > 0 && this.refuse.has(i.productVariantId))) throw new Error("Out of stock");
         for (const i of a.cartItems) {
           if (!i.productVariantId || !i.storeProductId || typeof i.quantity !== "number" || typeof i.price !== "number" || typeof i.mrp !== "number" || typeof i.name !== "string") throw new Error("Bad cart item");
           if (i.quantity <= 0) this.cart.delete(i.productVariantId);
@@ -185,6 +189,7 @@ export class FakeZepto {
       if (m.method === "tools/list")
         return j({ jsonrpc: "2.0", id: m.id, result: { tools: FakeZepto.TOOLS.map(([name, props]) => ({ name, inputSchema: { type: "object", properties: Object.fromEntries(props.map((p) => [p, {}])) } })) } });
       if (m.method === "tools/call") {
+        if (this.broken === m.params.name) return j({ error: "unavailable" }, 503);
         let result: unknown;
         try {
           const answer = this.tool(m.params.name, m.params.arguments ?? {});
@@ -192,6 +197,7 @@ export class FakeZepto {
         } catch (e) {
           result = { isError: true, content: [{ type: "text", text: (e as Error).message }] };
         }
+        if (this.silent && m.params.arguments?.confirmOrder === true) throw new TypeError("network error");
         // Some answers come as a short event stream, the way the real protocol allows.
         if (m.params.name === "search_multiple_products")
           return new Response(`event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: m.id, result })}\n\n`, { headers: { "content-type": "text/event-stream" } });

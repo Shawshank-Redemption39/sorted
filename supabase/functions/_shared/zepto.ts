@@ -8,16 +8,20 @@
 //   - An order is placed only inside `pay`, which runs only when a signed-in member of the home
 //     taps Pay on a bill Zepto quoted in the last 10 minutes for exactly this cart.
 import {
+  asUsualKind,
   cartKey,
   cartTotalPaise,
   fillNotice,
   topUpNotice,
   kindOf,
+  kindOfProduct,
+  nameWithKind,
   pickProduct,
   quoteGood,
   rankProducts,
   readOrderStatus,
   reminderNotice,
+  usualKey,
   zeptoQuery,
   type Quote,
   type Ranked,
@@ -194,15 +198,22 @@ async function withZepto<T>(d: ZeptoDeps, household: string, run: (z: Zepto, row
   }
 }
 
+/** Zepto itself said no, in words (not a lost sign-in, an outage or no answer). */
+const saidNo = (e: unknown): e is McpError => e instanceof McpError && e.status === undefined;
+/** Asked to place the order, Zepto answered in a way that leaves it open whether it did. */
+const unsure = (e: unknown) =>
+  !(e instanceof McpError) || (e.status !== undefined ? e.status >= 500 || e.status === 408 : /did not confirm|could not read|time.?d?.?out|internal|unavailable|went wrong/i.test(e.message));
+
+const PAY_UNSURE = "Zepto didn't say whether it took the order. Look in the Zepto app before you pay again.";
+
 /** A cart line, as Zepto wants it back when the line changes. */
 const change = (l: Line, quantity: number): CartChange => ({ variantId: l.variant_id, storeProductId: l.store_product_id, pricePaise: l.price_paise, name: l.product_name, image: l.image, pack: l.pack, quantity });
 const changeTo = (p: ZeptoProduct, quantity: number): CartChange => ({ variantId: p.variantId, storeProductId: p.storeProductId, pricePaise: p.pricePaise, name: p.name, mrpPaise: p.mrpPaise, image: p.image, pack: p.pack, quantity });
 
-/** What a home's "always buy this brand" choices are filed under: the catalog item, or the thing's name. */
-const usualKey = (w: { item_id?: string | null; name: string }) => {
-  // "Always buy this brand" is per kind: boneless chicken and curry cut each keep their own.
-  const kind = kindOf(w);
-  return w.item_id ? (kind ? `${w.item_id}:${kind.key}` : w.item_id) : w.name.replace(/ \(.*\)$/, "").trim().toLowerCase();
+/** A thing on the list named with the kind of the product picked for it: "Chicken" and boneless cubes → "Chicken, boneless". */
+const asKindOf = <T extends { item_id: string | null; name: string }>(w: T, productName: string): T => {
+  const kind = kindOfProduct(w.item_id, productName);
+  return kind ? { ...w, name: nameWithKind(w.name.split(",")[0]!, kind) } : w;
 };
 const usuals = (d: ZeptoDeps, household: string) => d.rpc<Record<string, string>>("zepto_srv_usuals", { p_household: household });
 
@@ -238,21 +249,24 @@ export async function fillCart(d: ZeptoDeps, household: string, by: string, all:
   if (only) due = due.filter((w) => only.includes(w.id));
   if (!due.length) return { added: 0, total_paise: 0, not_found: [] };
   return withZepto(d, household, async (z) => {
-    const before = await z.boughtBefore();
-    const always = await usuals(d, household);
-    const have = new Set((await d.rpc<Line[]>("zepto_srv_lines", { p_household: household })).map((l) => l.variant_id));
+    const [bought, always, inCart, inZepto] = await Promise.all([z.boughtBefore(), usuals(d, household), d.rpc<Line[]>("zepto_srv_lines", { p_household: household }), all ? null : z.cart()]);
+    const before = bought.ids;
+    // The evening fill also leaves alone what the person already put in the cart in Zepto's own app.
+    const have = new Set([...inCart.map((l) => l.variant_id), ...(inZepto ?? []).map((r) => r.variantId)]);
     const out: FillResult = { added: 0, total_paise: 0, not_found: [], names: [] };
-    const wanted = due.slice(0, 30);
+    // "Chicken" with no kind named is bought as the kind this home buys.
+    const wanted = due.slice(0, 30).map((w) => asUsualKind(w, always, bought.products));
     const found = await z.searchMany(wanted.map(zeptoQuery));
     const picks: { w: Wanted & { id: string }; p: Ranked }[] = [];
     wanted.forEach((w, i) => {
+      const row = due[i]!; // as the list has it
       // "Always buy this brand" wins when Zepto has it in stock; otherwise what the home bought before, then pack and price.
-      const usual = always[usualKey(w)];
+      const usual = always[usualKey(w)] ?? always[usualKey(row)];
       const p = pickProduct(w, found[i] ?? [], usual && (found[i] ?? []).some((x) => x.variantId === usual && x.inStock) ? new Set([usual]) : before);
       if (!p) out.not_found.push(w.name);
       else if (!have.has(p.variantId)) {
         have.add(p.variantId);
-        picks.push({ w, p });
+        picks.push({ w: row, p });
       }
     });
     // One change to the cart for all of them; the lines are written down only once Zepto has taken it.
@@ -332,15 +346,19 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
     case "search": {
       const line = (await lines()).find((l) => l.id === str(body.line));
       const q = str(body.q).trim().slice(0, 60);
-      const wanted: Wanted = line ? { item_id: line.item_id, name: line.wanted } : { item_id: null, name: q };
       if (!line && q.length < 2) throw new Sorry("Type what you're looking for.");
-      const always = (await usuals(d, household))[usualKey(wanted)] ?? null;
+      // A line for plain "Chicken" is looked up as the kind that is in the cart now. Words typed for a
+      // line ("chicken keema") are matched as typed, not against what the line was for.
+      const wanted: Wanted = line && !q ? asKindOf({ item_id: line.item_id, name: line.wanted }, line.product_name) : { item_id: null, name: q };
+      const kept = await usuals(d, household);
+      const always = kept[usualKey(wanted)] ?? (line ? kept[usualKey({ item_id: line.item_id, name: line.wanted })] : null) ?? null;
       const products = await withZepto(d, household, async (z) => {
-        const before = await z.boughtBefore();
-        if (always) before.add(always);
-        return rankProducts(wanted, await z.search(q || zeptoQuery(wanted)), before);
+        // Both questions go to Zepto together: one wait, not two.
+        const [before, found] = await Promise.all([z.boughtBefore(), z.search(q || zeptoQuery(wanted))]);
+        if (always) before.ids.add(always);
+        return rankProducts(wanted, found, before.ids);
       });
-      return { products, always };
+      return { products, always, kind: kindOf(wanted)?.key ?? null };
     }
 
     // The Groceries tab: Zepto's own shelf for a search or an aisle, in Zepto's order, adverts left
@@ -371,13 +389,58 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
         await z.setCart([...(old && old.variant_id !== p.variantId ? [change(old, 0)] : []), changeTo(p, quantity)]);
       });
       // "Always buy this brand": remembered for this thing, or forgotten, when the person says so.
-      const wantedName = str(body.wanted) || old?.wanted || p.name;
+      const asked = { item_id: old?.item_id ?? null, name: str(body.wanted) || old?.wanted || p.name };
+      const wantedName = asKindOf(asked, p.name).name;
       if (typeof body.always === "boolean") {
-        await d.rpc("zepto_srv_usual_put", { p_household: household, p_key: usualKey({ item_id: old?.item_id ?? null, name: wantedName }), p_variant: body.always ? p.variantId : null, p_name: p.name, p_by: member.name });
+        // Kept per kind (boneless and curry cut each have their own) and, when the list only said
+        // "Chicken", under the plain name too: next time plain "Chicken" means this one.
+        for (const key of new Set([usualKey({ ...asked, name: wantedName }), usualKey(asked)]))
+          await d.rpc("zepto_srv_usual_put", { p_household: household, p_key: key, p_variant: body.always ? p.variantId : null, p_name: p.name, p_by: member.name });
       }
       const usual = body.always === true || (body.always !== false && (p as { why?: string }).why === "Bought before");
       await d.rpc("zepto_srv_line_put", { p_household: household, p_line: old?.id ?? null, p_row: lineRow(p, { wanted: str(body.wanted) || undefined, quantity, usual, list_row: str(body.list_row) || old?.list_row || undefined, item_id: str(body.item_id) || old?.item_id || undefined }), p_added_by: old?.added_by === "Sorted" && old.variant_id === p.variantId ? "Sorted" : member.name });
       return {};
+    }
+
+    // "Add all": several things the person tapped at once, in one trip to Zepto. If Zepto refuses
+    // the lot, they go one by one, and `failed` names the ones that didn't go in.
+    case "put_many": {
+      const items = (Array.isArray(body.items) ? body.items : []) as { product: ZeptoProduct & { why?: string }; quantity: number; wanted?: string; list_row?: string; item_id?: string }[];
+      const good = (x: (typeof items)[number]) => x?.product?.variantId && x.product.storeProductId && x.product.name && Number.isFinite(x.product.pricePaise) && Number.isInteger(x.quantity) && x.quantity >= 1 && x.quantity <= 20;
+      if (!items.length || !items.every(good)) throw new Sorry("Pick something from Zepto's list.");
+      if (items.length > 40) throw new Sorry("That's more than 40 things at once. Add up to 40 at a time.");
+      const failed = await withZepto(d, household, async (z) => {
+        const out: { variant: string; error: string }[] = [];
+        const put = (xs: typeof items) => z.setCart(xs.map((x) => changeTo(x.product, x.quantity)));
+        try {
+          await put(items);
+          return out;
+        } catch (e) {
+          if (!saidNo(e) || items.length === 1) throw e;
+        }
+        let gone: string | null = null; // Zepto stopped answering part way: what went in is still saved below
+        for (const x of items) {
+          try {
+            if (!gone) await put([x]);
+          } catch (e) {
+            if (saidNo(e)) {
+              out.push({ variant: x.product.variantId, error: e.message });
+              continue;
+            }
+            d.log?.("zepto put_many", e instanceof Error ? e.message : e);
+            gone = "Zepto isn't answering right now. Try again in a minute.";
+          }
+          if (gone) out.push({ variant: x.product.variantId, error: gone });
+        }
+        if (out.length === items.length) throw new Sorry(out[0]!.error, "zepto");
+        return out;
+      });
+      const no = new Set(failed.map((f) => f.variant));
+      for (const { product: p, quantity, ...x } of items.filter((x) => !no.has(x.product.variantId))) {
+        const wanted = asKindOf({ item_id: x.item_id ?? null, name: x.wanted || p.name }, p.name).name;
+        await d.rpc("zepto_srv_line_put", { p_household: household, p_line: null, p_row: lineRow(p, { wanted, quantity, usual: p.why === "Bought before", list_row: x.list_row || undefined, item_id: x.item_id || undefined }), p_added_by: member.name });
+      }
+      return failed.length ? { failed } : {};
     }
 
     // Plus or minus on a cart line: the same product, a different number.
@@ -409,6 +472,8 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
     case "quote": {
       const cart = await lines();
       if (!cart.length) throw new Sorry("The cart is empty.");
+      // While an order is being placed its things may already have left Zepto's cart: putting them back would buy them twice.
+      if (await d.rpc<boolean>("zepto_srv_paying", { p_household: household })) throw new Sorry("Someone at home is paying right now.", "paying");
       const { bill, others } = await withZepto(d, household, async (z) => {
         // Look in the real Zepto cart first. Sorted's own things must be there in the same numbers
         // (put right if not), and anything else in it is named on the bill, never hidden in the total.
@@ -465,26 +530,48 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
 
     // A person tapped Pay. The only place an order is ever created.
     case "pay": {
-      const waiting = (await d.rpc<{ id: string; household_id: string }[]>("zepto_srv_orders_waiting", {})).find((o) => o.household_id === household);
-      if (waiting) return { order_id: waiting.id, already: true };
-      const cart = await lines();
-      if (!cart.length) throw new Sorry("The cart is empty.");
-      return withZepto(d, household, async (z, row) => {
-        if (!quoteGood(row.quote, asCart(cart), now(d))) throw new Sorry("The cart or the time has moved on since Zepto's bill. Look at the new bill, then pay.", "quote_old");
-        const bill = await z.bill();
-        if (bill.totalPaise !== row.quote!.total_paise) {
-          const quote = { cart_key: row.quote!.cart_key, total_paise: bill.totalPaise, at: now(d).toISOString(), bill: bill.lines, methods: bill.methods };
-          await d.rpc("zepto_srv_update", { p_household: household, p_quote: quote });
-          throw new Sorry("Zepto's price changed just now. Look at the new bill, then pay.", "quote_old");
-        }
-        const order = await z.placeOrder();
-        const status = readOrderStatus(order.status);
-        const id = await d.rpc<string>("zepto_srv_order_placed", {
-          p_household: household, p_member: member.id, p_zepto_order: order.id, p_status: status, p_zepto_status: order.status,
-          p_total_paise: order.totalPaise ?? bill.totalPaise, p_bill: bill.lines, p_pay_link: order.payLink,
+      // One phone at a time: whoever is first has the home's Pay for a few minutes, and everything
+      // below (the cart, the bill) is read after that, so two phones never make two orders.
+      const key = crypto.randomUUID();
+      const claim = await d.rpc<{ busy: boolean; order: string | null }>("zepto_srv_pay_claim", { p_household: household, p_key: key });
+      if (claim.order) return { order_id: claim.order, already: true };
+      if (claim.busy) throw new Sorry("Someone at home is paying right now.", "paying");
+      let asked = false; // from here Zepto may have the order even if its answer never came
+      try {
+        const cart = await lines();
+        if (!cart.length) throw new Sorry("The cart is empty.");
+        return await withZepto(d, household, async (z, row) => {
+          if (!quoteGood(row.quote, asCart(cart), now(d))) throw new Sorry("The cart or the time has moved on since Zepto's bill. Look at the new bill, then pay.", "quote_old");
+          const bill = await z.bill();
+          if (bill.totalPaise !== row.quote!.total_paise) {
+            const quote = { cart_key: row.quote!.cart_key, total_paise: bill.totalPaise, at: now(d).toISOString(), bill: bill.lines, methods: bill.methods };
+            await d.rpc("zepto_srv_update", { p_household: household, p_quote: quote });
+            throw new Sorry("Zepto's price changed just now. Look at the new bill, then pay.", "quote_old");
+          }
+          asked = true;
+          const order = await z.placeOrder().catch((e) => {
+            asked = unsure(e);
+            if (!asked) throw e;
+            d.log?.("zepto pay: no clear answer", e instanceof Error ? e.message : e);
+            throw new Sorry(PAY_UNSURE, "pay_unsure");
+          });
+          const status = readOrderStatus(order.status);
+          const save = () => d.rpc<string>("zepto_srv_order_placed", {
+            p_household: household, p_member: member.id, p_zepto_order: order.id, p_status: status, p_zepto_status: order.status,
+            p_total_paise: order.totalPaise ?? bill.totalPaise, p_bill: bill.lines, p_pay_link: order.payLink,
+          });
+          // The order exists now: writing it down is worth a second try, and saving twice is one order.
+          const id = await save().catch(save).catch((e) => {
+            d.log?.("zepto pay: placed but not saved", order.id, e instanceof Error ? e.message : e);
+            throw new Sorry(PAY_UNSURE, "pay_unsure");
+          });
+          asked = false;
+          return { order_id: id, pay_link: order.payLink, status };
         });
-        return { order_id: id, pay_link: order.payLink, status };
-      });
+      } finally {
+        // Not while we can't tell: then the claim runs out by itself.
+        if (!asked) await d.rpc("zepto_srv_pay_release", { p_household: household, p_key: key }).catch((e) => d.log?.("zepto pay: release", e));
+      }
     }
 
     // Has the payment gone through? The app asks every few seconds while the pay screen is open.
@@ -574,14 +661,17 @@ export async function zeptoSweep(d: ZeptoDeps): Promise<{ filled: number; topped
       d.log?.("zepto sweep failed", h.household_id, h.kind, e instanceof Error ? e.message : e);
     }
   }
-  await d.rpc("zepto_srv_expire_orders", {});
+  // Zepto is asked first, so an order paid at the last minute is never called unpaid.
+  const looked: string[] = [];
   for (const o of (await d.rpc<{ id: string; household_id: string; zepto_order_id: string }[]>("zepto_srv_orders_waiting", {})).slice(0, 10)) {
     try {
       await checkOrder(d, o);
+      looked.push(o.id);
       out.checked++;
     } catch (e) {
       d.log?.("zepto order check failed", o.id, e instanceof Error ? e.message : e);
     }
   }
+  await d.rpc("zepto_srv_expire_orders", { p_checked: looked });
   return out;
 }

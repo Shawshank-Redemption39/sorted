@@ -15,8 +15,8 @@ last-minute daily phone call between the family and the cook.
 4. **She cooks.** Shuru locks the meal; Ho gaya closes it.
 
 Picked after her visit? The family checks the ingredients themselves from a checklist in the app.
-She can say "kal chhutti" and the family is told. Sorted never messages her first, so no WhatsApp
-template is needed.
+The cook can say "kal chhutti" and the family is told. Sorted writes first in two cases only, once
+each: "have you reached?" 15 minutes after the usual time, and one reminder when a read-back got no answer.
 
 **The cook's side of the app.** The same app has two sides, chosen at sign-in. The cook sends
 "Login" to Sorted on WhatsApp and gets a link that works once, for 15 minutes, and opens the app
@@ -28,24 +28,22 @@ for, and only their menus and recipes: never the shopping list, the budget, the 
 what anyone dislikes. She can read the app in Hinglish, Hindi, Kannada, Telugu, Nepali, Bhojpuri
 or English, and have it read aloud. WhatsApp stays Hinglish.
 
-**The family's tabs.** *Today* answers "is food sorted?", asks how each dish was after a meal
-(Loved it, Fine, Not again) and reminds you on the 1st to pay the cook. *Week* shows every meal
-and "Looks good". *Table* is for suggestions with comments and "Add to plan", notes like "I'm out"
-or guests (which change how many she cooks for), and a thank-you. *Kitchen* has the list and what
-Sorted knows is at home, each line saying where it heard it. *Money* holds the cook's pay: her UPI
-QR with the amount and a note, "Copy UPI ID and open my UPI app", then "Mark as paid" by UPI or
-cash; she ticks "Mil gaya" in her Hisaab. Each home sees only its own line. Tap a dish to leave an
-ingredient out or add one, for one meal or always; she is told "pyaaz nahi". The cook only ever
-sees kind feedback, as counts: thank-yous and how many loved a dish.
+**The family's tabs.** *Meals* shows the next meal large, the days after it, and one strip above the
+tabs with the next thing to do (pick, approve, answer a change). Who's eating, guests, "I'm late",
+was it cooked and how it was are all there. *Groceries* starts with what the cook asked for and
+"What's finished at home?", then the list, what is at home, and Zepto's aisles and cart. *House* has
+the cook (days worked, days off, salary), what was spent and who paid, the food budget and the
+people. Your own page opens from your circle at the top. Each home sees only its own line. The cook
+only ever sees kind feedback, as counts: thank-yous and how many loved a dish.
 
-Left out of the pilot on purpose (see the build spec): amounts, cost, nutrition, catalogue review,
-push notifications, screenshots, ratings, kitchen stock.
+**What is at home fills itself.** Things bought, cooked, reported by the cook or marked finished are
+kept in a kitchen diary (`private.kitchen_events`), and Sorted works out from it what may be running low.
 
 ## Where things are
 
 | Folder | What it is |
 | --- | --- |
-| `apps/web/` | The web app (installable). `src/family/` is the family's side: setup, then five tabs (Today, Week, Table, Kitchen, Money), plus Pick, the dish screen, Check, the list and Settings. `src/cook/` is the cook's side: Aaj, Kal, Mere ghar, Hisaab |
+| `apps/web/` | The web app (installable). `src/family/` is the family's side: setup, then three tabs (Meals, Groceries, House), plus Pick, the dish screen, Check, the list, At home, Zepto and You. `src/cook/` is the cook's side: Aaj, Kal, Mere ghar, Hisaab |
 | `packages/engines/` | The rules, as plain functions: `days` (cooking days, deadlines), `meals` (meal states), `conversation` (everything the bot says, and the steps her app taps share with it), `words` (the cook app's words in seven languages), `voice` (reading her notes), `mapping` (house codes, which home) |
 | `packages/connectors/` | WhatsApp Cloud API, Sarvam speech-to-text, the optional AI note reader |
 | `supabase/migrations/` | The database tables, privacy rules and functions |

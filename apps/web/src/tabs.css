@@ -1,0 +1,57 @@
+/* The three tabs: Meals, Groceries and House (wireframe approved 25 Dec). Same cream, rust and
+   type as the rest of the app; what is here is the layout the tabs share. Rust is only for things
+   you can tap, grey is for information, and an arrow shows only where there is something to open. */
+
+.page.tab { gap: 0; padding-top: calc(6px + env(safe-area-inset-top)); }
+.tab-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 62px; }
+.tab-head h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-head .avatar { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--peach); color: var(--teal-dark); font-weight: 700; font-size: 16px; text-decoration: none; }
+.tab h2 { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+.tab-sec { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; margin-top: 20px; }
+.tab-link { display: inline-flex; align-items: center; gap: 4px; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; font-size: 15px; color: var(--teal-dark); text-decoration: none; cursor: pointer; }
+/* The one tinted block on each tab. It reaches a little past the text on both sides. */
+.tray { position: relative; margin: 6px -8px 0; border-radius: 22px; background: var(--peach); overflow: hidden; }
+.tray-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border: 0; border-radius: 13px; background: var(--card); color: var(--teal-dark); font: inherit; font-size: 15px; font-weight: 700; white-space: nowrap; text-decoration: none; cursor: pointer; }
+.tray-btn.go { background: var(--teal); color: #fff; }
+.row-link { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 8px 0; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; color: var(--ink); text-align: left; text-decoration: none; cursor: pointer; }
+.row-link:last-child { border-bottom: 0; }
+.row-link b { font-size: 16px; font-weight: 600; }
+.row-link .sub { font-size: 13px; font-weight: 500; color: var(--muted); }
+.row-link > svg { flex: none; color: var(--teal); }
+.num { font-variant-numeric: tabular-nums; }
+
+/* The dock: the tabs, and above them a dark strip with the one thing to do next. */
+.dock { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); max-width: 456px; margin: 0 auto; z-index: 10; border-radius: 24px; overflow: hidden; background: var(--ink); box-shadow: 0 10px 28px -10px rgba(58, 31, 20, 0.5); }
+.dock .nav.three { position: static; max-width: none; margin: 0; padding: 5px; gap: 0; border-radius: 22px; box-shadow: none; background: var(--teal); }
+.dock .nav.three a { position: relative; height: 52px; gap: 2px; border-radius: 18px; font-size: 12px; font-weight: 600; color: #fff; }
+.dock .nav.three a svg { width: 20px; height: 20px; }
+.dock .nav.three a.active { background: var(--card); color: var(--teal-dark); }
+.dock .nav .badge { position: absolute; top: 4px; left: calc(50% + 7px); right: auto; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--haldi); color: var(--ink); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; box-shadow: none; }
+.strip { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 60px; padding: 7px 8px 7px 18px; color: #fff; }
+.strip.go { background: var(--go); }
+.strip.no { background: #a8321a; }
+.strip-text { flex: 1; min-width: 0; display: flex; flex-direction: column; border: 0; padding: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; }
+.strip-text b { font-size: 16px; font-weight: 700; line-height: 1.25; }
+.strip-text small { font-size: 13px; font-weight: 500; line-height: 1.25; color: #e8d3c4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.strip.go small, .strip.no small { color: #fff; }
+.strip-kicker { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #f5cf8a; }
+.strip-kicker button { position: relative; border: 0; padding: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.strip-kicker button::after { content: ""; position: absolute; inset: -14px -10px; }
+.strip-pill { flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border: 0; border-radius: 13px; background: var(--card); color: var(--teal-dark); font: inherit; font-size: 15px; font-weight: 700; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.strip-pill.quiet { background: none; color: #fff; padding: 0 10px; text-decoration: underline; text-underline-offset: 3px; }
+.strip-pill:disabled { opacity: 0.5; }
+.strip-two { flex: none; display: flex; gap: 6px; }
+
+/* Pages end above the dock, and a line of news sits just over it. */
+body:has(.dock)::after { height: calc(84px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--bg) 45%); }
+body:has(.dock.with-strip)::after { height: calc(150px + env(safe-area-inset-bottom)); }
+.page:has(.dock) { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+.page:has(.dock.with-strip) { padding-bottom: calc(172px + env(safe-area-inset-bottom)); }
+body:has(.dock.with-strip) .toast { bottom: calc(152px + env(safe-area-inset-bottom)); }
+
+/* A plain on/off switch. */
+.switch { flex: none; width: 50px; height: 44px; padding: 7px 0; border: 0; background: none; cursor: pointer; }
+.switch i { display: block; width: 50px; height: 30px; padding: 3px; border-radius: 15px; background: #d5bfae; }
+.switch i::before { content: ""; display: block; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.switch.on i { background: var(--teal); }
+.switch.on i::before { transform: translateX(20px); }

@@ -3,7 +3,7 @@
 // matter most: nothing is ordered without a tap on Pay, Sorted touches only its own cart lines,
 // the sign-in is locked and unreadable by any app, and no home reads another home's rows.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type pg from "pg";
+import pg from "pg";
 import { anon, as, freshDatabase, newPhone, refused, rpcAdapter, service } from "./helpers.ts";
 import { FakeZepto } from "./fake-zepto.ts";
 import { fillCart, finishSignIn, handleZepto, PASTE_REDIRECT, zeptoSweep, type Member, type ZeptoDeps } from "../../supabase/functions/_shared/zepto.ts";
@@ -118,6 +118,7 @@ describe("the cart", () => {
 
   it("the worker runs the fill once a day, after 7 pm India time, only for homes with something short", async () => {
     await db.query("update public.zepto_cart_lines set removed_at = now() where household_id = $1", [sharma]);
+    for (const v of ["v-onion-1kg", "v-paneer-mm"]) zepto.cart.delete(v);
     const due = async () => (await as(db, service, "select * from public.zepto_srv_homes_due()")).filter((h: any) => h.kind === "fill").map((h: any) => h.household_id);
     // Whatever the time is now, the rule is "from 7 pm India time": before then no home is due.
     if (ist(new Date()).time < "19:00") expect(await due()).toEqual([]);
@@ -159,6 +160,36 @@ describe("the cart", () => {
     await db.query("delete from public.shopping_items where household_id = $1 and item_id = 'curd'", [sharma]);
   });
 
+  it("what was added by hand, or is in an order waiting for payment, is not bought a second time", async () => {
+    const kinds = async () => (await as(db, service, "select * from public.zepto_srv_homes_due()")).filter((h: any) => h.household_id === sharma).map((h: any) => h.kind);
+    const due = async () => (await as(db, service, "select public.zepto_srv_list_due($1, false) as r", [sharma]))[0].r.map((x: any) => x.name);
+    // Finished puts curd on the list; someone adds curd from there, so the cart line doesn't know the row.
+    await as(db, priya, "select public.kitchen_say($1, 'curd', null, 'out')", [sharma]);
+    expect(await due()).toContain("Curd");
+    expect(await kinds()).toEqual(["topup"]);
+    const curd = (await tap({ action: "search", q: "curd" })).products[0];
+    expect(await tap({ action: "put", product: curd, quantity: 1, wanted: "Curd", item_id: "curd" })).toEqual({ ok: true });
+    expect(await due()).not.toContain("Curd");
+    expect(await kinds()).toEqual([]);
+    // The same while that cart waits for payment, and not once the order is over.
+    const order = (await db.query("insert into public.zepto_orders (household_id, zepto_order_id, total_paise) values ($1, 'o-curd', 4200) returning id", [sharma])).rows[0].id;
+    const status = (st: string) => db.query("update public.zepto_orders set status = $2 where id = $1", [order, st]);
+    await db.query("update public.zepto_cart_lines set order_id = $2 where household_id = $1 and variant_id = 'v-curd' and removed_at is null", [sharma, order]);
+    expect(await due()).not.toContain("Curd");
+    expect(await kinds()).toEqual([]);
+    await status("failed");
+    expect(await due()).toContain("Curd");
+    expect(await kinds()).toEqual(["topup"]);
+    await db.query("delete from public.zepto_cart_lines where order_id = $1", [order]);
+    await db.query("delete from public.zepto_orders where id = $1", [order]);
+    // The person put curd in the cart in Zepto's own app: the evening top-up leaves their number alone.
+    zepto.cart.set("v-curd", 3);
+    await zeptoSweep(deps);
+    expect(zepto.cart.get("v-curd")).toBe(3);
+    zepto.cart.delete("v-curd");
+    await db.query("delete from public.shopping_items where household_id = $1 and item_id = 'curd'", [sharma]);
+  });
+
   it("anyone at home can build the cart for the whole list", async () => {
     const r = await tap({ action: "build" });
     expect(r).toMatchObject({ ok: true, added: 1, not_found: ["Dragon fruit"] }); // tomato: the 500 g is out of stock, so the 1 kg
@@ -187,9 +218,10 @@ describe("the cart", () => {
     expect(await tap({ action: "put", line: paneer.id, product: amul, quantity: 2, always: true })).toEqual({ ok: true });
     expect((await tap({ action: "search", line: paneer.id })).always).toBe("v-paneer-amul");
     expect((await facts()).lines.find((l: any) => l.wanted === "Paneer").usual).toBe(true);
-    expect(Object.values((await facts()).usuals)).toEqual(["v-paneer-amul"]);
+    // Kept for paneer, and for the kind of paneer it is.
+    expect((await facts()).usuals).toEqual({ paneer: "v-paneer-amul", "paneer:regular": "v-paneer-amul" });
     // Another home cannot read it, and no member can write it directly.
-    expect((await as(db, priya, "select variant_id from public.zepto_usuals")).map((r: any) => r.variant_id)).toEqual(["v-paneer-amul"]);
+    expect((await as(db, priya, "select distinct variant_id from public.zepto_usuals")).map((r: any) => r.variant_id)).toEqual(["v-paneer-amul"]);
     expect(await as(db, anil, "select * from public.zepto_usuals")).toEqual([]);
     expect(await refused(db, anon, "select * from public.zepto_usuals")).toMatch(/permission denied/);
     expect(await refused(db, priya, "update public.zepto_usuals set variant_id = 'x'")).toMatch(/permission denied/);
@@ -200,6 +232,32 @@ describe("the cart", () => {
     const again = (await facts()).lines.find((l: any) => l.wanted === "Paneer");
     expect(again).toMatchObject({ variant_id: "v-paneer-amul", usual: true });
     expect(await tap({ action: "put", line: again.id, product: amul, quantity: 2 })).toEqual({ ok: true }); // two packs, as before
+  });
+
+  it("plain 'Chicken' is the kind this home buys: once boneless is its usual, the cart gets boneless, not curry cut", async () => {
+    await as(db, priya, `select public.add_to_list($1, '[{"item_id":"chicken"}]')`, [sharma]);
+    const row = (await as(db, priya, "select id from public.shopping_items where household_id = $1 and item_id = 'chicken'", [sharma]))[0].id;
+    const line = async () => (await facts()).lines.find((l: any) => l.item_id === "chicken");
+    await tap({ action: "build", rows: [row] });
+    expect((await line()).variant_id).toBe("v-chicken-curry"); // nothing known yet: the usual cut
+    // On the swap screen: opened on the kind in the cart, and typed words find another kind.
+    expect((await tap({ action: "search", line: (await line()).id })).kind).toBe("curry_cut");
+    const typed = await tap({ action: "search", line: (await line()).id, q: "chicken boneless" });
+    const boneless = typed.products.find((p: any) => p.variantId === "v-chicken-boneless");
+    expect(boneless.fits).toBe(true);
+    expect(await tap({ action: "put", line: (await line()).id, product: boneless, quantity: 1, always: true })).toEqual({ ok: true });
+    expect(await line()).toMatchObject({ variant_id: "v-chicken-boneless", list_row: row });
+    expect((await facts()).lines.filter((l: any) => l.item_id === "chicken")).toHaveLength(1); // replaced, not added beside
+    await tap({ action: "remove", line: (await line()).id });
+    await tap({ action: "build", rows: [row] });
+    expect((await line()).variant_id).toBe("v-chicken-boneless");
+    // Turned off again: back to the usual cut.
+    await tap({ action: "put", line: (await line()).id, product: boneless, quantity: 1, always: false });
+    await tap({ action: "remove", line: (await line()).id });
+    await tap({ action: "build", rows: [row] });
+    expect((await line()).variant_id).toBe("v-chicken-curry");
+    await tap({ action: "remove", line: (await line()).id });
+    await db.query("delete from public.shopping_items where id = $1", [row]);
   });
 
   it("the Groceries shelf: an aisle or a search in Zepto's order without adverts, buy-again with nothing typed, and looking changes nothing", async () => {
@@ -243,6 +301,40 @@ describe("the cart", () => {
     expect(zepto.cart.has("v-ketchup")).toBe(false);
     expect((await facts()).lines.map((l: any) => l.wanted).sort()).toEqual(["Onion", "Paneer", "Tomato"]);
     expect(zepto.cart.get("v-own-chips")).toBe(2);
+  });
+
+  it("adds several things in one go, or none when one of them isn't a real product", async () => {
+    const [ketchup, potato] = await Promise.all(["ketchup", "potato"].map(async (q) => (await tap({ action: "search", q })).products[0]));
+    const items = [{ product: ketchup, quantity: 1, wanted: "Ketchup" }, { product: potato, quantity: 2, wanted: "Potato" }];
+    expect(await tap({ action: "put_many", items: [...items, { product: { name: "Nothing" }, quantity: 1 }] })).toMatchObject({ ok: false });
+    expect(zepto.cart.has("v-ketchup")).toBe(false);
+    expect(await tap({ action: "put_many", items })).toEqual({ ok: true });
+    const added = (await facts()).lines.filter((l: any) => ["Ketchup", "Potato"].includes(l.wanted));
+    expect(added.map((l: any) => [l.wanted, l.quantity, l.added_by]).sort()).toEqual([["Ketchup", 1, "Priya"], ["Potato", 2, "Priya"]]);
+    expect(zepto.orders).toEqual([]);
+    for (const l of added) await tap({ action: "remove", line: l.id });
+    expect(zepto.cart.get("v-own-chips")).toBe(2);
+  });
+
+  it("one thing Zepto refuses doesn't hold up the rest, and is named", async () => {
+    const [ketchup, potato, milk] = await Promise.all(["ketchup", "potato", "milk"].map(async (q) => (await tap({ action: "search", q })).products.find((p: any) => ["v-ketchup", "v-potato-1kg", "v-milk"].includes(p.variantId))));
+    const items = [ketchup, potato, milk].map((product) => ({ product, quantity: 1 }));
+    const has = async () => (await facts()).lines.map((l: any) => l.variant_id).filter((v: string) => ["v-ketchup", "v-potato-1kg", "v-milk"].includes(v)).sort();
+    zepto.refuse.add("v-potato-1kg");
+    expect(await tap({ action: "put_many", items })).toEqual({ ok: true, failed: [{ variant: "v-potato-1kg", error: "Out of stock" }] });
+    expect(await has()).toEqual(["v-ketchup", "v-milk"]);
+    expect([zepto.cart.get("v-ketchup"), zepto.cart.get("v-milk"), zepto.cart.has("v-potato-1kg")]).toEqual([1, 1, false]);
+    for (const v of await has()) await tap({ action: "remove", variant: v });
+    // All refused, or Zepto down: nothing went in, and it says so.
+    for (const v of ["v-ketchup", "v-milk"]) zepto.refuse.add(v);
+    expect(await tap({ action: "put_many", items })).toMatchObject({ ok: false, error: "Out of stock" });
+    zepto.refuse.clear();
+    zepto.broken = "update_cart";
+    expect(await tap({ action: "put_many", items })).toMatchObject({ ok: false });
+    zepto.broken = null;
+    // Too many is refused, not cut short.
+    expect(await tap({ action: "put_many", items: Array.from({ length: 41 }, () => items[0]) })).toMatchObject({ ok: false, error: expect.stringContaining("40") });
+    expect(await has()).toEqual([]);
   });
 
   it("a pack chosen for a list item links to that item, so paying it off clears it from the list", async () => {
@@ -447,6 +539,111 @@ describe("paying", () => {
   });
 });
 
+describe("two phones, and answers that never come", () => {
+  const orders = () => zepto.orders.length;
+  const waiting = async () => (await db.query("select id from public.zepto_orders where household_id = $1 and status = 'awaiting_payment'", [sharma])).rows.map((r) => r.id);
+  const open = async () => (await facts()).lines.map((l: any) => l.wanted).sort();
+
+  it("two phones holding Pay together make one order", async () => {
+    // Each phone's tap runs on its own connection, as it does live.
+    const other = new pg.Client({ host: "localhost", port: Number(process.env.SORTED_PG_PORT ?? 54329), user: "postgres", database: "sorted_zepto" });
+    await other.connect();
+    try {
+      for (let i = 0; i < 5; i++) {
+        await tap({ action: "quote" });
+        const before = orders();
+        const both = (await Promise.all([tap({ action: "pay" }), handleZepto({ ...deps, rpc: rpcAdapter(other) }, sharma, priyaM, { action: "pay" })])) as any[];
+        expect(orders()).toBe(before + 1);
+        const [id] = await waiting();
+        const first = both.find((r) => r.pay_link);
+        const second = both.find((r) => r !== first);
+        expect(first).toMatchObject({ ok: true, order_id: id });
+        expect(second.ok ? second : { ...second, order_id: id, already: true }).toMatchObject({ order_id: id, already: true });
+        if (!second.ok) expect(second).toEqual({ ok: false, code: "paying", error: "Someone at home is paying right now." });
+        // Dropped: Pay is free again at once.
+        expect(await tap({ action: "drop", order: id })).toMatchObject({ status: "failed" });
+      }
+    } finally {
+      await other.end();
+    }
+  });
+
+  it("a refusal frees Pay at once; no clear answer keeps it for a few minutes", async () => {
+    await tap({ action: "quote" });
+    zepto.deliveryFee += 100;
+    expect(await tap({ action: "pay" })).toMatchObject({ ok: false, code: "quote_old" });
+    expect(await tap({ action: "pay" })).toMatchObject({ ok: true, status: "awaiting_payment" }); // the new bill, straight away
+    await tap({ action: "drop", order: (await waiting())[0] });
+    // Zepto takes the order but its answer is lost: a second tap must not make another.
+    await tap({ action: "quote" });
+    const before = orders();
+    zepto.silent = true;
+    expect(await tap({ action: "pay" })).toMatchObject({ ok: false, code: "pay_unsure" });
+    zepto.silent = false;
+    expect(orders()).toBe(before + 1);
+    expect(await tap({ action: "pay" })).toMatchObject({ ok: false, code: "paying" });
+    expect(orders()).toBe(before + 1);
+    // Nor may a new bill put the ordered things back in Zepto's cart meanwhile.
+    expect(await tap({ action: "quote" })).toMatchObject({ ok: false, code: "paying" });
+    await db.query("update private.zepto_connections set paying_at = now() - interval '4 minutes' where household_id = $1", [sharma]);
+    await tap({ action: "quote" });
+    expect(await tap({ action: "pay" })).toMatchObject({ ok: true, status: "awaiting_payment" });
+    await tap({ action: "drop", order: (await waiting())[0] });
+    expect(await refused(db, priya, "select public.zepto_srv_pay_claim($1, gen_random_uuid())", [sharma])).toMatch(/permission denied/);
+  });
+
+  it("an order Zepto took but Sorted couldn't write down is never called 'not ordered'", async () => {
+    await tap({ action: "quote" });
+    const before = orders();
+    const rpc: ZeptoDeps["rpc"] = (fn, args) => (fn === "zepto_srv_order_placed" ? Promise.reject(new Error("database away")) : deps.rpc(fn, args));
+    expect(await handleZepto({ ...deps, rpc }, sharma, priyaM, { action: "pay" })).toMatchObject({ ok: false, code: "pay_unsure" });
+    expect(orders()).toBe(before + 1);
+    expect(await tap({ action: "pay" })).toMatchObject({ ok: false, code: "paying" });
+    await db.query("update private.zepto_connections set paying_key = null, paying_at = null where household_id = $1", [sharma]);
+  });
+
+  it("taken off the list and put back, a thing already in the cart isn't bought again", async () => {
+    const [ketchup] = (await tap({ action: "search", q: "ketchup" })).products;
+    const row = async () => (await db.query("select id from public.shopping_items where household_id = $1 and name = 'Ketchup' and removed_at is null and bought_at is null", [sharma])).rows[0].id;
+    const due = async () => (await as(db, service, "select public.zepto_srv_list_due($1, true) as r", [sharma]))[0].r.map((x: any) => x.name);
+    const add = () => as(db, priya, "select public.add_to_list($1, $2::jsonb)", [sharma, JSON.stringify([{ item_id: null, name: "Ketchup" }])]);
+    for (const l of (await facts()).lines.filter((l: any) => l.variant_id === "v-ketchup")) await tap({ action: "remove", line: l.id });
+    await add();
+    expect(await due()).toContain("Ketchup");
+    await tap({ action: "put", product: ketchup, quantity: 1, wanted: "Ketchup", list_row: await row() });
+    await as(db, priya, "select public.remove_from_list($1)", [await row()]);
+    await add();
+    expect(await due()).not.toContain("Ketchup");
+    await as(db, priya, "select public.remove_from_list($1)", [await row()]);
+  });
+
+  it("an unpaid order runs out only after Zepto was asked, so a late payment still counts", async () => {
+    const age = (id: string, t: string) => db.query("update public.zepto_orders set created_at = now() - $2::interval where id = $1", [id, t]);
+    const cart = await open();
+    await tap({ action: "quote" });
+    let id = (await tap({ action: "pay" })).order_id;
+    await age(id, "31 minutes");
+    // Zepto can't be asked: it waits, up to two hours.
+    zepto.broken = "check_payment_status";
+    await zeptoSweep(deps);
+    expect(await waiting()).toEqual([id]);
+    await age(id, "121 minutes");
+    await zeptoSweep(deps);
+    expect(await waiting()).toEqual([]);
+    expect(await open()).toEqual(expect.arrayContaining(cart));
+    zepto.broken = null;
+    // Paid at the last minute: it is paid, not dropped.
+    await tap({ action: "quote" });
+    id = (await tap({ action: "pay" })).order_id;
+    await age(id, "31 minutes");
+    zepto.orders[0].status = "SUCCESS";
+    await zeptoSweep(deps);
+    expect((await db.query("select status from public.zepto_orders where id = $1", [id])).rows[0].status).toBe("paid");
+    // Something in the cart again for the tests after this one.
+    await tap({ action: "put", product: (await tap({ action: "search", q: "ketchup" })).products[0], quantity: 1 });
+  });
+});
+
 describe("the sign-in over time", () => {
   it("renews itself quietly", async () => {
     const before = (await db.query("select sealed from private.zepto_connections where household_id = $1", [sharma])).rows[0].sealed;
@@ -461,6 +658,7 @@ describe("the sign-in over time", () => {
     expect(await tap({ action: "addresses" })).toMatchObject({ ok: false, code: "needs_signin" });
     expect((await facts()).needs_signin).toBe(true);
     expect((await events()).filter((e: any) => e.title === "Zepto needs you to sign in again")).toHaveLength(1);
+    expect((await events()).at(-1).body).toContain("Open Groceries");
     expect((await as(db, service, "select * from public.zepto_srv_homes_due()")).map((h: any) => h.household_id)).not.toContain(sharma);
     // Signing in again brings it back, with the same address.
     const start = await tap({ action: "start" });
