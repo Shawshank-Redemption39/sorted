@@ -13,13 +13,14 @@ import QRCode from "qrcode";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ErrorNote, Sheet, Stepper, useToast } from "../components/ui";
 import { rpc, useCatalog, useFacts, useRefreshFacts, useRefreshKitchen } from "../lib/data";
-import { billLines, cartTotalPaise, dayLabel, deliveryFee, ist, kindOf, kindOfProduct, kindsFor, nameWithKind, paiseText, parsePack, QUOTE_MINUTES, rankProducts, usualKey, zeptoQuery, type HomeFacts, type Ranked, type ZeptoFacts, type ZeptoLine, type ZeptoOrderFacts, type ZeptoQuoteFacts } from "../lib/engines";
+import { billLines, cartTotalPaise, dayLabel, deliveryFee, ist, isItemTotal, kindOf, kindOfProduct, kindsFor, nameWithKind, paidThisWeek, paiseText, parsePack, QUOTE_MINUTES, rankProducts, usualKey, zeptoQuery, type HomeFacts, type Ranked, type ZeptoFacts, type ZeptoLine, type ZeptoOrderFacts, type ZeptoQuoteFacts } from "../lib/engines";
 import { goBack, useBackCloses } from "../lib/back";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
 import { lineProduct, useCartEdits, type EditProduct } from "../lib/cartEdits";
 import { asQuery, fetchAhead, forgetShelves, heldProducts, shelfQuery, useRefreshZepto, useZepto, zeptoTap } from "../lib/zepto";
 import { FamilyNav } from "./common";
+import { useFoodBudget } from "../lib/food";
 import { DeliveryHelp, type Extra } from "./DeliveryHelp";
 import { ProductCard, type CardProduct } from "./ProductCard";
 import "./zepto.css";
@@ -1231,6 +1232,7 @@ function Pay({ f, z, quote, onBack, onOwed }: { f: HomeFacts; z: ZeptoFacts; quo
   const cart = useCartEdits(f.household.id, z.lines);
   const [adding, setAdding] = useState<{ variants: string[]; lines: ZeptoLine[] } | null>(null);
   const [added, setAdded] = useState<Extra[]>([]);
+  const [refused, setRefused] = useState<ReadonlySet<string>>(new Set());
   const [tried, setTried] = useState<"added" | "out" | null>(null); // enough was added for free delivery, or taken out again
   const change = async (xs: Extra[], n: number) => {
     setNotPaid(null);
@@ -1246,6 +1248,7 @@ function Pay({ f, z, quote, onBack, onOwed }: { f: HomeFacts; z: ZeptoFacts; quo
   const addExtra = async (xs: Extra[], covers: boolean) => {
     const { all, inCart } = await change(xs, 1);
     setAdded((was) => [...was, ...inCart]);
+    setRefused((was) => new Set([...was, ...xs.filter((x) => !inCart.includes(x)).map((x) => x.p.variantId)]));
     if (all && covers) setTried("added");
   };
   const takeOut = async () => {
@@ -1259,8 +1262,13 @@ function Pay({ f, z, quote, onBack, onOwed }: { f: HomeFacts; z: ZeptoFacts; quo
   const others = q.others ?? [];
   const othersPaise = others.reduce((s, o) => s + (o.pricePaise ?? 0) * o.quantity, 0);
   const inZepto = items + othersPaise;
-  const fees = billLines(q, inZepto).filter((b) => !/item|sub.?total/i.test(b.label));
+  const fees = billLines(q, inZepto).filter((b) => !isItemTotal(b.label));
   const extra = q.total_paise - items - fees.reduce((s, b) => s + b.paise, 0) - othersPaise;
+  // The week's food budget, when the home set one: what is left counts what was paid to Zepto this week.
+  const budget = useFoodBudget(f.household.id);
+  const limit = budget.data;
+  const budgetLeft = limit ? limit * 100 - paidThisWeek(z.orders, new Date()) : null;
+  const leftText = (paise: number) => (paise >= 0 ? paiseText(paise) : `${paiseText(-paise)} over`);
   const until = clockIst(new Date(Date.parse(q.at) + QUOTE_MINUTES * 60_000));
   return (
     <>
@@ -1285,7 +1293,7 @@ function Pay({ f, z, quote, onBack, onOwed }: { f: HomeFacts; z: ZeptoFacts; quo
           </div>
         ))}
         {!tried ? (
-          left > 0 && !unsure && <DeliveryHelp f={f} z={{ ...z, lines }} quote={q} items={inZepto} busy={adding !== null || busy !== null} adding={adding?.variants ?? []} more={added.length > 0} onAdd={addExtra} />
+          left > 0 && !unsure && !budget.isPending && <DeliveryHelp f={f} z={{ ...z, lines }} quote={q} items={inZepto} busy={adding !== null || busy !== null} adding={adding?.variants ?? []} room={budgetLeft == null ? Infinity : budgetLeft - q.total_paise} refused={refused} more={added.length > 0} onAdd={addExtra} />
         ) : (
           // The guess was wrong: said plainly, with a way back.
           tried === "added" && Boolean(deliveryFee(q, inZepto)) && (
@@ -1297,6 +1305,7 @@ function Pay({ f, z, quote, onBack, onOwed }: { f: HomeFacts; z: ZeptoFacts; quo
             </div>
           )
         )}
+        <ErrorNote error={cart.error} />
         {others.length > 0 && (
           <div className="zp-others">
             <span className="zp-lbl">Also in your Zepto cart, not from this order</span>
@@ -1333,6 +1342,21 @@ function Pay({ f, z, quote, onBack, onOwed }: { f: HomeFacts; z: ZeptoFacts; quo
           <span className="l">To pay</span>
           <span className="n">{paiseText(q.total_paise)}</span>
         </div>
+        {budgetLeft != null && (
+          <div role="group" aria-label="Food budget" style={{ display: "grid", gap: 4 }}>
+            <div className="zp-line">
+              <span>Food budget left this week</span>
+              <b>{leftText(budgetLeft)}</b>
+            </div>
+            <div className="zp-line">
+              <span>After this order</span>
+              <b>{leftText(budgetLeft - q.total_paise)}</b>
+            </div>
+            <span className="zp-sub" style={{ fontSize: 12.5 }}>
+              {paiseText(limit! * 100)} a week, counting what you paid Zepto
+            </span>
+          </div>
+        )}
         <span className="zp-sub" style={{ fontSize: 12.5 }}>
           {left > 0 ? `Price held until ${until}` : "This price is more than 10 minutes old"} · arrives in minutes once you pay
         </span>
@@ -1353,7 +1377,7 @@ function Pay({ f, z, quote, onBack, onOwed }: { f: HomeFacts; z: ZeptoFacts; quo
           Through Sorted, Zepto takes UPI only. For card, Zepto Cash or cash on delivery, order from the Zepto app.
         </div>
       </div>
-      <ErrorNote error={error ?? cart.error} />
+      <ErrorNote error={error} />
       {/* Pay floats over the page: no scrolling down to reach it. */}
       <div className="zp-float">
         {unsure ? (

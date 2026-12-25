@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Chip, ErrorNote, RowLink } from "../components/ui";
-import { addDays, ist, weekStart, type HomeFacts } from "../lib/engines";
+import { addDays, ist, paidThisWeek, weekStart, type HomeFacts } from "../lib/engines";
 import { rupees, useFood, useFoodBudget, useMealsBetween, weekSpend } from "../lib/food";
 import { useSession } from "../lib/session";
 import { amountTyped, wholeRupees } from "../lib/spend";
@@ -35,7 +35,7 @@ const BUDGETS = [1500, 2000, 3000];
 
 export function FoodWeekSheet({ f, onClose }: { f: HomeFacts; onClose: () => void }) {
   const { isAdmin } = useSession();
-  const { start, end, week, limit } = useFoodWeek(f);
+  const { week, limit } = useFoodWeek(f);
   const z = useZepto(f.household.id).data;
   const qc = useQueryClient();
   const { run, error, busy } = useRun();
@@ -43,8 +43,7 @@ export function FoodWeekSheet({ f, onClose }: { f: HomeFacts; onClose: () => voi
   if (!week || limit === undefined) return <span className="muted">Adding it up</span>;
   const { done, planned, cooked, stillPlanned } = week;
 
-  const paidOn = (o: { paid_at: string | null; created_at: string }) => ist(new Date(o.paid_at ?? o.created_at)).date;
-  const zepto = (z?.orders ?? []).filter((o) => o.status === "paid" && paidOn(o) >= start && paidOn(o) <= end);
+  const zepto = paidThisWeek(z?.orders ?? [], new Date());
 
   // The dish with the most "Loved it" this week.
   const loved = new Map<string, number>();
@@ -62,7 +61,7 @@ export function FoodWeekSheet({ f, onClose }: { f: HomeFacts; onClose: () => voi
   const facts: [string, string][] = [
     ["Meals cooked", String(cooked)],
     ["Still planned", stillPlanned ? `${stillPlanned}, about ${rupees(planned.rupees)}` : "0"],
-    ...(zepto.length ? [["Paid to Zepto", rupees(zepto.reduce((n, o) => n + o.total_paise, 0) / 100)] as [string, string]] : []),
+    ...(zepto ? [["Paid to Zepto", rupees(zepto / 100)] as [string, string]] : []),
     ...(favourite ? [["Most loved", favourite] as [string, string]] : []),
   ];
   return (
