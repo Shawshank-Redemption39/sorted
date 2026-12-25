@@ -1,3 +1,4 @@
 export * from "./zepto.ts";
 export * from "./kinds.ts";
 export * from "./typed.ts";
+export * from "./delivery.ts";

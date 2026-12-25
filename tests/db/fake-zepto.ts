@@ -61,6 +61,7 @@ export class FakeZepto {
   allowed = [/^http:\/\/localhost(\/callback)?$/, /^https:\/\/sorted\.example\//];
   calls: string[] = [];
   deliveryFee = 3000;
+  freeFrom = Infinity; // delivery is free once the things in the cart come to this much (paise)
   tokenLife = 3600;
   refuse = new Set<string>(); // products Zepto won't take: the whole change is refused
   broken: string | null = null; // a tool that answers with an outage (HTTP 503)
@@ -83,7 +84,8 @@ export class FakeZepto {
   private total() {
     let items = 0;
     for (const [id, q] of this.cart) items += (SHELF.find((p) => p.id === id)?.price ?? 2000) * q;
-    return { items, total: items + this.deliveryFee };
+    const fee = items >= this.freeFrom ? 0 : this.deliveryFee;
+    return { items, fee, total: items + fee };
   }
 
   private product(p: FakeProduct) {
@@ -127,7 +129,7 @@ export class FakeZepto {
         if (a.userAddressId !== this.selected || a.riderTip !== 0 || a.useZeptoCash !== false) throw new Error("Bad input");
         const t = this.total();
         if (a.confirmOrder !== true)
-          return [`Order preview (not placed yet)`, `Item Total: ${rs(t.items)}`, this.deliveryFee ? `Delivery Fee: ${rs(this.deliveryFee)}` : `Delivery Fee: FREE (was ₹35)`, `**Amount To Pay: ${rs(t.total)}**`].join("\n");
+          return [`Order preview (not placed yet)`, `Item Total: ${rs(t.items)}`, t.fee ? `Delivery Fee: ${rs(t.fee)}` : `Delivery Fee: FREE (was ₹35)`, `**Amount To Pay: ${rs(t.total)}**`].join("\n");
         const o = { id: randomUUID(), status: "PENDING", total: t.total };
         this.orders.unshift(o);
         this.cart.clear();
