@@ -1064,3 +1064,39 @@ describe("a whole note, understood by Sorted's own engine", () => {
     expect((q.question as { things: unknown[] }).things).toMatchObject([{ status: "low" }]);
   });
 });
+
+describe("what she says she will make, against the plan", () => {
+  // Today lunch aloo gobi, dinner rajma; tomorrow lunch matar paneer.
+  const now = at(16, "10:00");
+  const check = () => {
+    const f = sharma(week());
+    return { f, open: say("Sharma", f, now).question as OpenQuestion };
+  };
+
+  it("shows the plan when the dish is another one, and her words still go to the family after her Haan", () => {
+    const { f, open } = check();
+    const d = say("aaj bhindi masala banaungi, aloo nahi hai", f, now, open);
+    expect(d.replies[0]!.body).toMatch(/^\*Sharma ghar\*: plan yeh hai:\n\*AAJ LUNCH\*: Aloo gobi/i);
+    expect(d.replies[0]!.body).toContain("bhindi masala banaungi");
+    expect(d.actions).toEqual([]);
+    expect(d.question).toMatchObject({ type: "confirm_missing", missing: [{ item_id: "potato", status: "out" }] });
+    expect(haan(d, f, now).actions.some((a) => a.type === "event" && a.kind === "cook_note")).toBe(true);
+  });
+
+  it("takes the planned dish as an okay: nothing for the family, and the check still waits", () => {
+    const { f, open } = check();
+    const d = say("aaj rajma banaungi", f, now, open);
+    expect(d.actions).toEqual([]);
+    expect(d.question).toBe("keep");
+    expect(d.replies[0]!.body).not.toContain("plan yeh hai");
+  });
+
+  it("asks the read-back again after explaining, when she didn't understand", () => {
+    const { f, open } = check();
+    const first = say("aloo nahi hai", f, now, open);
+    const d = say("samajh nahi aaya", f, now, first.question as OpenQuestion);
+    expect(d.question).toBe("keep");
+    expect(d.replies.at(-1)!.buttons).toEqual(["Haan ji", "Nahi"]);
+    expect(d.replies.at(-1)!.body).toContain("aloo nahi");
+  });
+});

@@ -107,6 +107,22 @@ sharma atta khatam => atta out
 गैस खत्म हो गई है। => tell
 वो हरी वाली चीज़ नहीं है। => ? green
 समझ नहीं आया। => explain
+only buy paneer => paneer out
+want aloo => potato out
+please buy milk and bread => milk out, bread out
+i don't want paneer => paneer plenty
+milk is not come => milk out
+where is the atta => question
+where is paneer? not in the fridge => paneer out
+delivery has not come yet => tell
+don't know, understand => explain
+i didn't understand => explain
+i understand => yes
+sorry not understand, but pyaz i want => explain, onion out
+today i will make rajma => makes
+kal dosa banaungi => makes
+today i will not make rajma => tell
+chicken is less, bring more => chicken low
 `.trim().split("\n").map((l) => l.split(" => ") as [string, string]);
 
 describe("a cook's note, part by part", () => {

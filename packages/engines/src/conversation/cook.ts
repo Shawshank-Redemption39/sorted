@@ -23,7 +23,7 @@ import { whichHome, type CookHome } from "../mapping/whichHome.ts";
 import { dishWithIngredients } from "../meals/amounts.ts";
 import type { Reading } from "../voice/ruleReader.ts";
 import { COULD_BE, hear, leaveDates, type Heard, type UnclearThing } from "./heard.ts";
-import { soundsNearest } from "../voice/understand.ts";
+import { soundsNearest, soundsSame } from "../voice/understand.ts";
 import { pronouns } from "../words/pronouns.ts";
 import { dishesToConfirm, isEverydaySide } from "../meals/home.ts";
 import { waWords, type WaWords } from "../words/cookWhatsApp.ts";
@@ -876,8 +876,43 @@ function consentStep(input: CookInput, agreed: HomeFacts[], pending: HomeFacts[]
   return null;
 }
 
-/** Everything else, for the homes she has said Haan for. */
+/**
+ * "Today I will make dosa", when the plan says rajma: the plan goes in front of the reply, and
+ * her words still go to the family. What she will make being the plan needs no answer. "I don't understand"
+ * said along with other things gets the plan too.
+ */
 function decideForHomes(input: CookInput, repeated = false): CookDecision {
+  const parts = input.reading.parts;
+  const makes = parts.filter((p) => p.k === "makes");
+  const lost = parts.length > 1 && parts.some((p) => p.k === "explain");
+  if (!makes.length && !lost) return decideNote(input, repeated);
+  const id = (input.open?.type === "say_again" ? input.open.household_id : questionHome(input.open)) ?? input.last_home?.household_id;
+  const f = input.homes.find((h) => h.household.id === id) ?? (input.homes.length === 1 ? input.homes[0]! : null);
+  if (!f) return decideNote(input, repeated);
+  const today = ist(input.now).date;
+  const planned = (add: number) => mealsOfDay(f, addDays(today, add)).filter((m) => m.dishes.length && !m.no_cooking);
+  const asPlanned = (p: (typeof makes)[number]) =>
+    (p.day === null ? [0, 1] : [p.day]).some((add) => {
+      const names = planned(add).flatMap((m) => m.dishes.flatMap((d) => [d.name, ...d.ingredients.flatMap((i) => [i.name, ...i.names])])).flatMap((n) => n.split(/[\s()-]+/)).filter(Boolean);
+      return p.dish.every((w) => names.some((n) => soundsSame(n, w)));
+    });
+  const other = makes.filter((p) => !asPlanned(p));
+  const kept = parts.filter((p) => !makes.includes(p as (typeof makes)[number]) || other.includes(p as (typeof makes)[number]));
+  if (!kept.length) kept.push({ k: "yes" });
+  // Only said she will make what is planned: an okay, which never answers a waiting question.
+  const okay = kept.length === 1 && makes.length > 0 && !other.length && kept[0]!.k === "yes";
+  const d = decideNote({ ...input, ...(okay ? { text: "thank you" } : {}), reading: { ...input.reading, parts: kept } }, repeated);
+  const w = W(f);
+  const lines = [0, 1].flatMap((add) => planned(add).filter((m) => !m.cooked_at).map((m) => `*${dishTitle(f, m, input.now).toUpperCase()}*: ${listHindi(m.dishes.map((x) => x.name), w.and)}`));
+  const [head, ...rest] = d.replies;
+  if (!(other.length || lost) || !lines.length || !head || head.household_id !== f.household.id) return d;
+  const tag = `${homeTag(f)}: `;
+  const said = head.body.startsWith(tag) ? head.body.slice(tag.length) : head.body;
+  return { ...d, replies: [{ ...head, body: `${tag}${w.planIs}\n${lines.join("\n")}\n\n${capital(said)}` }, ...rest] };
+}
+
+/** Everything else, for the homes she has said Haan for. */
+function decideNote(input: CookInput, repeated = false): CookDecision {
   if (input.open?.type === "say_again" && !repeated) {
     const back = input.open.back;
     const d = decideForHomes({ ...input, open: back }, true);
@@ -950,7 +985,9 @@ function decideForHomes(input: CookInput, repeated = false): CookDecision {
     const q = { date: next, meal_ids: ids(next), today: ids(today).length ? { date: today, meal_ids: ids(today) } : null };
     if (q.meal_ids.length || q.today) {
       const p = explainCheck(home, q, now, false);
-      return out(p.replies, p.actions, "keep", home.household.id);
+      // A read-back was waiting: it is asked again under the dishes.
+      const again = open?.type === "confirm_missing" ? askAgain(open, byId, now) : null;
+      return out([...p.replies, ...(again ? [{ household_id: home.household.id, body: `${homeTag(home)}: ${again.line}`, buttons: again.buttons }] : [])], p.actions, "keep", home.household.id);
     }
   }
   if (intent.kind === "made_other" || intent.kind === "swap") {
@@ -1571,7 +1608,9 @@ function takeNote(f: HomeFacts, h: Heard, base: NoteBase, listing: boolean, now:
   const step = h.cooked ? doneCooking(f, now, h.cooked.meal ?? mealsInHand(f, now)) : h.started ? startCooking(f, now, mealsInHand(f, now)) : null;
   const first = (d: CookDecision | null): CookDecision | null => (!step ? d : { replies: [...step.replies, ...(d?.replies ?? [])], actions: [...step.actions, ...(d?.actions ?? [])], question: d?.question ?? "keep", household_id: f.household.id });
   const today = ist(now).date;
-  const note = [base.also?.note, ...h.tell].filter(Boolean).join(", ");
+  // Said twice, told once.
+  const had = base.also?.note ?? "";
+  const note = [had, ...h.tell.filter((t) => !clean(had).includes(clean(t)))].filter(Boolean).join(", ");
   const leave = h.leave ? leaveDates(h.leave, today) : base.also?.leave;
   const also: AlsoSaid | undefined = note || leave ? { ...(note ? { note } : {}), ...(leave ? { leave } : {}) } : undefined;
   const q: NoteBase = { ...base, also };

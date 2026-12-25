@@ -133,6 +133,8 @@ export interface WaWords {
   voiceEmpty: string;
   /** A voice note whose words made no sense. */
   sayAgain: string;
+  /** Before the plan, when what the cook said they'd make is something else. */
+  planIs: string;
   /** What was clear in a note with an unclear thing in it. */
   noted(things: string): string;
   whichThing(words: string, choose: boolean): string;
@@ -255,6 +257,7 @@ const hinglish: WaWords = {
   takeYourTime: "koi baat nahi ji, aaram se dekh kar bata dijiye.",
   noPictures: "yahan sirf likha hua ya voice note samajh aata hai. Likh kar ya bol kar bata dijiye.",
   voiceEmpty: "voice note mein awaaz saaf nahi aayi. Phir se bol dijiye, ya likh dijiye.",
+  planIs: "plan yeh hai:",
   sayAgain: "awaaz saaf samajh nahi aayi. Ek baar phir bol dijiye, ya likh dijiye.",
   noted: (things) => `${things} likh liya.`,
   whichThing: (words, choose) => `*${words}* matlab kya, ji? ${choose ? "Neeche se chuniye." : "Naam likh ya bol dijiye."}`,
@@ -380,6 +383,7 @@ const en: WaWords = {
   takeYourTime: "no problem, please check and tell me.",
   noPictures: "I can only read text and voice notes here. Please type it or say it.",
   voiceEmpty: "I couldn't hear the voice note clearly. Please say it again, or type it.",
+  planIs: "this is the plan:",
   sayAgain: "I couldn't make that out. Please say it once more, or type it.",
   noted: (things) => `Noted ${things}.`,
   whichThing: (words, choose) => `What is *${words}*? ${choose ? "Please choose below." : "Please type or say its name."}`,

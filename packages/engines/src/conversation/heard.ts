@@ -75,6 +75,7 @@ export function hear(parts: Part[]): Heard {
         h.coming = true;
         h.tell.push(p.words);
         break;
+      case "makes":
       case "question":
         sure = true;
         h.tell.push(p.words);
