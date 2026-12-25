@@ -16,7 +16,9 @@ import { normalizeName, type NamedItem } from "../catalog/names.ts";
 
 export type ItemStatus = "out" | "low" | "some" | "have" | "plenty" | "bought" | "spoiled" | "used_extra" | "bare";
 /** Which day a leave is about: days from today, a weekday (0 = Sunday), or a date of the month. */
-export type DayRef = { add: number } | { weekday: number } | { date: number };
+/** One day, or every day of "Monday se Wednesday tak". */
+export type OneDay = { add: number } | { weekday: number } | { date: number };
+export type DayRef = OneDay | { from: OneDay; to: OneDay };
 /** What an unnamed thing could be: "hari wali cheez", "masala", "dal", or an unknown name (null). */
 export type ThingHint = "green" | "white" | "red" | "yellow" | "black" | "round" | "leaf" | "powder" | "masala" | "chilli" | "dal" | "kaddu" | "nenua" | "veg" | "all" | null;
 
@@ -117,10 +119,10 @@ type Tag =
 
 // Spelled the ordinary way; the folding takes care of the rest. Words in several scripts need no second entry.
 const WORDS: Partial<Record<Tag, string>> = {
-  NEG: "nahi nahin nhi nhin nai nei ni nehi not no dont don't isnt isn't didnt didn't doesnt doesn't hasnt hasn't havent haven't wasnt wasn't without naikhe naikhey naike chaina chhaina nako nahiye",
+  NEG: "mat illa ille nahi nahin nhi nhin nai nei ni nehi not no dont don't isnt isn't didnt didn't doesnt doesn't hasnt hasn't havent haven't wasnt wasn't without naikhe naikhey naike chaina chhaina nako nahiye",
   BE: "hai h he hain hay hae is are there der have having has had rakha rakhi rakhe pada padi pade ahe aahe aahet ba baa achha achhi achhe",
   WAS: "tha thi thhe was were",
-  OUT: "khatam khatm khtm khtam khattam katam khatum finish finished finis over khali empty missing sampla sampli sample samplay sesh shesh sakiyo sakyo oraa oraail oraagail orail khallas gone out",
+  OUT: "khatam khatm khtm khtam khattam katam khatum finish finished finis over khali empty missing sampala sampali sampale sanpala sanpali sanpale sampla sampli sample samplay sesh shesh sakiyo sakyo oraa oraail oraagail orail khallas gone out",
   LOW: "kam thoda thodi thode thora thori thore less low little few small chhota chota zara jara",
   NEED: "chahiye chaiye chahie chahiya chaahiye chiye mangwa mangva mangwao mangwana mangwani mangwado mangwalo mangwaa mangava mangao manga mangana mangaana laane need needed want wants wanted buy purchase bring order lana laana lani lao laao laiye lete leke",
   GOT: "aaya aayi aaye ayi aya aye laya layi laye laaya laayi laaye came come bought kharida kharidi mangaya mangayi",
@@ -161,7 +163,7 @@ const WORDS: Partial<Record<Tag, string>> = {
   INSTEAD: "jagah badle instead",
   PUT: "dalna dalni daalna daalni dalu daalu dalun dalo daalo daal dalta",
   LEAVE: "chhutti chutti chhuti chuti chhutiya chuttiya leave holiday off",
-  COME: "aaungi aaunga aungi aunga aaugi aauga aaoongi aaoonga aaoongee aaungee ayegi ayega aayegi aayega aayenge aana aane aau aaun aati aate coming",
+  COME: "yenar yenaar aaungi aaunga aungi aunga aaugi aauga aaoongi aaoonga aaoongee aaungee ayegi ayega aayegi aayega aayenge aana aane aau aaun aati aate coming",
   CANT: "sakti sakta sakte paungi paunga paayegi payega paaungi paaunga paoongi paoonga payenge paoge can't cant won't wont",
   GO: "nikal nikli ja jaa jaana jana jaungi jaunga gaon gaav village chali chala",
   TIME: "subah shaam sham dopahar raat morning evening late jaldi baje time ghanta ghante der",
@@ -190,7 +192,7 @@ const RAW: Record<string, Tag> = { kaam: "KAAM", काम: "KAAM", "👍": "YES
 
 const NUMBER: Record<string, number> = { ek: 1, one: 1, do: 2, two: 2, teen: 3, three: 3, char: 4, chaar: 4, four: 4, paanch: 5, panch: 5, five: 5, chhe: 6, che: 6, saat: 7, aath: 8, nau: 9, das: 10, dus: 10, bees: 20, pandrah: 15 };
 const WEEKDAYS: Record<string, number> = { ravivaar: 0, ravivar: 0, itvaar: 0, itwar: 0, sunday: 0, somvaar: 1, somwar: 1, monday: 1, mangalvaar: 2, mangalwar: 2, mangal: 2, tuesday: 2, budhvaar: 3, budhwar: 3, budh: 3, wednesday: 3, guruvaar: 4, guruwar: 4, veervaar: 4, brihaspativaar: 4, thursday: 4, shukravaar: 5, shukrawar: 5, shukra: 5, friday: 5, shanivaar: 6, shaniwar: 6, shanichar: 6, saturday: 6 };
-const DAYS: Record<string, number> = { aaj: 0, today: 0, kal: 1, tomorrow: 1, parso: 2, parson: 2, parsoon: 2, narso: 3 };
+const DAYS: Record<string, number> = { aaj: 0, today: 0, kal: 1, tomorrow: 1, udya: 1, udyaa: 1, parso: 2, parson: 2, parsoon: 2, narso: 3 };
 const MEALS: Record<string, "breakfast" | "lunch" | "dinner"> = { nashta: "breakfast", naashta: "breakfast", breakfast: "breakfast", lunch: "lunch", dinner: "dinner" };
 const COLOUR: Record<string, ThingHint> = { hari: "green", hara: "green", hare: "green", green: "green", safed: "white", safaid: "white", white: "white", lal: "red", laal: "red", red: "red", peela: "yellow", peeli: "yellow", yellow: "yellow", kala: "black", kali: "black", kaali: "black", black: "black", gol: "round", round: "round", patta: "leaf", patti: "leaf", patte: "leaf", powder: "powder" };
 const GROUPS: Record<string, ThingHint> = { sabzi: "veg", sabji: "veg", subzi: "veg", subji: "veg", sabziyan: "veg", vegetable: "veg", vegetables: "veg", masala: "masala", masale: "masala", mirch: "chilli", mirchi: "chilli", mirchee: "chilli", chilli: "chilli", chili: "chilli", dal: "dal", kaddu: "kaddu", nenua: "nenua", rashan: "all", ration: "all", grocery: "all" };
@@ -439,6 +441,8 @@ function clauses(all: Tok[]): Tok[][] {
     const ahead = all.slice(i + 1, i + 6);
     if ((t.tag === "DAY" || t.tag === "WEEKDAY") && cur.some((x) => x.tag === "NEG") && cur.some((x) => x.tag === "COME" || x.tag === "CANT") && ahead.some((x) => ["COME", "CANT", "GO"].includes(x.tag) || x.raw === "aa" || x.raw === "आ")) cut();
     if (t.tag === "KHANA" && cur.length > 2 && (next?.tag === "BANA" || next?.tag === "DONE") && cur.some((x) => /^(gaya|gayi|gaye|tha|thi|hai|hoon)$/.test(romanWord(x.raw)))) cut();
+    // "Paneer nahi hai | kya karu didi".
+    if (t.tag === "KYA" && said && cur.some((x) => x.tag === "ITEM") && /^kar(u|oo)n?$/.test(romanWord(next?.raw ?? ""))) cut();
     if (t.tag === "HOW" && said && cur.some((x) => x.tag === "ITEM") && next && WHAT_NOW.test(romanWord(next.raw))) cut();
     if (/^(main|mein|mai|main)$/.test(romanWord(t.raw)) && cur.some((x) => x.tag === "BANA") && ahead.some((x) => x.tag === "GO")) cut();
     if (isThing(t) && cur.some((x) => x.tag === "BANA") && cur.some((x) => x.tag === "SAB" || x.tag === "KHANA") && !cur.some(isThing) && !cur.some((x) => x.tag === "NEG")) cut();
@@ -533,6 +537,21 @@ const isGone = (s: ItemStatus): s is "out" | "low" | "spoiled" | "some" => s ===
 function daysOf(c: Tok[]): { days: DayRef[]; span: number | null } {
   const days: DayRef[] = [];
   let span: number | null = null;
+  // "Monday se Wednesday tak", "25 se 28 tak": every day between.
+  const till = c.findIndex((t) => /^(tak|तक)$/.test(t.raw));
+  const from = c.findIndex((t) => /^(se|से)$/.test(t.raw));
+  if (from > 0 && till > from + 1) {
+    const day = (part: Tok[]): OneDay | null => {
+      for (const t of [...part].reverse()) {
+        if (t.tag === "DAY") return { add: t.n! };
+        if (t.tag === "WEEKDAY") return { weekday: t.n! };
+        if ((t.tag === "NUM" || t.tag === "DATE") && t.n && t.n <= 31) return { date: t.n };
+      }
+      return null;
+    };
+    const [a, b] = [day(c.slice(0, from)), day(c.slice(from + 1, till))];
+    if (a && b) return { days: [{ from: a, to: b }], span: null };
+  }
   c.forEach((t, i) => {
     if (t.tag === "DAY") days.push({ add: t.n! });
     else if (t.tag === "WEEKDAY") days.push({ weekday: t.n! });
@@ -542,6 +561,20 @@ function daysOf(c: Tok[]): { days: DayRef[]; span: number | null } {
     } else if (t.tag === "DAYS" && c[i - 1]?.tag === "NUM") span = c[i - 1]!.n!;
   });
   return { days, span };
+}
+
+const spokenIn = (text: string) => text.toLowerCase().split(/[\s.,!?।]+/).filter(Boolean).map(romanWord).join(" ");
+/** "Pahunch gayi", "ghar par hoon", "reached": the cook is at the home. Not "aaj ghar par hoon", which may be their own. */
+export function saysHere(text: string): boolean {
+  const t = spokenIn(text);
+  if (/(^| )(nahi|naheen|nahin|nhi|not|abhi tak|aaj|apne|rah[aei]+|rh[ai])( |$)/.test(t)) return false;
+  return /(^| )(ghar|home) (par|pe|p|mein|me|men|main) ?(hi )?(hoon|hun|hu|hain|hai|h)( |$)|(^| )(aa|pahu?n?ch|pohu?n?ch|pahonch) ?(gay[aei]+|gya|gyi|gai|chuk[aei]+)( |$)|(^| )(reached|i am here|im here|at home)( |$)/.test(t);
+}
+/** "Aa rahi hoon", "raaste mein hoon", "not reached yet", "abhi nahi": coming, not there yet. */
+export function saysComing(text: string): boolean {
+  const t = spokenIn(text);
+  if (/(^| )(chhutti|chutti|leave|late|kal|parso)( |$)|nahi aa rah/.test(t)) return false;
+  return /(^| )(ra+st[aei]+|on the way|coming|aa rah[aei]+|aa rh[ai]|pahu?n?ch rah[aei]+|nikal[aei]*|not reached|abhi (nahi|naheen|nahin|nhi)|(nahi|naheen|nahin|nhi) (pahu?n?ch[aei]*|abhi)|(pahu?n?ch[aei]*|aayi|aaya) (nahi|nahin|nhi)|minute|min)( |$)/.test(t) && !/(^| )not coming/.test(t);
 }
 
 const WHAT_NOW = /^bana+(u|oo)n?$/;
@@ -609,7 +642,9 @@ function read(c: Tok[], before: Part[], ready: boolean): Part[] {
   const away = has(c, "NEG") || c.some((t) => /^(can't|cant|won't|wont)$/.test(t.raw));
   const comes = has(c, "COME", "CANT") || (c.some((t, i) => t.raw === "aa" && (c[i + 1]?.tag === "FILL" || c[i + 1]?.tag === "CANT")) && !items.length) || (has(c, "ILL", "DAY") && c.some((t) => /^(payega|paayega|paega|पाएगा)$/.test(t.raw)));
   if (!items.length && !has(c, "GROUP") && (!has(c, "THING") || has(c, "ILL")) && (has(c, "LEAVE") ? true : comes && away)) {
-    if (has(c, "LEAVE") && (has(c, "NEG") || c.some((t) => t.raw.startsWith("cancel")))) return tell();
+    // "Nahi, aaj chhutti hai": the "nahi" answers a question, it doesn't cancel the day off.
+    const answers = /^(nahi|nahin|nhi|naheen|no)$/.test(romanWord(c[0]!.raw)) && has(c, "DAY") && c.filter((t) => t.tag === "NEG").length === 1 && c[1]?.tag !== "LEAVE";
+    if (has(c, "LEAVE") && ((has(c, "NEG") && !answers) || c.some((t) => t.raw.startsWith("cancel")))) return tell();
     if (has(c, "YOUR") || has(c, "TIME")) return tell();
     return [{ k: "leave", days, span, words }];
   }
@@ -649,6 +684,8 @@ function read(c: Tok[], before: Part[], ready: boolean): Part[] {
 
   // Stock.
   const status = statusOf(c);
+  // "Namak mat dalna": not a thing to buy, and not a thing that ran out. "Mat lana" is: don't buy it.
+  if (items.length && c.some((t) => /^(mat|मत)$/.test(t.raw)) && !has(c, "NEED")) return tell();
   // "Chhole wala nahi hai": the one for chhole, not chhole itself.
   if (items.length === 1 && isGone(status) && c[c.indexOf(items[0]!) + 1]?.tag === "WALA") return [{ k: "thing", hint: c.find((t) => t.tag === "GROUP")?.hint ?? null, status: status === "low" ? "low" : "out", words: `${items[0]!.raw} ${c[c.indexOf(items[0]!) + 1]!.raw}${has(c, "GROUP") ? ` ${c.find((t) => t.tag === "GROUP")!.raw}` : ""}` }];
   if (items.length) {
@@ -705,6 +742,8 @@ function read(c: Tok[], before: Part[], ready: boolean): Part[] {
   if (has(c, "TIME") || (has(c, "KAAM") && !has(c, "YES"))) return tell();
   if (c.some((t) => t.raw === "know") && !has(c, "NEG")) return [{ k: "yes" }];
   if (has(c, "WAIT") || (has(c, "SEE") && has(c, "NEG"))) return [{ k: "wait" }];
+  // "Haan pahunch gayi", "haan ghar par hoon": about arriving, not a yes to what was asked.
+  if (has(c, "YES") && !has(c, "NEG") && saysHere(words)) return [{ k: "chat" }];
   if (has(c, "YES") && !has(c, "NEG")) return [{ k: "yes" }];
   if (only("BE", "FILL") && has(c, "BE") && c.length <= 2) return [{ k: "yes" }];
   if (has(c, "NEG")) return only("NEG", "FILL", "BE", "WAS", "WOH", "BHI", "TO", "YES", "DAY") ? [{ k: "no" }] : tell(false);

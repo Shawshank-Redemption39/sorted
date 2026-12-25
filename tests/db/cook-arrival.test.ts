@@ -2,7 +2,7 @@
 // wrote in the last 24 hours, and stays quiet otherwise. The quiet cases about food and days off are also
 // tested one by one in packages/engines/src/conversation/cook.test.ts.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type pg from "pg";
+import pg from "pg";
 import { anon, as, freshDatabase, newPhone, refused, rpcAdapter, service } from "./helpers.ts";
 import { processQueue, saveWebhook, sweep, type BotDeps } from "../../supabase/functions/_shared/bot.ts";
 import { addDays, atIst, ist } from "../../packages/engines/src/days/days.ts";
@@ -100,11 +100,46 @@ describe("have you reached the home?", () => {
     await db.query("update public.links set days_off = '{}' where household_id = $1", [home]);
   });
 
-  it("is not sent while a message from the cook is still being read", async () => {
+  it("is not sent while a message from the cook is waiting or being read", async () => {
+    for (const status of ["queued", "processing"]) {
+      await lastWrote(20);
+      await db.query("insert into public.messages (phone, direction, type, body, status, created_at) values ($1, 'in', 'text', 'Sharma', $2, $3)", [COOK, status, clock]);
+      expect(await sent(() => sweep(deps)), status).toEqual([]);
+      await db.query("delete from public.messages where body = 'Sharma' and direction = 'in'");
+    }
+  });
+
+  it("when asking fails, the rest of the sweep still runs", async () => {
     await lastWrote(20);
-    await db.query("insert into public.messages (phone, direction, type, body, status, created_at) values ($1, 'in', 'text', 'Sharma', 'processing', $2)", [COOK, clock]);
+    const broken: BotDeps = { ...deps, rpc: ((fn: string, args: Record<string, unknown>) => (fn === "bot_arrivals_to_ask" ? Promise.reject(new Error("down")) : deps.rpc(fn, args))) as BotDeps["rpc"] };
+    await expect(sweep(broken)).resolves.toBe(0);
+  });
+
+  it("two workers in the same moment never take the same message", async () => {
+    const two = [0, 1].map(() => new pg.Client({ host: "localhost", port: Number(process.env.SORTED_PG_PORT ?? 54329), user: "postgres", database: "sorted_arrival" }));
+    await Promise.all(two.map((c) => c.connect()));
+    try {
+      for (const [direction, fn] of [["in", "bot_take_incoming"], ["out", "bot_take_outgoing"]] as const) {
+        for (let i = 0; i < 25; i++) {
+          await db.query("insert into public.messages (phone, direction, type, body, status) values ('+919800000099', $1, 'text', 'x', 'queued')", [direction]);
+          const got = await Promise.all(two.map((c) => c.query(`select * from public.${fn}(5)`)));
+          expect(got.reduce((n, r) => n + r.rowCount!, 0), `${fn} ${i}`).toBe(1);
+          await db.query("delete from public.messages where phone = '+919800000099'");
+        }
+      }
+    } finally {
+      await Promise.all(two.map((c) => c.end()));
+    }
+  });
+
+  it("STOP: the bot answers, and never writes first again", async () => {
+    await lastWrote(20);
+    expect(await sent(() => sweep(deps))).toHaveLength(1);
+    expect((await says("mujhe message mat bhejo"))[0]).toContain("pehle message nahi aayega");
+    await lastWrote(20);
     expect(await sent(() => sweep(deps))).toEqual([]);
-    await db.query("delete from public.messages where status = 'processing' and body = 'Sharma'");
+    expect((await as(db, service, "select public.bot_claim_ask($1, 'y') as c", [home]))[0].c).toBe(false);
+    await db.query("update public.cooks set no_asking_at = null");
   });
 
   it("Aaj nahi marks the day off and tells the family", async () => {
@@ -121,6 +156,7 @@ describe("have you reached the home?", () => {
       expect(await refused(db, who, "select * from private.bot_asks")).toMatch(/permission denied/);
       expect(await refused(db, who, "select public.bot_claim_ask($1, 'x')", [home])).toMatch(/permission denied/);
       expect(await refused(db, who, "select * from public.bot_arrivals_to_ask()")).toMatch(/permission denied/);
+      expect(await refused(db, who, "select public.bot_no_asking(gen_random_uuid())")).toMatch(/permission denied/);
     }
     expect((await as(db, service, "select public.bot_claim_ask($1, 'x') as c", [home]))[0].c).toBe(true);
     expect((await as(db, service, "select public.bot_claim_ask($1, 'x') as c", [home]))[0].c).toBe(false);

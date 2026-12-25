@@ -2,7 +2,7 @@
 // conversation can act on. Nothing here knows the question that is open; cook.ts decides that.
 
 import { addDays } from "../days/days.ts";
-import type { DayRef, ItemStatus, Part, ThingHint } from "../voice/understand.ts";
+import type { DayRef, OneDay, ItemStatus, Part, ThingHint } from "../voice/understand.ts";
 import type { IsoDate, Meal } from "../../../shared/src/index.ts";
 
 export interface UnclearThing {
@@ -104,13 +104,19 @@ export function hear(parts: Part[]): Heard {
 export function leaveDates(leave: { days: DayRef[]; span: number | null }, today: IsoDate): IsoDate[] {
   const weekday = (d: IsoDate) => new Date(`${d}T00:00:00Z`).getUTCDay();
   const out = new Set<IsoDate>();
+  /** The first such day, from `start` on. */
+  const find = (r: OneDay, start: IsoDate): IsoDate | null => {
+    if ("add" in r) return addDays(today, r.add);
+    if ("weekday" in r) return addDays(start, (r.weekday - weekday(start) + 7) % 7);
+    for (let i = 0; i < 62; i++) if (Number(addDays(start, i).slice(8)) === r.date) return addDays(start, i);
+    return null;
+  };
   for (const r of leave.days) {
-    if ("add" in r) out.add(addDays(today, r.add));
-    else if ("weekday" in r) out.add(addDays(today, (r.weekday - weekday(today) + 7) % 7));
-    else for (let i = 0; i < 62; i++) {
-      const d = addDays(today, i);
-      if (Number(d.slice(8)) === r.date) { out.add(d); break; }
-    }
+    const a = find("from" in r ? r.from : r, today);
+    if (!a) continue;
+    out.add(a);
+    const b = "from" in r ? find(r.to, a) : null;
+    for (let i = 1; b && i < 31 && addDays(a, i) <= b; i++) out.add(addDays(a, i));
   }
   if (leave.span) {
     const from = [...out].sort()[0] ?? addDays(today, 1);
