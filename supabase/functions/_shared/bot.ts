@@ -2,7 +2,7 @@
 // Runtime-neutral (Deno in Supabase, Node in tests): everything outside comes in through BotDeps.
 // Every database write goes through a bot_* function, so this file never writes a table directly.
 
-import { CONSENT_VERSION, LOGIN_LINK_SLOT, decideCook, spokenName, sweepHome, type CookAction, type CookDecision, type OpenQuestion, type Out } from "../../../packages/engines/src/conversation/index.ts";
+import { CONSENT_VERSION, LOGIN_LINK_SLOT, decideCook, spokenName, sweepHome, arrivalAsk, type CookAction, type CookDecision, type OpenQuestion, type Out } from "../../../packages/engines/src/conversation/index.ts";
 import { readNote } from "../../../packages/engines/src/voice/index.ts";
 import { parseWebhook, type WhatsAppList } from "../../../packages/connectors/src/whatsapp/cloudApi.ts";
 import type { HomeFacts } from "../../../packages/shared/src/index.ts";
@@ -236,6 +236,25 @@ export async function carryOut(deps: Pick<BotDeps, "rpc" | "appUrl">, cookId: st
 
 // ---------- 3. Every minute: picks made while she is here, and menu changes ----------
 
+/** "Have you reached the home?", once a visit, to cooks who haven't written by 15 minutes after their time. */
+async function askArrivals(deps: BotDeps, now: Date): Promise<number> {
+  let sent = 0;
+  for (const r of await deps.rpc<{ household_id: string; phone: string }[]>("bot_arrivals_to_ask", { p_now: now.toISOString() })) {
+    try {
+      const who = await deps.rpc<CookRow>("bot_cook", { p_phone: r.phone });
+      const [f] = who.cook ? await loadHomes(deps, [r.household_id]) : [];
+      const a = f ? arrivalAsk(f, who.open_question, now, who.last_home) : null;
+      if (!a || !(await deps.rpc<boolean>("bot_claim_ask", { p_household: r.household_id, p_key: a.key }))) continue;
+      await deps.rpc("bot_set_open_question", { p_cook: who.cook!.id, p_question: a.question });
+      await queueReplies(deps, r.phone, [a.reply]);
+      sent++;
+    } catch (e) {
+      deps.log?.("arrival ask failed", r.household_id, e);
+    }
+  }
+  return sent;
+}
+
 export async function sweep(deps: BotDeps): Promise<number> {
   const now = deps.now?.() ?? new Date();
   const rows = await deps.rpc<{ household_id: string; phone: string }[]>("bot_homes_to_sweep", {});
@@ -247,6 +266,9 @@ export async function sweep(deps: BotDeps): Promise<number> {
       const [f] = await loadHomes(deps, [r.household_id]);
       if (!f) continue;
       const s = sweepHome(f, who.open_question, now, who.last_home);
+      const remind = s.once && (await deps.rpc<boolean>("bot_claim_ask", { p_household: r.household_id, p_key: s.once.key })) ? [s.once.reply] : [];
+      if (remind.length) await queueReplies(deps, r.phone, remind);
+      sent += remind.length;
       if (!s.replies.length && !s.actions.length) continue;
       await carryOut(deps, who.cook.id, s.actions);
       if (s.question !== "keep") await deps.rpc("bot_set_open_question", { p_cook: who.cook.id, p_question: s.question });
@@ -256,6 +278,7 @@ export async function sweep(deps: BotDeps): Promise<number> {
       deps.log?.("sweep failed", r.household_id, e);
     }
   }
+  sent += await askArrivals(deps, now);
   if (sent) await flushOutgoing(deps);
   return sent;
 }

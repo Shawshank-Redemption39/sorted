@@ -1,6 +1,6 @@
 // The daily conversation with Rekha, as stories: the Sharma home from the build spec.
 import { describe, expect, it } from "vitest";
-import { LOGIN_LINK_SLOT, decideCook, parseCook, spokenName, sweepHome, type CookInput, type OpenQuestion } from "./cook.ts";
+import { LOGIN_LINK_SLOT, decideCook, parseCook, spokenName, arrivalAsk, sweepHome, type CookInput, type OpenQuestion } from "./cook.ts";
 import { readNote } from "../voice/ruleReader.ts";
 import { at, D, DISHES, meal, row, sharma } from "../meals/fixtures.ts";
 import type { HomeFacts } from "../../../shared/src/index.ts";
@@ -1105,23 +1105,99 @@ describe("read back as missing and never answered", () => {
   const f = sharma(week());
   const asked = () => say("paneer nahi hai", f, at(16, "10:35"), say("Sharma", f, at(16, "10:32")).question as OpenQuestion).question as OpenQuestion;
 
-  it("tells the family after 15 minutes, as not confirmed, and says nothing to her", () => {
+  it("asks the cook once more after 15 minutes, and tells the family nothing", () => {
     const q = asked();
-    expect(sweepHome(f, q, at(16, "10:49")).actions).toEqual([]);
+    expect(sweepHome(f, q, at(16, "10:49")).once).toBeUndefined();
     const s = sweepHome(f, q, at(16, "10:50"));
-    expect(s).toMatchObject({ replies: [], question: "keep", actions: [{ type: "event", kind: "cook_unconfirmed", title: "You may be out of paneer" }] });
-    // The same key every minute, so the family is told once.
-    expect(sweepHome(f, q, at(16, "11:10")).actions).toEqual(s.actions);
+    expect(s.actions).toEqual([]);
+    expect(s.once!.reply.body).toMatch(/^\*Sharma ghar\*: bas ek baar bata dijiye ji\. .*paneer nahi.*Sahi hai ji\?$/);
+    expect(s.once!.reply.buttons).toEqual(["Haan ji", "Nahi"]);
+    // The same key every minute, so it goes out once.
+    expect(sweepHome(f, q, at(16, "11:10")).once!.key).toBe(s.once!.key);
   });
 
-  it("a late yes still puts it on the list; a late no takes the notice back", () => {
+  it("a late yes puts it on the list; a no puts nothing there", () => {
     const q = asked();
     expect(say("Haan ji", f, at(16, "11:00"), q).actions.some((a) => a.type === "check_answer" && a.missing[0]?.item_id === "paneer")).toBe(true);
-    expect(say("Nahi", f, at(16, "11:00"), q).actions).toMatchObject([{ kind: "cook_corrected" }]);
-    expect(say("Nahi", f, at(16, "10:36"), q).actions).toEqual([]);
+    expect(say("Nahi", f, at(16, "11:00"), q).actions).toEqual([]);
   });
 
-  it("isn't lost when she opens the home again instead of answering", () => {
-    expect(say("Sharma", f, at(16, "10:40"), asked()).actions.some((a) => a.type === "event" && a.kind === "cook_unconfirmed")).toBe(true);
+  it("says nothing once it is answered or too old", () => {
+    expect(sweepHome(f, null, at(16, "11:00")).once).toBeUndefined();
+    expect(sweepHome(f, asked(), at(16, "13:40")).once).toBeUndefined();
+  });
+});
+
+describe("have you reached the home?", () => {
+  const f = sharma(week());
+  const ask = (h: HomeFacts, time: string, open: OpenQuestion | null = null, last: { household_id: string; at: string } | null = null, day = 16) => arrivalAsk(h, open, at(day, time), last);
+  const arrived = () => ask(f, "10:45")!.question;
+  const twice = { schedule: { ...f.schedule!, second_arrives_at: "18:30" } };
+
+  it("is asked 15 minutes after the usual time, once a visit", () => {
+    expect(ask(f, "10:44")).toBeNull();
+    const a = ask(f, "10:45")!;
+    expect(a.reply).toEqual({ household_id: "H1", body: "*Sharma ghar*: kya aap ghar par hain?", buttons: ["Haan ji", "Aaj nahi"] });
+    expect(ask(f, "11:00")!.key).toBe(a.key);
+    expect(ask(f, "11:20")).toBeNull();
+    const en = { ...f, cook: { ...f.cook!, language: "en" as const } };
+    expect(ask(en, "10:45")!.reply).toMatchObject({ body: "*Sharma ghar*: have you reached the home?", buttons: ["Yes", "Not today"] });
+  });
+
+  it("stays quiet on a day off, on leave, and before the cook has said Haan", () => {
+    expect(ask(f, "10:45", null, null, 20)).toBeNull(); // Sunday
+    expect(ask({ ...f, schedule: { ...f.schedule!, leave_dates: [D(16)] } }, "10:45")).toBeNull();
+    expect(ask({ ...f, cook: { ...f.cook!, consent_at: null } }, "10:45")).toBeNull();
+  });
+
+  it("stays quiet when no food is planned, or it is already cooked", () => {
+    expect(ask(sharma([]), "10:45")).toBeNull();
+    const all = (x: object) => ({ ...f, meals: f.meals.map((m) => ({ ...m, ...x })) });
+    expect(ask(all({ cooked_at: at(16, "09:00").toISOString() }), "10:45")).toBeNull();
+    expect(ask(all({ no_cooking: "eating_out" }), "10:45")).toBeNull();
+  });
+
+  it("stays quiet when the cook has written or tapped today, but not because of yesterday", () => {
+    expect(ask({ ...f, last_cook_message_at: at(16, "08:00").toISOString() }, "10:45")).toBeNull();
+    expect(ask({ ...f, last_cook_message_at: at(15, "11:30").toISOString() }, "10:45")).not.toBeNull();
+    expect(ask({ ...f, meals: f.meals.map((m) => ({ ...m, started_at: at(16, "10:35").toISOString() })) }, "10:45")).toBeNull();
+  });
+
+  it("stays quiet while another question or another home is being talked about", () => {
+    const q = say("Sharma", f, at(16, "10:20")).question as OpenQuestion;
+    expect(ask(f, "10:45", q)).toBeNull();
+    expect(ask(f, "10:45", null, { household_id: "H2", at: at(16, "10:30").toISOString() })).toBeNull();
+  });
+
+  it("the evening visit is asked about on its own", () => {
+    const h = { ...f, ...twice, last_cook_message_at: at(16, "10:40").toISOString() };
+    expect(ask(h, "10:45")).toBeNull();
+    expect(ask(h, "18:45")).not.toBeNull();
+    expect(ask({ ...h, last_cook_message_at: at(16, "17:00").toISOString() }, "18:45")).toBeNull();
+  });
+
+  it("Haan ji, or 'aa gayi hoon', gets today's and tomorrow's food", () => {
+    const menu = say("Sharma", f, at(16, "10:50"));
+    for (const t of ["Haan ji", "main aa gayi hoon", "namaste"]) {
+      const d = say(t, f, at(16, "10:50"), arrived());
+      expect(d.replies, t).toEqual(menu.replies);
+      expect(d.question, t).toEqual(menu.question);
+    }
+  });
+
+  it("Aaj nahi is a day off for this home at once, and the family is told", () => {
+    const d = say("Aaj nahi", f, at(16, "10:50"), arrived());
+    expect(d.replies.map((r) => r.body)).toEqual(["*Sharma ghar*: theek hai ji, ghar walon ko bata diya. Shukriya!"]);
+    expect(d.actions).toMatchObject([{ type: "leave", household_ids: ["H1"], date: D(16) }, { type: "event", kind: "cook_leave", title: "Rekha isn't coming today", body: expect.stringContaining("Today's food is up to you.") }]);
+    expect(d.question).toBeNull();
+  });
+
+  it("any other nahi is asked about first, and coming late is not a day off", () => {
+    expect(say("Nahi", f, at(16, "10:50"), arrived())).toMatchObject({ actions: [], question: { type: "confirm_leave" } });
+    for (const t of ["abhi nahi, 10 minute", "main late aaungi", "raaste mein hoon", "ruko"]) expect(say(t, f, at(16, "10:50"), arrived()).actions.some((a) => a.type === "leave"), t).toBe(false);
+  });
+
+  it("something said instead is still taken for this home", () => {
+    expect(say("paneer nahi hai", f, at(16, "10:50"), arrived()).question).toMatchObject({ type: "confirm_missing", household_id: "H1" });
   });
 });

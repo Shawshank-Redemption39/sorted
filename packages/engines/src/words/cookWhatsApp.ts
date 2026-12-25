@@ -133,6 +133,12 @@ export interface WaWords {
   voiceEmpty: string;
   /** A voice note whose words made no sense. */
   sayAgain: string;
+  /** 15 minutes after the usual time, with no message yet. */
+  arrivedAsk: string;
+  arrivedButtons: string[];
+  notTodayDone: string;
+  /** The read-back, once more, when it got no answer. */
+  remind(line: string): string;
   /** Before the plan, when what the cook said they'd make is something else. */
   planIs: string;
   /** What was clear in a note with an unclear thing in it. */
@@ -178,7 +184,7 @@ const hinglish: WaWords = {
   consentNoLater: (names) => `Theek hai ji. ${names} ko kuch nahi bataya jayega.`,
   consentFirst: (homes, short) =>
     `Namaste ji! Main Sorted hoon. ${homes} ne aapko yahan joda hai.\n` +
-    `Har roz ghar pahunch kar bas *${short}* likh dijiye. Aaj kya banana hai aur kitna, yahin mil jayega. Agle din ka saamaan bhi ek baar dekh lijiye. Jo kam ho bata dijiye, ghar wale mangwa lenge. Phone karne ki zaroorat nahi padegi.\n\n` +
+    `Har roz ghar pahunch kar bas *${short}* likh dijiye. Aaj kya banana hai aur kitna, yahin mil jayega. Agle din ka saamaan bhi ek baar dekh lijiye. Jo kam ho bata dijiye, ghar wale mangwa lenge. Phone karne ki zaroorat nahi padegi. Kabhi aapka message na aaye to yahan se ek baar poochh lenge.\n\n` +
     `Aapka number aur voice note sirf khane ke kaam ke liye rakhe jaate hain. Theek hai?\n\n_English chahiye to *English* likh dijiye._`,
   switchedHome: (before, now) => `*${before}* ki baat band. Ab sirf *${now}* ki baat:`,
   consentLater: (tag) =>
@@ -258,6 +264,10 @@ const hinglish: WaWords = {
   noPictures: "yahan sirf likha hua ya voice note samajh aata hai. Likh kar ya bol kar bata dijiye.",
   voiceEmpty: "voice note mein awaaz saaf nahi aayi. Phir se bol dijiye, ya likh dijiye.",
   planIs: "plan yeh hai:",
+  arrivedAsk: "kya aap ghar par hain?",
+  arrivedButtons: ["Haan ji", "Aaj nahi"],
+  notTodayDone: "theek hai ji, ghar walon ko bata diya. Shukriya!",
+  remind: (line) => `bas ek baar bata dijiye ji. ${line}`,
   sayAgain: "awaaz saaf samajh nahi aayi. Ek baar phir bol dijiye, ya likh dijiye.",
   noted: (things) => `${things} likh liya.`,
   whichThing: (words, choose) => `*${words}* matlab kya, ji? ${choose ? "Neeche se chuniye." : "Naam likh ya bol dijiye."}`,
@@ -304,7 +314,7 @@ const en: WaWords = {
   consentNoLater: (names) => `Okay. ${names} won't be told anything.`,
   consentFirst: (homes, short) =>
     `Namaste! I'm Sorted. ${homes} added you here.\n` +
-    `Every day when you reach the home, just send *${short}*. You'll get what to cook today and how much. Please also check the things for the next day. Tell me what's missing and the family will order it. No need to phone anyone.\n\n` +
+    `Every day when you reach the home, just send *${short}*. You'll get what to cook today and how much. Please also check the things for the next day. Tell me what's missing and the family will order it. No need to phone anyone. If I don't hear from you, I may ask you once here.\n\n` +
     `Your number and voice notes are kept only for the cooking. Is that okay?`,
   switchedHome: (before, now) => `Done with *${before}*. Now only *${now}*:`,
   consentLater: (tag) =>
@@ -384,6 +394,10 @@ const en: WaWords = {
   noPictures: "I can only read text and voice notes here. Please type it or say it.",
   voiceEmpty: "I couldn't hear the voice note clearly. Please say it again, or type it.",
   planIs: "this is the plan:",
+  arrivedAsk: "have you reached the home?",
+  arrivedButtons: ["Yes", "Not today"],
+  notTodayDone: "okay, I've told the family. Thank you!",
+  remind: (line) => `just one quick check, please. ${line}`,
   sayAgain: "I couldn't make that out. Please say it once more, or type it.",
   noted: (things) => `Noted ${things}.`,
   whichThing: (words, choose) => `What is *${words}*? ${choose ? "Please choose below." : "Please type or say its name."}`,
