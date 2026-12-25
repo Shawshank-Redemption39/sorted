@@ -1,96 +1,77 @@
 # Clicking through the app
 
-`pilot.e2e.mjs` drives a phone-sized Chrome against the local stand-in backend and plays the cook with
-`cook-says.ts`: setup, the tour, picking, the cook's visit and check on WhatsApp, the list and Bought.
+Each `*.e2e.mjs` file drives a phone-sized Chrome through one part of the app, like a family (or a cook)
+would, against a local stand-in backend. It prints one line for each thing it checked and stops at the
+first that is wrong. Pictures of every step are saved in `build/e2e-shots/<script>/`.
+
+## Starting it
 
 ```
 pnpm db:local
-POSTGREST_BIN=/path/to/postgrest pnpm dev:stack     # put the two VITE_ lines in apps/web/.env.local
+POSTGREST_BIN=/path/to/postgrest pnpm dev:stack     # put the two VITE_ lines it prints in apps/web/.env.local,
+                                                    # and VITE_SORTED_WHATSAPP=15550100000 (cook.e2e.mjs needs it)
 pnpm --filter @sorted/web dev
-node tests/e2e/pilot.e2e.mjs
+node tests/e2e/pilot.e2e.mjs                        # run from the top folder of the repository
 ```
 
-Screenshots are saved in `build/e2e-shots/`. Start from a fresh `dev:stack` each run.
+Every run makes its own homes and its own cook's number, so the scripts can run one after the other on the
+same `dev:stack`, two at a time. The exceptions:
 
-## The cook's side
+- `zepto.e2e.mjs` needs a `dev:stack` that was **just started**: the stand-in Zepto has one account and one cart.
+- `zepto-connect.e2e.mjs` needs `ZEPTO_PASTE=1 pnpm dev:stack`. Never run it beside another Zepto script.
+- `journey.e2e.mjs` moves the clock and needs its own set-up, below.
 
-`cook.e2e.mjs` signs in as a cook with a one-time link and taps through Aaj, a meal and its recipe,
-Kuch khatam, Ban gaya, Kal and the check, chhutti, Mere ghar, Hisaab, a second language and settings.
+## What each one checks
 
-```
-node tests/e2e/cook.e2e.mjs         # sets up two homes sharing one cook itself (cook-seed.ts)
-```
+| Script | What it walks through |
+| --- | --- |
+| `pilot` | A new family's first day: the opening story, setup, inviting the cook, then the cook's visit on WhatsApp and what was asked for arriving in Groceries and on the list |
+| `meals` | The Meals tab: the next meal, the strip above the tabs and its order, each day's lines, okra from "to buy" to "bought", was it cooked, rating dishes, who's eating, being away, adding a dish |
+| `approve-food` | Picking a day and approving it, what it needs, approving Sorted's idea as it is, and someone else asking to change an approved meal |
+| `food` | Finding dishes, staples, a dish's ingredients and amounts, leaving something out, checking a day, calories and protein, and the week's food budget |
+| `house` | The House tab: letting someone in, what was spent and who paid, days off, thank-yous, and the salary from due to confirmed |
+| `zepto` | Ordering: a typed list, packs, aisles, search, the cart, the bill, holding to pay, an unpaid order (no real orders) |
+| `zepto-connect` | Signing in to Zepto by copy and paste: the film, the steps, and a phone that reloads halfway |
+| `cook` | The cook's own side: signing in, today, a meal, tomorrow's check, days off, homes, pay, language |
+| `back` | Where the phone's back and the app's ‹ lead |
+| `open-on-home` | The app opens on Meals after setup and signing in, a reload stays put, and old links still work |
+| `screens` | Every screen at five sizes: nothing under a bar, nothing scrolling sideways, never two bars; feedback by holding the screen; their / his / her |
+| `voice-feedback` | A voice note about the app, a phone that refuses the microphone, and typing |
 
-Screenshots are saved in `build/e2e-shots/cook/`.
+## When a line is red
 
-## Where buttons and back lead
+- `Not as expected: …` stops the run. `failed-1.png` beside the pictures shows the phone at that moment.
+- `BUG IN THE APP: …` is a known mistake in the app. The rest still runs, and the run ends red until the app
+  is fixed; the line then turns to `ok` by itself.
 
-`back.e2e.mjs` checks that the phone's back and the app's ‹ return people to where they came from,
-and that what is started in Week ends in Week.
+## The other files
 
-```
-node tests/e2e/back.e2e.mjs
-```
+- `lib.mjs`: what the scripts share (the phone, setting up a home, reading the strip above the tabs).
+- `cook-says.ts`: be the cook on WhatsApp: `npx tsx tests/e2e/cook-says.ts +919800000001 "Sharma"`.
+- `cook-seed.ts`: two homes that share one cook, for `cook` and `screens`.
 
-## Ordering from Zepto
-
-`zepto.e2e.mjs` connects a home to the stand-in Zepto that `dev:stack` runs (no real orders), picks the
-address, builds the cart from the list, swaps a brand and marks it "always", sees the bill, holds to pay, and checks Money.
-
-```
-node tests/e2e/zepto.e2e.mjs
-```
-
-Screenshots are saved in `build/e2e-shots/zepto/`.
+To use another copy of the backend, set `APP_URL` (the web app), `API_URL` (`dev:stack`, normally
+`http://localhost:54321`), `SORTED_DB` (the database's name) and `SORTED_PG_PORT`.
 
 ## The journey video
 
-`journey.e2e.mjs` films what a home does after setup, with the family's app and the cook's WhatsApp side
-by side over two days: plan Tuesday and Wednesday on day 1, the 7 PM Zepto cart, paying, the cook's
-voice note on day 2, approving it, the next 7 PM cart, and from then on one day at a time. It moves the
-clock, so the database and `dev:stack` run under libfaketime; the steps are at the top of the file.
+`journey.e2e.mjs` films what a home does after setup, with the family's app and the cook's WhatsApp side by
+side over two days: plan Tuesday and Wednesday on day 1, the 7 PM Zepto cart, paying, the cook's voice note
+on day 2, adding what was asked for to the cart, and from then on one day at a time. It ends in
+`build/e2e-shots/journey/journey.mp4`, with stills beside it. It takes about five minutes.
+
+It moves the clock, so the database and `dev:stack` run under a clock that can be moved:
 
 ```
-node tests/e2e/journey.e2e.mjs      # -> build/e2e-shots/journey/journey.mp4 and stills
+apt-get install faketime ffmpeg
+mkdir -p /tmp/fake && echo +0 > /tmp/fake/time && chmod 666 /tmp/fake/time
+export FAKETIME_TIMESTAMP_FILE=/tmp/fake/time FAKETIME_NO_CACHE=1
+FAKE=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1
+bash scripts/local-db.sh stop
+LD_PRELOAD=$FAKE pnpm db:local
+LD_PRELOAD=$FAKE SORTED_TOKEN_HOURS=240 POSTGREST_BIN=/path/to/postgrest pnpm dev:stack
+pnpm --filter @sorted/web dev          # in another window, without the moved clock
+node tests/e2e/journey.e2e.mjs
 ```
 
-## Minimising Week, and adding a dish
-
-`week.e2e.mjs` minimises Week to one day and opens it again, adds a dish straight to the plan, and asks
-the approver when someone else approved that meal.
-
-```
-node tests/e2e/week.e2e.mjs
-```
-
-Screenshots are saved in `build/e2e-shots/week/`.
-
-## Where the app opens
-
-`open-on-home.e2e.mjs` checks that the app opens on Today after setup and after signing back in, wherever
-the person was when they signed out, and that a reload never moves them to another page.
-
-```
-node tests/e2e/open-on-home.e2e.mjs
-```
-
-## Today: the next meal first
-
-`home.e2e.mjs` sets up a dinner-only home and walks Today: tonight as the big card, the bar above the
-tabs asking for today first and never for a day after the next cooking day, the calm green bar, the
-month's money with who paid (typed in, a Zepto order, the cook's pay), and what the cook asked for.
-
-```
-node tests/e2e/home.e2e.mjs
-```
-
-Screenshots are saved in `build/e2e-shots/home/`.
-
-## A voice note about the app
-
-`voice-feedback.e2e.mjs` holds a blank part of the screen, records with Chrome's pretend microphone, listens back,
-records again and sends; then checks a phone that refuses the microphone, and typing.
-
-```
-node tests/e2e/voice-feedback.e2e.mjs
-```
+Stop the database and start it again as usual afterwards.

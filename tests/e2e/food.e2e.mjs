@@ -1,138 +1,106 @@
-// The food estimates and the "out or away" choices, in a phone-sized browser: the pick screen
-// (Eating out / We're away at the top), Week (out, late or guests first), a dish with
-// amounts and a plate's calories and cost, "What we ate" for the last 7 days, and Money's
-// weekly food budget. Needs: pnpm db:local, pnpm dev:stack, the web app on :5173.
-// Screenshots go to build/e2e-shots/food/.
-import { createRequire } from "node:module";
-import { mkdirSync } from "node:fs";
-const require = createRequire(import.meta.url);
-const { chromium } = require("playwright");
-const pg = require("pg");
+// Food and its numbers: picking (not cooking first, staples in one tap, Hindi words find dishes), a
+// dish's page (every ingredient, its amounts, a plate's calories and cost, leaving something out for
+// one meal), checking what's at home, calories in each meal, and the week's food against a budget.
+// Needs: pnpm dev:stack and the web app (see README.md). Pictures: build/e2e-shots/food/.
+import { APP, btn, homeName, homeOf, laterToAll, setUpHome, sheet, walk } from "./lib.mjs";
 
-const APP = process.env.APP_URL ?? "http://localhost:5173";
-const OUT = "build/e2e-shots/food";
-mkdirSync(OUT, { recursive: true });
-const db = new pg.Client({ host: "localhost", port: Number(process.env.SORTED_PG_PORT ?? 54329), user: "postgres", database: "sorted_dev" });
-await db.connect();
-const ok = (cond, what) => {
-  if (!cond) throw new Error(`Expected: ${what}`);
-  console.log(`ok  ${what}`);
-};
+const w = await walk("food");
+const { db, ok, sees, shot } = w;
+const page = await w.phone();
+const HOME = homeName("Iyer");
+await setUpHome(page, { home: HOME, name: "Meera", cook: "Lakshmi" });
+await laterToAll(page);
+const home = await homeOf(w, HOME);
+const [today, next, after] = [await home.day(0), await home.day(1), await home.day(2)];
 
-const browser = await chromium.launch();
-const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: "en-IN", timezoneId: "Asia/Kolkata" });
-const page = await ctx.newPage();
-page.on("pageerror", (e) => console.error("page error:", e.message));
-let n = 0;
-const shot = async (name, full = true) => {
-  await page.waitForTimeout(900);
-  await page.screenshot({ path: `${OUT}/${String(++n).padStart(2, "0")}-${name}.png`, fullPage: full });
-};
-const click = (text) => page.getByRole("button", { name: text, exact: false }).first().click();
-
-await page.goto(APP);
-await page.getByRole("button", { name: "Skip" }).click(); // the opening story
-await page.getByText("Set up my home").click();
-await page.fill("#home", "Iyer ghar");
-await page.fill("#name", "Meera");
-await click("Continue");
-await page.waitForURL(/setup\/1/);
-await click("Next: your cook");
-await page.waitForURL(/setup\/2/);
-await page.fill("#cname", "Lakshmi");
-await page.fill("#cphone", "98000 00091");
-await page.fill("#carr", "10:30");
-await click("Finish setup");
-await click("Yes, that's right");
-await page.waitForURL(/tour/);
-await page.goto(APP + "/");
-const home = (await db.query("select id from public.households where name = 'Iyer ghar' order by created_at desc limit 1")).rows[0].id;
-await db.query("update public.members set tour_seen_at = now() where household_id = $1", [home]);
-
-// The last six days, eaten (written straight into the database, as if planned and cooked then).
-const plan = [
-  ["dal_tadka", "roti"], ["rajma", "plain_rice"], ["aloo_gobi", "roti"], ["chole", "jeera_rice"],
-  ["palak_paneer", "roti"], ["lauki_sabzi", "roti"], ["sambar_rice", "potato_fry"], ["veg_pulao", "raita"],
-  ["bhindi_masala", "roti"], ["matar_paneer", "roti"], ["khichdi"], ["egg_curry", "plain_rice"],
-];
-let k = 0;
-for (let back = 6; back >= 1; back--) {
-  for (const meal of ["lunch", "dinner"]) {
-    const dishes = plan[k++ % plan.length];
-    const m = await db.query(
-      "insert into public.meals (household_id, date, meal, picked_at, started_at, cooked_at) values ($1, (now() at time zone 'Asia/Kolkata')::date - $2::int, $3, now(), now(), now()) on conflict (household_id, date, meal) do update set cooked_at = now() returning id",
-      [home, back, meal],
-    );
-    await db.query("delete from public.meal_dishes where meal_id = $1", [m.rows[0].id]);
-    for (const [i, d] of dishes.entries())
-      await db.query("insert into public.meal_dishes (meal_id, position, dish_id, name) select $1, $2, id, name from public.dishes where id = $3", [m.rows[0].id, i, d]);
-  }
-}
-await db.query("update public.households set food_budget_week_inr = 3000 where id = $1", [home]);
-
-// Pick: not cooking? sits at the top, above the dishes.
-await page.goto(`${APP}/pick`);
-await page.getByText("Rajma", { exact: true }).waitFor();
-const out = await page.getByText("Eating out").boundingBox();
-const firstDish = await page.getByText("Rajma", { exact: true }).boundingBox();
-ok(out.y < firstDish.y, "Eating out sits above the list of dishes");
-ok(out.y + out.height < 844 * 0.45, "Eating out is in the top half of the phone screen, no scrolling");
-// Staples: one tap each, no typing.
+// Pick: "Not cooking?" is at the top, above the dishes, in easy reach.
+await page.goto(`${APP}/pick/${next.d}/lunch`);
+const row = page.locator(".card-dish");
+await row.first().waitFor();
+await page.locator(".picked .chip").first().waitFor();
+const out = await page.getByRole("button", { name: "Eating out" }).boundingBox();
+const first = await row.first().boundingBox();
+ok(out.y < first.y, "Eating out sits above the list of dishes");
+ok(out.y + out.height < 844 * 0.45, "and in the top half of the phone screen, no scrolling");
+// Staples: one tap each, no typing. (What Sorted suggested is cleared first.)
+for (let left = await page.locator(".picked .chip").count(); left; left--) await page.locator(".picked .chip").first().click();
 const staple = await page.getByRole("button", { name: "+ Rice" }).boundingBox();
-ok(staple && staple.y < firstDish.y, "Rice, roti and dal are one-tap chips above the dishes");
+ok(staple && staple.y < first.y, "rice, roti and dal are one-tap chips above the dishes");
 await page.getByRole("button", { name: "+ Roti" }).click();
 await page.getByRole("button", { name: "+ Dal" }).click();
-ok(await page.getByRole("button", { name: "Roti ✕" }).isVisible(), "Tapping Roti adds it to the meal");
-ok(await page.getByRole("button", { name: "Dal tadka ✕" }).isVisible(), "Tapping Dal adds dal tadka to the meal");
-await shot("pick-staples", false);
+await sees(page.getByRole("button", { name: "Roti ✕" }), "tapping Roti adds it to the meal");
+await sees(page.getByRole("button", { name: "Dal tadka ✕" }), "tapping Dal adds dal tadka to the meal");
+await shot(page, "pick-staples");
 await page.getByRole("button", { name: "✓ Roti" }).click();
 await page.getByRole("button", { name: "✓ Dal" }).click();
-ok(!(await page.getByRole("button", { name: "Roti ✕" }).isVisible()), "Tapping Roti again takes it off");
-await page.getByPlaceholder(/Search dishes/).fill("chawal");
-await page.getByText("Steamed rice", { exact: true }).waitFor();
-ok(true, "Searching chawal finds steamed rice");
-await page.getByPlaceholder(/Search dishes/).fill("");
-await shot("pick-top", false);
-await page.getByText("Rajma", { exact: true }).click();
-await page.getByText("Jeera rice", { exact: true }).first().click();
-await page.getByRole("button", { name: /^Save / }).click();
-await page.waitForTimeout(1000);
+ok((await page.getByRole("button", { name: "Roti ✕" }).count()) === 0, "tapping Roti again takes it off");
+const search = page.getByPlaceholder(/Search dishes/);
+await search.fill("chawal");
+await sees(page.getByText("Steamed rice", { exact: true }), "searching chawal finds steamed rice");
+await search.fill("rajma");
+await row.filter({ has: page.getByText("Rajma", { exact: true }) }).click();
+await search.fill("jeera rice");
+await row.filter({ has: page.getByText("Jeera rice", { exact: true }) }).click();
+ok(/2 dishes for 4 .*kcal a plate/.test(await page.locator(".bar-sum").innerText()), "the pick adds up: dishes, people, cost and calories a plate");
+await btn(page, /^Save /).click();
+await page.waitForURL((u) => !u.pathname.startsWith("/pick"));
 
-await page.goto(`${APP}/week`);
-await page.waitForTimeout(800);
-const notes = await page.getByText("Out, late or guests?").boundingBox();
-const firstDay = await page.locator(".week-day").first().boundingBox();
-ok(notes.y < firstDay.y, "out, late or guests comes first on Week");
-await shot("week-top", false);
+// The dish's page: amounts for the people eating, and a plate's calories and cost.
+const dish = async (d, meal, id) => w.one("select m.id, x.position from public.meals m join public.meal_dishes x on x.meal_id = m.id where m.household_id = $1 and m.date = $2 and m.meal = $3 and x.dish_id = $4", [home.id, d, meal, id]);
+const rajma = await dish(next.d, "lunch", "rajma");
+await page.goto(`${APP}/dish/${rajma.id}/${rajma.position}`);
+await sees(page.getByText(/^about ₹\d+ · \d+ kcal · \d+ g protein a plate/), "a plate's cost, calories and protein");
+ok(/\d/.test(await page.locator(".ingr .amt").first().innerText()), "each ingredient has its amount");
+await shot(page, "dish", true);
+// Leave the onion out, for this meal only.
+await page.locator(".ingr", { hasText: "Onion" }).getByRole("button", { name: "Leave out" }).click();
+await sees(page.getByText(/^was /), "leaving something out shows the new plate against the old");
+await page.getByRole("button", { name: /only$/ }).click();
+ok(/rajma \(pyaz nahi\)/.test(await page.locator(".script").innerText()), "and what Lakshmi's menu will say");
+await shot(page, "dish-changed", true);
+await btn(page, /^Save, /).click();
+await page.waitForTimeout(1200);
+const saved = await w.one("select left_out from public.meal_dishes where meal_id = $1 and position = $2", [rajma.id, rajma.position]);
+ok(saved.left_out?.join() === "onion", "the onion is left out of this meal");
+ok((await db.query("select 1 from public.dish_changes where household_id = $1", [home.id])).rowCount === 0, "and rajma stays as it is for every other meal");
 
-// A dish: amounts for the people eating, and a plate's calories and cost.
-const meal = (await db.query("select m.id from public.meals m join public.meal_dishes d on d.meal_id = m.id where m.household_id = $1 and d.dish_id = 'rajma' and m.cooked_at is null order by m.date limit 1", [home])).rows[0];
-await page.goto(`${APP}/dish/${meal.id}/0`);
-await page.getByText(/kcal/).first().waitFor();
-await shot("dish");
-await page.getByRole("button", { name: "Leave out" }).nth(1).click();
-await page.waitForTimeout(500);
-ok(await page.getByText(/^was /).isVisible(), "leaving something out shows the new plate against the old");
-await shot("dish-changed");
+// Every ingredient: main, garnish, masalas that run out, and the everyday ones always at home.
+await home.plan(after.d, "dinner", ["chicken_biryani"]);
+const biryani = await dish(after.d, "dinner", "chicken_biryani");
+await page.goto(`${APP}/dish/${biryani.id}/${biryani.position}`);
+for (const t of ["Chicken", "Mint", "Ginger garlic paste", "Whole spices (elaichi, laung, dalchini)", "To garnish", "Masalas and pastes"]) await sees(page.getByText(t, { exact: true }), `the dish page shows ${t}`);
+await sees(page.getByText(/Always at home:.*Salt/), "and names the everyday masalas as always at home");
+await shot(page, "chicken-biryani", true);
+await page.goto(`${APP}/check/${after.d}`);
+await sees(page.getByText("Ginger garlic paste"), "checking the day asks about ginger garlic paste");
+ok((await page.getByText("Salt", { exact: true }).count()) === 0, "and never about salt");
+await shot(page, "check-the-day", true);
 
+// Meals shows a plate's calories in each meal, and protein across what is picked.
+await page.goto(APP);
+await page.locator(`#day-${after.d} .meal-line`).last().click();
+await sees(sheet(page).getByText(/^About \d+ calories, \d+ g protein/), "each planned meal shows calories a plate");
+await shot(page, "meal-calories");
+await page.keyboard.press("Escape");
+await page.getByText(/^About \d+ g protein a plate/).click();
+await sees(sheet(page).locator("h3"), "and protein across the meals picked opens day by day");
+await shot(page, "protein");
+await page.keyboard.press("Escape");
 
-await page.goto(`${APP}/money`);
-await page.getByText("Cost of meals cooked this week").waitFor();
-await shot("money-food-week");
-
-await page.goto(`${APP}/`);
-await page.getByText("This week at a glance").waitFor();
-await page.getByText(/kcal a day, goal/).waitFor();
-ok(await page.getByText(/of ₹3,000 budget/).isVisible(), "Today shows food spend against the budget");
-ok(await page.getByText(/^About \d+ kcal · \d+ g protein/).first().isVisible(), "each planned meal shows calories a plate");
-await shot("today");
-await page.getByText("This week at a glance").scrollIntoViewIfNeeded();
-await page.evaluate(() => window.scrollBy(0, -20));
-await shot("today-glance", false);
-await page.goto(`${APP}/eat`);
-await page.getByText("How Sorted works this out").scrollIntoViewIfNeeded();
-await shot("what-we-ate-how");
-
-await browser.close();
-await db.end();
-console.log(`Saved ${n} screenshots in ${OUT}`);
+// This week's food against a budget: what was cooked, costed; the budget is set right there.
+await home.plan(today.d, "lunch", ["palak_paneer", "roti"]);
+await db.query("update public.meals set started_at = now(), cooked_at = now() where household_id = $1 and date = $2 and meal = 'lunch'", [home.id, today.d]);
+await page.waitForTimeout(10_500); // what is on the phone counts as fresh for 10 seconds
+await page.goto(`${APP}/house`);
+const week = page.getByRole("button", { name: /^Food this week/ });
+await sees(week.filter({ hasText: /about ₹[1-9]/ }), "House says about what this week's food cost");
+ok(/No budget set/.test(await week.innerText()), "with no budget to start");
+await week.click();
+await sees(sheet(page).getByText("Meals cooked"), "a tap opens the week");
+await sheet(page).getByRole("button", { name: "₹3,000", exact: true }).click();
+await sees(sheet(page).getByRole("img", { name: /of ₹3,000/ }), "a tap sets the weekly budget");
+await shot(page, "food-week");
+await page.keyboard.press("Escape");
+await sees(page.getByText("of your ₹3,000 budget"), "and House shows the spend against it");
+ok((await w.one("select food_budget_week_inr as n from public.households where id = $1", [home.id])).n === 3000, "saved for the home");
+await w.done();

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, type ComponentType } from "react";
 import { useIsRestoring } from "@tanstack/react-query";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Flash } from "./components/Flash";
@@ -12,7 +12,6 @@ import { Pick, PickStart } from "./family/Pick";
 import { CheckDay } from "./family/CheckDay";
 import { Tomorrow, TomorrowNeeds } from "./family/Tomorrow";
 import { EditCook, Settings } from "./family/Settings";
-import { Dish } from "./family/Dish";
 import { HoldForFeedback } from "./family/Feedback";
 import { useCatalog } from "./lib/data";
 import { useFacts } from "./lib/data";
@@ -30,29 +29,37 @@ const loadAtHome = () => import("./family/AtHome");
 const loadMoney = () => import("./family/Money");
 const loadList = () => import("./family/List");
 const loadHouse = () => import("./family/House");
-const CookSide = lazy(() => loadCook().then((m) => ({ default: m.CookSide })));
-const Zepto = lazy(() => loadZepto().then((m) => ({ default: m.Zepto })));
-const Groceries = lazy(() => loadGroceries().then((m) => ({ default: m.Groceries })));
-const AtHome = lazy(() => loadAtHome().then((m) => ({ default: m.AtHome })));
-const List = lazy(() => loadList().then((m) => ({ default: m.List })));
-const House = lazy(() => loadHouse().then((m) => ({ default: m.House })));
-const Money = lazy(() => loadMoney().then((m) => ({ default: m.Money })));
+const loadDish = () => import("./family/Dish");
 
-function useLoadTheRestSoon(cook: boolean) {
-  useEffect(() => {
-    const go = () => {
-      if (cook) return void loadCook();
-      for (const load of [loadGroceries, loadZepto, loadHouse, loadList, loadAtHome, loadMoney]) void load();
-    };
-    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
-    if (w.requestIdleCallback) w.requestIdleCallback(go, { timeout: 2500 });
-    else setTimeout(go, 1500);
-  }, [cook]);
+const RELOADED = "sorted-reloaded-at";
+
+/** One of those parts. A tab left open across an update can ask for a file that is gone: it opens the new
+ *  version by loading the page again, once. If that didn't help (no internet), it says so instead of going blank. */
+function part<M>(load: () => Promise<M>, pick: (m: M) => ComponentType) {
+  return lazy<ComponentType>(() =>
+    load().then(
+      (m) => ({ default: pick(m) }),
+      () => {
+        if (!navigator.onLine || Date.now() - Number(sessionStorage.getItem(RELOADED)) < 60_000) return { default: CouldNotOpen };
+        sessionStorage.setItem(RELOADED, String(Date.now()));
+        location.reload();
+        return new Promise<never>(() => {});
+      },
+    ),
+  );
 }
+
+const CookSide = part(loadCook, (m) => m.CookSide);
+const Zepto = part(loadZepto, (m) => m.Zepto);
+const Groceries = part(loadGroceries, (m) => m.Groceries);
+const AtHome = part(loadAtHome, (m) => m.AtHome);
+const List = part(loadList, (m) => m.List);
+const House = part(loadHouse, (m) => m.House);
+const Dish = part(loadDish, (m) => m.Dish);
+const Money = part(loadMoney, (m) => m.Money);
 
 export function App() {
   const loc = useLocation();
-  useLoadTheRestSoon(loc.pathname === "/cook" || loc.pathname.startsWith("/cook/") || isCookLoginLink(loc.hash));
   // Reading the phone's saved copy of the screens (lib/keep.ts) takes a moment; nothing decides
   // where to go until it is in, so a link to Week still lands on Week.
   const restoring = useIsRestoring();
@@ -123,7 +130,7 @@ function Family() {
   return (
     <>
     {step >= 3 && <HoldForFeedback householdId={facts.data.household.id} />}
-      {step >= 3 && <LoadCatalog />}
+      {step >= 3 && <LoadTheRestSoon />}
     <Routes>
       <Route path="/setup/:step" element={setupOver ? <Navigate to="/" replace /> : <Setup />} />
       <Route path="/create" element={<Navigate to="/" replace />} />
@@ -162,6 +169,17 @@ function Family() {
   );
 }
 
+function CouldNotOpen() {
+  return (
+    <div className="page no-nav">
+      <div className="error">This page couldn't load. Check your internet and try again.</div>
+      <button className="btn" onClick={() => location.reload()}>
+        Try again
+      </button>
+    </div>
+  );
+}
+
 function NotConnected() {
   return (
     <div className="app">
@@ -176,8 +194,17 @@ function NotConnected() {
   );
 }
 
-/** Starts loading Sorted's dishes as soon as the home opens, so Pick food doesn't wait for them. */
-function LoadCatalog() {
+/** Once the home is on the screen: Sorted's dishes, so Pick food doesn't wait for them, and the parts above.
+ *  Not before: on a slow phone they would hold up the home itself. */
+function LoadTheRestSoon() {
   useCatalog();
+  useEffect(() => {
+    const go = () => {
+      for (const load of [loadDish, loadGroceries, loadZepto, loadHouse, loadList, loadAtHome, loadMoney]) load().catch(() => {});
+    };
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+    if (w.requestIdleCallback) w.requestIdleCallback(go, { timeout: 2500 });
+    else setTimeout(go, 1500);
+  }, []);
   return null;
 }
