@@ -72,7 +72,8 @@ await priya.reload();
 await priya.evaluate((t) => navigator.clipboard.writeText(t), address);
 await btn(priya, "Paste and connect").click();
 await sees(priya.getByText("Where should Zepto deliver?"), "the address copied before the reload connects Zepto");
-ok(await priya.evaluate(() => localStorage.getItem("sorted-zepto-signin") === null), "nothing is left on the phone once connected");
+// The address step can show a moment before the answer to Paste and connect is back.
+await priya.waitForFunction(() => localStorage.getItem("sorted-zepto-signin") === null).catch(() => ok(false, "nothing is left on the phone once connected"));
 await shot(priya, "connected-pick-address");
 await priya.locator(".zp-card button.zp-row").first().click();
 await sees(priya.getByRole("heading", { name: "You're all set" }), "picking the address ends on You're all set");
