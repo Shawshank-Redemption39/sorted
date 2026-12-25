@@ -190,6 +190,41 @@ describe("the cart", () => {
     await db.query("delete from public.shopping_items where household_id = $1 and item_id = 'curd'", [sharma]);
   });
 
+  it("what someone takes out of the cart is not put back that evening", async () => {
+    const kinds = async () => (await as(db, service, "select * from public.zepto_srv_homes_due()")).filter((h: any) => h.household_id === sharma).map((h: any) => h.kind);
+    const due = async (all: boolean) => (await as(db, service, "select public.zepto_srv_list_due($1, $2) as r", [sharma, all]))[0].r.map((x: any) => x.name);
+    await as(db, priya, "select public.kitchen_say($1, 'curd', null, 'out')", [sharma]);
+    const curd = (await tap({ action: "search", q: "curd" })).products[0];
+    // Added by hand, for the thing or for its row on the list, then taken out: it stays out both ways.
+    const row = (await db.query("select id from public.shopping_items where household_id = $1 and item_id = 'curd' and removed_at is null", [sharma])).rows[0].id;
+    for (const more of [{ item_id: "curd" }, { item_id: "curd", list_row: row }]) {
+      expect(await tap({ action: "put", product: curd, quantity: 1, wanted: "Curd", ...more })).toEqual({ ok: true });
+      expect(await tap({ action: "remove", variant: "v-curd" })).toEqual({ ok: true });
+      expect(await due(false)).not.toContain("Curd");
+      expect(await kinds()).toEqual([]);
+      await zeptoSweep(deps);
+      expect(zepto.cart.has("v-curd")).toBe(false);
+      await db.query("update public.shopping_items set cart_out_at = null where id = $1", [row]);
+      expect(await kinds()).toEqual(["topup"]); // without that note it would go straight back in
+    }
+    // The same for the day's first fill, which is how potato came back in 3397.
+    await tap({ action: "put", product: curd, quantity: 1, wanted: "Curd", item_id: "curd" });
+    await tap({ action: "remove", variant: "v-curd" });
+    const fill = (await db.query("delete from private.zepto_daily where household_id = $1 and kind = 'fill' returning day, created_at, last_fill_at", [sharma])).rows[0];
+    const others = (await db.query("update public.shopping_items set removed_at = now() where household_id = $1 and removed_at is null and item_id is distinct from 'curd' returning id", [sharma])).rows.map((r) => r.id);
+    expect(await kinds()).toEqual([]);
+    await db.query("update public.shopping_items set removed_at = null where id = any ($1)", [others]);
+    await db.query("insert into private.zepto_daily (household_id, day, kind, created_at, last_fill_at) values ($1, $2, 'fill', $3, $4)", [sharma, fill.day, fill.created_at, fill.last_fill_at]);
+    // It is still on the list, and a person's own "Build cart" takes it.
+    expect(await due(true)).toContain("Curd");
+    // The cook then needs it for tomorrow: that is new, so it goes in again.
+    await db.query("select private.add_needed($1, 'curd', null, 'out', private.today_ist() + 1, '{dinner}', now(), 'cook', 'Rekha')", [sharma]);
+    expect(await due(false)).toContain("Curd");
+    // Only the server can say so.
+    await refused(db, priya, "select public.zepto_srv_line_taken_out($1, $2)", [sharma, row]);
+    await db.query("delete from public.shopping_items where household_id = $1 and item_id = 'curd'", [sharma]);
+  });
+
   it("anyone at home can build the cart for the whole list", async () => {
     const r = await tap({ action: "build" });
     expect(r).toMatchObject({ ok: true, added: 1, not_found: ["Dragon fruit"] }); // tomato: the 500 g is out of stock, so the 1 kg
@@ -228,6 +263,7 @@ describe("the cart", () => {
     expect(await refused(db, priya, "select public.zepto_srv_usual_put($1, 'paneer', 'x', 'x', 'x')", [sharma])).toMatch(/permission denied/);
     // Take paneer out and fill again: Sorted now picks Amul, not Milky Mist.
     await tap({ action: "remove", line: paneer.id });
+    await db.query("update public.shopping_items set cart_out_at = null where household_id = $1", [sharma]); // the next time it is needed
     await fillCart(deps, sharma, "Sorted", false);
     const again = (await facts()).lines.find((l: any) => l.wanted === "Paneer");
     expect(again).toMatchObject({ variant_id: "v-paneer-amul", usual: true });
