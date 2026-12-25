@@ -127,6 +127,7 @@ await sees(page.getByRole("region", { name: "Left in your Zepto cart" }).getByTe
 await shot(page, "cart-leftovers", true);
 await btn(page, "Build cart from my list").click();
 await sees(page.locator(".zp-item").nth(2), "the list goes in the cart in one tap");
+await sees(page.locator(".zp-item").filter({ hasText: "Onion" }).getByText("Top rated on Zepto · 4.2★ from 1.5k ratings"), "a pack chosen for its stars says so");
 await shot(page, "cart-filled", true);
 // What Sorted adds by itself is called out as not the person's own, with a way to undo it.
 await db.query("update public.zepto_cart_lines set added_by = 'Sorted' where household_id = $1", [home.id]);

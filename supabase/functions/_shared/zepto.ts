@@ -217,7 +217,7 @@ const asKindOf = <T extends { item_id: string | null; name: string }>(w: T, prod
 };
 const usuals = (d: ZeptoDeps, household: string) => d.rpc<Record<string, string>>("zepto_srv_usuals", { p_household: household });
 
-const lineRow = (p: ZeptoProduct, extra: Record<string, unknown>) => ({
+const lineRow = (p: ZeptoProduct & { why?: string }, extra: Record<string, unknown>) => ({
   variant_id: p.variantId,
   store_product_id: p.storeProductId,
   product_name: p.name,
@@ -225,6 +225,10 @@ const lineRow = (p: ZeptoProduct, extra: Record<string, unknown>) => ({
   pack: p.pack,
   price_paise: p.pricePaise,
   image: p.image,
+  // Zepto's stars and why it came first, so the cart can say "Top rated on Zepto · 4.4★".
+  rating: typeof p.rating === "number" ? p.rating : null,
+  rating_count: typeof p.ratingCount === "number" ? Math.round(p.ratingCount) : null,
+  why: typeof p.why === "string" ? p.why.slice(0, 40) : null,
   ...extra,
 });
 

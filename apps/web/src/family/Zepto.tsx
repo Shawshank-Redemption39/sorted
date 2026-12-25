@@ -13,7 +13,7 @@ import QRCode from "qrcode";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ErrorNote, Sheet, Stepper, useToast } from "../components/ui";
 import { rpc, useCatalog, useFacts, useRefreshFacts, useRefreshKitchen } from "../lib/data";
-import { billLines, cartTotalPaise, dayLabel, deliveryFee, ist, isItemTotal, kindOf, kindOfProduct, kindsFor, nameWithKind, paidThisWeek, paiseText, parsePack, QUOTE_MINUTES, rankProducts, usualKey, zeptoQuery, type HomeFacts, type Ranked, type ZeptoFacts, type ZeptoLine, type ZeptoOrderFacts, type ZeptoQuoteFacts } from "../lib/engines";
+import { billLines, cartTotalPaise, dayLabel, deliveryFee, ist, isItemTotal, kindOf, kindOfProduct, kindsFor, nameWithKind, paidThisWeek, paiseText, parsePack, QUOTE_MINUTES, rankProducts, ratingScore, ratingText, usualKey, zeptoQuery, type HomeFacts, type Ranked, type ZeptoFacts, type ZeptoLine, type ZeptoOrderFacts, type ZeptoQuoteFacts } from "../lib/engines";
 import { goBack, useBackCloses } from "../lib/back";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
@@ -824,6 +824,12 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
                 <strong>{l.product_name}</strong> {l.usual && <span className="zp-badge">You buy this</span>}
                 <br />
                 <span className="zp-sub">{[l.pack, reason(f, l)].filter(Boolean).join(" · ")}</span>
+                {l.why === "Top rated" && !l.usual && (
+                  <>
+                    <br />
+                    <span className="zp-why">{["Top rated on Zepto", ratingText({ rating: l.rating, ratingCount: l.rating_count })].filter(Boolean).join(" · ")}</span>
+                  </>
+                )}
               </span>
               <span className="zp-right">
                 <span className="zp-price">{paiseText(l.price_paise * l.quantity)}</span>
@@ -944,7 +950,7 @@ function Brand({ f, z, line, onBack }: { f: HomeFacts; z: ZeptoFacts; line: Zept
   const cart = useCartEdits(household, z.lines);
   const [sel, setSel] = useState<EditProduct & { inStock?: boolean; why?: string }>(() => lineProduct(line));
   const [qty, setQty] = useState(() => cart.qty(line.variant_id) || line.quantity);
-  const [sort, setSort] = useState<"best" | "price" | "per">("best");
+  const [sort, setSort] = useState<"best" | "rating" | "price" | "per">("best");
   const [under, setUnder] = useState(false);
   const [stock, setStock] = useState(true);
   const [brand, setBrand] = useState("");
@@ -983,6 +989,7 @@ function Brand({ f, z, line, onBack }: { f: HomeFacts; z: ZeptoFacts; line: Zept
   const cap = 10000; // "Under ₹100"
   const shown = useMemo(() => {
     const list = all.filter((p) => (!under || p.pricePaise < cap) && (!stock || p.inStock) && (!brand || brandOf(p.name) === brand) && (!pack || p.pack === pack));
+    if (sort === "rating") return [...list].sort((a, b) => (ratingScore(b) ?? 0) - (ratingScore(a) ?? 0));
     if (sort === "price") return [...list].sort((a, b) => a.pricePaise - b.pricePaise);
     if (sort === "per") return [...list].sort((a, b) => (perUnit(a)?.value ?? 1e9) - (perUnit(b)?.value ?? 1e9));
     return list;
@@ -1020,6 +1027,7 @@ function Brand({ f, z, line, onBack }: { f: HomeFacts; z: ZeptoFacts; line: Zept
         Sort by
         <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sort by">
           <option value="best">Best match ▾</option>
+          <option value="rating">Rating: high to low ▾</option>
           <option value="price">Price: low to high ▾</option>
           <option value="per">Price per 100 g ▾</option>
         </select>
@@ -1076,14 +1084,14 @@ function Brand({ f, z, line, onBack }: { f: HomeFacts; z: ZeptoFacts; line: Zept
           <button className={`zp-pick${on ? " on" : ""}`} disabled={!p.inStock} aria-pressed={on} onClick={() => setSel(p)}>
             <span style={{ flex: 1, minWidth: 0 }}>
               <strong style={{ fontSize: 15, fontWeight: 800 }}>{p.name}</strong>
-              {p.why === "Bought before" && (
+              {(p.why === "Bought before" || p.why === "Top rated") && (
                 <>
                   <br />
-                  <span className="zp-badge">You buy this</span>
+                  <span className="zp-badge">{p.why === "Top rated" ? "Top rated" : "You buy this"}</span>
                 </>
               )}
               <br />
-              <span className="zp-sub">{[p.pack, p.inStock ? per?.text : "out of stock"].filter(Boolean).join(" · ")}</span>
+              <span className="zp-sub">{[p.pack, p.inStock ? per?.text : "out of stock", ratingText(p)].filter(Boolean).join(" · ")}</span>
             </span>
             <span className="zp-price">{paiseText(p.pricePaise)}</span>
             <span className={`zp-radio zp-rt${on ? " on" : ""}`}>{on && <IconCheck size={14} />}</span>
@@ -1101,7 +1109,7 @@ function Brand({ f, z, line, onBack }: { f: HomeFacts; z: ZeptoFacts; line: Zept
           <span>
             <strong style={{ fontSize: 15, fontWeight: 800 }}>Always buy this brand</strong>
             <br />
-            <span className="zp-sub">{always ? `Sorted will pick ${chosen.name} every time` : `Sorted picks by pack and price each time`}</span>
+            <span className="zp-sub">{always ? `Sorted will pick ${chosen.name} every time` : `Sorted picks what you bought before, or else the top rated`}</span>
           </span>
           <button className={`zp-switch${always ? " on" : ""}`} role="switch" aria-checked={always} aria-label="Always buy this brand" onClick={() => setAlways(!always)} />
         </div>

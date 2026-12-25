@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cartKey, fillDue, fillNotice, paiseText, parsePack, pickProduct, quoteGood, rankProducts, readOrderStatus, reminderDue, shortForTomorrow, zeptoQuery, type ZeptoProduct } from "./zepto.ts";
+import { cartKey, fillDue, fillNotice, paiseText, parsePack, pickProduct, quoteGood, rankProducts, ratingScore, ratingText, readOrderStatus, reminderDue, shortForTomorrow, zeptoQuery, type ZeptoProduct } from "./zepto.ts";
 import { addDays, ist } from "../days/days.ts";
 
 const p = (variantId: string, name: string, pack: string, pricePaise: number, more: Partial<ZeptoProduct> = {}): ZeptoProduct => ({
@@ -46,6 +46,35 @@ describe("choosing what to put in the cart", () => {
     const list = [p("amul", "Amul Fresh Paneer", "200 g", 9500), p("mm", "Milky Mist Paneer", "200 g", 9900), p("tikka", "Paneer Tikka Masala", "300 g", 14000)];
     expect(pickProduct(paneer, list)!.variantId).toBe("amul");
     expect(pickProduct(paneer, list, new Set(["mm"]))).toMatchObject({ variantId: "mm", why: "Bought before" });
+  });
+
+  it("picks the best rated sensible pack, and says so", () => {
+    const paneer = { item_id: "paneer", name: "Paneer" };
+    const list = [
+      p("amul", "Amul Fresh Paneer", "200 g", 9500, { rating: 4.1, ratingCount: 5000 }),
+      p("mm", "Milky Mist Paneer", "200 g", 9900, { rating: 4.6, ratingCount: 2100 }),
+      p("few", "Farm Paneer", "200 g", 8000, { rating: 5, ratingCount: 3 }), // three people is not enough to beat 2,100
+      p("huge", "Gowardhan Paneer", "1 kg", 42000, { rating: 4.9, ratingCount: 9000 }), // far more than asked for
+      p("small", "Mini Paneer", "100 g", 5000, { rating: 4.9, ratingCount: 9000 }), // too little
+    ];
+    expect(pickProduct(paneer, list)).toMatchObject({ variantId: "mm", why: "Top rated" });
+    expect(rankProducts(paneer, list).slice(0, 3).map((r) => r.variantId)).toEqual(["mm", "few", "amul"]);
+    expect(pickProduct(paneer, list, new Set(["amul"]))).toMatchObject({ variantId: "amul", why: "Bought before" });
+    // No stars from Zepto: nothing changes, the usual pack at the best price.
+    expect(pickProduct(paneer, list.map((x) => ({ ...x, rating: null, ratingCount: null })))).toMatchObject({ variantId: "few", why: "Usual pack" });
+    // Poor stars lose to a pack nobody has rated, and are never called top rated.
+    const poor = p("poor", "Sad Paneer", "200 g", 7000, { rating: 2.5, ratingCount: 400 });
+    expect(pickProduct(paneer, [poor, p("new", "New Paneer", "200 g", 9000)])!.variantId).toBe("new");
+    expect(pickProduct(paneer, [poor])!.why).toBe("Usual pack");
+  });
+
+  it("weighs stars by how many people rated, and writes them for people", () => {
+    expect(ratingScore({ rating: 4.6, ratingCount: 2100 })!).toBeGreaterThan(ratingScore({ rating: 5, ratingCount: 3 })!);
+    expect(ratingScore({ rating: null })).toBeNull();
+    expect(ratingText({ rating: 4.4, ratingCount: 2100 })).toBe("4.4★ from 2.1k ratings");
+    expect(ratingText({ rating: 4, ratingCount: 1 })).toBe("4.0★ from 1 rating");
+    expect(ratingText({ rating: 4.5, ratingCount: 22000 })).toBe("4.5★ from 22k ratings");
+    expect(ratingText({ rating: 4.5, ratingCount: null })).toBe("4.5★");
   });
 
   it("skips what is out of stock, and picks nothing rather than the wrong thing", () => {

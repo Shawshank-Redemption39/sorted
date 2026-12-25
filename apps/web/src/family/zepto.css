@@ -128,6 +128,8 @@ select.zp-chip { appearance: none; -webkit-appearance: none; padding-right: 14px
 .zp-add:disabled { opacity: 0.5; cursor: default; }
 
 .zp-stars { font-size: 12.5px; font-weight: 750; color: var(--ink); }
+/* Why Sorted chose this one, on its line in the cart. */
+.zp-why { font-size: 13px; font-weight: 650; color: var(--go); }
 .zp-stars i { font-style: normal; font-weight: 600; color: var(--muted); }
 .zp-others { display: flex; flex-direction: column; gap: 8px; background: var(--haldi-light); border-radius: 16px; padding: 12px 14px; margin: 4px 0; }
 
