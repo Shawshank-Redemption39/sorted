@@ -1128,6 +1128,45 @@ describe("read back as missing and never answered", () => {
   });
 });
 
+describe("a missing thing said with a question, and a read-back turned down", () => {
+  const f = sharma(week());
+  const now = at(16, "11:10");
+  const asked = () => { const d = say("paneer nahi hai", f, now); expect(d.question).toMatchObject({ type: "confirm_missing" }); return d.question as OpenQuestion; };
+  const lists = (d: ReturnType<typeof say>) => d.actions.some((a) => a.type === "check_answer" || a.type === "report_missing");
+
+  it("keeps the thing when she also asks something, and only after her Haan", () => {
+    for (const [t, id] of [["tamatar khatam hai kya aap mangwa doge", "tomato"], ["paneer khatam ho gaya kab aayega", "paneer"], ["paneer nahi hai kya banau", "paneer"]] as const) {
+      const d = say(t, f, now);
+      expect(d.question, t).toMatchObject({ type: "confirm_missing", missing: [{ item_id: id }] });
+      expect(lists(d), t).toBe(false);
+      expect(lists(say("Haan ji", f, now, d.question as OpenQuestion)), t).toBe(true);
+    }
+    expect(say("paneer nahi hai kya", f, now).question).not.toMatchObject({ type: "confirm_missing" });
+  });
+
+  it("mat mangwao, rehne do, cancel or mil gaya drops it", () => {
+    for (const t of ["nahi mat mangwao", "mat mangwao", "rehne do", "cancel", "paneer rehne do", "paneer ki zaroorat nahi hai", "haan mil gaya", "mil gaya", "नहीं मत मंगवाओ"]) {
+      const d = say(t, f, now, asked());
+      expect(lists(d), t).toBe(false);
+      expect(d.question, t).toMatchObject({ type: "what_missing" });
+    }
+  });
+
+  it("haan about coming or finding is not a yes to what was asked", () => {
+    for (const t of ["haan aa rahi hoon", "haan bas pahunch rahi hoon", "haan ji nikal gayi hoon"]) {
+      const d = say(t, f, now, asked());
+      expect(lists(d), t).toBe(false);
+    }
+    const cooked: OpenQuestion = { type: "confirm_cooked", household_id: "H1", meal_ids: [f.meals[0]!.id], check: null, expires_at: at(16, "14:00").toISOString() };
+    const check = { type: "check", household_id: "H1", date: D(17), meal_ids: [], expires_at: at(16, "14:00").toISOString() } as OpenQuestion;
+    for (const q of [cooked, check]) for (const t of ["haan aa rahi hoon", "haan ji nikal gayi hoon", "haan mil gaya"]) {
+      const d = say(t, f, now, q);
+      expect(d.actions, `${q.type} ${t}`).toEqual([]);
+      expect(d.question, `${q.type} ${t}`).toBe("keep");
+    }
+  });
+});
+
 describe("have you reached the home?", () => {
   const f = sharma(week());
   const ask = (h: HomeFacts, time: string, open: OpenQuestion | null = null, last: { household_id: string; at: string } | null = null, day = 16) => arrivalAsk(h, open, at(day, time), last);
@@ -1215,11 +1254,17 @@ describe("have you reached the home?", () => {
     for (const t of ["ghar par hoon", "ghar mein hoon didi", "haan pahunch gayi", "haan ghar par hoon", "reached", "main pahunch gaya", "ok ji"]) expect(say(t, f, at(16, "10:50"), arrived()).replies, t).toEqual(menu);
   });
 
-  it("on the way gets one okay and closes it", () => {
+  it("on the way gets one okay, and the buttons still work after it", () => {
     for (const t of ["aa rahi hu", "nahi abhi raste mein hoon", "not reached yet", "10 minute mein aa rahi hoon", "abhi nahi", "raaste mein hoon", "ruko"]) {
       const d = say(t, f, at(16, "10:50"), arrived());
-      expect(d, t).toMatchObject({ replies: [{ body: "*Sharma ghar*: theek hai ji." }], actions: [], question: null });
+      expect(d, t).toMatchObject({ replies: [{ body: "*Sharma ghar*: theek hai ji." }], actions: [], question: "keep" });
     }
+  });
+
+  it("nahi nahi, main aa rahi hoon is not a day off", () => {
+    for (const q of [null, arrived()]) expect(JSON.stringify(say("nahi nahi main aa rahi hoon", f, at(16, "10:50"), q)), String(q)).not.toContain("leave");
+    expect(say("aaj nahi kal aaungi", f, at(16, "10:50")).question).toMatchObject({ type: "confirm_leave", date: D(16) });
+    expect((say("aaj nahi kal aaungi", f, at(16, "10:50")).question as { dates?: string[] }).dates ?? [D(16)]).toEqual([D(16)]);
   });
 
   it("is never asked again, whatever the reply, and news is kept", () => {
