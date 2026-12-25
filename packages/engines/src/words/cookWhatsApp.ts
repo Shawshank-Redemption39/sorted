@@ -109,6 +109,19 @@ export interface WaWords {
   nextTitle(date: IsoDate, today: IsoDate, meal: string): { title: string; plain: string; day: string };
   nextUndecided(plain: string, willTell: boolean): string;
   nextChecked(plain: string, day: string, dishes: string, byFamily: boolean): string;
+  /** Is this meal of today cooked? One meal at a time. */
+  cookedAsk(meal: string): string;
+  cookedButtons: string[];
+  /** Today's meal in one line: already cooked, not cooked, or just what it is. */
+  todayCooked(meal: string, dishes: string): string;
+  todayNotCooked(meal: string, dishes: string): string;
+  inShort(title: string, dishes: string): string;
+  /** Its time has passed and nothing was ever picked. */
+  todayWasUndecided(meal: string): string;
+  /** Not picked yet, and it is for a later visit. */
+  todayLaterUndecided(meal: string): string;
+  nextNotCooking(plain: string): string;
+  tomorrowOff: string;
   pickButton: string;
   pickDoneRow: string;
   day(date: IsoDate, today: IsoDate): string;
@@ -208,6 +221,15 @@ const hinglish: WaWords = {
   },
   nextUndecided: (plain, willTell) => `*${plain}* abhi tay nahi hua.${willTell ? " Ghar wale tay karenge to yahin bata denge." : ""}`,
   nextChecked: (plain, day, dishes, byFamily) => `*${plain}*${day ? ` (${day})` : ""}: ${dishes}. ${byFamily ? "Ghar walon ne saamaan dekh liya hai." : "Saamaan pehle hi dekh liya gaya hai."}`,
+  cookedAsk: (meal) => `Aaj ka ${lowerMeal(meal)} ban gaya?`,
+  cookedButtons: ["Ban gaya", "Abhi nahi"],
+  todayCooked: (meal, dishes) => `*Aaj ${lowerMeal(meal)}* ban gaya hai: ${dishes}.`,
+  todayNotCooked: (meal, dishes) => `*Aaj ${lowerMeal(meal)}* nahi bana: ${dishes}.`,
+  inShort: (title, dishes) => `*${title}*: ${dishes}.`,
+  todayWasUndecided: (meal) => `*Aaj ${lowerMeal(meal)}* ke liye kuch tay nahi hua tha.`,
+  todayLaterUndecided: (meal) => `*Aaj ${lowerMeal(meal)}* abhi tay nahi hua.`,
+  nextNotCooking: (plain) => `*${plain}*: nahi banana hai.`,
+  tomorrowOff: "*Kal* aapki chhutti hai.",
   pickButton: "Saamaan chuniye",
   pickDoneRow: "Bas, itna hi",
   day: (date, today) => hindiDay(date, today),
@@ -309,6 +331,15 @@ const en: WaWords = {
   },
   nextUndecided: (plain, willTell) => `*${plain}* isn't decided yet.${willTell ? " I'll tell you here when the family decides." : ""}`,
   nextChecked: (plain, day, dishes, byFamily) => `*${plain}*${day ? ` (${day})` : ""}: ${dishes}. ${byFamily ? "The family has already checked the things." : "The things are already checked."}`,
+  cookedAsk: (meal) => `Is today's ${lowerMeal(meal)} cooked?`,
+  cookedButtons: ["Yes, cooked", "Not yet"],
+  todayCooked: (meal, dishes) => `*Today's ${lowerMeal(meal)}* is cooked: ${dishes}.`,
+  todayNotCooked: (meal, dishes) => `*Today's ${lowerMeal(meal)}* wasn't cooked: ${dishes}.`,
+  inShort: (title, dishes) => `*${title}*: ${dishes}.`,
+  todayWasUndecided: (meal) => `Nothing was decided for *today's ${lowerMeal(meal)}*.`,
+  todayLaterUndecided: (meal) => `*Today's ${lowerMeal(meal)}* isn't decided yet.`,
+  nextNotCooking: (plain) => `*${plain}*: no cooking.`,
+  tomorrowOff: "*Tomorrow* is your day off.",
   pickButton: "Choose items",
   pickDoneRow: "That's all",
   day: (date, today) => enDay(date, today),

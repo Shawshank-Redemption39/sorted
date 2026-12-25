@@ -4,9 +4,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type pg from "pg";
 import { as, freshDatabase, newPhone, refused, rpcAdapter, service, anon } from "./helpers.ts";
 import { flushOutgoing, processQueue, saveWebhook, sweep, type BotDeps } from "../../supabase/functions/_shared/bot.ts";
-import { addDays, ist } from "../../packages/engines/src/days/days.ts";
+import { addDays, atIst, ist } from "../../packages/engines/src/days/days.ts";
 import { homeSummary } from "../../packages/engines/src/meals/meals.ts";
 import type { HomeFacts } from "../../packages/shared/src/index.ts";
+
+/** Her morning visit, whatever the hour the tests run at: later in the day the bot asks if lunch is cooked first. Never ahead of the database's clock. */
+const morning = () => new Date(Math.min(Date.now(), atIst(ist(new Date()).date, "10:35").getTime()));
 
 let db: pg.Client;
 const priya = newPhone();
@@ -43,6 +46,7 @@ beforeAll(async () => {
   deps = {
     rpc: rpcAdapter(db),
     items: async () => items,
+    now: morning,
     send: async (phone, body, buttons, list) => {
       if (failNextSend) {
         failNextSend = false;
