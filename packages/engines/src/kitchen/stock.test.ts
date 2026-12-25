@@ -54,10 +54,11 @@ describe("what is left", () => {
     expect(one(f, at(18, "12:00"), "toor_dal").status).toBe("not_sure");
   });
 
-  it("cooked with after it was said to be finished: someone bought some, so it's no longer out", () => {
-    const f = facts([ev("toor_dal", "out", at(10, "10:00")), ev("toor_dal", "used", at(11, "13:00"), 200)]);
-    expect(one(f, at(11, "18:00"), "toor_dal").status).toBe("not_sure");
-    expect(answerNeeds({ ...f, needs: [need("toor_dal", 200, D(12))] }, at(11, "18:00"))[0]!.verdict).toBe("ask");
+  it("cooked with the same day it was short: that was the last of it. Days later: someone bought some", () => {
+    const f = (d: number) => facts([ev("toor_dal", "out", at(10, "10:00")), ev("toor_dal", "used", at(d, "13:00"), 200)]);
+    expect(one(f(10), at(10, "18:00"), "toor_dal").status).toBe("out");
+    expect(one(f(13), at(13, "18:00"), "toor_dal").status).toBe("not_sure");
+    expect(answerNeeds({ ...f(13), needs: [need("toor_dal", 200, D(14))] }, at(13, "18:00"))[0]!.verdict).toBe("ask");
   });
 });
 
@@ -94,6 +95,12 @@ describe("learning this home's pace", () => {
     const daysAfterBuying = (Date.parse(soon.finishes) - end.getTime()) / 86_400_000;
     expect(daysAfterBuying).toBeGreaterThan(5);
     expect(daysAfterBuying).toBeLessThan(9);
+  });
+
+  it("not enough for a meal is not the same as empty: it teaches less", () => {
+    const run = (need: number | null) => one(facts([ev("toor_dal", "bought", at(1, "18:00"), 1000), ...[2, 4, 6].map((d) => ev("toor_dal", "used", at(d, "13:00"), 200)), ev("toor_dal", "out", at(8, "10:00"), need)]), at(8, "11:00"), "toor_dal").rate;
+    expect(run(300)).toBeLessThan(run(null));
+    expect(run(300)).toBeGreaterThan(1);
   });
 
   it("food past its best that is reported gone teaches nothing about the pace", () => {

@@ -31,7 +31,7 @@ describe("the diary fills itself in", () => {
   it("the check: what wasn't reported missing was seen, what was is out", async () => {
     await as(db, priya, "select public.family_check($1, private.today_ist(), $2, now())", [sharma, JSON.stringify([{ item_id: "potato", name: "Potato", status: "out", for_meals: ["dinner"] }])]);
     expect(await lines("cauliflower")).toEqual([["seen", "family", 250]]);
-    expect(await lines("potato")).toEqual([["out", "family", null]]);
+    expect(await lines("potato")).toEqual([["out", "family", 150]]);
     expect(await lines("salt")).toEqual([]); // nobody is asked about salt
   });
 

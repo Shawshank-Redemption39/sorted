@@ -103,7 +103,7 @@ export function simulate(seed: number, weeks: number, ask: "all" | "unsure" | "r
       if (ask === "all" || verdict === "ask") {
         w.asked++;
         if (there) say(item, "seen", t, a.grams, "cook");
-        else { say(item, "out", t, null, "cook"); eat(item, Infinity, t); buy(item, at(day, 18), 0.9, need); }
+        else { say(item, "out", t, a.grams, "cook"); buy(item, at(day, 18), 0.9, need); }
       } else if (verdict === "buy") {
         if (there) w.needless++; else w.caught++;
         buy(item, at(day, 18), 0.95, need);
@@ -115,7 +115,7 @@ export function simulate(seed: number, weeks: number, ask: "all" | "unsure" | "r
         const item = n.item_id!, need = n.grams! * rateOf(item);
         if (left(item, at(day, h)) < need * 0.5) {
           if (day > 0 && !simItems.get(item)!.everyday) w.misses++;
-          say(item, "out", at(day, h) - 3_600_000, null, "cook");
+          say(item, "out", at(day, h) - 3_600_000, n.grams, "cook");
           buy(item, at(day, h) - 1_800_000, 0.9, need);
         }
         eat(item, need, at(day, h));

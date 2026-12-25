@@ -223,6 +223,8 @@ class Guess {
       }
       case "used": {
         const need = e.amount_g ?? this.usualBuy * 0.1;
+        // Said to be short this morning and cooked with today: that was the last of it.
+        if (this.outAt !== null && t - this.outAt < 1.5 * DAY) break;
         // Cooked with, though we thought it was finished: somebody bought some. We can't say how much is left.
         if (this.known && (this.outAt !== null || this.left < need * 0.5 || this.good(t) < 0.3)) {
           this.reset(this.usualBuy * 0.15, this.usualBuy * 0.25, t);
@@ -263,9 +265,13 @@ class Guess {
       case "out":
       case "spoiled":
         if (e.what === "out") {
-          this.score(false, this.usualBuy * 0.05, t);
+          this.score(false, e.amount_g ?? this.usualBuy * 0.05, t);
           // Food past its best may have been thrown away, which says nothing about the rate.
-          if (this.outAt === null && this.good(t) > 0.5) this.learn(this.startedWith, 0.25);
+          // "Out" at a check means less than the meal needs, so up to that much may still be there.
+          // Learn only if our guess falls outside what that allows.
+          const least = Math.max(0, this.startedWith - (e.amount_g ?? 0) * this.rate);
+          const really = Math.min(this.startedWith, Math.max(least, this.expected * this.rate));
+          if (this.outAt === null && this.good(t) > 0.5) this.learn(really, 0.25);
         }
         this.reset(0, 0, t);
         this.outAt = t;

@@ -25,7 +25,7 @@ create table private.kitchen_events (
   item_id text references public.items (id),     -- null: something that isn't in Sorted's catalog
   name text not null,
   what text not null check (what in ('bought', 'used', 'seen', 'plenty', 'low', 'out', 'spoiled')),
-  amount_g numeric check (amount_g is null or amount_g > 0), -- grams or ml. seen: at least this much was there
+  amount_g numeric check (amount_g is null or amount_g > 0), -- grams or ml. seen: at least this much was there. out: less than this
   how text not null check (how in ('zepto', 'list', 'meal', 'cook', 'family')),
   said_by uuid references public.members (id) on delete set null,
   detail text,                                    -- the dish it was used in
@@ -123,7 +123,7 @@ begin
     from private.meal_needs(m.id) n
     where not exists (select 1 from public.items i where i.id = n.item_id and i.assumed_present) -- nobody was asked about these
       and not exists (select 1 from public.shopping_items s
-                      where s.household_id = m.household_id and s.for_date = m.date and m.meal = any (s.for_meals)
+                      where s.household_id = m.household_id and s.for_date = m.date -- short for one of the day's meals is short
                         and coalesce(s.item_id, lower(s.name)) = coalesce(n.item_id, lower(n.name)));
   end if;
   if m.cooked_at is not null then
@@ -154,8 +154,13 @@ begin
     and ((e.what in ('out', 'low') and (e.what <> v_what or (s.removed_at is not null and s.bought_at is null)))
          or (e.what = 'bought' and s.bought_at is null));
   if s.removed_at is null or s.bought_at is not null then
-    insert into private.kitchen_events (household_id, item_id, name, what, how, source_key, at)
-    values (s.household_id, s.item_id, s.name, v_what, s.source, k, s.created_at)
+    -- "Out" at a check often means "not enough for this meal": keep how much the meals needed.
+    insert into private.kitchen_events (household_id, item_id, name, what, amount_g, how, source_key, at)
+    values (s.household_id, s.item_id, s.name, v_what,
+            case when v_what = 'out' and s.item_id is not null then (
+              select sum(n.grams) from public.meals m, lateral private.meal_needs(m.id) n
+              where m.household_id = s.household_id and m.date = s.for_date and m.meal = any (s.for_meals) and n.item_id = s.item_id) end,
+            s.source, k, s.created_at)
     on conflict do nothing;
   end if;
   if s.bought_at is not null then
