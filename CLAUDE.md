@@ -17,3 +17,4 @@
 - The family's app has three tabs: Meals (`family/Meals.tsx`), Groceries (`family/Groceries.tsx`, `family/groceries/`) and House (`family/House.tsx`). What waits for an answer goes in the one strip above the tabs (`family/needStrip.tsx`), never in a new card or screen. `pnpm typecheck` doesn't cover `apps/web`: also run `npx tsc -p . --noEmit` there.
 - `pages.yml` publishes the app only after `deploy-bot.yml` has updated the server for the same commit. Two migrations must never share a timestamp.
 - Paying: `pay_unsure` means Zepto may have the order. Never say "nothing was ordered" then, and never ask for a new bill by itself: a bill puts Sorted's lines back in Zepto's cart.
+- `set_cook`: the same name with a new number is the same cook, so the home's link, payments and thanks move to the new number, which must say Haan itself. A new name with a new number is a new cook, from zero. Never change `cooks.phone` for a cook who has one: other homes may use it.
