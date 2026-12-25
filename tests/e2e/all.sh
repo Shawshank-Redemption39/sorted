@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Every click-through that must pass before a release, on its own stand-in backend.
-# Usage: POSTGREST_BIN=/path/to/postgrest bash tests/e2e/all.sh [chromium|webkit]
+# Usage: POSTGREST_BIN=/path/to/postgrest bash tests/e2e/all.sh [chromium|webkit] [script ...]
+# With names after the browser, only those run, one after the other, each on a fresh backend.
 # Needs `pnpm db:local`, and nothing else on ports 54321, 54322 and 5173.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
@@ -24,14 +25,14 @@ stack() {
   answers http://localhost:54321/rest/v1/
 }
 
-# Two at a time. One that fails is tried once more, because these depend on timing; both logs are kept.
+# Two at a time (zepto alone, because its second try needs a fresh backend). One that fails is tried once more, because these depend on timing; both logs are kept.
 run() {
   local pids=() names=("$@")
   for t in "${names[@]}"; do one "$t" & pids+=($!); done
   for i in "${!pids[@]}"; do wait "${pids[$i]}" || failed+=("${names[$i]}"); done
 }
 one() {
-  for try in 1 2; do
+  for try in $(seq "${TRIES:-2}"); do
     if timeout 600 node "tests/e2e/$1.e2e.mjs" > "$LOGS/$1-$try.log" 2>&1; then echo "ok   $1$([ $try = 2 ] && echo ' (second try)')"; return 0; fi
     echo "FAIL $1, try $try"; grep -v '^ok' "$LOGS/$1-$try.log" | tail -40
   done
@@ -47,8 +48,21 @@ setsid pnpm --filter @sorted/web exec vite preview --outDir "$PWD/build/e2e-app"
 WEB=$!
 answers http://localhost:5173/
 
-run zepto looks
-run screens house
+if [ $# -gt 1 ]; then
+  for t in "${@:2}"; do stack ZEPTO_PASTE=; run "$t"; done
+  [ ${#failed[@]} -eq 0 ] && echo "All good in $BROWSER: ${*:2}" && exit 0
+  echo "Not good in $BROWSER: ${failed[*]}"
+  exit 1
+fi
+
+zepto_ok=
+for try in 1 2; do
+  if TRIES=1 one zepto; then zepto_ok=1; break; fi
+  stack ZEPTO_PASTE=
+done
+[ -n "$zepto_ok" ] || failed+=(zepto)
+run looks screens
+run house
 if [ "$BROWSER" = chromium ]; then
   run meals back
   run food approve-food
