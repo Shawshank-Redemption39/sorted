@@ -49,6 +49,11 @@ body:has(.dock.with-strip)::after { height: calc(150px + env(safe-area-inset-bot
 .page:has(.dock.with-strip) { padding-bottom: calc(172px + env(safe-area-inset-bottom)); }
 body:has(.dock.with-strip) .toast { bottom: calc(152px + env(safe-area-inset-bottom)); }
 
+/* Well down a page the dock slides away with the scrolling, and back with scrolling up (lib/dockAway.ts). */
+.dock { transform: translateY(calc(var(--dock-away, 0) * (100% + 40px + env(safe-area-inset-bottom)))); }
+body:has(.dock)::after { transform: translateY(calc(var(--dock-away, 0) * 100%)); }
+.dock-glide .dock, body.dock-glide:has(.dock)::after { transition: transform 0.3s ease-out; }
+
 /* A plain on/off switch. */
 .switch { flex: none; width: 50px; height: 44px; padding: 7px 0; border: 0; background: none; cursor: pointer; }
 .switch i { display: block; width: 50px; height: 30px; padding: 3px; border-radius: 15px; background: #d5bfae; }

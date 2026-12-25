@@ -1,6 +1,6 @@
 // House: the home's people, what it spent and who paid, and the cook. (Wireframe approved 25 Dec;
-// it takes the place of Profile and Money.) The strip above the tabs holds the one thing to do:
-// someone at the door, the cook's salary once it is due, and always last, adding something you paid for.
+// it takes the place of Profile and Money.) The strip above the tabs shows only when something
+// waits: someone at the door, or the cook's salary once it is due. Adding a payment is in All payments.
 import { useState } from "react";
 import { Icon, Sheet } from "../components/ui";
 import { flash } from "../components/Flash";
@@ -77,12 +77,12 @@ export function House() {
           {open.s === "off" && <DaysOffSheet f={f} onClose={close} />}
         </Sheet>
       )}
-      <HouseNav f={f} onJoin={(id) => setOpen({ s: "join", id })} onAdd={show("add")} />
+      <HouseNav f={f} onJoin={(id) => setOpen({ s: "join", id })} />
     </div>
   );
 }
 
-function HouseNav({ f, onJoin, onAdd }: { f: HomeFacts; onJoin: (id: string) => void; onAdd: () => void }) {
+function HouseNav({ f, onJoin }: { f: HomeFacts; onJoin: (id: string) => void }) {
   const h = useHomePeople(f);
   const needs: Need[] = h.waiting.map((p) => {
     const words = doorWords(p, f.me?.id);
@@ -107,15 +107,5 @@ function HouseNav({ f, onJoin, onAdd }: { f: HomeFacts; onJoin: (id: string) => 
     const { month, amount_inr, days_worked } = due.month;
     needs.push({ key: "pay", title: `Pay ${capital(cookOf(f))} for ${monthName(month)}`, sub: `${rupeesText(amount_inr ?? f.pay!.monthly_inr!)}, ${days_worked} day${days_worked === 1 ? "" : "s"} worked`, to: "/money", word: "Pay" });
   }
-  needs.push({
-    key: "add",
-    title: "Paid for something?",
-    sub: "Zepto orders add themselves",
-    act: (
-      <button className="strip-pill" onClick={onAdd}>
-        Add
-      </button>
-    ),
-  });
   return <FamilyNav strip={useNeedStrip(needs).strip} />;
 }
