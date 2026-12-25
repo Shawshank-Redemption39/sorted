@@ -432,7 +432,7 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
       </div>
       <ErrorNote error={error} />
       <div className="bottom-bar">
-        <span className="small muted center">{picked.length} of 5 picked</span>
+        <span className="bar-sum">{picked.length} of 5 picked</span>
         <button className="btn" disabled={busy || picked.length < 3} onClick={save}>
           Next
         </button>

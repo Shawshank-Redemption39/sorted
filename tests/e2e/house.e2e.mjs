@@ -176,7 +176,7 @@ ok(down[0] > down[1] && down[1] > down[2] && down[2] > 0, `further down it slide
 await by(80);
 await priya.waitForTimeout(700);
 ok((await bar()) === 0, "and then it is gone");
-await shot(priya, "bar-gone");
+await priya.screenshot({ path: `${w.OUT}/bar-gone.png` });
 const up = [await by(-60), await by(-50), await by(-50)];
 ok(up[0] < up[1] && up[1] < up[2] && up[0] < 0.5 && up[2] < 1, `scrolling up brings it back bit by bit: ${up.map((n) => n.toFixed(2)).join(", ")}`);
 await priya.waitForTimeout(700);

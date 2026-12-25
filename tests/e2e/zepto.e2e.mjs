@@ -237,6 +237,7 @@ await page.locator(".g-aisles").getByRole("button", { name: "Vegetables" }).clic
 await btn(aisle, "Add Potato").click();
 await cartSays("1 item, ₹32");
 await page.waitForTimeout(2500);
+ok((await strip(page).boundingBox()).y < height, "the cart bar shows in an aisle opened from far down the page");
 await strip(page).getByRole("link", { name: "View cart" }).click();
 await see("Order on Zepto", "View cart opens the cart, not the unpaid order");
 await see(/is still waiting for payment/, "with a note about the order");

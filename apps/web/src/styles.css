@@ -629,3 +629,10 @@ a.pill { text-decoration: none; }
 body:has(.nav)::after { box-shadow: 0 40px 0 0 var(--bg), 0 80px 0 0 var(--bg), 0 120px 0 0 var(--bg), 0 160px 0 0 var(--bg); }
 .bottom-bar { box-shadow: 0 40px 0 0 var(--bg), 0 80px 0 0 var(--bg), 0 120px 0 0 var(--bg), 0 160px 0 0 var(--bg); }
 .bottom-bar:has(.bar-sum) { box-shadow: 0 -1px 0 var(--line), 0 40px 0 0 var(--bg), 0 80px 0 0 var(--bg), 0 120px 0 0 var(--bg), 0 160px 0 0 var(--bg); }
+
+/* A button that waits is solid over the page, so nothing shows through it. */
+.bottom-bar .btn:not(.secondary):not(.ghost):disabled { opacity: 1; background: #d9a791; box-shadow: none; }
+/* Nor through the bar behind a button that is only words. */
+.bottom-bar:has(.btn.ghost, .link) { background: var(--bg); }
+/* An ingredient, its amount and Leave out fit one line on the smallest phone, all flush right. */
+.ingr .btn.sm.ghost { padding: 8px 0 8px 8px; white-space: nowrap; }

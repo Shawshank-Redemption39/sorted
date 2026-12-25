@@ -48,7 +48,7 @@ export const Photo = memo(function Photo({ image, item_id, shelf, big }: Seen & 
 
 export function Steps({ name, n, onSet }: { name: string; n: number; onSet: (n: number) => void }) {
   return (
-    <span className="g-step" role="group" aria-label={`How many ${name}`}>
+    <span data-look-ok="on the picture, by design" className="g-step" role="group" aria-label={`How many ${name}`}>
       <button onClick={() => onSet(n - 1)} aria-label={n > 1 ? `One less ${name}` : `Take out ${name}`}>
         <Minus />
       </button>
@@ -62,7 +62,7 @@ export function Steps({ name, n, onSet }: { name: string; n: number; onSet: (n: 
 
 export function Add({ name, on, onClick, disabled }: { name: string; on?: boolean; onClick: () => void; disabled?: boolean }) {
   return (
-    <button className={`g-add${on ? " on" : ""}`} onClick={onClick} disabled={disabled} aria-pressed={on} aria-label={on === undefined ? `Add ${name}` : `${name}: ${on ? "on your list, tap to undo" : "finished"}`}>
+    <button data-look-ok="on the picture, which does the same" className={`g-add${on ? " on" : ""}`} onClick={onClick} disabled={disabled} aria-pressed={on} aria-label={on === undefined ? `Add ${name}` : `${name}: ${on ? "on your list, tap to undo" : "finished"}`}>
       <i>{on ? <Tick /> : <Plus />}</i>
     </button>
   );

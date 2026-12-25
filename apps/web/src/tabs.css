@@ -10,7 +10,7 @@
 .tab-sec { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; margin-top: 20px; }
 .tab-link { display: inline-flex; align-items: center; gap: 4px; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; font-size: 15px; color: var(--teal-dark); text-decoration: none; cursor: pointer; }
 /* The one tinted block on each tab. It reaches a little past the text on both sides. */
-.tray { position: relative; margin: 6px -8px 0; border-radius: 22px; background: var(--peach); overflow: hidden; }
+.tray { position: relative; margin: 6px -8px 0; border-radius: 22px; background: var(--peach); overflow: hidden; overflow: clip; } /* clip: a hidden overflow can still be scrolled sideways by the phone */
 .tray-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border: 0; border-radius: 13px; background: var(--card); color: var(--teal-dark); font: inherit; font-size: 15px; font-weight: 700; white-space: nowrap; text-decoration: none; cursor: pointer; }
 .tray-btn.go { background: var(--teal); color: #fff; }
 .row-link { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 8px 0; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; color: var(--ink); text-align: left; text-decoration: none; cursor: pointer; }

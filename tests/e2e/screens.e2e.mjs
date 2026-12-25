@@ -57,6 +57,7 @@ async function screen(page, name) {
     }
     return { bad: worst && { ...worst, top: Math.round(top) }, bars, wide };
   });
+  await w.look(page, name, []);
   if (bars > 1) problems.push(`${name}: two bars at the bottom, the tabs and a fixed button`);
   if (wide) problems.push(`${name}: wider than the screen, it scrolls sideways`);
   if (bad) problems.push(`${name}: "${bad.text}" ends at ${bad.bottom}px, under a bar that starts at ${bad.top}px`);
