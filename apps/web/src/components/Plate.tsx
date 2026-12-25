@@ -7,6 +7,8 @@
 import { DISH_PICS, ITEM_PICS } from "./pictures";
 
 const BASE = (import.meta.env.BASE_URL ?? "/") + "img/";
+// Phones keep a picture for a week: raise this when pictures are redrawn under the same names.
+const V = "?v=2";
 const PLATES = new Set(DISH_PICS.split(" "));
 const INGS = new Set(ITEM_PICS.split(" "));
 // Names people type that mean an item we have a picture of.
@@ -21,7 +23,7 @@ export const slug = (s: string) =>
 
 /** A catalog dish id, or the dish's name made into one ("Dal tadka" is dal_tadka). */
 const dishId = (name: string, id?: string | null) => (id && PLATES.has(id) ? id : slug(name));
-export const platePhoto = (name: string, id?: string | null) => (PLATES.has(dishId(name, id)) ? `${BASE}plate/${dishId(name, id)}.webp` : null);
+export const platePhoto = (name: string, id?: string | null) => (PLATES.has(dishId(name, id)) ? `${BASE}plate/${dishId(name, id)}.webp${V}` : null);
 /** The dishes most homes know: these come first where a long list has to start somewhere. */
 const KNOWN = new Set(
   "aloo_gobi aloo_matar aloo_paratha chicken_biryani chicken_curry chole curd_rice dal_tadka egg_bhurji egg_curry kanda_poha khichdi lemon_rice masala_dosa masala_omelette mix_veg palak_paneer rajma upma veg_pulao".split(" "),
@@ -30,12 +32,12 @@ export const wellKnown = (id?: string | null) => Boolean(id && KNOWN.has(id));
 export function ingPhoto(idOrName: string): string | null {
   const s = slug(idOrName);
   const k = INGS.has(s) ? s : ING_ALIASES[s] ?? (INGS.has(s.replace(/s$/, "")) ? s.replace(/s$/, "") : null);
-  return k ? `${BASE}ing/${k}.webp` : null;
+  return k ? `${BASE}ing/${k}.webp${V}` : null;
 }
 
 /** The dish on its plate, from above. */
 export function Plate({ name, id, size = 44 }: { name: string; id?: string | null; size?: number }) {
-  const src = platePhoto(name, id) ?? `${BASE}plate/empty.webp`;
+  const src = platePhoto(name, id) ?? `${BASE}plate/empty.webp${V}`;
   return <img className="plate plate-img" src={src} width={size} height={size} alt="" aria-hidden="true" loading="lazy" decoding="async" />;
 }
 
@@ -67,6 +69,6 @@ export function Plates({ names, dishes, size = 44 }: { names?: string[]; dishes?
 
 /** One ingredient in its dish; an empty dish when we have no picture of it. */
 export function Ing({ id, name, size = 40 }: { id?: string | null; name: string; size?: number }) {
-  const src = (id && ingPhoto(id)) || ingPhoto(name) || `${BASE}plate/empty.webp`;
+  const src = (id && ingPhoto(id)) || ingPhoto(name) || `${BASE}plate/empty.webp${V}`;
   return <img className="ing-img" src={src} width={size} height={size} alt="" aria-hidden="true" loading="lazy" decoding="async" />;
 }
