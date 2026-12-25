@@ -137,6 +137,8 @@ export interface WaWords {
   arrivedAsk: string;
   arrivedButtons: string[];
   notTodayDone: string;
+  /** "Mujhe message mat bhejo". */
+  stopped: string;
   /** The read-back, once more, when it got no answer. */
   remind(line: string): string;
   /** Before the plan, when what the cook said they'd make is something else. */
@@ -267,6 +269,7 @@ const hinglish: WaWords = {
   arrivedAsk: "kya aap ghar par hain?",
   arrivedButtons: ["Haan ji", "Aaj nahi"],
   notTodayDone: "theek hai ji, ghar walon ko bata diya. Shukriya!",
+  stopped: "theek hai ji, ab yahan se pehle message nahi aayega. Aap jab chahein likh dijiye.",
   remind: (line) => `bas ek baar bata dijiye ji. ${line}`,
   sayAgain: "awaaz saaf samajh nahi aayi. Ek baar phir bol dijiye, ya likh dijiye.",
   noted: (things) => `${things} likh liya.`,
@@ -397,6 +400,7 @@ const en: WaWords = {
   arrivedAsk: "have you reached the home?",
   arrivedButtons: ["Yes", "Not today"],
   notTodayDone: "okay, I've told the family. Thank you!",
+  stopped: "okay, I won't message you first any more. You can still write to me any time.",
   remind: (line) => `just one quick check, please. ${line}`,
   sayAgain: "I couldn't make that out. Please say it once more, or type it.",
   noted: (things) => `Noted ${things}.`,

@@ -10,7 +10,7 @@ const items = (parse(readFileSync(new URL("../../../../catalog/items.yaml", impo
 const brief = (p: Part): string =>
   p.k === "item" ? `${p.item_id} ${p.status}`
   : p.k === "thing" ? `? ${p.hint ?? p.words}`
-  : p.k === "leave" ? `leave ${[...p.days.map((d) => ("add" in d ? `+${d.add}` : "weekday" in d ? `day${d.weekday}` : `date${d.date}`)), ...(p.span ? [`x${p.span}`] : [])].join(" ")}`
+  : p.k === "leave" ? `leave ${[...p.days.map((d) => ("add" in d ? `+${d.add}` : "weekday" in d ? `day${d.weekday}` : "date" in d ? `date${d.date}` : "range")), ...(p.span ? [`x${p.span}`] : [])].join(" ")}`
   : p.k === "cooked" ? `cooked${p.meal ? ` ${p.meal}` : ""}`
   : p.k;
 
@@ -168,6 +168,18 @@ beta kaisa hai aapka, aur didi hari mirch nahi hai => green_chilli out
 main keh rahi hoon na sab hai, aap befikar raho => all_there
 haan samajh gayi => yes
 samajh nahi aaya => explain
+paneer bahut hai mat lana => paneer plenty
+aloo mat lana => potato plenty
+namak mat dalna => tell
+aaj chhutti nahi hai => tell
+nahi aaj chutti hai => leave +0
+not on leave today => tell
+paneer nahi hai kya karu didi => paneer out, question
+Monday se Wednesday tak chhutti => leave range
+25 se 28 tak nahi aaungi => leave range
+udya yenar nahi => leave +1
+tamatar illa => tomato out
+पनीर संपला => paneer out
 garmi hai AC chala do => tell
 bachche ka exam hai kal isliye thoda jaldi jaungi => tell, tell
 mere paise abhi tak nahi mile aur jeera bhi khatam hai => tell, jeera out

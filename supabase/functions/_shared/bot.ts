@@ -226,6 +226,9 @@ export async function carryOut(deps: Pick<BotDeps, "rpc" | "appUrl">, cookId: st
       case "language":
         if (cookId) await deps.rpc("bot_set_language", { p_cook: cookId, p_language: a.language });
         break;
+      case "no_asking":
+        if (cookId) await deps.rpc("bot_no_asking", { p_cook: cookId });
+        break;
       case "event":
         await deps.rpc("bot_add_event", { p_household: a.household_id, p_kind: a.kind, p_title: a.title, p_body: a.body, p_dedupe: a.dedupe });
         break;
@@ -278,7 +281,7 @@ export async function sweep(deps: BotDeps): Promise<number> {
       deps.log?.("sweep failed", r.household_id, e);
     }
   }
-  sent += await askArrivals(deps, now);
+  sent += await askArrivals(deps, now).catch((e) => (deps.log?.("arrival asks failed", e), 0));
   if (sent) await flushOutgoing(deps);
   return sent;
 }
