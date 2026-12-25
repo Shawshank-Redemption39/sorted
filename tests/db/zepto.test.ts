@@ -187,9 +187,10 @@ describe("the cart", () => {
     expect(await tap({ action: "put", line: paneer.id, product: amul, quantity: 2, always: true })).toEqual({ ok: true });
     expect((await tap({ action: "search", line: paneer.id })).always).toBe("v-paneer-amul");
     expect((await facts()).lines.find((l: any) => l.wanted === "Paneer").usual).toBe(true);
-    expect(Object.values((await facts()).usuals)).toEqual(["v-paneer-amul"]);
+    // Kept for paneer, and for the kind of paneer it is.
+    expect((await facts()).usuals).toEqual({ paneer: "v-paneer-amul", "paneer:regular": "v-paneer-amul" });
     // Another home cannot read it, and no member can write it directly.
-    expect((await as(db, priya, "select variant_id from public.zepto_usuals")).map((r: any) => r.variant_id)).toEqual(["v-paneer-amul"]);
+    expect((await as(db, priya, "select distinct variant_id from public.zepto_usuals")).map((r: any) => r.variant_id)).toEqual(["v-paneer-amul"]);
     expect(await as(db, anil, "select * from public.zepto_usuals")).toEqual([]);
     expect(await refused(db, anon, "select * from public.zepto_usuals")).toMatch(/permission denied/);
     expect(await refused(db, priya, "update public.zepto_usuals set variant_id = 'x'")).toMatch(/permission denied/);
@@ -200,6 +201,32 @@ describe("the cart", () => {
     const again = (await facts()).lines.find((l: any) => l.wanted === "Paneer");
     expect(again).toMatchObject({ variant_id: "v-paneer-amul", usual: true });
     expect(await tap({ action: "put", line: again.id, product: amul, quantity: 2 })).toEqual({ ok: true }); // two packs, as before
+  });
+
+  it("plain 'Chicken' is the kind this home buys: once boneless is its usual, the cart gets boneless, not curry cut", async () => {
+    await as(db, priya, `select public.add_to_list($1, '[{"item_id":"chicken"}]')`, [sharma]);
+    const row = (await as(db, priya, "select id from public.shopping_items where household_id = $1 and item_id = 'chicken'", [sharma]))[0].id;
+    const line = async () => (await facts()).lines.find((l: any) => l.item_id === "chicken");
+    await tap({ action: "build", rows: [row] });
+    expect((await line()).variant_id).toBe("v-chicken-curry"); // nothing known yet: the usual cut
+    // On the swap screen: opened on the kind in the cart, and typed words find another kind.
+    expect((await tap({ action: "search", line: (await line()).id })).kind).toBe("curry_cut");
+    const typed = await tap({ action: "search", line: (await line()).id, q: "chicken boneless" });
+    const boneless = typed.products.find((p: any) => p.variantId === "v-chicken-boneless");
+    expect(boneless.fits).toBe(true);
+    expect(await tap({ action: "put", line: (await line()).id, product: boneless, quantity: 1, always: true })).toEqual({ ok: true });
+    expect(await line()).toMatchObject({ variant_id: "v-chicken-boneless", list_row: row });
+    expect((await facts()).lines.filter((l: any) => l.item_id === "chicken")).toHaveLength(1); // replaced, not added beside
+    await tap({ action: "remove", line: (await line()).id });
+    await tap({ action: "build", rows: [row] });
+    expect((await line()).variant_id).toBe("v-chicken-boneless");
+    // Turned off again: back to the usual cut.
+    await tap({ action: "put", line: (await line()).id, product: boneless, quantity: 1, always: false });
+    await tap({ action: "remove", line: (await line()).id });
+    await tap({ action: "build", rows: [row] });
+    expect((await line()).variant_id).toBe("v-chicken-curry");
+    await tap({ action: "remove", line: (await line()).id });
+    await db.query("delete from public.shopping_items where id = $1", [row]);
   });
 
   it("the Groceries shelf: an aisle or a search in Zepto's order without adverts, buy-again with nothing typed, and looking changes nothing", async () => {

@@ -1,9 +1,9 @@
 // Zepto ordering: what the screens read, and the taps they send to the server.
 // The home's Zepto sign-in never comes to the app; the server keeps it locked.
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { rpc } from "./data";
 import { supabase } from "./supabase";
-import type { ZeptoFacts } from "./engines";
+import type { ZeptoFacts, ZeptoProduct } from "./engines";
 
 export function useZepto(householdId: string | null | undefined, fast = false) {
   return useQuery({
@@ -72,6 +72,67 @@ export function saveShelf(household: string, q: string, products: unknown[]): vo
       localStorage.setItem(SHELVES(household), JSON.stringify({ [q]: all[q] }));
     } catch {
       /* nothing kept; the shelf still shows */
+    }
+  }
+}
+
+/** A product on one of Zepto's shelves, as the Groceries tab, the cart's search and Swap all show it. */
+export type ShopProduct = ZeptoProduct & { bought: boolean };
+export const SHELF_FRESH = 10 * 60_000;
+/** Zepto reads "Paneer" and "paneer" the same, so one search serves both. */
+export const asQuery = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+
+/**
+ * One search on Zepto ("" is what the home bought before), the same for every screen, so what one
+ * screen looked up the others show at once. A shelf the phone kept shows straight away and is asked
+ * for again when it is over ten minutes old.
+ */
+export function shelfQuery(household: string, q: string) {
+  const kept = savedShelf<ShopProduct>(household, q);
+  return {
+    queryKey: ["zepto-shop", household, q],
+    staleTime: SHELF_FRESH,
+    queryFn: async () => {
+      const r = await zeptoTap<{ products: ShopProduct[] }>(household, "shop", { q });
+      if (!r.ok) throw new Error(r.error);
+      saveShelf(household, q, r.products);
+      return r.products;
+    },
+    ...(kept ? { initialData: kept.products, initialDataUpdatedAt: kept.at } : {}),
+  };
+}
+
+/** Things on shelves fetched in the last ten minutes that match every word typed: shown at once, while Zepto is asked. */
+export function heldProducts(qc: QueryClient, household: string, q: string): ShopProduct[] {
+  const words = asQuery(q).split(" ").filter(Boolean);
+  if (!words.length) return [];
+  const found = new Map<string, ShopProduct>();
+  for (const s of qc.getQueryCache().findAll({ queryKey: ["zepto-shop", household] })) {
+    if (Date.now() - s.state.dataUpdatedAt >= SHELF_FRESH) continue;
+    for (const p of (s.state.data as ShopProduct[] | undefined) ?? []) {
+      const name = ` ${p.name.toLowerCase()}`;
+      if (p.inStock && words.every((w) => name.includes(` ${w}`))) found.set(p.variantId, p);
+    }
+  }
+  return [...found.values()];
+}
+
+/** Fetch these searches ahead, five to a trip, so opening one shows it at once. Ones still fresh are skipped. */
+export async function fetchAhead(qc: QueryClient, household: string, queries: string[], most = 15): Promise<void> {
+  const fresh = (q: string) => {
+    const k = savedShelf<ShopProduct>(household, q);
+    // A shelf this phone kept under ten minutes ago needs no new trip.
+    if (k && Date.now() - k.at < SHELF_FRESH && !qc.getQueryState(["zepto-shop", household, q])) qc.setQueryData(["zepto-shop", household, q], k.products, { updatedAt: k.at });
+    const st = qc.getQueryState(["zepto-shop", household, q]);
+    return st?.data !== undefined && Date.now() - st.dataUpdatedAt < SHELF_FRESH;
+  };
+  const qs = [...new Set(queries)].filter((q) => q && !fresh(q)).slice(0, most);
+  for (let i = 0; i < qs.length; i += 5) {
+    const r = await zeptoTap<{ shelves: { q: string; products: ShopProduct[] }[] }>(household, "shop", { qs: qs.slice(i, i + 5) });
+    if (!r.ok || !Array.isArray(r.shelves)) return;
+    for (const sh of r.shelves) {
+      if (!fresh(sh.q)) qc.setQueryData(["zepto-shop", household, sh.q], sh.products);
+      saveShelf(household, sh.q, sh.products);
     }
   }
 }

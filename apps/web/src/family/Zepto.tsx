@@ -13,11 +13,12 @@ import QRCode from "qrcode";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ErrorNote, Sheet, Stepper, useToast } from "../components/ui";
 import { rpc, useFacts, useRefreshFacts } from "../lib/data";
-import { cartTotalPaise, dayLabel, ist, kindOf, kindsFor, paiseText, parsePack, QUOTE_MINUTES, type HomeFacts, type Ranked, type ZeptoFacts, type ZeptoLine, type ZeptoOrderFacts, type ZeptoQuoteFacts } from "../lib/engines";
+import { cartTotalPaise, dayLabel, ist, kindOf, kindOfProduct, kindsFor, nameWithKind, paiseText, parsePack, QUOTE_MINUTES, rankProducts, usualKey, zeptoQuery, type HomeFacts, type Ranked, type ZeptoFacts, type ZeptoLine, type ZeptoOrderFacts, type ZeptoQuoteFacts } from "../lib/engines";
 import { goBack, useBackCloses } from "../lib/back";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
-import { useRefreshZepto, useZepto, zeptoTap } from "../lib/zepto";
+import { lineProduct, useCartEdits, type EditProduct } from "../lib/cartEdits";
+import { asQuery, fetchAhead, heldProducts, shelfQuery, useRefreshZepto, useZepto, zeptoTap } from "../lib/zepto";
 import { FamilyNav } from "./common";
 import { ProductCard, type CardProduct } from "./ProductCard";
 import "./zepto.css";
@@ -85,7 +86,7 @@ export function useTap(household: string) {
   const refresh = useRefreshZepto();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const tap = async <T,>(action: string, more: Record<string, unknown> = {}): Promise<T | null> => {
+  const tap = async <T,>(action: string, more: Record<string, unknown> = {}, refused?: (why: string) => void): Promise<T | null> => {
     setBusy(action);
     setError(null);
     const r = await zeptoTap<T>(household, action, more);
@@ -93,6 +94,7 @@ export function useTap(household: string) {
     setBusy(null);
     if (!r.ok) {
       setError(r.error);
+      refused?.(r.error);
       return null;
     }
     return r;
@@ -126,7 +128,7 @@ export function Zepto() {
   // "View cart" with new things in the cart must open the cart.
   else if (waiting && (!z.lines.length || params.get("order") === "waiting")) body = <PayNow f={f} order={waiting} onBack={z.lines.length ? () => setParams({}, { replace: true }) : home} />;
   else if (paid && !z.lines.length && !orderMore) body = <Paid f={f} order={paid} onMore={() => setOrderMore(true)} />;
-  else if (view.at === "brand" && z.lines.some((l) => l.id === view.line.id)) body = <Brand f={f} line={z.lines.find((l) => l.id === view.line.id)!} onBack={cart} />;
+  else if (view.at === "brand" && z.lines.some((l) => l.id === view.line.id)) body = <Brand key={view.line.id} f={f} z={z} line={z.lines.find((l) => l.id === view.line.id)!} onBack={cart} />;
   else if (view.at === "pay" && z.lines.length) body = <Pay f={f} z={z} quote={view.quote} onBack={cart} />;
   else
     body = (
@@ -486,21 +488,138 @@ function whyHere(f: HomeFacts, l: ZeptoLine): string | null {
   if (row?.source === "cook") return `added by ${row.added_by ?? "your cook"}`;
   if (row?.for_date) return `for ${dayLabel(row.for_date, ist(new Date()).date)}${row.for_meals[0] ? `'s ${row.for_meals[0]}` : ""}`.replace("for Today", "for today");
   if (row?.status === "low") return "running low";
-  const want = plain(l.wanted).toLowerCase();
+  const want = plain(l.wanted).split(",")[0]!.toLowerCase(); // "Chicken, boneless" is said as chicken
   return l.product_name.toLowerCase().includes(want) ? null : `for ${want}`;
+}
+
+/** What a line is, with its kind: "Chicken" with boneless cubes in the cart is "Chicken, boneless". */
+function lineAsk(l: ZeptoLine): { item_id: string | null; name: string } {
+  const ask = { item_id: l.item_id, name: l.wanted };
+  const kind = kindOfProduct(l.item_id, l.product_name);
+  return kind ? { ...ask, name: nameWithKind(l.wanted.split(",")[0]!, kind) } : ask;
+}
+
+/** Words typed into a search box, a moment after the typing stops. */
+function useTyped(ms = 250): { q: string; setQ: (s: string) => void; term: string } {
+  const [q, setQ] = useState("");
+  const [term, setTerm] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setTerm(asQuery(q)), ms);
+    return () => clearTimeout(t);
+  }, [q, ms]);
+  return { q, setQ, term: asQuery(q).length < 2 ? "" : term };
+}
+
+function SearchBox({ q, onQ, placeholder }: { q: string; onQ: (s: string) => void; placeholder: string }) {
+  return (
+    <form
+      className="zp-search big"
+      role="search"
+      onSubmit={(e) => {
+        e.preventDefault();
+        (document.activeElement as HTMLElement | null)?.blur(); // puts the keyboard away, so the results show
+      }}
+    >
+      <IconSearch />
+      <input placeholder={placeholder} value={q} onChange={(e) => onQ(e.target.value)} aria-label="Search Zepto" enterKeyHint="search" autoComplete="off" />
+      {q !== "" && (
+        <button type="button" className="zp-clear" aria-label="Clear search" onClick={() => onQ("")}>
+          {svg(<path d="M5 5l14 14M19 5 5 19" />, 12, 3.2)}
+        </button>
+      )}
+    </form>
+  );
+}
+
+/** Does the name have every word typed? "Chicken boneless" should not lead with curry cut because it costs less. */
+const hasAll = (name: string, typed: string) => typed.split(" ").every((w) => ` ${name.toLowerCase()}`.includes(` ${w}`));
+
+const SHOWN = 8; // results before "Show more"
+
+/** Add anything else without leaving the cart. What the phone already knows shows as you type; Zepto's full answer follows. */
+function CartSearch({ household, z, onCard }: { household: string; z: ZeptoFacts; onCard: (p: CardProduct & { add?: EditProduct }) => void }) {
+  const qc = useQueryClient();
+  const cart = useCartEdits(household, z.lines);
+  const { q, setQ, term } = useTyped();
+  const [every, setEvery] = useState(false);
+  useEffect(() => setEvery(false), [term]);
+  const past = useQuery(shelfQuery(household, ""));
+  const shelf = useQuery({ ...shelfQuery(household, term), enabled: term !== "" });
+  const typed = asQuery(q);
+  const ready = shelf.data !== undefined && term === typed;
+  const found = useMemo(() => {
+    if (typed.length < 2) return [];
+    const all = rankProducts({ item_id: null, name: typed }, ready ? shelf.data! : heldProducts(qc, household, typed), new Set((past.data ?? []).map((p) => p.variantId)));
+    // The person is choosing, so every pack is shown: what matches every word first, cheapest first; things that aren't it go last.
+    const rank = (p: Ranked) => (!p.fits ? 2 : hasAll(p.name, typed) ? 0 : 1);
+    return all.sort((a, b) => rank(a) - rank(b) || (a.fits ? a.pricePaise - b.pricePaise : 0));
+  }, [typed, ready, shelf.data, past.data, qc, household]);
+  const fits = found.filter((p) => p.fits && hasAll(p.name, typed)).length;
+  return (
+    <>
+      <SearchBox q={q} onQ={setQ} placeholder="Add something else from Zepto" />
+      {typed.length >= 2 && (
+        <div className="zp-card pad" style={{ gap: 10 }}>
+          <span className="zp-lbl" aria-live="polite">
+            {ready ? (found.length ? `${typed} on Zepto now · cheapest first` : `Zepto has no ${typed} near you right now`) : shelf.error ? "Zepto didn't answer" : `Looking for ${typed} on Zepto…`}
+          </span>
+          {shelf.error && term === typed ? <ErrorNote error={friendlyError(shelf.error)} /> : null}
+          {(every ? found : found.slice(0, SHOWN)).map((p, n) => {
+            const have = cart.qty(p.variantId);
+            return (
+              <div key={p.variantId} className={`zp-optwrap${p.inStock ? "" : " out"}`}>
+                <Thumb src={p.image} n={n} label={p.name} onOpen={() => onCard({ ...p, add: p.inStock ? p : undefined })} />
+                <span className="zp-opt">
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <strong>{p.name}</strong> {ready && n === 0 && fits > 1 && <span className="zp-badge">Cheapest</span>}
+                    {p.why === "Bought before" && <span className="zp-badge">You buy this</span>}
+                    <br />
+                    <span className="zp-sub">{[p.pack, perUnit(p)?.text].filter(Boolean).join(" · ")}</span>
+                    <br />
+                    <span className="zp-price">{paiseText(p.pricePaise)}</span>
+                  </span>
+                  {!p.inStock ? (
+                    <span className="zp-sub">Out of stock</span>
+                  ) : have > 0 ? (
+                    <span className="zp-qty" role="group" aria-label={`Add how many ${p.name}`}>
+                      <button onClick={() => cart.set(p, have - 1)} aria-label={have > 1 ? "One less" : `Take out ${p.name}`}>
+                        −
+                      </button>
+                      <b>{have}</b>
+                      <button disabled={have >= 20} onClick={() => cart.set(p, have + 1)} aria-label="One more">
+                        +
+                      </button>
+                    </span>
+                  ) : (
+                    <button className="zp-add" onClick={() => cart.set({ ...p, bought: p.why === "Bought before" }, 1)} aria-label={`Add ${p.name}`}>
+                      Add
+                    </button>
+                  )}
+                </span>
+              </div>
+            );
+          })}
+          {!every && found.length > SHOWN && (
+            <button className="zp-add" onClick={() => setEvery(true)}>
+              Show {found.length - SHOWN} more
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
 }
 
 function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack: () => void; go: (v: View) => void; note?: ReactNode }) {
   const { tap, busy, error, setError } = useTap(f.household.id);
   const toast = useToast();
   const refresh = useRefreshZepto();
-  const [q, setQ] = useState("");
-  const [card, setCard] = useState<(CardProduct & { add?: Ranked }) | null>(null);
-  const [asked, setAsked] = useState("");
-  const [found, setFound] = useState<Ranked[] | null>(null);
+  const cart = useCartEdits(f.household.id, z.lines);
+  const [card, setCard] = useState<(CardProduct & { add?: EditProduct }) | null>(null);
   const covered = new Set(z.lines.map((l) => l.list_row));
   const uncovered = f.list.filter((r) => !r.bought_at && !covered.has(r.id));
-  const total = lineTotal(z.lines);
+  const { total } = cart;
+  const kinds = cart.lines.length + cart.adding.length; // how many different things
   const bySorted = z.lines.length > 0 && z.lines.every((l) => l.added_by === "Sorted");
   const cook = f.cook?.name ?? null;
   const auto = z.lines.filter((l) => l.added_by === "Sorted");
@@ -524,59 +643,33 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
     if (r) toast.show({ text: `Removed the ${r.removed === 1 ? "one thing" : `${r.removed} things`} Sorted added.` });
   };
 
+  // Swap opens at once: what Zepto has for each thing in the cart is fetched while the cart is read.
+  const lineQueries = z.lines.map((l) => zeptoQuery(lineAsk(l))).join("|");
+  useEffect(() => {
+    if (lineQueries) void fetchAhead(qc, f.household.id, lineQueries.split("|"), 10);
+  }, [qc, f.household.id, lineQueries]);
+
   const build = async () => {
+    await cart.flush();
     const r = await tap<{ added: number; not_found: string[] }>("build");
     if (!r) return;
     const miss = r.not_found.length ? ` Couldn't find: ${r.not_found.map(plain).join(", ")}.` : "";
     toast.show({ text: r.added ? `Added ${r.added} to your Zepto cart.${miss}` : `Nothing new to add.${miss}` });
   };
-  const latest = useRef("");
-  const search = async () => {
-    const term = q.trim();
-    if (term.length < 2 || term === latest.current) return;
-    latest.current = term;
-    setAsked(term);
-    setFound(null);
-    const r = await zeptoTap<{ products: Ranked[] }>(f.household.id, "search", { q: term });
-    if (latest.current !== term) return; // they typed on; a newer search is on its way
-    // The person is choosing, so every pack is shown, cheapest first; things that aren't it go last.
-    const all = r.ok ? r.products : [];
-    setFound([...all.filter((p) => p.fits).sort((a, b) => a.pricePaise - b.pricePaise), ...all.filter((p) => !p.fits)]);
-  };
-  // Results come as the person types; there is no Search to press.
-  useEffect(() => {
-    if (q.trim().length < 2) {
-      latest.current = "";
-      setAsked("");
-      setFound(null);
-      return;
-    }
-    const t = setTimeout(() => void search(), 400);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q]);
-  const add = async (p: Ranked) => {
-    const { fits: _f, why: _w, ...product } = p;
-    if (await tap("put", { product: { ...product, why: p.why }, quantity: 1, wanted: asked })) {
-      setFound(null);
-      setAsked("");
-      setQ("");
-      toast.show({ text: `Added ${p.name}.` });
-    }
-  };
-  const [changing, setChanging] = useState<string | null>(null); // the one line being changed, dimmed meanwhile
-  const setQty = async (l: ZeptoLine, quantity: number) => {
-    setChanging(l.id);
-    await tap("qty", { line: l.id, quantity });
-    setChanging(null);
-  };
-  const remove = async (l: ZeptoLine) => {
-    setChanging(l.id);
-    const ok = await tap("remove", { line: l.id });
-    setChanging(null);
-    if (ok) toast.show({ text: `Removed ${l.product_name}.` });
+  const [billing, setBilling] = useState(false);
+  // Plus, minus and Remove show at once; Zepto's cart follows.
+  const setQty = (l: ZeptoLine, quantity: number) => cart.set(lineProduct(l), quantity, { wanted: l.wanted });
+  const remove = (l: ZeptoLine) => {
+    const row = l.list_row ? { row: { id: l.list_row, itemId: l.item_id } } : {};
+    cart.set(lineProduct(l), 0);
+    toast.show({ text: `Removed ${l.product_name}.`, action: { label: "Undo", run: () => cart.set(lineProduct(l), l.quantity, { ...row, wanted: l.wanted }) } });
   };
   const seeBill = async () => {
+    // A tap on plus a moment ago is in Zepto's cart before Zepto is asked for the bill.
+    setBilling(true);
+    const sent = await cart.flush();
+    setBilling(false);
+    if (!sent) return;
     const r = await tap<{ quote: ZeptoQuoteFacts }>("quote");
     if (r) go({ at: "pay", quote: r.quote });
   };
@@ -592,11 +685,8 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
     }
   };
 
-  return (
-    <>
-      <ZTop title="Order on Zepto" onBack={onBack} />
-      {note}
-      {others.length > 0 && (
+  // Below the cart, not above it: it is read from Zepto a moment after the page opens, and must not push the cart down under a thumb.
+  const leftovers = others.length > 0 && (
         <div className="zp-others" role="region" aria-label="Left in your Zepto cart">
           <span className="zp-lbl">Left in your Zepto cart from before</span>
           <span className="zp-sub">These are not from this cart, but Zepto will bill for them. Remove what you don't want.</span>
@@ -621,7 +711,13 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
             </button>
           )}
         </div>
-      )}
+      );
+
+  return (
+    <>
+      <ZTop title="Order on Zepto" onBack={onBack} />
+      {note}
+      <CartSearch household={f.household.id} z={z} onCard={setCard} />
       {auto.length > 0 && (
         <div className="zp-others" role="region" aria-label="Added by Sorted">
           <span className="zp-lbl">Sorted added {auto.length === 1 ? "this" : `these ${auto.length}`}, not you</span>
@@ -649,18 +745,18 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
       <div className="zp-card">
         <div className="zp-card-head">
           <span className="zp-lbl">
-            {z.lines.length ? `${bySorted ? "Added by Sorted" : "In your cart"} · ${z.lines.length} item${z.lines.length === 1 ? "" : "s"}` : "Your Zepto cart"}
+            {kinds ? `${bySorted ? "Added by Sorted" : "In your cart"} · ${kinds} item${kinds === 1 ? "" : "s"}` : "Your Zepto cart"}
           </span>
           <span className="zp-tag">Zepto</span>
         </div>
-        {z.lines.length === 0 && (
+        {kinds === 0 && (
           <div className="zp-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 10 }}>
             <span style={{ fontSize: 15 }}>{uncovered.length ? "Sorted hasn't added anything yet." : "Nothing here. Your list has nothing to buy."}</span>
             <span className="zp-sub">Every evening at 7, Sorted adds what tomorrow's food is short of and tells you. You can also build the cart now.</span>
           </div>
         )}
-        {z.lines.map((l, n) => (
-          <div key={l.id} className={`zp-item${changing === l.id ? " busy" : ""}`}>
+        {cart.lines.map((l, n) => (
+          <div key={l.id} className="zp-item">
             <div className="zp-rowwrap">
             <Thumb src={l.image} n={n} label={l.product_name} onOpen={() => setCard({ name: l.product_name, brand: l.brand, pack: l.pack, pricePaise: l.price_paise, image: l.image })} />
             <button className="zp-row" disabled={busy !== null} onClick={() => go({ at: "brand", line: l })} aria-label={`${l.product_name}. Swap the brand or pack`}>
@@ -676,19 +772,35 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
             </button>
             </div>
             <div className="zp-ctl">
-              <button className="zp-remove" disabled={busy !== null} onClick={() => remove(l)}>
+              <button className="zp-remove" onClick={() => remove(l)}>
                 <IconBin /> Remove
               </button>
               <span className="zp-qty" role="group" aria-label={`How many ${l.product_name}`}>
                 {/* At 1, minus takes it out of the cart, as in any shopping app. */}
-                <button disabled={busy !== null} onClick={() => (l.quantity <= 1 ? remove(l) : setQty(l, l.quantity - 1))} aria-label={l.quantity <= 1 ? `Remove ${l.product_name}` : "One less"}>
+                <button onClick={() => (l.quantity <= 1 ? remove(l) : setQty(l, l.quantity - 1))} aria-label={l.quantity <= 1 ? `Remove ${l.product_name}` : "One less"}>
                   −
                 </button>
                 <b>{l.quantity}</b>
-                <button disabled={busy !== null || l.quantity >= 20} onClick={() => setQty(l, l.quantity + 1)} aria-label="One more">
+                <button disabled={l.quantity >= 20} onClick={() => setQty(l, l.quantity + 1)} aria-label="One more">
                   +
                 </button>
               </span>
+            </div>
+          </div>
+        ))}
+        {/* Tapped a moment ago and on its way to Zepto's cart: already here, so nobody taps twice. */}
+        {cart.adding.map((e, n) => (
+          <div key={e.p.variantId} className="zp-item">
+            <div className="zp-rowwrap">
+              <Thumb src={e.p.image} n={cart.lines.length + n} />
+              <div className="zp-row">
+                <span className="grow">
+                  <strong>{e.p.name}</strong>
+                  <br />
+                  <span className="zp-sub">{[e.p.pack, "adding…"].filter(Boolean).join(" · ")}</span>
+                </span>
+                <span className="zp-price">{paiseText(e.p.pricePaise * e.n)}</span>
+              </div>
             </div>
           </div>
         ))}
@@ -698,36 +810,9 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
           {busy === "build" ? "Looking on Zepto…" : z.lines.length ? `Add ${uncovered.length} more from your list` : "Build cart from my list"}
         </button>
       )}
-      <div className="zp-card pad" style={{ gap: 10 }}>
-        <form
-          className="zp-search"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void search();
-          }}
-        >
-          <IconSearch />
-          <input placeholder="Search Zepto" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search Zepto" enterKeyHint="search" />
-          <span className="zp-tag">Zepto</span>
-        </form>
-        {asked && <span className="zp-lbl">{found === null ? `Looking for ${asked} on Zepto…` : found.length ? `${asked} on Zepto now · cheapest first · tap one to add` : `Zepto has no ${asked} near you right now`}</span>}
-        {found?.map((p, n) => (
-          <div key={p.variantId} className="zp-optwrap">
-          <Thumb src={p.image} n={n} label={p.name} onOpen={() => setCard({ ...p, add: p })} />
-          <button className="zp-opt" disabled={busy !== null || !p.inStock} onClick={() => add(p)}>
-            <span style={{ flex: 1, minWidth: 0 }}>
-              <strong>{p.name}</strong> {n === 0 && p.fits && found.filter((x) => x.fits).length > 1 && <span className="zp-badge">Cheapest</span>}
-              {p.why === "Bought before" && <span className="zp-badge">You buy this</span>}
-              <br />
-              <span className="zp-sub">{[p.pack, !p.inStock ? "out of stock" : p.fits ? perUnit(p)?.text : p.why.toLowerCase()].filter(Boolean).join(" · ")}</span>
-            </span>
-            <span className="zp-price">{paiseText(p.pricePaise)}</span>
-          </button>
-          </div>
-        ))}
-      </div>
-      <ErrorNote error={error} />
-      {z.lines.length > 0 && (
+      {leftovers}
+      <ErrorNote error={cart.error ?? error} />
+      {kinds > 0 && (
         <>
           <div className="zp-card pad" style={{ gap: 4 }}>
             <div className="zp-between">
@@ -738,8 +823,8 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
           </div>
           {/* Floats over the page, so the bill is one tap away however far down you are. */}
           <div className="zp-float">
-            <button className="zp-btn" disabled={busy !== null} onClick={seeBill}>
-              {busy === "quote" ? "Asking Zepto for the bill…" : `See Zepto's bill · ${paiseText(total)}`}
+            <button className="zp-btn" disabled={busy !== null || billing} onClick={seeBill}>
+              {busy === "quote" || billing ? "Asking Zepto for the bill…" : `See Zepto's bill · ${paiseText(total)}`}
             </button>
           </div>
           <p className="zp-cap">Nothing is ordered until you hold the Pay button on the bill.</p>
@@ -764,11 +849,9 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
             card.add ? (
               <button
                 className="zp-add"
-                disabled={busy !== null}
                 onClick={() => {
-                  const p = card.add!;
+                  cart.set(card.add!, cart.qty(card.add!.variantId) + 1);
                   setCard(null);
-                  void add(p);
                 }}
               >
                 Add to cart
@@ -795,13 +878,12 @@ export function perUnit(p: { pack: string | null; name: string; pricePaise: numb
 }
 const brandOf = (name: string) => name.trim().split(/\s+/)[0] ?? "";
 
-function Brand({ f, line, onBack }: { f: HomeFacts; line: ZeptoLine; onBack: () => void }) {
-  const { tap, busy, error } = useTap(f.household.id);
-  const [products, setProducts] = useState<Ranked[] | null>(null);
-  const [sel, setSel] = useState(line.variant_id);
-  const [always, setAlways] = useState(false);
-  const [wasAlways, setWasAlways] = useState(false);
-  const [qty, setQty] = useState(line.quantity);
+function Brand({ f, z, line, onBack }: { f: HomeFacts; z: ZeptoFacts; line: ZeptoLine; onBack: () => void }) {
+  const household = f.household.id;
+  const { tap, busy, error } = useTap(household);
+  const cart = useCartEdits(household, z.lines);
+  const [sel, setSel] = useState<EditProduct & { inStock?: boolean; why?: string }>(() => lineProduct(line));
+  const [qty, setQty] = useState(() => cart.qty(line.variant_id) || line.quantity);
   const [sort, setSort] = useState<"best" | "price" | "per">("best");
   const [under, setUnder] = useState(false);
   const [stock, setStock] = useState(true);
@@ -809,23 +891,34 @@ function Brand({ f, line, onBack }: { f: HomeFacts; line: ZeptoLine; onBack: () 
   const [pack, setPack] = useState("");
   const [card, setCard] = useState<Ranked | null>(null);
   const want = plain(line.wanted);
-  // Chicken, milk, rice…: which kind, in a dropdown. Changing it asks Zepto for that kind instead.
+  // Chicken, milk, rice…: which kind, in a dropdown. It opens on the kind that is in the cart now.
   const kinds = kindsFor(line.item_id);
-  const [kind, setKind] = useState(kindOf({ item_id: line.item_id, name: line.wanted })?.key ?? "");
-  const lookFor = (k: string) => {
-    const chosen = kinds?.kinds.find((x) => x.key === k);
-    setProducts(null);
-    void tap<{ products: Ranked[]; always: string | null }>("search", chosen && chosen.key !== kindOf({ item_id: line.item_id, name: line.wanted })?.key ? { q: chosen.q } : { line: line.id }).then((r) => {
-      setProducts(r?.products ?? []);
-      setAlways(r?.always === line.variant_id);
-      setWasAlways(r?.always === line.variant_id);
-    });
-  };
-  useEffect(() => {
-    lookFor(kind);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const all = useMemo(() => (products ?? []).filter((p) => p.fits || !p.inStock || p.variantId === line.variant_id).filter((p) => !/looks like|different/i.test(p.why) || p.variantId === line.variant_id), [products, line.variant_id]);
+  const [kind, setKind] = useState(kindOf(lineAsk(line))?.key ?? "");
+  const { q, setQ, term } = useTyped();
+  const typed = asQuery(q).length >= 2 ? asQuery(q) : "";
+  const ask = useMemo(() => {
+    if (typed) return { item_id: null, name: typed }; // words typed are looked for as typed
+    const k = kinds?.kinds.find((x) => x.key === kind);
+    return { item_id: line.item_id, name: k ? nameWithKind(line.wanted.split(",")[0]!, k) : line.wanted.split(",")[0]! };
+  }, [typed, kind, kinds, line.item_id, line.wanted]);
+  // "Always buy this brand", as the home chose it before.
+  const usual = z.usuals?.[usualKey(ask)] ?? z.usuals?.[usualKey({ item_id: line.item_id, name: line.wanted })] ?? null;
+  const [always, setAlways] = useState(usual === line.variant_id);
+  const [wasAlways] = useState(always);
+  const past = useQuery(shelfQuery(household, ""));
+  const shelf = useQuery({ ...shelfQuery(household, typed ? term : zeptoQuery(ask)), enabled: !typed || term !== "" });
+  const waiting = shelf.data === undefined || (typed !== "" && term !== typed);
+  const products = useMemo(() => {
+    if (waiting) return null;
+    const list = rankProducts(ask, shelf.data!, new Set([...(past.data ?? []).map((p) => p.variantId), ...(usual ? [usual] : [])]));
+    return typed ? [...list].sort((a, b) => Number(hasAll(b.name, typed)) - Number(hasAll(a.name, typed))) : list;
+  }, [waiting, ask, typed, shelf.data, past.data, usual]);
+  const all = useMemo(() => {
+    const list = (products ?? []).filter((p) => p.variantId === line.variant_id || p.fits || (!p.inStock && !/looks like|different/i.test(p.why)));
+    // What is in the cart now is always there to go back to, also while Zepto is asked.
+    const now = { ...lineProduct(line), mrpPaise: null, inStock: true, fits: true, why: "" } as Ranked;
+    return typed || kind !== (kindOf(lineAsk(line))?.key ?? "") || list.some((p) => p.variantId === line.variant_id) ? list : [now, ...list];
+  }, [products, line, typed, kind]);
   const cap = 10000; // "Under ₹100"
   const shown = useMemo(() => {
     const list = all.filter((p) => (!under || p.pricePaise < cap) && (!stock || p.inStock) && (!brand || brandOf(p.name) === brand) && (!pack || p.pack === pack));
@@ -835,16 +928,21 @@ function Brand({ f, line, onBack }: { f: HomeFacts; line: ZeptoLine; onBack: () 
   }, [all, under, stock, brand, pack, sort]);
   const brands = [...new Set(all.map((p) => brandOf(p.name)))].sort();
   const packs = [...new Set(all.map((p) => p.pack).filter((x): x is string => Boolean(x)))];
-  const chosen = all.find((p) => p.variantId === sel) ?? null;
+  const chosen = sel;
+  const same = sel.variantId === line.variant_id;
+  const changed = !same || qty !== line.quantity || always !== wasAlways;
   const row = line.list_row ? f.list.find((r) => r.id === line.list_row) : null;
   const need = row?.for_date ? `${dayLabel(row.for_date, ist(new Date()).date)}${row.for_meals[0] ? `'s ${row.for_meals[0]}` : ""} needs ${want.toLowerCase()}.` : `For ${want.toLowerCase()}.`;
   const filtered = under || brand || pack || !stock;
 
   const use = async () => {
-    if (!chosen) return;
-    const { fits: _f, why, ...product } = chosen;
-    const more = always !== wasAlways || (always && sel !== line.variant_id) ? { always } : {};
-    if (await tap("put", { line: line.id, product: { ...product, why }, quantity: qty, ...more })) onBack();
+    if (!changed) return onBack();
+    await cart.flush();
+    const { fits: _f, why, ...product } = chosen as Ranked;
+    const more = always !== wasAlways || (always && !same) ? { always } : {};
+    // Something added from search was wanted by its own name: swapped, it goes by the new one, also on the paid list.
+    const renamed = !same && !line.list_row && !line.item_id ? { wanted: chosen.name } : {};
+    if (await tap("put", { line: line.id, product: { ...product, why }, quantity: qty, ...more, ...renamed })) onBack();
   };
   const remove = async () => {
     if (await tap("remove", { line: line.id })) onBack();
@@ -854,8 +952,9 @@ function Brand({ f, line, onBack }: { f: HomeFacts; line: ZeptoLine; onBack: () 
     <>
       <ZTop title={want} onBack={onBack} />
       <span className="zp-sub" style={{ fontSize: 13.5 }}>
-        {need} Everything Zepto has near you right now:
+        {typed ? "Pick one to buy it instead." : `${need} Everything Zepto has near you right now:`}
       </span>
+      <SearchBox q={q} onQ={setQ} placeholder={`Swap ${want.split(",")[0]!.toLowerCase()} for…`} />
       <label className="zp-sort">
         Sort by
         <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sort by">
@@ -865,7 +964,7 @@ function Brand({ f, line, onBack }: { f: HomeFacts; line: ZeptoLine; onBack: () 
         </select>
       </label>
       <div className="zp-chips">
-        {kinds && (
+        {kinds && !typed && (
           <select
             className={`zp-chip${kind ? " on" : ""}`}
             value={kind}
@@ -874,7 +973,6 @@ function Brand({ f, line, onBack }: { f: HomeFacts; line: ZeptoLine; onBack: () 
               setKind(e.target.value);
               setBrand("");
               setPack("");
-              lookFor(e.target.value);
             }}
           >
             <option value="">Kind ▾</option>
@@ -907,14 +1005,14 @@ function Brand({ f, line, onBack }: { f: HomeFacts; line: ZeptoLine; onBack: () 
           In stock
         </button>
       </div>
-      {products === null && !error && <span className="zp-sub">Looking on Zepto…</span>}
+      {shelf.error ? <ErrorNote error={friendlyError(shelf.error)} /> : products === null && <span className="zp-sub">Looking on Zepto…</span>}
       {shown.map((p, n) => {
         const per = perUnit(p);
-        const on = p.variantId === sel;
+        const on = p.variantId === sel.variantId;
         return (
           <div key={p.variantId} className={`zp-pickwrap${on ? " on" : ""}${p.inStock ? "" : " out"}`}>
           <Thumb src={p.image} n={n} lg label={p.name} onOpen={() => setCard(p)} />
-          <button className={`zp-pick${on ? " on" : ""}`} disabled={!p.inStock} aria-pressed={on} onClick={() => setSel(p.variantId)}>
+          <button className={`zp-pick${on ? " on" : ""}`} disabled={!p.inStock} aria-pressed={on} onClick={() => setSel(p)}>
             <span style={{ flex: 1, minWidth: 0 }}>
               <strong style={{ fontSize: 15, fontWeight: 800 }}>{p.name}</strong>
               {p.why === "Bought before" && (
@@ -942,7 +1040,7 @@ function Brand({ f, line, onBack }: { f: HomeFacts; line: ZeptoLine; onBack: () 
           <span>
             <strong style={{ fontSize: 15, fontWeight: 800 }}>Always buy this brand</strong>
             <br />
-            <span className="zp-sub">{always && chosen ? `Sorted will pick ${chosen.name} every time` : `Sorted picks by pack and price each time`}</span>
+            <span className="zp-sub">{always ? `Sorted will pick ${chosen.name} every time` : `Sorted picks by pack and price each time`}</span>
           </span>
           <button className={`zp-switch${always ? " on" : ""}`} role="switch" aria-checked={always} aria-label="Always buy this brand" onClick={() => setAlways(!always)} />
         </div>
@@ -953,9 +1051,12 @@ function Brand({ f, line, onBack }: { f: HomeFacts; line: ZeptoLine; onBack: () 
         </div>
       </div>
       <ErrorNote error={error} />
-      <button className="zp-btn" disabled={busy !== null || !chosen || !chosen.inStock} onClick={use}>
-        {busy === "put" ? "Changing your cart…" : chosen ? `Use ${chosen.name} · ${paiseText(chosen.pricePaise * qty)}` : "Pick one"}
-      </button>
+      {/* Floats, so the choice is one tap away however long Zepto's list is. */}
+      <div className="zp-float">
+        <button className="zp-btn" disabled={busy !== null} onClick={use}>
+          <span className="zp-clip">{busy === "put" ? "Changing your cart…" : changed ? `Use ${chosen.name} · ${paiseText(chosen.pricePaise * qty)}` : "Keep this one"}</span>
+        </button>
+      </div>
       {card && (
         <ProductCard
           p={card}
@@ -964,17 +1065,17 @@ function Brand({ f, line, onBack }: { f: HomeFacts; line: ZeptoLine; onBack: () 
             <button
               className="zp-add"
               onClick={() => {
-                setSel(card.variantId);
+                setSel(card);
                 setCard(null);
               }}
             >
-              {card.variantId === sel ? "Chosen ✓" : "Choose this"}
+              {card.variantId === sel.variantId ? "Chosen ✓" : "Choose this"}
             </button>
           }
         />
       )}
       <p className="zp-cap">
-        Search Zepto for anything else from the cart's search bar.{" "}
+        Don't want it at all?{" "}
         <button className="zp-link" disabled={busy !== null} onClick={remove}>
           Remove from cart
         </button>
@@ -994,8 +1095,15 @@ function HoldButton({ label, busyLabel, busy, onHeld }: { label: string; busyLab
     timer.current = null;
     setHolding(false);
   };
+  const [quick, setQuick] = useState(false); // let go too soon: say what to do instead of nothing
+  useEffect(() => {
+    if (!quick) return;
+    const t = setTimeout(() => setQuick(false), 2500);
+    return () => clearTimeout(t);
+  }, [quick]);
   const start = () => {
     if (busy || timer.current) return;
+    setQuick(false);
     setHolding(true);
     timer.current = setTimeout(() => {
       stop();
@@ -1008,7 +1116,10 @@ function HoldButton({ label, busyLabel, busy, onHeld }: { label: string; busyLab
       className={`zp-btn zp-hold${holding ? " holding" : ""}`}
       disabled={busy}
       onPointerDown={start}
-      onPointerUp={stop}
+      onPointerUp={() => {
+        if (timer.current) setQuick(true);
+        stop();
+      }}
       onPointerLeave={stop}
       onPointerCancel={stop}
       onContextMenu={(e) => e.preventDefault()}
@@ -1017,7 +1128,7 @@ function HoldButton({ label, busyLabel, busy, onHeld }: { label: string; busyLab
       onBlur={stop}
     >
       <span className="fill" />
-      <span className="t">{busy ? busyLabel : label}</span>
+      <span className="t">{busy ? busyLabel : quick ? "Keep your thumb on it to pay" : label}</span>
     </button>
   );
 }
@@ -1032,13 +1143,21 @@ function Pay({ f, z, quote, onBack }: { f: HomeFacts; z: ZeptoFacts; quote: Zept
     const t = setInterval(tick, 1000);
     return () => clearInterval(t);
   }, [q]);
+  const [notPaid, setNotPaid] = useState<string | null>(null); // why holding Pay didn't place the order
   const again = async () => {
     const r = await tap<{ quote: ZeptoQuoteFacts }>("quote");
     if (r) setQ(r.quote);
+    return r?.quote ?? null;
   };
   const pay = async () => {
-    const r = await tap<{ order_id: string }>("pay");
-    if (!r) void again(); // on success the screen moves to the payment by itself
+    setNotPaid(null);
+    const was = q.total_paise;
+    let why = "";
+    const r = await tap<{ order_id: string }>("pay", {}, (said) => (why = said));
+    if (r) return; // the screen moves to the payment by itself
+    // Said until they hold Pay again: the new bill must not slip in without a word.
+    const now = await again();
+    setNotPaid(`Nothing was ordered. ${why}${now && now.total_paise !== was ? ` It was ${paiseText(was)}, now ${paiseText(now.total_paise)}.` : ""}`);
   };
   const clearOthers = async (variant?: string) => {
     if (await tap("clear_others", variant ? { variant } : {})) await again();
@@ -1054,6 +1173,11 @@ function Pay({ f, z, quote, onBack }: { f: HomeFacts; z: ZeptoFacts; quote: Zept
   return (
     <>
       <ZTop title="Pay Zepto" onBack={onBack} />
+      {notPaid && (
+        <div className="zp-banner" role="alert">
+          <b>{notPaid}</b>
+        </div>
+      )}
       <div className="zp-card pad">
         <span className="zp-lbl">Zepto's bill</span>
         <div className="zp-line">
@@ -1154,14 +1278,58 @@ function PayNow({ f, order, onBack }: { f: HomeFacts; order: ZeptoOrderFacts; on
   useEffect(() => {
     if (order.pay_link) void QRCode.toDataURL(order.pay_link, { margin: 1, width: 440, color: { dark: "#1c1a16", light: "#ffffff" } }).then(setQr);
   }, [order.pay_link]);
+  // Zepto's own page, when its link is a web page: Sorted keeps hold of it, to close it once it is paid.
+  const page = useRef<Window | null>(null);
+  const [away, setAway] = useState(false); // they went off to pay
+  const [asking, setAsking] = useState(false); // back again, and Zepto is being asked now
+  const upi = /^upi:/i.test(order.pay_link ?? "");
   useEffect(() => {
-    const t = setInterval(async () => {
-      await zeptoTap(f.household.id, "check", { order: order.id });
-      await refresh();
-    }, 4000);
-    return () => clearInterval(t);
+    let over = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let busy = false;
+    // One question at a time, and the next two seconds after the answer.
+    const check = async () => {
+      if (busy || over) return;
+      busy = true;
+      clearTimeout(timer);
+      const r = await zeptoTap<{ status: string }>(f.household.id, "check", { order: order.id });
+      busy = false;
+      if (r.ok && r.status !== "awaiting_payment") {
+        page.current?.close();
+        page.current = null;
+        await refresh(); // the screen moves on by itself, also when it was paid from another phone
+      }
+      if (over) return;
+      setAsking(false);
+      timer = setTimeout(() => void check(), 2000);
+    };
+    // Coming back from the UPI app: ask at once, not at the next turn.
+    const back = () => {
+      if (document.visibilityState !== "visible") return setAway(true);
+      setAsking(true);
+      void check();
+    };
+    void check();
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("pageshow", back);
+    return () => {
+      over = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("pageshow", back);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [order.id]);
+  const openPage = (e: { preventDefault: () => void }) => {
+    setAway(true);
+    if (upi) return; // the link itself opens the UPI app
+    const w = window.open(order.pay_link!, "_blank");
+    if (!w) return; // not allowed to open it this way: the link opens it as usual
+    e.preventDefault();
+    // Kept as this window's opener on purpose: a browser lets Sorted close the page only while it is.
+    // The link comes from Zepto's own answer to this order, over the home's signed-in connection.
+    page.current = w;
+  };
   return (
     <>
       <ZTop title="Pay Zepto" onBack={onBack} />
@@ -1178,9 +1346,20 @@ function PayNow({ f, order, onBack }: { f: HomeFacts; order: ZeptoOrderFacts; on
       {order.pay_link ? (
         <>
           {/* A upi: link hands over to the UPI app by itself; opening it in a new tab leaves an empty page to close. */}
-          <a className="zp-btn" href={order.pay_link} {...(/^upi:/i.test(order.pay_link) ? {} : { target: "_blank", rel: "noopener noreferrer" })}>
-            Pay with my UPI app
+          <a className="zp-btn" href={order.pay_link} onClick={openPage} {...(upi ? {} : { target: "_blank", rel: "noopener noreferrer" })}>
+            {upi ? "Pay with my UPI app" : "Pay on Zepto's page"}
           </a>
+          {(away || !upi) && (
+            <div className="zp-banner" role="status">
+              {asking ? (
+                <b>Asking Zepto if it's paid…</b>
+              ) : (
+                <>
+                  <b>Paid already? Come back here.</b> {upi ? "" : "Zepto's page doesn't bring you back by itself: close it, or switch to Sorted. "}This screen turns to Paid within seconds.
+                </>
+              )}
+            </div>
+          )}
           {qr && (
             <div className="zp-card pad" style={{ alignItems: "center", gap: 10 }}>
               <span className="zp-lbl">Or scan with any UPI app</span>

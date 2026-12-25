@@ -476,12 +476,13 @@ export class Zepto {
   }
 
   /** What this home bought from Zepto before, so the same brands come first. */
-  async boughtBefore(): Promise<Set<string>> {
+  async boughtBefore(): Promise<{ ids: Set<string>; products: ZeptoProduct[] }> {
     try {
       const { data, text } = await this.ask("get_past_order_items", {}, false);
-      return new Set([...readProducts(data).map((p) => p.variantId), ...((JSON.stringify(data ?? "") + text).match(UUID) ?? [])]);
+      const products = readProducts(data).map(({ quantity: _q, ...p }) => p);
+      return { ids: new Set([...products.map((p) => p.variantId), ...((JSON.stringify(data ?? "") + text).match(UUID) ?? [])]), products };
     } catch {
-      return new Set();
+      return { ids: new Set(), products: [] };
     }
   }
 

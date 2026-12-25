@@ -8,19 +8,16 @@ import { Link, useNavigate, useNavigationType, useSearchParams } from "react-rou
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ErrorNote, Top, useToast } from "../components/ui";
 import { useCatalog, useFacts } from "../lib/data";
-import { kindOf, kindsFor, kindsForWord, nameWithKind, paiseText, type HomeFacts, type Kind, type ZeptoFacts, type ZeptoLine, type ZeptoProduct } from "../lib/engines";
+import { kindOf, kindsFor, kindsForWord, nameWithKind, paiseText, type HomeFacts, type Kind, type ZeptoFacts } from "../lib/engines";
 import { goBack, useBackCloses } from "../lib/back";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
-import { savedShelf, saveShelf, useRefreshZepto, useZepto, zeptoTap } from "../lib/zepto";
+import { useCartEdits } from "../lib/cartEdits";
+import { asQuery, fetchAhead, heldProducts, shelfQuery, useZepto, type ShopProduct } from "../lib/zepto";
 import { FamilyNav, useRun } from "./common";
-import { Address, Connect, IconSearch, Thumb, lineTotal, perUnit, useTap } from "./Zepto";
+import { Address, Connect, IconSearch, Thumb, perUnit, useTap } from "./Zepto";
 import { ProductCard } from "./ProductCard";
 import "./zepto.css";
-
-// `rating` (0 to 5) and `ratingCount` are there only when Zepto sends them.
-type ShopProduct = ZeptoProduct & { bought: boolean };
-const SHELF_FRESH = 10 * 60_000;
 
 type Sort = "zepto" | "rated" | "low" | "high" | "value" | "offer";
 const SORTS: [Sort, string][] = [
@@ -59,8 +56,6 @@ const AISLES: [label: string, query: string][] = [
 const plain = (name: string) => name.replace(/ \(.*\)$/, "");
 /** What to search Zepto for, for a row of the list: its kind's words when the home chose one ("Chicken, boneless"). */
 const rowQuery = (r: { item_id: string | null; name: string }) => kindOf(r)?.q ?? plain(r.name).toLowerCase();
-/** Zepto reads "Paneer" and "paneer" the same, so one search serves both. */
-const asQuery = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
 const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 
 export function Groceries() {
@@ -102,7 +97,6 @@ let lastShelf: { home: string; shelf: Shelf } | null = null;
 function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () => void }) {
   const household = f.household.id;
   const { tap, error: tapError } = useTap(household);
-  const refresh = useRefreshZepto();
   const qc = useQueryClient();
   const toast = useToast();
   const { run, busy, error: runError } = useRun();
@@ -133,95 +127,30 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
   }, [open]);
   const [sort, setSort] = useState<Sort | null>(null); // null: top rated when Zepto sends ratings, else Zepto's order
   const [only, setOnly] = useState<{ stock: boolean; offer: boolean; four: boolean; mine: boolean; brand: string }>({ stock: false, offer: false, four: false, mine: false, brand: "" });
-  const [error, setError] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  const cart = useCartEdits(household, z.lines);
+  const [adding, setAdding] = useState<string[]>([]); // the rows being approved now
 
-  const ask = (q: string) => async () => {
-    const r = await zeptoTap<{ products: ShopProduct[] }>(household, "shop", { q });
-    if (!r.ok) throw new Error(r.error);
-    saveShelf(household, q, r.products);
-    return r.products;
-  };
-  // A shelf the phone kept from last time shows at once; it is asked for again when it is over 10 minutes old.
-  const kept = (q: string) => {
-    const k = savedShelf<ShopProduct>(household, q);
-    return k ? { initialData: k.products, initialDataUpdatedAt: k.at } : {};
-  };
-  // Things on shelves this phone fetched in the last ten minutes that match every word typed: shown at once, while Zepto is asked.
-  const held = (q: string): ShopProduct[] => {
-    const ws = asQuery(q).split(" ").filter(Boolean);
-    if (!ws.length) return [];
-    const found = new Map<string, ShopProduct>();
-    for (const s of qc.getQueryCache().findAll({ queryKey: ["zepto-shop", household] })) {
-      if (Date.now() - s.state.dataUpdatedAt >= SHELF_FRESH) continue;
-      for (const p of (s.state.data as ShopProduct[] | undefined) ?? []) {
-        const name = ` ${p.name.toLowerCase()}`;
-        if (p.inStock && ws.every((w) => name.includes(` ${w}`))) found.set(p.variantId, p);
-      }
-    }
-    return [...found.values()];
-  };
   // What the home bought before: the first shelf, and what marks "You buy this" on every other one.
-  const past = useQuery({ queryKey: ["zepto-shop", household, ""], staleTime: SHELF_FRESH, queryFn: ask(""), ...kept("") });
+  const past = useQuery(shelfQuery(household, ""));
   // The shelf on screen stays while the next one loads, so nothing blanks between aisles.
-  const shelf = useQuery({ queryKey: ["zepto-shop", household, term.q], staleTime: SHELF_FRESH, placeholderData: (prev: ShopProduct[] | undefined) => {
-      const have = held(term.q);
+  const shelf = useQuery({
+    ...shelfQuery(household, term.q),
+    placeholderData: (prev: ShopProduct[] | undefined) => {
+      const have = heldProducts(qc, household, term.q);
       return have.length ? have : prev;
-    }, queryFn: ask(term.q), ...kept(term.q) });
+    },
+  });
   // The same search the shelf runs, so tapping a suggestion shows its shelf at once.
-  const suggest = useQuery({ queryKey: ["zepto-shop", household, hint], staleTime: 10 * 60_000, enabled: open && hint.length >= 2, queryFn: ask(hint), ...kept(hint) });
+  const suggest = useQuery({ ...shelfQuery(household, hint), enabled: open && hint.length >= 2 });
   // A home that has bought nothing through Zepto yet starts in the vegetable aisle.
   useEffect(() => {
     if (term.q === "" && past.data && past.data.length === 0) setTerm({ label: AISLES[1]![0], q: AISLES[1]![1] });
   }, [term.q, past.data]);
   useEffect(() => setOnly((o) => ({ ...o, brand: "" })), [term.q]);
 
-  // ---- The cart: a tap shows at once; Zepto is told a moment later, once for however many taps. ----
-  const [want, setWant] = useState<Record<string, { n: number; p: ShopProduct; row?: { id: string; itemId: string | null } }>>({}); // how many of a product the person has asked for, not yet confirmed; row is the list item it fulfils
-  const wantRef = useRef(want);
-  wantRef.current = want;
-  const linesRef = useRef(z.lines);
-  linesRef.current = z.lines;
-  const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
-  const sending = useRef<Promise<unknown>>(Promise.resolve());
-  const send = (id: string) => {
-    sending.current = sending.current.then(async () => {
-      const w = wantRef.current[id];
-      if (!w) return;
-      const line = linesRef.current.find((l) => l.variant_id === id);
-      const { bought: _b, ...product } = w.p;
-      const r = w.n > 0 ? await zeptoTap(household, "put", { product, quantity: w.n, wanted: line?.wanted ?? w.p.name, list_row: w.row?.id, item_id: w.row?.itemId ?? null }) : await zeptoTap(household, "remove", { line: line?.id, variant: id });
-      if (!r.ok) setError(r.error);
-      await refresh();
-      // Nothing newer was tapped meanwhile: the cart Zepto confirmed is the one to show.
-      if (wantRef.current[id]?.n === w.n) {
-        delete timers.current[id];
-        setWant(({ [id]: _done, ...rest }) => rest);
-      }
-    });
-  };
-  const setQty = (p: ShopProduct, n: number) => {
-    setError(null);
-    setWant((w) => ({ ...w, [p.variantId]: { n, p, row: term.row } }));
-    clearTimeout(timers.current[p.variantId]);
-    timers.current[p.variantId] = setTimeout(() => send(p.variantId), 300);
-  };
-  // Leaving the page (View cart) sends whatever is still waiting, straight away.
-  useEffect(
-    () => () => {
-      for (const id of Object.keys(timers.current)) {
-        clearTimeout(timers.current[id]);
-        if (wantRef.current[id]) send(id);
-      }
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  );
-  const lineOf = new Map(z.lines.map((l) => [l.variant_id, l]));
-  const qty = (id: string) => want[id]?.n ?? lineOf.get(id)?.quantity ?? 0;
-  const changed = Object.entries(want);
-  const total = lineTotal(z.lines) + changed.reduce((sum, [id, w]) => sum + w.n * w.p.pricePaise - (lineOf.get(id) ? lineOf.get(id)!.quantity * lineOf.get(id)!.price_paise : 0), 0);
-  const count = z.lines.reduce((n, l) => n + l.quantity, 0) + changed.reduce((n, [id, w]) => n + w.n - (lineOf.get(id)?.quantity ?? 0), 0);
+  // The cart: a tap shows at once; Zepto is told a moment later, once for however many taps.
+  const { qty, count, total } = cart;
+  const setQty = (p: ShopProduct, n: number) => cart.set(p, n, term.row ? { row: term.row } : {});
 
   const covered = new Set(z.lines.map((l) => l.list_row));
   const notInCart = f.list.filter((r) => !r.bought_at && !covered.has(r.id) && !r.in_cart && !r.ordered);
@@ -231,10 +160,11 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
   const cook = f.cook?.name ?? asked[0]?.added_by ?? "Your cook";
   // Approve here is the OK and the tap on "add" at once: approved, then straight into the Zepto cart.
   const approve = async (rows: typeof asked) => {
-    setAdding(true);
+    setAdding(rows.map((x) => x.id));
+    await cart.flush();
     const ok = await run("approve_cook_items", { p_household: f.household.id, p_rows: rows.map((x) => x.id) });
     const r = ok ? await tap<{ added: number; not_found: string[] }>("build", { rows: rows.map((x) => x.id) }) : null;
-    setAdding(false);
+    setAdding([]);
     if (!r) return;
     const miss = r.not_found.length ? ` Zepto doesn't have: ${r.not_found.map(plain).join(", ")}. It stays on your list.` : "";
     toast.show({ text: r.added ? `Approved. Added ${r.added === 1 ? "1 thing" : `${r.added} things`} to your Zepto cart.${miss}` : `Approved.${miss || " It was already in your cart."}` });
@@ -248,24 +178,7 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
   useEffect(() => {
     if (ahead.current || !shelf.isSuccess || shelf.isPlaceholderData || shelf.isFetching) return;
     ahead.current = true;
-    const fresh = (q: string) => {
-      const k = savedShelf<ShopProduct>(household, q);
-      // A shelf this phone kept under ten minutes ago needs no new trip.
-      if (k && Date.now() - k.at < SHELF_FRESH && !qc.getQueryState(["zepto-shop", household, q])) qc.setQueryData(["zepto-shop", household, q], k.products, { updatedAt: k.at });
-      const st = qc.getQueryState(["zepto-shop", household, q]);
-      return st?.data !== undefined && Date.now() - st.dataUpdatedAt < SHELF_FRESH;
-    };
-    const qs = [...new Set([...AISLES.map(([, q]) => q), ...toBuy.slice(0, 5).map(rowQuery)])].filter((q) => q && !fresh(q)).slice(0, 15);
-    void (async () => {
-      for (let i = 0; i < qs.length; i += 5) {
-        const r = await zeptoTap<{ shelves: { q: string; products: ShopProduct[] }[] }>(household, "shop", { qs: qs.slice(i, i + 5) });
-        if (!r.ok || !Array.isArray(r.shelves)) return;
-        for (const sh of r.shelves) {
-          if (!fresh(sh.q)) qc.setQueryData(["zepto-shop", household, sh.q], sh.products);
-          saveShelf(household, sh.q, sh.products);
-        }
-      }
-    })();
+    void fetchAhead(qc, household, [...AISLES.map(([, q]) => q), ...toBuy.slice(0, 5).map(rowQuery)]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shelf.isSuccess, shelf.isPlaceholderData, shelf.isFetching]);
 
@@ -320,14 +233,14 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
   const shelfKinds = term.base ? kindsFor(term.base.itemId) : null;
   const shownKind = shelfKinds?.kinds.find((k) => k.q === term.q) ?? null;
   const waitingHint = asQuery(typing) !== hint || suggest.isPending;
-  const hints = (waitingHint ? (open ? held(typing) : []) : (suggest.data ?? []).filter((p) => p.inStock)).slice(0, 6);
+  const hints = (waitingHint ? (open ? heldProducts(qc, household, typing) : []) : (suggest.data ?? []).filter((p) => p.inStock)).slice(0, 6);
   // The word Sorted knows for what is being typed ("pane" -> Paneer) is asked for too, so tapping it finds its shelf ready.
   // It goes out while the person is still typing, not after they stop.
   const typed = asQuery(typing);
   const next = typed.length >= 4 && asQuery(words[0] ?? "").startsWith(typed) ? asQuery(words[0]!) : "";
   useEffect(() => {
     if (!open || !next) return;
-    void qc.prefetchQuery({ queryKey: ["zepto-shop", household, next], staleTime: SHELF_FRESH, queryFn: ask(next) });
+    void qc.prefetchQuery(shelfQuery(household, next));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, next, household]);
   const kindRows = typedKinds ? typedKinds.kinds.kinds.slice(0, 4) : [];
@@ -515,17 +428,17 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
                 {plain(r.name)}
                 {r.status === "low" && <span className="zp-cap"> · running low</span>}
               </span>
-              <button className="zp-link" disabled={adding || busy} onClick={() => run("remove_from_list", { p_row: r.id }, `Removed ${plain(r.name)}`)} aria-label={`Remove ${plain(r.name)}`}>
+              <button className="zp-link" disabled={adding.length > 0 || busy} onClick={() => run("remove_from_list", { p_row: r.id }, `Removed ${plain(r.name)}`)} aria-label={`Remove ${plain(r.name)}`}>
                 Remove
               </button>
-              <button className="zp-add" disabled={adding || busy} onClick={() => approve([r])} aria-label={`Approve ${plain(r.name)}`}>
-                Approve
+              <button className="zp-add" disabled={adding.length > 0 || busy} onClick={() => approve([r])} aria-label={`Approve ${plain(r.name)}`}>
+                {adding.includes(r.id) ? "Adding…" : "Approve"}
               </button>
             </div>
           ))}
           {asked.length > 1 && (
-            <button className="zp-add wide" disabled={adding || busy} onClick={() => approve(asked)}>
-              {adding ? "Adding…" : `Approve all ${asked.length} and add to cart`}
+            <button className="zp-add wide" disabled={adding.length > 0 || busy} onClick={() => approve(asked)}>
+              {adding.length > 0 ? "Adding…" : `Approve all ${asked.length} and add to cart`}
             </button>
           )}
           <span className="zp-cap">Approve puts it straight into your Zepto cart.</span>
@@ -644,7 +557,8 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
           </button>
         </div>
       )}
-      <div className={`zp-grid${shelf.isPlaceholderData ? " stale" : ""}`}>
+      {/* While Zepto is asked: the last shelf is dimmed and can't be tapped, but things that already match can. */}
+      <div className={`zp-grid${shelf.isPlaceholderData && heldProducts(qc, household, term.q).length === 0 ? " stale" : ""}`}>
         {products.map((p, n) => {
           const have = qty(p.variantId);
           const per = perUnit(p);
@@ -688,7 +602,7 @@ function Shop({ f, z, onAddress }: { f: HomeFacts; z: ZeptoFacts; onAddress: () 
           );
         })}
       </div>
-      <ErrorNote error={error ?? tapError} />
+      <ErrorNote error={cart.error ?? tapError} />
       {count > 0 ? (
         <>
           <div className="zp-cartspace" aria-hidden />

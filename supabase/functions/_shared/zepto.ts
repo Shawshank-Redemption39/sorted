@@ -8,16 +8,20 @@
 //   - An order is placed only inside `pay`, which runs only when a signed-in member of the home
 //     taps Pay on a bill Zepto quoted in the last 10 minutes for exactly this cart.
 import {
+  asUsualKind,
   cartKey,
   cartTotalPaise,
   fillNotice,
   topUpNotice,
   kindOf,
+  kindOfProduct,
+  nameWithKind,
   pickProduct,
   quoteGood,
   rankProducts,
   readOrderStatus,
   reminderNotice,
+  usualKey,
   zeptoQuery,
   type Quote,
   type Ranked,
@@ -198,11 +202,10 @@ async function withZepto<T>(d: ZeptoDeps, household: string, run: (z: Zepto, row
 const change = (l: Line, quantity: number): CartChange => ({ variantId: l.variant_id, storeProductId: l.store_product_id, pricePaise: l.price_paise, name: l.product_name, image: l.image, pack: l.pack, quantity });
 const changeTo = (p: ZeptoProduct, quantity: number): CartChange => ({ variantId: p.variantId, storeProductId: p.storeProductId, pricePaise: p.pricePaise, name: p.name, mrpPaise: p.mrpPaise, image: p.image, pack: p.pack, quantity });
 
-/** What a home's "always buy this brand" choices are filed under: the catalog item, or the thing's name. */
-const usualKey = (w: { item_id?: string | null; name: string }) => {
-  // "Always buy this brand" is per kind: boneless chicken and curry cut each keep their own.
-  const kind = kindOf(w);
-  return w.item_id ? (kind ? `${w.item_id}:${kind.key}` : w.item_id) : w.name.replace(/ \(.*\)$/, "").trim().toLowerCase();
+/** A thing on the list named with the kind of the product picked for it: "Chicken" and boneless cubes → "Chicken, boneless". */
+const asKindOf = <T extends { item_id: string | null; name: string }>(w: T, productName: string): T => {
+  const kind = kindOfProduct(w.item_id, productName);
+  return kind ? { ...w, name: nameWithKind(w.name.split(",")[0]!, kind) } : w;
 };
 const usuals = (d: ZeptoDeps, household: string) => d.rpc<Record<string, string>>("zepto_srv_usuals", { p_household: household });
 
@@ -238,21 +241,23 @@ export async function fillCart(d: ZeptoDeps, household: string, by: string, all:
   if (only) due = due.filter((w) => only.includes(w.id));
   if (!due.length) return { added: 0, total_paise: 0, not_found: [] };
   return withZepto(d, household, async (z) => {
-    const before = await z.boughtBefore();
-    const always = await usuals(d, household);
-    const have = new Set((await d.rpc<Line[]>("zepto_srv_lines", { p_household: household })).map((l) => l.variant_id));
+    const [bought, always, inCart] = await Promise.all([z.boughtBefore(), usuals(d, household), d.rpc<Line[]>("zepto_srv_lines", { p_household: household })]);
+    const before = bought.ids;
+    const have = new Set(inCart.map((l) => l.variant_id));
     const out: FillResult = { added: 0, total_paise: 0, not_found: [], names: [] };
-    const wanted = due.slice(0, 30);
+    // "Chicken" with no kind named is bought as the kind this home buys.
+    const wanted = due.slice(0, 30).map((w) => asUsualKind(w, always, bought.products));
     const found = await z.searchMany(wanted.map(zeptoQuery));
     const picks: { w: Wanted & { id: string }; p: Ranked }[] = [];
     wanted.forEach((w, i) => {
+      const row = due[i]!; // as the list has it
       // "Always buy this brand" wins when Zepto has it in stock; otherwise what the home bought before, then pack and price.
-      const usual = always[usualKey(w)];
+      const usual = always[usualKey(w)] ?? always[usualKey(row)];
       const p = pickProduct(w, found[i] ?? [], usual && (found[i] ?? []).some((x) => x.variantId === usual && x.inStock) ? new Set([usual]) : before);
       if (!p) out.not_found.push(w.name);
       else if (!have.has(p.variantId)) {
         have.add(p.variantId);
-        picks.push({ w, p });
+        picks.push({ w: row, p });
       }
     });
     // One change to the cart for all of them; the lines are written down only once Zepto has taken it.
@@ -332,15 +337,19 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
     case "search": {
       const line = (await lines()).find((l) => l.id === str(body.line));
       const q = str(body.q).trim().slice(0, 60);
-      const wanted: Wanted = line ? { item_id: line.item_id, name: line.wanted } : { item_id: null, name: q };
       if (!line && q.length < 2) throw new Sorry("Type what you're looking for.");
-      const always = (await usuals(d, household))[usualKey(wanted)] ?? null;
+      // A line for plain "Chicken" is looked up as the kind that is in the cart now. Words typed for a
+      // line ("chicken keema") are matched as typed, not against what the line was for.
+      const wanted: Wanted = line && !q ? asKindOf({ item_id: line.item_id, name: line.wanted }, line.product_name) : { item_id: null, name: q };
+      const kept = await usuals(d, household);
+      const always = kept[usualKey(wanted)] ?? (line ? kept[usualKey({ item_id: line.item_id, name: line.wanted })] : null) ?? null;
       const products = await withZepto(d, household, async (z) => {
-        const before = await z.boughtBefore();
-        if (always) before.add(always);
-        return rankProducts(wanted, await z.search(q || zeptoQuery(wanted)), before);
+        // Both questions go to Zepto together: one wait, not two.
+        const [before, found] = await Promise.all([z.boughtBefore(), z.search(q || zeptoQuery(wanted))]);
+        if (always) before.ids.add(always);
+        return rankProducts(wanted, found, before.ids);
       });
-      return { products, always };
+      return { products, always, kind: kindOf(wanted)?.key ?? null };
     }
 
     // The Groceries tab: Zepto's own shelf for a search or an aisle, in Zepto's order, adverts left
@@ -371,9 +380,13 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
         await z.setCart([...(old && old.variant_id !== p.variantId ? [change(old, 0)] : []), changeTo(p, quantity)]);
       });
       // "Always buy this brand": remembered for this thing, or forgotten, when the person says so.
-      const wantedName = str(body.wanted) || old?.wanted || p.name;
+      const asked = { item_id: old?.item_id ?? null, name: str(body.wanted) || old?.wanted || p.name };
+      const wantedName = asKindOf(asked, p.name).name;
       if (typeof body.always === "boolean") {
-        await d.rpc("zepto_srv_usual_put", { p_household: household, p_key: usualKey({ item_id: old?.item_id ?? null, name: wantedName }), p_variant: body.always ? p.variantId : null, p_name: p.name, p_by: member.name });
+        // Kept per kind (boneless and curry cut each have their own) and, when the list only said
+        // "Chicken", under the plain name too: next time plain "Chicken" means this one.
+        for (const key of new Set([usualKey({ ...asked, name: wantedName }), usualKey(asked)]))
+          await d.rpc("zepto_srv_usual_put", { p_household: household, p_key: key, p_variant: body.always ? p.variantId : null, p_name: p.name, p_by: member.name });
       }
       const usual = body.always === true || (body.always !== false && (p as { why?: string }).why === "Bought before");
       await d.rpc("zepto_srv_line_put", { p_household: household, p_line: old?.id ?? null, p_row: lineRow(p, { wanted: str(body.wanted) || undefined, quantity, usual, list_row: str(body.list_row) || old?.list_row || undefined, item_id: str(body.item_id) || old?.item_id || undefined }), p_added_by: old?.added_by === "Sorted" && old.variant_id === p.variantId ? "Sorted" : member.name });
