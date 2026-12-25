@@ -367,11 +367,13 @@ describe("a visit", () => {
     expect(more.actions).toEqual([]);
   });
 
-  it("a voice note the bot can't match is read back first; Haan sends her words to the family, Nahi asks again", () => {
+  it("a voice note the bot can't match is asked for once more, then read back; Haan sends her words to the family, Nahi asks again", () => {
     const f = sharma(week());
     const q = say("Sharma", f, at(16, "10:32")).question as OpenQuestion;
     const ask = say("Kuch kam hai", f, at(16, "10:33"), q);
-    const heard = say("Eben, khaay, nu. Eben, nu.", f, at(16, "10:34"), ask.question as OpenQuestion, { voice: true });
+    const once = say("Eben, khaay, nu. Eben, nu.", f, at(16, "10:34"), ask.question as OpenQuestion, { voice: true });
+    expect(once.question).toMatchObject({ type: "say_again", back: { type: "what_missing" } });
+    const heard = say("Eben, khaay, nu. Eben, nu.", f, at(16, "10:34"), once.question as OpenQuestion, { voice: true });
     expect(heard.replies[0]!.body).toBe('*Sharma ghar*: maine yeh suna: "Eben, khaay, nu. Eben, nu.". Yeh ghar walon ko bhej doon?');
     expect(heard.replies[0]!.buttons).toEqual(["Haan ji", "Nahi"]);
     expect(heard.actions).toEqual([]);
@@ -1025,5 +1027,27 @@ describe("a whole note, understood by Sorted's own engine", () => {
     const e = { ...f, cook: { ...f.cook!, language: "en" } } as HomeFacts;
     const q = say("no paneer, gas is over", e, at(16, "10:33"), say("Sharma", e, at(16, "10:32")).question as OpenQuestion);
     expect(body(q)).toMatch(/paneer missing\. I'll also tell the family: "gas is over"\. Is that right\?$/);
+  });
+
+  it("a misheard name is offered as the nearest-sounding things in this home's food", () => {
+    const q = say("कमाकर खत्म", f, at(16, "10:33"), check(), { voice: true });
+    expect(q.question).toMatchObject({ type: "which_item" });
+    expect(q.replies[0]!.buttons).toContain("Tamatar");
+    expect(q.actions).toEqual([]);
+  });
+
+  it("a garbled voice note is asked for once more, then read back before the family gets it", () => {
+    const first = say("हर जी बढ़ोतरी", f, at(16, "10:33"), check(), { voice: true });
+    expect(first.question).toMatchObject({ type: "say_again", back: { type: "check" } });
+    expect(first.actions).toEqual([]);
+    const clear = say("sab hai", f, at(16, "10:34"), first.question as OpenQuestion, { voice: true });
+    expect(kinds(clear)).toContain("check_answer");
+    const again = say("हर जी बढ़ोतरी", f, at(16, "10:34"), first.question as OpenQuestion, { voice: true });
+    expect(again.question).toMatchObject({ type: "confirm_note" });
+    expect(again.actions).toEqual([]);
+  });
+
+  it("a garbled 'bana … gaya' never marks food cooked", () => {
+    expect(kinds(say("bhi bhi bana jo gaya", f, at(16, "12:00"), null, { voice: true, last_home: { household_id: "H1", at: at(16, "11:50").toISOString() } }))).toEqual([]);
   });
 });

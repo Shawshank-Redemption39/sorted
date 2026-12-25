@@ -9,6 +9,8 @@ export interface UnclearThing {
   hint: ThingHint;
   status: "out" | "low";
   words: string;
+  /** A name nobody knows, maybe misheard: the nearest-sounding things are offered. */
+  unknown?: boolean;
 }
 
 export interface Heard {
@@ -27,6 +29,8 @@ export interface Heard {
   cooked: { meal: Meal | null } | null;
   not_yet: boolean;
   leave: { days: DayRef[]; span: number | null } | null;
+  /** She can't read, or asked for voice or for writing. */
+  prefers: "voice" | "text" | null;
   /** Her own words for the family: gas, guests, a question, anything the engine can't act on. */
   tell: string[];
   /** The note says something about the home, more than its name or a greeting. */
@@ -34,7 +38,7 @@ export interface Heard {
 }
 
 export function hear(parts: Part[]): Heard {
-  const h: Heard = { items: [], things: [], something: false, all_there: false, yes: false, no: false, wait: false, menu: false, explain: false, started: false, cooked: null, not_yet: false, leave: null, tell: [], says: false };
+  const h: Heard = { items: [], things: [], something: false, all_there: false, yes: false, no: false, wait: false, menu: false, explain: false, started: false, cooked: null, not_yet: false, leave: null, prefers: null, tell: [], says: false };
   let sure = false;
   for (const p of parts) {
     switch (p.k) {
@@ -43,7 +47,7 @@ export function hear(parts: Part[]): Heard {
         break;
       case "thing":
         if (p.hint === "all") h.something = true;
-        else h.things.push({ hint: p.hint, status: p.status, words: p.words });
+        else h.things.push({ hint: p.hint, status: p.status, words: p.words, ...(p.unknown ? { unknown: true } : {}) });
         break;
       case "cooked":
         h.cooked = { meal: p.meal ?? h.cooked?.meal ?? null };
@@ -56,6 +60,12 @@ export function hear(parts: Part[]): Heard {
         break;
       case "not_yet":
         h.not_yet = true;
+        h.tell.push(p.words);
+        break;
+      // Voice replies aren't built yet: until then the family is told.
+      case "prefers":
+        sure = true;
+        h.prefers = p.how;
         h.tell.push(p.words);
         break;
       case "question":

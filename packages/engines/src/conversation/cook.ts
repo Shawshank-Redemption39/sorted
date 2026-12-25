@@ -23,6 +23,7 @@ import { whichHome, type CookHome } from "../mapping/whichHome.ts";
 import { dishWithIngredients } from "../meals/amounts.ts";
 import type { Reading } from "../voice/ruleReader.ts";
 import { COULD_BE, hear, leaveDates, type Heard, type UnclearThing } from "./heard.ts";
+import { soundsNearest } from "../voice/understand.ts";
 import { pronouns } from "../words/pronouns.ts";
 import { dishesToConfirm, isEverydaySide } from "../meals/home.ts";
 import { waWords, type WaWords } from "../words/cookWhatsApp.ts";
@@ -50,6 +51,8 @@ export type OpenQuestion =
   | { type: "confirm_cooked"; household_id: string; meal_ids: string[]; check: Extract<OpenQuestion, { type: "check" }> | null; expires_at: string }
   // A voice note the bot couldn't match to items: what it heard is read back before it goes to the family. back: the question it interrupted.
   | { type: "confirm_note"; household_id: string; words: string; title: string; back: OpenQuestion | null; expires_at: string }
+  // A garbled voice note: she is asked to say it once more. back: the question it interrupted.
+  | { type: "say_again"; household_id: string; back: OpenQuestion | null; expires_at: string }
   // One dish at a time, by name: the first of `queue` is the one asked. explained: its description was already sent once. done: how many she said yes to.
   | { type: "confirm_dish"; household_id: string; queue: DishAsked[]; explained?: boolean; done?: number; expires_at: string };
 
@@ -872,7 +875,12 @@ function consentStep(input: CookInput, agreed: HomeFacts[], pending: HomeFacts[]
 }
 
 /** Everything else, for the homes she has said Haan for. */
-function decideForHomes(input: CookInput): CookDecision {
+function decideForHomes(input: CookInput, repeated = false): CookDecision {
+  if (input.open?.type === "say_again" && !repeated) {
+    const back = input.open.back;
+    const d = decideForHomes({ ...input, open: back }, true);
+    return d.question === "keep" ? { ...d, question: back } : d;
+  }
   const { homes, now } = input;
   const out = (replies: Out[], actions: CookAction[] = [], question: OpenQuestion | null | "keep" = "keep", household_id: string | null = null): CookDecision => ({ replies, actions, question, household_id });
   const expiry = new Date(now.getTime() + QUESTION_LIFETIME_MS).toISOString();
@@ -963,6 +971,12 @@ function decideForHomes(input: CookInput): CookDecision {
       [],
       { type: "confirm_leave", date: dates[0]!, ...(dates.length > 1 ? { dates } : {}), household_ids: off.map((h) => h.household.id), expires_at: expiry },
     );
+  }
+
+  // A voice note that came out as words nobody knows: "say it once more" before anyone is told anything.
+  if (input.voice && !repeated && home && intent.kind === "free" && heard.tell.length && !heard.says && !heard.items.length && open?.type !== "which_item") {
+    const back = open && open.type !== "consent" && open.type !== "say_again" && open.type !== "confirm_note" ? open : null;
+    return out([{ household_id: home.household.id, body: `${homeTag(home)}: ${W(home).sayAgain}` }], [], { type: "say_again", household_id: home.household.id, back, expires_at: expiry }, home.household.id);
   }
 
   // Answers to the question we asked.
@@ -1301,6 +1315,10 @@ function askAgain(q: OpenQuestion, byId: Map<string, HomeFacts>, now: Date): { h
       const f = byId.get(q.household_id);
       return f ? { home: f, line: readBackAll(f, q, now), buttons: W(f).yesNo } : null;
     }
+    case "say_again": {
+      const f = byId.get(q.household_id);
+      return f ? { home: f, line: capital(W(f).sayAgain) } : null;
+    }
     case "which_item": {
       const f = byId.get(q.household_id);
       return f ? { home: f, line: thingLine(f, q), ...(q.options.length ? { buttons: thingButtons(f, q) } : {}) } : null;
@@ -1514,6 +1532,8 @@ const homeItems = (f: HomeFacts): Map<string, string> => {
   return names;
 };
 
+const homeThings = (f: HomeFacts) => f.meals.flatMap((m) => m.dishes.flatMap((d) => d.ingredients.flatMap((i) => (i.item_id ? [{ id: i.item_id, name: i.name, names: i.names }] : [])))).filter((i, n, all) => all.findIndex((x) => x.id === i.id) === n);
+
 /** What she says is missing, what she says is there, and what isn't clear. listing: asked "what's missing?", a bare list of items means they are missing. */
 function stockFrom(f: HomeFacts, h: Heard, listing: boolean): { missing: Missing[]; there: Set<string>; unclear: UnclearThing[] } {
   const names = homeItems(f);
@@ -1579,7 +1599,8 @@ function askThing(f: HomeFacts, q: NoteBase, things: UnclearThing[], missing: Mi
   const likely = t.hint && t.hint !== "all" ? COULD_BE[t.hint].filter((id) => !missing.some((m) => m.item_id === id)) : [];
   const own = likely.filter((id) => names.has(id));
   // Two kinds of kaddu or chilli are worth asking about even when neither is on the menu.
-  const options = (own.length ? own : t.hint === "kaddu" || t.hint === "nenua" || t.hint === "chilli" ? likely : []).slice(0, 2).map((id) => ({ item_id: id, name: names.get(id) ?? fromId(id) }));
+  const near = t.unknown ? soundsNearest(t.words, homeThings(f).filter((i) => !missing.some((m) => m.item_id === i.id))) : [];
+  const options = near.length ? near.map((id) => ({ item_id: id, name: names.get(id)! })) : (own.length ? own : t.hint === "kaddu" || t.hint === "nenua" || t.hint === "chilli" ? likely : []).slice(0, 2).map((id) => ({ item_id: id, name: names.get(id) ?? fromId(id) }));
   const ask: Extract<OpenQuestion, { type: "which_item" }> = { type: "which_item", household_id: f.household.id, date: q.date, meal_ids: q.meal_ids, today: q.today ?? null, things, options, missing, ...(q.for ? { for: q.for } : {}), ...(q.after ? { after: q.after } : {}), ...(q.also ? { also: q.also } : {}), expires_at: expiry };
   const got = missing.length ? `${w.noted(listHindi(missing.map((m) => `${spokenOf(f, m)}${m.status === "low" ? w.lowTag : ""}`), w.and))} ` : "";
   return { replies: [{ household_id: f.household.id, body: `${homeTag(f)}: ${got}${thingLine(f, ask)}`, ...(options.length ? { buttons: thingButtons(f, ask) } : {}) }], actions: [], question: ask, household_id: f.household.id };

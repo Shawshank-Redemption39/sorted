@@ -87,7 +87,11 @@ paneer kahan rakha hai => question
 gas khatam ho gaya => tell
 doodh phat gaya => tell
 paneer se smell aa rahi hai => tell
-padhna nahi aata mujhe => tell
+padhna nahi aata mujhe => prefers
+likhna nahi aata => prefers
+bol ke batao => prefers
+likh ke bhejo => prefers
+bhi bhi bana jo gaya => tell
 paneer nahi hai aur kal main nahi aaungi => paneer out, leave +1
 khana ban gaya aur atta khatam ho gaya => cooked, atta out
 paneer nahi hai, gas bhi khatam ho gaya => paneer out, tell
@@ -111,6 +115,6 @@ describe("a cook's note, part by part", () => {
   });
 
   it("never drops a note silently: words it doesn't know go to the family", () => {
-    for (const t of ["nal se pani tapak raha hai", "bol ke batao", "main kaam chhod rahi hoon", "zzz qqq"]) expect(read(t)).toBe("tell");
+    for (const t of ["nal se pani tapak raha hai", "main kaam chhod rahi hoon", "zzz qqq"]) expect(read(t)).toBe("tell");
   });
 });

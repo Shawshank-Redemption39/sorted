@@ -22,7 +22,7 @@ export type ThingHint = "green" | "white" | "red" | "yellow" | "black" | "round"
 
 export type Part =
   | { k: "item"; item_id: string; status: ItemStatus; amount: number | null; words: string }
-  | { k: "thing"; hint: ThingHint; status: "out" | "low"; words: string }
+  | { k: "thing"; hint: ThingHint; status: "out" | "low"; words: string; unknown?: boolean } // unknown: a name nobody knows, maybe misheard
   | { k: "all_there" }
   | { k: "yes" }
   | { k: "no" }
@@ -33,6 +33,7 @@ export type Part =
   | { k: "leave"; days: DayRef[]; span: number | null; words: string }
   | { k: "menu"; words?: string } // "aaj kya banau"; words: only when it was a question, not a hello
   | { k: "amounts"; words: string } // "kitne log hai", "paneer kitna dalna hai": today's menu answers it
+  | { k: "prefers"; how: "voice" | "text"; words: string } // "padhna nahi aata", "bol ke batao" / "likh ke bhejo"
   | { k: "explain" } // "kaise banate hai"
   | { k: "question"; words: string }
   | { k: "tell"; words: string; sure: boolean }; // sure: about something it knows (gas, guests), not just unknown words
@@ -451,7 +452,10 @@ function read(c: Tok[], before: Part[]): Part[] {
   // Questions first: a thing named inside a question is not missing.
   if (has(c, "HOW") && (has(c, "MAKE", "BANA", "ITEM") || c.length <= 2)) return [{ k: "explain" }];
   // "Mujhe padhna nahi aata": the family should know she can't read.
-  if (c.some((t) => /^(padh|parh|likh)n[ai]$|^(पढ़|लिख)ना$/.test(t.raw)) && has(c, "NEG")) return tell();
+  if (c.some((t) => /^(padh|parh|likh)n[ai]$|^(पढ़|लिख)ना$/.test(t.raw)) && has(c, "NEG")) return [{ k: "prefers", how: "voice", words }];
+  const asked = c.map((t) => romanWord(t.raw)).join(" ");
+  if (!items.length && /(^| )bol ?(ke|kar) (bata|bhej)/.test(asked)) return [{ k: "prefers", how: "voice", words }];
+  if (!items.length && /(^| )likh ?(ke|kar) (bata|bhej)/.test(asked)) return [{ k: "prefers", how: "text", words }];
   if (has(c, "VIDEO") || has(c, "KNOW")) return [{ k: "explain" }];
   if (has(c, "NEG") && c.some((t) => /^sam[ajhi]*(a|i|e|ein)?$/.test(t.f) && t.f.startsWith("sam") && t.f.includes("j"))) return [{ k: "explain" }];
   if (has(c, "MENU")) return [{ k: "menu" }];
@@ -482,6 +486,8 @@ function read(c: Tok[], before: Part[]): Part[] {
   if (finishing && !unknown.length && !has(c, "GROUP", "THING")) return has(c, "DAY") ? [] : [{ k: "not_yet", words }];
   if (has(c, "BANA") && has(c, "NEG") && only("NEG", "BANA", "FILL", "KHANA", "DAY", "BE", "MEAL")) return [{ k: "not_yet", words }];
   if (made && (items.length || has(c, "GROUP", "INSTEAD", "NEG", "ONLY", "DISH") || unknown.length)) return tell();
+  // "bhi bhi bana jo gaya": a misheard note, not news that the food is ready.
+  if (made && !items.length && (has(c, "WOH") || c[0]!.tag === "BHI")) return tell(false);
   const hogaya = /(^| )(ho|hogaya|hogya|hogayi) ?(gaya|gya|gayi|gyi)?( |$)/.test(c.map((t) => romanWord(t.raw)).join(" "));
   if ((made || (hogaya && !has(c, "OUT", "LOW", "BAD", "EXTRA", "SOME"))) && !items.length && !unknown.length && !has(c, "THING", "GROUP", "CHEEZ", "NEG")) return [{ k: "cooked", meal: c.find((t) => t.meal)?.meal ?? null }];
 
@@ -532,7 +538,7 @@ function read(c: Tok[], before: Part[]): Part[] {
     if (group && !(unknown.length && has(c, "WALA"))) return [{ k: "thing", hint: group.hint!, status: status === "low" ? "low" : "out", words: nameOfThing(c) }];
     if (desc || has(c, "CHEEZ") || noun || has(c, "WALA")) {
       const hint: ThingHint = desc?.hint ?? group?.hint ?? (c.some((t) => /^(saman|saaman|samaan|सामान)$/.test(t.raw)) ? "all" : null);
-      return [{ k: "thing", hint, status: status === "low" ? "low" : "out", words: nameOfThing(c) }];
+      return [{ k: "thing", hint, status: status === "low" ? "low" : "out", words: nameOfThing(c), ...(hint === null && noun && !has(c, "CHEEZ", "WALA") ? { unknown: true } : {}) }];
     }
     if (has(c, "WOH") && c.length >= 4 && !before.length) return [{ k: "thing", hint: null, status: "out", words: nameOfThing(c) }];
   }
@@ -614,4 +620,16 @@ export function understand(text: string, items: NamedItem[], homeNameWords: stri
   const lead = dishFor || (parts.length === 1 && parts[0]!.k === "tell");
   parts.push(...waiting.map((p) => ({ ...p, status: dishFor && lead ? ("out" as const) : p.status })));
   return parts;
+}
+
+/** The items a misheard name sounds nearest to, best first: "khel" is near "tel", "ilaaj" near "pyaaz". Only good enough to offer as a choice. */
+export function soundsNearest(words: string, candidates: NamedItem[], limit = 2): string[] {
+  const said = fold(words.replace(/\s+/g, ""));
+  if (said.length < 2) return [];
+  return candidates
+    .map((c) => ({ id: c.id, off: Math.min(...[c.name.replace(/\s*\([^)]*\)/g, ""), ...c.names].map((n) => fold(n.replace(/[\s-]+/g, ""))).filter(Boolean).map((n) => distance(said, n) / Math.max(said.length, n.length))) }))
+    .filter((c) => c.off <= 0.5)
+    .sort((a, b) => a.off - b.off)
+    .slice(0, limit)
+    .map((c) => c.id);
 }
