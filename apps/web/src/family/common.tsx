@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { BottomNav, Chip, Icon, useToast } from "../components/ui";
-import { rpc, useFacts, usePeople, useRefreshFacts } from "../lib/data";
+import { atMyDoor, rpc, useFacts, usePeople, useRefreshFacts } from "../lib/data";
 import { dishKey, ist, payDue, tally, type ChangeRequest, type FamilyDish, type HomeFacts, type Meal, type MealRow, type Rating } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
@@ -11,7 +11,7 @@ import { friendlyError } from "../lib/supabase";
 export function FamilyNav({ strip }: { strip?: ReactNode }) {
   const { householdId, isAdmin } = useSession();
   const f = useFacts(householdId).data;
-  const people = usePeople(isAdmin ? householdId : null).data;
+  const people = usePeople(householdId).data;
   const due = payDue(f?.pay, ist(new Date()).date);
   return (
     <BottomNav
@@ -19,7 +19,7 @@ export function FamilyNav({ strip }: { strip?: ReactNode }) {
       // The number matches the list in Groceries: things not bought and not yet in the cart.
       listCount={f?.list.filter((r) => !r.bought_at && !r.in_cart && !r.ordered).length}
       // Someone at the door, and the cook's pay once it is due.
-      houseCount={(people ?? []).filter((p) => p.status === "waiting").length + (due?.remind && f?.cook ? 1 : 0)}
+      houseCount={(people ?? []).filter((p) => atMyDoor(p, isAdmin)).length + (due?.remind && f?.cook ? 1 : 0)}
     />
   );
 }

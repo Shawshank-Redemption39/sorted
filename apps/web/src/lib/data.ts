@@ -176,7 +176,13 @@ export interface PersonRow {
   username: string;
   role: "admin" | "member";
   status: "waiting" | "active" | "removed";
+  /** Only while waiting: a new phone that says it belongs to this person of the home. */
+  return_of: string | null;
 }
+
+/** Whether this one at the door is for the person holding this phone to answer: new people are the
+ *  admin's, a known person's new phone is anyone's. The database uses the same rule. */
+export const atMyDoor = (p: PersonRow, isAdmin: boolean) => p.status === "waiting" && (isAdmin || Boolean(p.return_of));
 
 export function usePeople(householdId: string | null | undefined) {
   return useQuery({
@@ -185,7 +191,7 @@ export function usePeople(householdId: string | null | undefined) {
     refetchOnMount: "always", // opening the app or Profile must show who is at the door now
     refetchInterval: 20_000,
     queryFn: async (): Promise<PersonRow[]> => {
-      const { data, error } = await supabase.from("members").select("id, username, role, status, created_at").eq("household_id", householdId!).neq("status", "removed").order("created_at");
+      const { data, error } = await supabase.from("members").select("id, username, role, status, return_of, created_at").eq("household_id", householdId!).neq("status", "removed").order("created_at");
       if (error) throw error;
       return data as PersonRow[];
     },

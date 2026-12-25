@@ -7,6 +7,7 @@ import type { HomeFacts, Member } from "./engines";
 
 export interface MyMembership extends Member {
   household_name: string | null;
+  return_of: string | null; // waiting to be let back in as this person, on a new phone
 }
 
 interface SessionValue {
@@ -53,14 +54,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     queryFn: async (): Promise<MyMembership[]> => {
       const { data, error } = await supabase
         .from("members")
-        .select("id, household_id, username, role, status, tour_seen_at, events_seen_at")
+        .select("id, household_id, username, role, status, tour_seen_at, events_seen_at, return_of")
         .contains("auth_user_ids", [userId!])
         .neq("status", "removed")
         .order("created_at");
       if (error) throw error;
       // A waiting person cannot read the home yet, so its name comes from the join answer we saved.
       const names = JSON.parse(localStorage.getItem("sorted-home-names") ?? "{}") as Record<string, string>;
-      return (data ?? []).map((m) => ({ ...(m as Member), household_name: names[m.household_id] ?? null }));
+      return (data ?? []).map((m) => ({ ...(m as Member & { return_of: string | null }), household_name: names[m.household_id] ?? null }));
     },
   });
 

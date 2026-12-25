@@ -78,7 +78,7 @@ export function CreateHome() {
       <div className="field">
         <label htmlFor="name">Your name</label>
         <input id="name" className="input" placeholder="Priya" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} />
-        <span className="small muted">This is how your family sees you. Use the same name to sign in again on another phone.</span>
+        <span className="small muted">This is how your family sees you. Use the same name to come back on another phone.</span>
       </div>
       <ErrorNote error={error} />
       <p className="small muted">By continuing you agree that Sorted keeps your meals, list and your cook's messages to run this pilot for your home.</p>
@@ -94,6 +94,7 @@ export function CreateHome() {
 const JOIN_ERRORS: Record<string, string> = {
   wrong_code: "That code didn't match a home. Check it with whoever shared it.",
   too_many_tries: "Too many wrong codes from this phone. Please try again in an hour.",
+  name_waiting: "Someone with this name is already waiting to be let in there. Use another name, or ask the home's admin.",
   bad_username: "Please use a name between 2 and 30 letters.",
 };
 
@@ -113,7 +114,7 @@ export function JoinHome() {
     setBusy(true);
     setError(null);
     try {
-      const r = await rpc<{ status: string; household_id?: string; household_name?: string; member_id?: string }>("request_join", { p_code: clean, p_username: username });
+      const r = await rpc<{ status: string; household_id?: string; household_name?: string; member_id?: string; back?: boolean }>("request_join", { p_code: clean, p_username: username });
       if (JOIN_ERRORS[r.status]) {
         setError(JOIN_ERRORS[r.status]!);
         return;
@@ -127,7 +128,7 @@ export function JoinHome() {
       } else if (householdId) {
         // Already in a home: it stays open, so the wait is said in a line instead of a page.
         nav("/", { replace: true });
-        flash(`Asked ${r.household_name ?? "the home"}. An admin there lets you in`);
+        flash(`Asked ${r.household_name ?? "the home"}. ${r.back ? "Someone" : "An admin"} there lets you in`);
       } else {
         nav("/waiting", { replace: true, state: { home: r.household_name } });
       }
@@ -142,7 +143,7 @@ export function JoinHome() {
     <div className="page no-nav">
       <Top back="/" />
       <h2>Join your family's home</h2>
-      <p className="muted">Ask whoever set up Sorted for the house code. If you've joined before, use the same name and you're straight back in.</p>
+      <p className="muted">Ask whoever set up Sorted for the house code. If you've joined before, use the same name, and someone at home lets you back in.</p>
       <div className="field">
         <label htmlFor="code">House code</label>
         <input id="code" className="input code" placeholder="KX7M-42RD" value={code} autoCapitalize="characters" autoComplete="off" onChange={(e) => setCode(e.target.value)} />
@@ -166,14 +167,22 @@ export function Waiting() {
   const { memberships, signOut } = useSession();
   const waiting = memberships.filter((m) => m.status === "waiting");
   const nav = useNavigate();
+  const back = Boolean(waiting[0]?.return_of); // a known person on a new phone: anyone at home lets them in
+  const home = waiting[0]?.household_name ? <b>{waiting[0].household_name}</b> : "the home";
   return (
     <div className="page no-nav">
       <div className="hero">
         <div className="logo">⏳</div>
-        <h2>Waiting for the admin</h2>
-        <p className="muted">
-          We've asked {waiting[0]?.household_name ? <b>{waiting[0].household_name}</b> : "the home"}'s admin to let you in as <b>{waiting[0]?.username}</b>. This page opens by itself once they approve.
-        </p>
+        <h2>{back ? "Waiting to be let back in" : "Waiting for the admin"}</h2>
+        {back ? (
+          <p className="muted">
+            <b>{waiting[0]?.username}</b> is already in {home}. Ask anyone at home to open House in Sorted and tap Let in, or do it yourself on your old phone. This page then opens by itself.
+          </p>
+        ) : (
+          <p className="muted">
+            We've asked {home}'s admin to let you in as <b>{waiting[0]?.username}</b>. This page opens by itself once they approve.
+          </p>
+        )}
         <p className="small muted">Tip: send them a quick message so they know to open Sorted.</p>
       </div>
       <div style={{ flex: 1 }} />

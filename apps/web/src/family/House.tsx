@@ -11,7 +11,7 @@ import { FamilyNav, SettingsGear, capital, cookOf, initial } from "./common";
 import { useNeedStrip, type Need } from "./needStrip";
 import { FoodWeekRow, FoodWeekSheet } from "./FoodWeek";
 import { CookSheet, CookTray, DaysOffSheet } from "./HouseCook";
-import { InviteSheet, JoinSheet, LeaveSheet, PersonSheet, useHomePeople } from "./People";
+import { doorWords, InviteSheet, JoinSheet, LeaveSheet, PersonSheet, useHomePeople } from "./People";
 import { AddPayment, Payments, Spent, type Payer } from "./Spent";
 import { GrocerySpend } from "./Zepto";
 import "./house.css";
@@ -85,17 +85,17 @@ export function House() {
 function HouseNav({ f, onJoin, onAdd }: { f: HomeFacts; onJoin: (id: string) => void; onAdd: () => void }) {
   const h = useHomePeople(f);
   const needs: Need[] = h.waiting.map((p) => {
-    const name = capital(p.username);
+    const words = doorWords(p, f.me?.id);
     return {
       key: p.id,
-      title: `${name} wants to join`,
-      sub: h.error ?? "Asked with your home's link",
+      title: words.title,
+      sub: h.error ?? words.sub,
       act: (
         <span className="strip-two">
           <button className="strip-pill quiet" disabled={h.busy} onClick={() => onJoin(p.id)}>
             No
           </button>
-          <button className="strip-pill" disabled={h.busy} onClick={() => h.change("approve_member", p.id, `${name} is in`)}>
+          <button className="strip-pill" disabled={h.busy} onClick={() => h.change("approve_member", p.id, words.done)}>
             Let in
           </button>
         </span>
