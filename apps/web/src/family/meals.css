@@ -1,12 +1,13 @@
 /* Meals: the next meal on the thali, then the days ahead. */
-.next-meal { height: 268px; padding: 18px 0 0 16px; }
+/* The plate ends above the row of buttons, so no button ever sits on the food. */
+.next-meal { height: 302px; padding: 18px 0 0 16px; }
 .nm-words { position: relative; z-index: 1; width: 190px; line-height: 1.35; }
 .next-meal .nm-words h2 { font-size: 30px; line-height: 1.08; letter-spacing: -0.025em; margin: 6px 0 3px; padding-bottom: 5px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .next-meal .nm-words h2.long { font-size: 23px; }
 .next-meal .nm-words h2.longer { font-size: 19px; }
 .nm-words > span { display: block; }
 .nm-words .muted { font-size: 14px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-.next-meal .thali { position: absolute; right: -74px; top: -4px; width: 276px; height: 276px; }
+.next-meal .thali { position: absolute; right: -62px; top: -4px; width: 240px; height: 240px; }
 .nm-open { position: absolute; right: 0; top: 0; width: 44%; height: 100%; border: 0; background: none; cursor: pointer; }
 .nm-acts { position: absolute; left: 16px; bottom: 16px; z-index: 1; display: flex; gap: 8px; }
 
@@ -43,5 +44,5 @@
   .next-meal .nm-words h2 { font-size: 27px; }
   .next-meal .nm-words h2.long { font-size: 21px; }
   .next-meal .nm-words h2.longer { font-size: 18px; }
-  .next-meal .thali { right: -96px; }
+  .next-meal .thali { right: -84px; }
 }

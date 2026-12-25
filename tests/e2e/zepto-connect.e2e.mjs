@@ -75,7 +75,17 @@ await sees(priya.getByText("Where should Zepto deliver?"), "the address copied b
 ok(await priya.evaluate(() => localStorage.getItem("sorted-zepto-signin") === null), "nothing is left on the phone once connected");
 await shot(priya, "connected-pick-address");
 await priya.locator(".zp-card button.zp-row").first().click();
-await sees(priya.getByRole("heading", { name: "Aisles" }), "and with an address, Groceries is Zepto's shop");
+await sees(priya.getByRole("heading", { name: "You're all set" }), "picking the address ends on You're all set");
+await shot(priya, "all-set");
+await btn(priya, "Continue").click();
+await sees(priya.getByRole("heading", { name: "Aisles" }), "and Continue opens Groceries, now Zepto's shop");
+await priya.goto(`${APP}/zepto`);
+await priya.getByRole("link", { name: "Add things from Groceries" }).click();
+await sees(priya.getByRole("heading", { name: "Aisles" }), "an empty cart leads to Groceries");
+await priya.goto(`${APP}/zepto`);
+await btn(priya, "Change").click();
+await priya.locator(".zp-card button.zp-row").first().click();
+await sees(priya.getByText("Your cart is empty"), "changing the address later goes back to the cart, with no All set");
 
 // An address from a sign-in that was replaced: back to the Connect button, with the reason.
 await db.query("delete from private.zepto_connections where household_id = $1", [home.id]);
@@ -88,4 +98,26 @@ await btn(priya, "Paste and connect").click();
 await sees(priya.getByText("That sign-in took too long"), "an address that can't work any more says why");
 await sees(btn(priya, "Connect Zepto"), "and goes back to Connect Zepto");
 await shot(priya, "start-again");
+
+// Started from the prompt on Meals: Continue goes back to Meals.
+await db.query("delete from private.zepto_connections where household_id = $1", [home.id]);
+await priya.waitForTimeout(10_500);
+await priya.evaluate((id) => localStorage.setItem(`sorted-first-prompts-${id}`, '["family","cook"]'), home.id);
+for (const [press, where] of [["Continue", ".next-meal"], ["Go to Groceries", ".groc"]]) {
+  await priya.goto(APP);
+  await btn(sheet(priya), "Connect Zepto").click();
+  await btn(priya, "Connect Zepto").click();
+  await link.click();
+  const at = (await fetch(await priya.getByRole("link", { name: "Open Zepto sign-in again" }).getAttribute("href"), { redirect: "manual" })).headers.get("location");
+  await priya.evaluate((t) => navigator.clipboard.writeText(t), at);
+  await btn(priya, "Paste and connect").click();
+  await priya.getByText("Where should Zepto deliver?").waitFor();
+  await priya.locator(".zp-card button.zp-row").first().click();
+  await priya.getByRole("heading", { name: "You're all set" }).waitFor();
+  await btn(priya, press).click();
+  await sees(priya.locator(where), `from Meals' prompt: ${press} works`);
+  await db.query("delete from private.zepto_connections where household_id = $1", [home.id]);
+  await priya.evaluate((id) => localStorage.setItem(`sorted-first-prompts-${id}`, '["family","cook"]'), home.id);
+  await priya.waitForTimeout(10_500);
+}
 await w.done();
