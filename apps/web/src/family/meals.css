@@ -1,7 +1,7 @@
 /* Meals: the next meal on the thali, then the days ahead. */
 .next-meal { height: 268px; padding: 18px 0 0 16px; }
 .nm-words { position: relative; z-index: 1; width: 190px; line-height: 1.35; }
-.next-meal .nm-words h2 { font-size: 30px; line-height: 1.08; letter-spacing: -0.025em; margin: 6px 0 8px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.next-meal .nm-words h2 { font-size: 30px; line-height: 1.08; letter-spacing: -0.025em; margin: 6px 0 3px; padding-bottom: 5px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .next-meal .nm-words h2.long { font-size: 23px; }
 .next-meal .nm-words h2.longer { font-size: 19px; }
 .nm-words > span { display: block; }
