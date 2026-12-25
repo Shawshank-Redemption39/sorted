@@ -82,7 +82,7 @@ await sheet(page).getByText(/^Done, cook for/).waitFor();
 await phoneBack();
 ok(at() === "/" && !(await sheet(page).count()), "and one back closes Who's eating, opened from the meal");
 await tab(page, "House");
-await btn(page, "Add").click();
+await btn(page, "All payments").click();
 await sheet(page).waitFor();
 await phoneBack();
 ok(at() === "/house" && !(await sheet(page).count()), "on House too");
