@@ -39,6 +39,7 @@ export interface WaWords {
   dishesAsk(lines: string): string;
   /** After the dish was described. */
   dishAgain: string;
+  rightNow: string; // the dishes question again, without the dishes
   oneByOne: string; // before the first dish, when she says the list isn't clear
   dishButtons: string[];
   /** What the dish is, from what goes in it. */
@@ -183,6 +184,7 @@ const hinglish: WaWords = {
   dishAsk: (title, dish) => `*${title}*: ${dish}. Theek hai ji?`,
   dishesAsk: (lines) => `${lines}\n\nTheek hai ji?`,
   dishAgain: "Ab theek hai ji?",
+  rightNow: "Upar wala khana theek hai ji?",
   oneByOne: "ek-ek karke dekhte hain ji.",
   dishButtons: ["Theek hai", "Samajh nahi aaya"],
   madeWith: (things) => `Isme ${things} lagta hai.`,
@@ -314,6 +316,7 @@ const en: WaWords = {
   dishAsk: (title, dish) => `*${title}*: ${dish}. Is that clear?`,
   dishesAsk: (lines) => `${lines}\n\nIs that clear?`,
   dishAgain: "Is it clear now?",
+  rightNow: "Is the food above clear?",
   oneByOne: "let's go one by one.",
   dishButtons: ["Yes, clear", "Not clear"],
   madeWith: (things) => `It is made with ${things}.`,

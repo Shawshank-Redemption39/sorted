@@ -436,7 +436,9 @@ export function checkMessage(f: HomeFacts, now: Date, opts: { onlyIfPicked?: boo
   const checked = among(next.checked);
   // Sent before but never answered: on a visit it is shown and asked again.
   const meals = visit ? forVisit(all, only).filter((m) => !m.no_cooking && m.dishes.length && !checked.includes(m)) : among(next.meals);
-  const todayIds = (opts.today ?? []).filter((m) => !m.started_at && !m.cooked_at && m.id).map((m) => m.id);
+  // The cook already answered for today's things along with the next day's: not asked again when the name is sent again.
+  const saidToday = (m: MealRow) => !!m.with_cook_at && all.some((x) => x.checked_by === "cook" && x.checked_at && ist(new Date(x.checked_at)).date === today && [m.with_cook_at, m.picked_at].every((t) => !t || Date.parse(x.checked_at!) >= Date.parse(t)));
+  const todayIds = (opts.today ?? []).filter((m) => !m.started_at && !m.cooked_at && m.id && !saidToday(m)).map((m) => m.id);
   const todayCheck: TodayCheck | null = todayIds.length ? { date: today, meal_ids: todayIds } : null;
   const expires_at = new Date(now.getTime() + QUESTION_LIFETIME_MS).toISOString();
   const unpickedEvent: CookAction = {
@@ -1001,7 +1003,7 @@ function decideNote(input: CookInput, repeated = false): CookDecision {
     const v = visitReply(named, now);
     // One home at a time: naming another home closes the one she was talking about.
     const before = lastHome && lastHome !== named.household.id ? byId.get(lastHome) ?? null : null;
-    const replies = before ? [{ household_id: null, body: W(named).switchedHome(shortName(before), shortName(named)) }, ...v.replies] : v.replies;
+    const replies = before && v.replies[0] ? [{ ...v.replies[0], body: `${W(named).switchedHome(shortName(before), shortName(named))}\n\n${v.replies[0].body}` }, ...v.replies.slice(1)] : v.replies;
     return out(replies, v.actions, v.question ?? null, named.household.id);
   }
 
@@ -1020,7 +1022,7 @@ function decideNote(input: CookInput, repeated = false): CookDecision {
 
   if (saysStop(input.text)) {
     const f = byId.get(questionHome(open) ?? "") ?? resolved;
-    return out([{ household_id: f?.household.id ?? null, body: tagged(f, W(f ?? homes[0]).stopped) }], [{ type: "no_asking" }], open?.type === "arrived" ? null : "keep", f?.household.id ?? null);
+    return out([{ household_id: f?.household.id ?? null, body: homes.length > 1 ? capital(W(f ?? homes[0]).stopped) : tagged(f, W(f ?? homes[0]).stopped) }], [{ type: "no_asking" }], open?.type === "arrived" ? null : "keep", f?.household.id ?? null);
   }
 
   // Buttons and short commands work at any time.
@@ -1258,7 +1260,9 @@ function decideNote(input: CookInput, repeated = false): CookDecision {
   // "Thank you", "ok", 👍: while a question waits, it is asked again (an okay never answers a question
   // she hasn't just seen); otherwise a short thanks back, never the whole menu again.
   if (intent.kind === "thanks" || intent.kind === "yes" || intent.kind === "no") {
-    const again = asking ? askAgain(asking, byId, now) : null;
+    // The dishes she was shown need no second message: the question just stays open.
+    const quiet = intent.kind === "thanks" && asking?.type === "confirm_dish";
+    const again = asking && !quiet ? askAgain(asking, byId, now) : null;
     if (again) return out([{ household_id: again.home?.household.id ?? null, body: tagged(again.home, again.line), ...(again.buttons ? { buttons: again.buttons } : {}), ...(again.list ? { list: again.list } : {}) }], [], "keep", again.home?.household.id ?? null);
     if (intent.kind !== "no") return out([{ household_id: home?.household.id ?? null, body: tagged(home, W(home ?? homes[0]).thanksBack) }], [], "keep", home?.household.id ?? null);
   }
@@ -1422,6 +1426,8 @@ function askAgain(q: OpenQuestion, byId: Map<string, HomeFacts>, now: Date): { h
     case "confirm_dish": {
       const f = byId.get(q.household_id);
       const a = f ? askDish(f, q, now) : null;
+      // Every dish is in the message above already: only the question comes again.
+      if (f && a?.question.together && a.question.queue.length > 1) return { home: f, line: W(f).rightNow, buttons: a.out.buttons };
       return f && a ? { home: f, line: a.out.body.replace(`${homeTag(f)}: `, ""), buttons: a.out.buttons } : null;
     }
     case "confirm_cooked": {
@@ -1790,16 +1796,20 @@ function withAlso(f: HomeFacts, also: AlsoSaid | undefined, d: CookDecision | nu
   if (also?.note) {
     const p = passOnWords(also.note, false, f, null, now);
     actions.push(...p.actions);
-    extra.push(...p.replies);
+    // "Paneer ghar walon ko bata diya" already says it: never told twice.
+    if (!done.replies.length && !also.leave?.length) extra.push(...p.replies);
   }
   if (also?.leave?.length) {
     const p = takeLeaves([f], also.leave, now);
     actions.push(...p.actions);
     extra.push(...p.replies);
   }
-  // The question that goes on (the next dish) stays last, so it is what she answers.
+  // One message, with the question that goes on (the dishes) last, so it is what she answers.
   const [head, ...tail] = done.replies;
-  return { ...done, replies: [...(head ? [head] : []), ...extra, ...tail], actions: [...done.actions, ...actions] };
+  const tag = `${homeTag(f)}: `;
+  const off = also?.leave?.length ? `${W(f).leaveNoted(capital(leaveDays(W(f), also.leave, ist(now).date)))} ` : "";
+  const first = head && off ? { ...head, body: `${tag}${off}${capital(head.body.replace(tag, ""))}` } : (head ?? extra[0]);
+  return { ...done, replies: [...(first ? [first] : []), ...tail], actions: [...done.actions, ...actions] };
 }
 
 /** She named the home after saying what she had to say: it is taken for that home now. */
