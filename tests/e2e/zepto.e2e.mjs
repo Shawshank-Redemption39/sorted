@@ -58,6 +58,15 @@ const line = (name) => page.locator(".g-tray .g-row").filter({ has: page.getByTe
 await sees(line("Paneer").getByText("₹99"), "paneer shows as the pack this home bought before");
 await sees(btn(page, /^Add all 3, ₹/), "one tap would add the whole list, at the price it says");
 await sees(page.getByRole("button", { name: /^Delivering to Home/ }), "and where it goes");
+await shot(page, "your-list");
+// Not wanted after all: the ✕ takes it off the list, and Undo puts it back.
+await btn(page, "Take Onion off the list").click();
+await sees(page.getByText("Onion taken off the list"), "the ✕ takes one thing off the list");
+await sees(btn(page, /^Add all 2, ₹/), "and the rest stay");
+ok((await line("Onion").count()) === 0, "it is gone from the page");
+ok((await w.one("select count(*)::int as n from public.shopping_items where household_id = $1 and item_id = 'onion' and removed_at is null", [home.id])).n === 0, "and from the home's list");
+await btn(page, "Undo").click();
+await sees(btn(page, /^Add all 3, ₹/), "Undo puts it back");
 await shot(page, "groceries-list", true);
 await line("Paneer").locator(".g-open").click();
 await sees(sheet(page).getByRole("radio", { name: /Amul Fresh Paneer/ }), "a tap shows the other packs");

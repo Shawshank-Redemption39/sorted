@@ -131,8 +131,15 @@ export function Tile({ t, pick, n, on, onTap, onSet, onOpen, onNo, onKeep }: Thi
   );
 }
 
+/** The ✕ at the end of a line of the shopping list. */
+export const OffList = ({ name, onClick }: { name: string; onClick: () => void }) => (
+  <button className="g-ib quiet" onClick={onClick} aria-label={`Take ${name} off the list`}>
+    <Cross />
+  </button>
+);
+
 /** The same thing as one line of a list. */
-export function Line({ t, pick, n, onTap, onSet, onOpen, onKeep }: ThingProps) {
+export function Line({ t, pick, n, onTap, onSet, onOpen, onNo, onKeep }: ThingProps) {
   const ok = pick.state === "ok";
   const words = (
     <>
@@ -167,6 +174,7 @@ export function Line({ t, pick, n, onTap, onSet, onOpen, onKeep }: ThingProps) {
       ) : (
         <Add name={t.name} onClick={onTap} disabled={!ok} />
       )}
+      {onNo && !n && <OffList name={t.name} onClick={onNo} />}
     </div>
   );
 }
