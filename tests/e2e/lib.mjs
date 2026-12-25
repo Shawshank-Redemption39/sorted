@@ -50,7 +50,8 @@ export async function walk(name, { launch = {}, phone = PHONE } = {}) {
     phone: async (more = {}) => {
       const page = await (await browser.newContext({ ...phone, ...more })).newPage();
       page.setDefaultTimeout(12_000);
-      page.on("pageerror", (e) => errors.push(e.message));
+      // Safari's engine calls a request cut short by opening another page an error of the page.
+      page.on("pageerror", (e) => / due to access control checks\.$/.test(e.message) || errors.push(e.message));
       pages.push(page);
       return page;
     },

@@ -160,7 +160,8 @@ await page.waitForTimeout(1900);
 await page.mouse.up();
 check(await popup.isVisible(), "holding a blank part for three seconds does");
 await page.screenshot({ path: `${OUT}/feedback-2-popup.png` });
-await btn(page, "Type instead").click();
+// A browser that can't record opens on typing.
+if (await btn(page, "Type instead").count()) await btn(page, "Type instead").click();
 await page.fill("#fb", "The week is easy to read");
 await btn(page, "Send feedback").click();
 await page.getByText("Thanks. Your feedback was sent.").waitFor();

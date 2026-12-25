@@ -2,7 +2,7 @@
 // very long names of the home, the people, the cook and the dishes. Each is looked at on small and big
 // iPhones for things that overlap, are cut off or can't be tapped (look.mjs).
 // Needs: pnpm dev:stack and the web app (see README.md). Pictures: build/e2e-shots/looks/.
-import { APP, homeName, homeOf, laterToAll, setUpHome, sheet, tab, walk } from "./lib.mjs";
+import { APP, homeName, homeOf, laterToAll, setUpHome, sheet, walk } from "./lib.mjs";
 
 const w = await walk("looks");
 const { db, shot } = w;
@@ -51,7 +51,6 @@ for (const [kind, name, cook, more] of [
     await page.waitForTimeout(700);
     await shot(page, `${kind}-${what}`, true);
   }
-  await tab(page, "House").catch(() => page.goto(`${APP}/house`));
   await page.goto(`${APP}/house`);
   for (const [button, what] of [["All payments", "payments"], ["Mark a day off", "days-off"], ["Invite", "invite"]]) {
     await page.getByRole("button", { name: button }).first().click();

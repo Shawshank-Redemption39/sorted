@@ -54,8 +54,11 @@ if [ "$BROWSER" = chromium ]; then
   run food approve-food
   run cook open-on-home
 fi
-stack ZEPTO_PASTE=1
-run zepto-connect
+# It copies and pastes as a person would, which only Chrome lets a script do.
+if [ "$BROWSER" = chromium ]; then
+  stack ZEPTO_PASTE=1
+  run zepto-connect
+fi
 stack ZEPTO_FREE_FROM=199
 run zepto-delivery
 
