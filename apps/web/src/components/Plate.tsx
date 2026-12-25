@@ -1,6 +1,7 @@
 // The food, drawn from above on steel: a katori of each dish, roti and rice as themselves, and the
 // big thali on Meals (the drawings of the approved Meals, Groceries and House wireframe). The look
-// comes from the dish's name, so dal looks like dal and palak paneer is green with white cubes.
+// comes from the dish's name, so dal looks like dal and palak paneer is green with white cubes. What
+// is on the plate fills it: a dish by itself is served large, and more dishes share the room.
 // It is decoration only; the dish's name is always beside it.
 //
 // The colours that are shared (steel, shading) are defined once per page by <PlateDefs/>, and each
@@ -18,12 +19,12 @@ interface Look {
 const n1 = (v: number) => v.toFixed(1);
 /** The same dish always gets the same scatter. */
 const chance = (seed: number) => () => ((seed = (Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x9e3779b9) | 0) >>> 0) / 4294967296;
-function spread(count: number, reach: number, seed: number): Spot[] {
+function spread(count: number, reach: number, seed: number, c = 50): Spot[] {
   const q = chance(seed);
   return Array.from({ length: count }, (_, i) => {
     const a = i * 2.39996 + seed;
     const d = reach * Math.sqrt((i + 0.5) / count) * (0.92 + q() * 0.12);
-    return [50 + Math.cos(a) * d, 50 + Math.sin(a) * d, q() * 360, q()];
+    return [c + Math.cos(a) * d, c + Math.sin(a) * d, q() * 360, q()];
   });
 }
 
@@ -48,6 +49,15 @@ const tomato = cube("#dd5a3a", "#a93318", 5);
 
 /** First match wins, so the more exact names come first. */
 const LOOKS: [RegExp, Look][] = [
+  [/raita|kachumber/, { gravy: "#f6f0e2", bits: [[ball("#dfe9bd", "#a9c077", 3.4), 9, 28], [dhania, 8, 28], [chilli, 2, 16]] }],
+  [/curd rice/, { gravy: "#f8f3e8", bits: [[ball("#ffffff", "#e3dac6", 2.2), 40, 34], [chilli, 3, 18], [dhania, 7, 26]] }],
+  [/kheer|payasam|basundi/, { gravy: "#f3e3c2", bits: [[ball("#fffaf0", "#e2cfa6", 2.2), 28, 32], [leaf("#b9793a"), 6, 24], [leaf("#8aa84f"), 5, 20]] }],
+  [/^(plain )?(dahi|curd)$/, { gravy: "#fbf7ee", bits: [[ball("#ffffff", "#ebe3d3", 5), 5, 20]] }],
+  [/chutney/, { gravy: "#eceacb", bits: [[ball("#fbfaf0", "#d3d2a8", 2), 18, 30], [chilli, 2, 14], [ball("#4a3524", "#2f2016", 1.4), 9, 22]] }],
+  [/poha chivda/, { gravy: "#e2b64f", bits: [[leaf("#f7dc92"), 30, 33], [ball("#c98a45", "#8f5a24", 3), 8, 26], [dhania, 5, 26]] }],
+  [/poha/, { gravy: "#ecc552", bits: [[leaf("#fbe59a"), 30, 33], [ball("#c98a45", "#8f5a24", 3), 7, 26], [pea, 4, 24], [dhania, 7, 28]] }],
+  [/upma/, { gravy: "#ecd9ac", bits: [[ball("#fbf0d2", "#d9c08a", 2), 38, 34], [pea, 5, 26], [cube("#f0a04a", "#c56a1b", 3), 6, 26], [dhania, 5, 26]] }],
+  [/lemon rice/, { gravy: "#efc94a", bits: [[ball("#fff0a8", "#dcb136", 2.2), 40, 34], [ball("#c98a45", "#8f5a24", 3), 7, 26], [dhania, 6, 26]] }],
   [/biryani|pulao|pulav/, { gravy: "#e6b75c", bits: [[ball("#fff3cf", "#dfae55", 2.2), 40, 34], [pea, 7, 28], [dhania, 5, 24]] }],
   [/fish|prawn|mach(h|er)|jhinga|chingri|kolambi/, { gravy: "#c4571f", bits: [[cube("#f3dcc0", "#cfa476", 9), 5, 20], [dhania, 8, 28]] }],
   [/chicken|mutton|keema|murgh|gosht|mangsho|\bmeat/, { gravy: "#a8431c", bits: [[blob("#d08a4e", "#8d4a1f"), 11, 27], [dhania, 7, 27]] }],
@@ -84,8 +94,7 @@ const OTHERS: Look[] = [
   { gravy: "#cf942c", bits: [[pea, 14, 30], [potato, 5, 22]] },
 ];
 
-const BREAD = /roti|chapati|chapatti|phulka|paratha|parantha|naan|puri|poori|thepla|bhakri|kulcha|bhatur|dosa|chilla|cheela|uttapam|thalipeeth|toast|sandwich/;
-const RICE = /^(steamed |plain |boiled |jeera |curd )?(rice|chawal|bhaat|bhat)$|\bidli|upma|poha|^(plain )?(dahi|curd)$|raita|kheer|payasam|coconut chutney/;
+const RICE = /^(steamed |plain |boiled |jeera |brown )?(rice|chawal|bhaat|bhat)$/;
 const seedOf = (name: string) => [...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7);
 
 const steel = (c: number, r: number) => `<circle cx="${c}" cy="${c}" r="${r}" fill="url(#pl-st)"/><circle cx="${c}" cy="${c}" r="${n1(r * 0.92)}" fill="url(#pl-st2)"/>`;
@@ -97,18 +106,127 @@ const rice = (grains: number) =>
     .map(([x, y, r], i) => `<ellipse rx="${grains < 100 ? 4 : 3.2}" ry="${grains < 100 ? 1.7 : 1.2}" transform="translate(${n1(x)} ${n1(y)}) rotate(${r.toFixed(0)})" fill="${i % 4 ? "#fffdf8" : "#d6cab3"}"/>`)
     .join("")}<circle cx="50" cy="50" r="36" fill="url(#pl-sh)" opacity=".5"/>`;
 
-function katori(name: string): string {
+/** What a dish looks like in its bowl. `large`: a big bowl for a dish served by itself, with more in it, not everything blown up. */
+function katori(name: string, large = false): string {
   const n = name.toLowerCase();
   const s = Math.abs(seedOf(n) % 97);
   const look = LOOKS.find(([re]) => re.test(n))?.[1] ?? OTHERS[s % OTHERS.length]!;
-  const bits = look.bits.map(([bit, count, reach], i) => spread(count, reach, s + i).map(bit).join("")).join("");
-  return `<circle cx="50" cy="50" r="43" fill="#8d887e"/><circle cx="50" cy="51" r="41" fill="${look.gravy}"/>${bits}<circle cx="50" cy="51" r="41" fill="url(#pl-sh)"/><path d="M22 35A32 32 0 0 1 42 20" stroke="#fff" stroke-width="2.5" stroke-linecap="round" fill="none" opacity=".45"/>`;
+  const [k, c] = large ? [1.7, 85] : [1, 50];
+  const bits = look.bits.map(([bit, count, reach], i) => spread(Math.round(count * (large ? 2.6 : 1)), reach * k * (large ? 1.06 : 1), s + i, c).map(bit).join("")).join("");
+  const inside = (r: number, fill: string, dy = 1) => `<circle cx="${c}" cy="${c + dy}" r="${n1(r * k)}" fill="${fill}"/>`;
+  return `${inside(43, "#8d887e", 0)}${inside(41, look.gravy)}${bits}${inside(41, "url(#pl-sh)")}<path d="M22 35A32 32 0 0 1 42 20" transform="scale(${k})" stroke="#fff" stroke-width="2.5" stroke-linecap="round" fill="none" opacity=".45"/>`;
 }
 
-const kindOf = (name: string): "roti" | "rice" | "katori" => {
+// ---------- What sits on the plate itself: breads, dosas, idlis ----------
+// Each is drawn in the same 100 by 100 square as a bowl, about 40 from its middle to its edge.
+
+interface Disc {
+  crust: string;
+  face: string;
+  toast: string; // the browned patches
+  flecks?: string; // methi, dhania or onion showing through
+  butter?: boolean;
+  on?: Bits; // on top, as on an uttapam
+}
+/** Anything round off the tawa: a paratha, a chilla, an uttapam. The edge is a little uneven, as by hand. */
+function disc(d: Disc, seed: number): string {
+  const q = chance(seed);
+  const edge = Array.from({ length: 14 }, (_, i) => {
+    const a = (i / 14) * Math.PI * 2;
+    const far = 38.5 + q() * 2.6;
+    return [50 + Math.cos(a) * far, 50 + Math.sin(a) * far] as const;
+  });
+  const mid = (i: number) => [(edge[i % 14]![0] + edge[(i + 1) % 14]![0]) / 2, (edge[i % 14]![1] + edge[(i + 1) % 14]![1]) / 2] as const;
+  const path = `M${mid(0).map(n1).join(" ")}${edge.map((_, i) => `Q${edge[(i + 1) % 14]!.map(n1).join(" ")} ${mid(i + 1).map(n1).join(" ")}`).join("")}Z`;
+  const patches = spread(17, 32, seed)
+    .map(([x, y, turn, c]) => `<ellipse transform="translate(${n1(x)} ${n1(y)}) rotate(${turn.toFixed(0)})" rx="${n1(2.5 + c * 5)}" ry="${n1(1.6 + c * 2.6)}" fill="${d.toast}" opacity="${(0.28 + c * 0.38).toFixed(2)}"/><ellipse transform="translate(${n1(x)} ${n1(y)}) rotate(${turn.toFixed(0)})" rx="${n1(1.2 + c * 2.4)}" ry="${n1(0.7 + c)}" fill="${d.toast}" opacity=".5"/>`)
+    .join("");
+  const layers = [31, 23, 14].map((r, i) => `<circle cx="${50 + i}" cy="${50 - i}" r="${r}" fill="none" stroke="${d.crust}" stroke-width="1.3" stroke-dasharray="${r * 1.3} ${n1(r * 0.35)}" opacity=".45"/>`).join("");
+  const flecks = d.flecks ? spread(16, 33, seed + 5).map(([x, y, turn, c]) => `<ellipse transform="translate(${n1(x)} ${n1(y)}) rotate(${turn.toFixed(0)})" rx="${n1(1.3 + c)}" ry=".8" fill="${d.flecks}" opacity=".85"/>`).join("") : "";
+  const butter = d.butter
+    ? `<path d="M36 47q6-9 17-7t14 9-5 13-17 4-9-19z" fill="#ffe27a" opacity=".5"/><g transform="rotate(-14 50 50)"><rect x="43.5" y="44.5" width="15" height="13" rx="3" fill="#b0772a" opacity=".35"/><rect x="42" y="42" width="15" height="13" rx="3" fill="#f7d86c"/><rect x="42" y="42" width="15" height="9.5" rx="3" fill="#fff0ae"/></g>`
+    : "";
+  const on = (d.on ?? []).map(([bit, count, reach], i) => spread(count, reach, seed + 9 + i).map(bit).join("")).join("");
+  return `<path d="${path}" fill="${d.crust}"/><path d="${path}" transform="translate(50 49.4) scale(.955) translate(-50 -50)" fill="${d.face}"/>${layers}${patches}${flecks}${on}<path d="${path}" fill="url(#pl-sh)" opacity=".7"/>${butter}`;
+}
+
+const PARATHA: Disc = { crust: "#b9762b", face: "#e9b660", toast: "#8a4615", flecks: "#4f7f35", butter: true };
+const DISCS: [RegExp, Disc][] = [
+  [/ragi/, { crust: "#5d3524", face: "#8f5c45", toast: "#3f2115" }],
+  [/uttapam|pizza/, { crust: "#c08a45", face: "#f3dfae", toast: "#a9672a", on: [[tomato, 7, 26], [ball("#f3dbe3", "#c58aa1", 2.6), 9, 29], [dhania, 9, 29]] }],
+  [/omelet/, { crust: "#c98a2c", face: "#f7d262", toast: "#a8641f", flecks: "#4f7f35", on: [[ball("#f3dbe3", "#c58aa1", 2), 7, 26], [cube("#dd5a3a", "#a93318", 2.6), 6, 24]] }],
+  [/moong.*(chilla|cheela)/, { crust: "#a08a35", face: "#d5c165", toast: "#86601c", flecks: "#4f7f35" }],
+  [/chilla|cheela|thalipeeth/, { crust: "#bd7d22", face: "#ecb94b", toast: "#90501a", flecks: "#4f7f35" }],
+  [/methi|thepla|palak/, { crust: "#9a7a2c", face: "#d9bd62", toast: "#7b4b1a", flecks: "#3f7031", butter: true }],
+  [/paratha|parantha|naan|kulcha/, PARATHA],
+  [/bhakri/, { crust: "#a98f6b", face: "#dccaa8", toast: "#7d5d3c" }],
+];
+
+/** A dosa rolled up long and crisp, or a frankie. */
+const dosa = (face: string, edge: string) =>
+  `<g transform="rotate(-24 50 50)"><path d="M3 41Q50 30 98 38q5 11 0 23Q50 70 3 60-2 50 3 41z" transform="translate(1 5)" fill="#2a0f00" opacity=".2"/><path d="M3 41Q50 30 98 38q5 11 0 23Q50 70 3 60-2 50 3 41z" fill="${edge}"/><path d="M5 42.500Q50 32 96 39.500q3 9 0 14Q50 60 5 55 1 48 5 42.500z" fill="${face}"/><path d="M6 46Q50 37 95 43" stroke="#fff3cf" stroke-width="3" stroke-linecap="round" fill="none" opacity=".5"/><path d="M7 57Q50 64 95 56" stroke="${edge}" stroke-width="1.6" fill="none"/>${Array.from({ length: 13 }, (_, i) => `<path d="M${11 + i * 6.500} ${n1(43 - Math.sin((i / 12) * 3.1) * 4)}q3 8 0 15" stroke="${edge}" stroke-width="1.5" fill="none" opacity="${i % 2 ? ".28" : ".45"}"/>`).join("")}<ellipse cx="97" cy="49.500" rx="3.6" ry="10.500" fill="${edge}"/><ellipse cx="97.500" cy="49.500" rx="1.8" ry="6.500" fill="#7d4315"/></g>`;
+/** A puri or bhatura, puffed up. */
+const puff = (x: number, y: number, r: number) =>
+  `<circle cx="${x + 1.5}" cy="${y + 2.5}" r="${r}" fill="#2a0f00" opacity=".22"/><circle cx="${x}" cy="${y}" r="${r}" fill="#b56f22"/><circle cx="${x - 0.6}" cy="${y - 0.8}" r="${n1(r * 0.94)}" fill="#e8ab4b"/><circle cx="${n1(x - r * 0.15)}" cy="${n1(y - r * 0.18)}" r="${n1(r * 0.68)}" fill="#f4c56b"/><ellipse cx="${n1(x - r * 0.3)}" cy="${n1(y - r * 0.4)}" rx="${n1(r * 0.3)}" ry="${n1(r * 0.17)}" transform="rotate(-32 ${n1(x - r * 0.3)} ${n1(y - r * 0.4)})" fill="#fff3cf" opacity=".75"/><path d="M${n1(x + r * 0.2)} ${n1(y + r * 0.62)}q${n1(r * 0.3)}-${n1(r * 0.05)} ${n1(r * 0.42)}-${n1(r * 0.36)}" stroke="#a75f1a" stroke-width="1.6" stroke-linecap="round" fill="none" opacity=".55"/>`;
+const bun = (x: number, y: number) =>
+  `<rect x="${x + 1.5}" y="${y + 2.5}" width="38" height="36" rx="11" fill="#2a0f00" opacity=".22"/><rect x="${x}" y="${y}" width="38" height="36" rx="11" fill="#a95f22"/><rect x="${x + 1.5}" y="${y + 1}" width="35" height="32" rx="10" fill="#cf8537"/><rect x="${x + 6}" y="${y + 4.500}" width="25" height="20" rx="9" fill="#e6a654"/><path d="M${x + 9} ${y + 9}q7-4 15-2" stroke="#ffe9bd" stroke-width="2.6" stroke-linecap="round" fill="none" opacity=".8"/>`;
+const slice = (turn: number, filled: boolean) =>
+  `<g transform="rotate(${turn} 50 50)"><path d="M16 30h60a4 4 0 0 1 3 7L49 70a4 4 0 0 1-6 0L13 37a4 4 0 0 1 3-7z" fill="#2a0f00" opacity=".2" transform="translate(1.500 2.500)"/>${filled ? `<path d="M15 28h62a4 4 0 0 1 3 7L49 70a4 4 0 0 1-6 0L12 35a4 4 0 0 1 3-7z" fill="#6d9a3c"/><path d="M14 26h64a4 4 0 0 1 3 7L49 67a4 4 0 0 1-6 0L11 33a4 4 0 0 1 3-7z" fill="#d9502f"/>` : ""}<path d="M14 23h64a4 4 0 0 1 3 7L49 64a4 4 0 0 1-6 0L11 30a4 4 0 0 1 3-7z" fill="#b06f2c"/><path d="M20 27h52L46 56z" fill="#f0c883" stroke="#f0c883" stroke-width="4" stroke-linejoin="round"/><path d="M28 31l18 20M38 30l13 15M49 30l9 10M60 30l4 4" stroke="#a8642a" stroke-width="2.4" stroke-linecap="round" opacity=".55"/></g>`;
+const idlis = ([[33, 36], [66, 38], [49, 66]] as const)
+  .map(([x, y]) => `<circle cx="${x + 1.5}" cy="${y + 2.5}" r="19" fill="#2a0f00" opacity=".2"/><circle cx="${x}" cy="${y}" r="19" fill="#d9d2c2"/><circle cx="${x - 0.5}" cy="${y - 1}" r="17.500" fill="#fbf8f1"/>${spread(8, 13, x, 0).map(([a, b]) => `<circle cx="${n1(x + a)}" cy="${n1(y + b)}" r=".9" fill="#d5ccb8"/>`).join("")}`)
+  .join("");
+const vadas = ([[34, 38], [65, 60]] as const)
+  .map(([x, y]) => `<circle cx="${x + 1.5}" cy="${y + 2.5}" r="23" fill="#2a0f00" opacity=".22"/><circle cx="${x}" cy="${y}" r="23" fill="#8f4d18"/><circle cx="${x - 0.6}" cy="${y - 1}" r="21" fill="#c57f33"/>${spread(16, 18, x, 0).map(([a, b, , c]) => `<circle cx="${n1(x + a)}" cy="${n1(y + b)}" r="${n1(1 + c * 1.5)}" fill="${c > 0.5 ? "#e0a452" : "#9a5720"}"/>`).join("")}<circle cx="${x}" cy="${y}" r="6.500" fill="#6e3a12"/><circle cx="${x + 0.5}" cy="${y + 1}" r="4.500" fill="#cfcbc2"/>`)
+  .join("");
+
+// ---------- From a dish's name to what is on the plate ----------
+
+/** Dishes that are two things: chole in its bowl, bhature beside it. */
+const PAIRS: [RegExp, [string, string]][] = [
+  [/chh?ole.*(bhat|puri|poori|kulcha)/, ["chole", "puri"]],
+  [/pav bhaji/, ["pav bhaji curry", "pav"]],
+  [/misal/, ["misal", "pav"]],
+  [/(puri|poori).*(aloo|bhaji|sabzi)|aloo.*(puri|poori)/, ["aloo sabzi", "puri"]],
+  [/idl[iy].*sambh?ar/, ["sambar", "idli"]],
+  [/vada.*sambh?ar/, ["sambar", "vada"]],
+  [/dosa.*sambh?ar/, ["sambar", "dosa"]],
+  [/dosa.*chutney/, ["coconut chutney", "dosa"]],
+  [/pithla.*bhakri/, ["pithla", "bhakri"]],
+  [/khichdi.*kadhi/, ["kadhi", "khichdi"]],
+  [/kadhi.*(rice|chawal)/, ["kadhi", "rice"]],
+  [/rajma.*(rice|chawal)/, ["rajma", "rice"]],
+  [/dal.*(rice|chawal)$/, ["dal", "rice"]],
+];
+/** One thing on the plate. `bowl`: in a katori. `side`: how far it reaches from the middle of its square. */
+interface Thing {
+  key: string;
+  bowl: boolean;
+  side: number;
+  draw: (alone: boolean) => string;
+  round?: boolean; // one round thing, so a round shadow under it; the rest draw their own
+}
+const flat = (key: string, svg: string, side = 40, round = false): Thing => ({ key, bowl: false, side, draw: () => svg, round });
+/** Two of them, one half on the other, as they come to the table. */
+const pile = (key: string, one: string): Thing => flat(key, `<g transform="translate(8 -7)"><circle cx="52" cy="54" r="38" fill="#4a4338" opacity=".2"/>${one}</g><circle cx="48" cy="61" r="38.500" fill="#4a3018" opacity=".28"/><g transform="translate(-4 6)">${one}</g>`, 46, true);
+
+function thing(name: string): Thing {
   const n = name.toLowerCase().trim();
-  return BREAD.test(n) ? "roti" : RICE.test(n) ? "rice" : "katori";
-};
+  if (RICE.test(n)) return flat("rice", rice(150), 37, true);
+  if (/^idl[iy]|\bidl[iy]$/.test(n)) return flat("idli", idlis);
+  if (/\bvada$/.test(n)) return flat("vada", vadas);
+  if (/\bpav$|\bbun$/.test(n)) return flat("pav", bun(10, 22) + bun(50, 42));
+  if (/sandwich|toast/.test(n)) return flat(/sandwich/.test(n) ? "sandwich" : "toast", `<g transform="translate(-4 -14) scale(.9)">${slice(-8, /sandwich/.test(n))}</g><g transform="translate(16 24) scale(.9)">${slice(172, /sandwich/.test(n))}</g>`, 44);
+  if (/puri|poori|bhatur/.test(n) && !/bhel|pani/.test(n)) return flat("puri", puff(62, 35, 25) + puff(37, 60, 28));
+  if (/dosa|frankie|\broll\b|wrap/.test(n)) return /ragi/.test(n) ? flat("ragi dosa", dosa("#9a644b", "#5d3524"), 47) : flat("dosa", dosa("#eab254", "#b87427"), 47);
+  const round = /paratha|parantha|naan|kulcha|chilla|cheela|uttapam|thalipeeth|thepla|bhakri|omelet|pizza/.test(n) && DISCS.find(([re]) => re.test(n))?.[1];
+  if (round) {
+    const seed = Math.abs(seedOf(n) % 97);
+    return round.on ? flat(n, disc(round, seed), 40, true) : pile(n, disc(round, seed));
+  }
+  if (/roti|chapati|chapatti|phulka/.test(n)) return pile("roti", `<g transform="translate(-1 -1) scale(1.03)">${roti}<circle cx="50" cy="50" r="38" fill="none" stroke="#b98645" stroke-width="1" opacity=".45"/></g>`);
+  return { key: `bowl ${n}`, bowl: true, round: true, side: 49, draw: (alone) => (alone ? `<g transform="scale(.588)"><circle cx="85" cy="85" r="83.500" fill="url(#pl-st)"/><circle cx="85" cy="85" r="77" fill="url(#pl-st2)"/>${katori(name, true)}</g>` : steel(50, 49) + katori(name)) };
+}
+const thingsOf = (name: string): Thing[] => (PAIRS.find(([re]) => re.test(name.toLowerCase()))?.[1] ?? [name]).map(thing);
 
 const kept = new Map<string, string>();
 const once = (key: string, make: () => string) => {
@@ -118,32 +236,43 @@ const once = (key: string, make: () => string) => {
 };
 
 function plateSvg(name: string): string {
-  const kind = kindOf(name);
-  // Every roti is the same drawing, and so is every rice.
-  return once(kind === "katori" ? name.toLowerCase() : `:${kind}`, () => steel(50, 49) + (kind === "katori" ? katori(name) : `<circle cx="50" cy="50" r="43" fill="url(#pl-fl)"/>${kind === "roti" ? roti : rice(60)}`));
+  return once(name.toLowerCase(), () => {
+    const on = thingsOf(name);
+    const one = on[0]!;
+    if (on.length === 1 && one.bowl) return one.draw(false);
+    const at = on.length === 1 ? [[50, 50, 40]] : [[33, 36, 21], [58, 61, 27]];
+    return `${steel(50, 49)}<circle cx="50" cy="50" r="43" fill="url(#pl-fl)"/>${on.map((t, i) => put(t, at[i]!)).join("")}`;
+  });
 }
 
-/** Where up to three katoris sit on the thali: one is big, as in the wireframe; more are smaller. */
-const KATORIS: [x: number, y: number, scale: number][][] = [[], [[52, 66, 1.04]], [[44, 88, 0.86], [104, 32, 0.86]], [[36, 104, 0.76], [74, 38, 0.76], [150, 26, 0.76]]];
+/** Where things sit on the thali: across, down, and how far each reaches. The thali runs off the right of the card, so the food keeps to the left of its middle. The last place is the biggest: the bread or the rice goes there. */
+const PLACES: number[][][] = [
+  [],
+  [[124, 150, 98]],
+  [[92, 98, 47], [138, 202, 63]],
+  [[78, 118, 42], [156, 78, 41], [132, 202, 61]],
+  [[66, 132, 35], [122, 70, 36], [194, 90, 35], [136, 197, 59]],
+];
+const put = (t: Thing, [x, y, reach]: number[], alone = false) => {
+  const k = reach! / t.side;
+  return `<g transform="translate(${n1(x! - 50 * k)} ${n1(y! - 50 * k)}) scale(${k.toFixed(3)})">${t.draw(alone)}</g>`;
+};
 
 function thaliSvg(names: string[]): string {
-  const bread = names.some((n) => kindOf(n) === "roti");
-  const grain = names.some((n) => kindOf(n) === "rice");
-  const bowls = names.filter((n) => kindOf(n) === "katori").slice(0, 3);
-  const spots = KATORIS[bowls.length]!;
-  return once(`thali:${bread}:${grain}:${bowls.join("|").toLowerCase()}`, () => {
+  const all = names.flatMap(thingsOf).filter((t, i, a) => a.findIndex((x) => x.key === t.key) === i);
+  // Bowls first, then what is eaten with them. Of two breads the first is enough when the plate is full.
+  const on = [...all.filter((t) => t.bowl).slice(0, 3), ...all.filter((t) => !t.bowl && t.key === "rice"), ...all.filter((t) => !t.bowl && t.key !== "rice")].slice(0, 4);
+  return once(`thali:${on.map((t) => t.key).join("|")}`, () => {
     const base = `<ellipse cx="146" cy="160" rx="136" ry="134" fill="#8a4a2a" opacity=".2"/>${steel(150, 136)}<circle cx="150" cy="150" r="121" fill="url(#pl-fl)"/><circle cx="150" cy="150" r="121" fill="none" stroke="#fff" stroke-width="1.5" opacity=".7"/>`;
-    const katoris = bowls
-      .map((n, i) => {
-        const [x, y, k] = spots[i]!;
-        return `<circle cx="${n1(x + 51 * k)}" cy="${n1(y + 60 * k)}" r="${n1(51 * k)}" fill="#4a4338" opacity=".25"/><g transform="translate(${x} ${y}) scale(${k})">${steel(50, 49)}${katori(n)}</g>`;
-      })
-      .join("");
-    const grains = grain ? `<g transform="translate(${bread ? "150 92) scale(1" : "112 130) scale(1.25"})">${rice(150)}</g>` : "";
-    const rotis = bread
-      ? `<g transform="translate(122 136) scale(1.12)" opacity=".3"><circle cx="50" cy="54" r="36" fill="#4a4338"/></g><g transform="translate(130 122) scale(1.08)">${roti}</g><g transform="translate(112 140) rotate(24 55 55) scale(1.12)">${roti}</g>`
-      : "";
-    return base + katoris + grains + rotis;
+    return (
+      base +
+      on
+        .map((t, i) => {
+          const [x, y, reach] = PLACES[on.length]![i]!;
+          return `${t.round ? `<circle cx="${n1(x! + reach! * 0.05)}" cy="${n1(y! + reach! * 0.12)}" r="${n1(reach! * (t.bowl ? 1 : 0.8))}" fill="#4a4338" opacity=".22"/>` : ""}${put(t, [x!, y!, reach!], on.length === 1)}`;
+        })
+        .join("")
+    );
   });
 }
 

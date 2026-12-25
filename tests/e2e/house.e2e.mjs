@@ -72,7 +72,9 @@ ok(true, "and it opens on Meals by itself, as Priya");
 // Money: real payments and who paid. Priya types one in.
 await sees(priya.getByText(/Zepto orders and Rekha's salary add themselves/), "an empty month says what adds itself");
 ok((await total()) === "₹0", "the month starts at nothing");
-await btn(await ask(priya, "Paid for something?"), "Add").click();
+ok(!(await asks(priya)).some((t) => t.includes("Paid for")), "nothing sits above the tabs just to offer adding a payment");
+await btn(priya, "All payments").click();
+await btn(sheet(priya), "Add a payment").click();
 await sheet(priya).getByLabel("Amount in rupees").fill("240");
 await sheet(priya).getByRole("button", { name: "Vegetables", exact: true }).click();
 await shot(priya, "add-a-payment");
@@ -159,4 +161,24 @@ await shot(priya, "salary-confirmed", true);
 await btn(priya, "Back").click();
 await priya.waitForURL(/\/house$/);
 ok(true, "and back is House");
+
+// The bottom bar: still there for the first bit of a page, then away and back a little with each bit of scrolling.
+await priya.setViewportSize({ width: 390, height: 480 });
+await priya.goto(APP);
+await priya.locator(".next-meal").waitFor();
+await priya.waitForTimeout(800);
+/** How much of the bar shows, from 0 to 1. */
+const bar = () => priya.evaluate(() => { const r = document.querySelector(".dock").getBoundingClientRect(); return Math.max(0, Math.min(1, (innerHeight - r.top) / r.height)); });
+const by = async (px) => { await priya.evaluate((y) => window.scrollBy(0, y), px); await priya.waitForTimeout(40); return bar(); };
+ok((await by(150)) === 1, "a short scroll leaves the bar alone");
+const down = [await by(80), await by(50), await by(50)];
+ok(down[0] > down[1] && down[1] > down[2] && down[2] > 0, `further down it slides away bit by bit: ${down.map((n) => n.toFixed(2)).join(", ")}`);
+await by(80);
+await priya.waitForTimeout(700);
+ok((await bar()) === 0, "and then it is gone");
+await shot(priya, "bar-gone");
+const up = [await by(-60), await by(-50), await by(-50)];
+ok(up[0] < up[1] && up[1] < up[2] && up[0] < 0.5 && up[2] < 1, `scrolling up brings it back bit by bit: ${up.map((n) => n.toFixed(2)).join(", ")}`);
+await priya.waitForTimeout(700);
+ok((await bar()) === 1, "and it settles fully in place");
 await w.done();

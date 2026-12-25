@@ -34,8 +34,11 @@ async function screen(page, name) {
   const tall = await page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight + 4);
   if (tall) {
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(700);
     await page.screenshot({ path: `${OUT}/${id}-${name}-end.png` });
+    // The tabs slide away down here; the check below is for when they are back.
+    await page.evaluate(() => document.body.style.removeProperty("--dock-away"));
+    await page.waitForTimeout(350);
   }
   const { bad, bars, wide } = await page.evaluate(() => {
     const BARS = ".nav, .strip, .bottom-bar, .zp-float, .g-foot";

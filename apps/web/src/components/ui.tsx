@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { goBack, useBackCloses } from "../lib/back";
+import { useDockAway } from "../lib/dockAway";
 
 /** `back`: ‹ returns to the page the person came from. A path is where it goes when there is none. */
 export function Top({ title, back, right }: { title?: ReactNode; back?: string | true; right?: ReactNode }) {
@@ -45,6 +46,7 @@ export function Stepper({ value, onChange, min = 1, max = 20 }: { value: number;
  *  Screens inside a tab keep it lit. */
 export function BottomNav({ listCount, houseCount, strip }: { listCount?: number; houseCount?: number; strip?: ReactNode }) {
   const { pathname } = useLocation();
+  useDockAway();
   const inside = (paths: string[]) => (paths.some((p) => pathname === p || pathname.startsWith(p + "/")) ? "active" : undefined);
   const badge = (n: number | undefined, what: string) => (n ? <span className="badge" aria-label={`${n} ${what}`}>{n}</span> : null);
   return (
