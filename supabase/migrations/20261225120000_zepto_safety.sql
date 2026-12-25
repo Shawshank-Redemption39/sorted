@@ -6,21 +6,50 @@
 
 -- ---------- 1. The fill ----------
 
+-- A pack stays for its thing when the list row it was picked for is gone: taken off the list and
+-- put back makes a new row, and that one is covered too.
+create function private.line_is_loose(l public.zepto_cart_lines)
+returns boolean language sql stable set search_path = ''
+as $$ select l.list_row is null or exists (select 1 from public.shopping_items x where x.id = l.list_row and x.removed_at is not null); $$;
+revoke execute on function private.line_is_loose(public.zepto_cart_lines) from public, anon, authenticated;
+
+create or replace function private.cart_line_covers(l public.zepto_cart_lines, s public.shopping_items)
+returns boolean language sql stable set search_path = ''
+as $$
+  select l.list_row = s.id
+      or (s.bought_at is null and private.line_is_loose(l) and (
+            (l.item_id is not null and l.item_id = s.item_id)
+            or lower(trim(coalesce(l.wanted, ''))) = lower(trim(s.name))
+            -- A pack picked by hand is named by Zepto ("Fresh Okra (Bhindi) 250 g"): the row's name as a whole word.
+            or (length(trim(s.name)) >= 3
+                and coalesce(l.wanted, l.product_name) ~* ('\m' || regexp_replace(trim(s.name), '([^[:alnum:] ])', '\\\1', 'g') || '\M'))
+            -- Or any of the catalog item's names (okra / bhindi / lady finger …) as a whole word.
+            or (s.item_id is not null and exists (
+                  select 1
+                  from public.items i,
+                       unnest(array[i.name] || i.names) as nm(n)
+                  where i.id = s.item_id
+                    and length(trim(nm.n)) >= 3
+                    and coalesce(l.wanted, l.product_name) ~* ('\m' || regexp_replace(trim(nm.n), '([^[:alnum:] ])', '\\\1', 'g') || '\M')
+               ))));
+$$;
+revoke execute on function private.cart_line_covers(public.zepto_cart_lines, public.shopping_items) from public, anon, authenticated;
+
 -- Is this list row already in the home's cart, or in an order waiting for payment? The same rule
 -- the list on the screen uses (cart_line_covers), so a pack picked by hand counts too.
 create function private.zepto_covered(s public.shopping_items)
 returns boolean language sql stable set search_path = ''
 as $$
   with here as materialized (
-    select l.* from public.zepto_cart_lines l
+    select l as line, l.list_row, l.item_id, l.wanted, private.line_is_loose(l) as loose from public.zepto_cart_lines l
     where l.household_id = s.household_id and l.removed_at is null
       and (l.order_id is null
            or l.order_id in (select o.id from public.zepto_orders o where o.household_id = s.household_id and o.status = 'awaiting_payment'))
   )
   -- The plain matches first: reading names word by word is slow, and this runs for every home each minute.
   select exists (select 1 from here l where l.list_row = s.id
-                   or (l.list_row is null and (l.item_id = s.item_id or lower(trim(l.wanted)) = lower(trim(s.name)))))
-      or exists (select 1 from here l where l.list_row is null and private.cart_line_covers(l::public.zepto_cart_lines, s));
+                   or (l.loose and (l.item_id = s.item_id or lower(trim(l.wanted)) = lower(trim(s.name)))))
+      or exists (select 1 from here l where l.loose and private.cart_line_covers(l.line, s));
 $$;
 revoke execute on function private.zepto_covered(public.shopping_items) from public, anon, authenticated;
 
@@ -97,8 +126,13 @@ create function public.zepto_srv_pay_release(p_household uuid, p_key uuid)
 returns void language sql volatile security definer set search_path = ''
 as $$ update private.zepto_connections set paying_key = null, paying_at = null where household_id = p_household and paying_key = p_key; $$;
 
-revoke execute on function public.zepto_srv_pay_claim(uuid, uuid), public.zepto_srv_pay_release(uuid, uuid) from public, anon, authenticated;
-grant execute on function public.zepto_srv_pay_claim(uuid, uuid), public.zepto_srv_pay_release(uuid, uuid) to service_role;
+-- Someone's order is being placed right now.
+create function public.zepto_srv_paying(p_household uuid)
+returns boolean language sql stable security definer set search_path = ''
+as $$ select exists (select 1 from private.zepto_connections where household_id = p_household and paying_at > now() - interval '3 minutes'); $$;
+
+revoke execute on function public.zepto_srv_pay_claim(uuid, uuid), public.zepto_srv_pay_release(uuid, uuid), public.zepto_srv_paying(uuid) from public, anon, authenticated;
+grant execute on function public.zepto_srv_pay_claim(uuid, uuid), public.zepto_srv_pay_release(uuid, uuid), public.zepto_srv_paying(uuid) to service_role;
 
 -- ---------- 3. Unpaid orders ----------
 

@@ -79,7 +79,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     () =>
       qc.getQueryCache().subscribe((e) => {
         if (e.type !== "updated" || e.action.type !== "error" || e.query.queryKey[0] !== "facts") return;
-        if ((e.action.error as { code?: string }).code === REFUSED) void qc.invalidateQueries({ queryKey: ["my-memberships"] });
+        if ((e.action.error as { code?: string }).code !== REFUSED) return;
+        // Refused because the sign-in itself lapsed for a moment says nothing about the home.
+        void supabase.auth.getSession().then(({ data }) => data.session && qc.invalidateQueries({ queryKey: ["my-memberships"] }));
       }),
     [qc],
   );
@@ -123,7 +125,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     () => ({
       userId,
       loading: !userId || memberships.isPending,
-      error: error ?? (memberships.error ? String((memberships.error as Error).message) : null),
+      error: error ?? (memberships.error && !memberships.data ? String((memberships.error as Error).message) : null),
       memberships: list,
       active,
       householdId: active?.status === "active" ? active.household_id : null,
@@ -133,7 +135,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       signOut,
       leaveHome,
     }),
-    [userId, memberships.isPending, memberships.error, error, list, active, chooseHome, refresh, signOut, leaveHome],
+    [userId, memberships.isPending, memberships.error, memberships.data, error, list, active, chooseHome, refresh, signOut, leaveHome],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

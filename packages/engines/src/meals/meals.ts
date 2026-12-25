@@ -178,15 +178,6 @@ export function askCookedAt(m: Pick<MealRow, "date" | "meal">, schedule: CookSch
 
 const ASK_COOKED: MealState[] = ["waiting_check", "check_yourself", "all_there", "needs_buying", "in_cart", "ready", "with_cook", "cooking"];
 
-/** Who stands behind a day's food: the person who approved it, or that it still needs an Approve. */
-export function dayApproval(meals: MealRow[]): { by: string | null; waiting: boolean } | null {
-  const food = meals.filter((m) => m.dishes.length && !m.no_cooking);
-  if (!food.length) return null;
-  if (food.some(needsApproval)) return { by: null, waiting: !food.some((m) => m.cooked_at || m.started_at) };
-  const names = [...new Set(food.map((m) => m.approved_by).filter((x): x is string => Boolean(x)))];
-  return names.length ? { by: listWords(names), waiting: false } : null;
-}
-
 /** The cook's last visit of today is over: an hour past its time, in case the cook is late. */
 function visitsOver(s: CookSchedule | null, now: Date): boolean {
   const today = ist(now).date;

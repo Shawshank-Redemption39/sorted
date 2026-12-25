@@ -204,6 +204,8 @@ const saidNo = (e: unknown): e is McpError => e instanceof McpError && e.status 
 const unsure = (e: unknown) =>
   !(e instanceof McpError) || (e.status !== undefined ? e.status >= 500 || e.status === 408 : /did not confirm|could not read|time.?d?.?out|internal|unavailable|went wrong/i.test(e.message));
 
+const PAY_UNSURE = "Zepto didn't say whether it took the order. Look in the Zepto app before you pay again.";
+
 /** A cart line, as Zepto wants it back when the line changes. */
 const change = (l: Line, quantity: number): CartChange => ({ variantId: l.variant_id, storeProductId: l.store_product_id, pricePaise: l.price_paise, name: l.product_name, image: l.image, pack: l.pack, quantity });
 const changeTo = (p: ZeptoProduct, quantity: number): CartChange => ({ variantId: p.variantId, storeProductId: p.storeProductId, pricePaise: p.pricePaise, name: p.name, mrpPaise: p.mrpPaise, image: p.image, pack: p.pack, quantity });
@@ -470,6 +472,8 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
     case "quote": {
       const cart = await lines();
       if (!cart.length) throw new Sorry("The cart is empty.");
+      // While an order is being placed its things may already have left Zepto's cart: putting them back would buy them twice.
+      if (await d.rpc<boolean>("zepto_srv_paying", { p_household: household })) throw new Sorry("Someone at home is paying right now.", "paying");
       const { bill, others } = await withZepto(d, household, async (z) => {
         // Look in the real Zepto cart first. Sorted's own things must be there in the same numbers
         // (put right if not), and anything else in it is named on the bill, never hidden in the total.
@@ -549,14 +553,18 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
             asked = unsure(e);
             if (!asked) throw e;
             d.log?.("zepto pay: no clear answer", e instanceof Error ? e.message : e);
-            throw new Sorry("Zepto didn't say whether it took the order. Look in the Zepto app before you pay again.", "pay_unsure");
+            throw new Sorry(PAY_UNSURE, "pay_unsure");
           });
           const status = readOrderStatus(order.status);
           const save = () => d.rpc<string>("zepto_srv_order_placed", {
             p_household: household, p_member: member.id, p_zepto_order: order.id, p_status: status, p_zepto_status: order.status,
             p_total_paise: order.totalPaise ?? bill.totalPaise, p_bill: bill.lines, p_pay_link: order.payLink,
           });
-          const id = await save().catch(save); // the order exists now: writing it down is worth a second try, and saving twice is one order
+          // The order exists now: writing it down is worth a second try, and saving twice is one order.
+          const id = await save().catch(save).catch((e) => {
+            d.log?.("zepto pay: placed but not saved", order.id, e instanceof Error ? e.message : e);
+            throw new Sorry(PAY_UNSURE, "pay_unsure");
+          });
           asked = false;
           return { order_id: id, pay_link: order.payLink, status };
         });

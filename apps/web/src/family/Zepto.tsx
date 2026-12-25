@@ -86,7 +86,7 @@ export function useTap(household: string) {
   const refresh = useRefreshZepto();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const tap = async <T,>(action: string, more: Record<string, unknown> = {}, refused?: (why: string) => void): Promise<T | null> => {
+  const tap = async <T,>(action: string, more: Record<string, unknown> = {}, refused?: (why: string, code?: string) => void): Promise<T | null> => {
     setBusy(action);
     setError(null);
     const r = await zeptoTap<T>(household, action, more);
@@ -94,7 +94,7 @@ export function useTap(household: string) {
     setBusy(null);
     if (!r.ok) {
       setError(r.error);
-      refused?.(r.error);
+      refused?.(r.error, r.code);
       return null;
     }
     return r;
@@ -1158,6 +1158,7 @@ function Pay({ f, z, quote, onBack, onOwed }: { f: HomeFacts; z: ZeptoFacts; quo
     return () => clearInterval(t);
   }, [q]);
   const [notPaid, setNotPaid] = useState<string | null>(null); // why holding Pay didn't place the order
+  const [unsure, setUnsure] = useState(false); // Zepto may have the order: Pay is not offered again here
   const again = async () => {
     const r = await tap<{ quote: ZeptoQuoteFacts }>("quote");
     if (r) setQ(r.quote);
@@ -1167,9 +1168,12 @@ function Pay({ f, z, quote, onBack, onOwed }: { f: HomeFacts; z: ZeptoFacts; quo
     setNotPaid(null);
     const was = q.total_paise;
     let why = "";
-    const r = await tap<{ order_id: string; already?: boolean }>("pay", {}, (said) => (why = said));
+    let code: string | undefined;
+    const r = await tap<{ order_id: string; already?: boolean }>("pay", {}, (said, c) => ((why = said), (code = c)));
     if (r?.already) return onOwed(r.order_id); // an earlier order comes first
     if (r) return; // the screen moves to the payment by itself
+    if (code === "pay_unsure") setUnsure(true);
+    if (code === "pay_unsure" || code === "paying") return setNotPaid(why); // no new bill: it would fill Zepto's cart again
     // Said until they hold Pay again: the new bill must not slip in without a word.
     const now = await again();
     setNotPaid(`Nothing was ordered. ${why}${now && now.total_paise !== was ? ` It was ${paiseText(was)}, now ${paiseText(now.total_paise)}.` : ""}`);
@@ -1266,7 +1270,11 @@ function Pay({ f, z, quote, onBack, onOwed }: { f: HomeFacts; z: ZeptoFacts; quo
       <ErrorNote error={error} />
       {/* Pay floats over the page: no scrolling down to reach it. */}
       <div className="zp-float">
-        {left > 0 ? (
+        {unsure ? (
+          <button className="zp-btn ghost" onClick={onBack}>
+            Back to cart
+          </button>
+        ) : left > 0 ? (
           <HoldButton label={`Hold to pay ${paiseText(q.total_paise)}`} busyLabel={busy === "pay" ? "Placing the order…" : "Asking Zepto…"} busy={busy !== null} onHeld={pay} />
         ) : (
           <button className="zp-btn" disabled={busy !== null} onClick={again}>

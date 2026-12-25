@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cookCanCheck, dayApproval, homeSummary, isLocked, mealCard, mealState, missingForDay, pickDay, planDays } from "./meals.ts";
+import { cookCanCheck, homeSummary, isLocked, mealCard, mealState, missingForDay, pickDay, planDays } from "./meals.ts";
 import { at, D, meal, row, sharma } from "./fixtures.ts";
 
 const ctx = (now: Date, f = sharma()) => ({ now, schedule: f.schedule, list: f.list, cookPresent: false });
@@ -101,14 +101,6 @@ describe("today's day cards say where each day stands", () => {
     card = mealCard(sharma([cook]), cook, at(16, "14:00"));
     expect(card.line).toBe("Cooked · Rekha said done at 1:40 PM");
     expect(card.canUndoCooked).toBe(false);
-  });
-
-  it("each day says who approved it, or that it needs an Approve", () => {
-    const a = meal(D(17), "lunch", ["rajma"], { approved_by_id: "M1", approved_by: "Veer" });
-    const b = meal(D(17), "dinner", ["aloo_gobi"], { approved_by_id: "M1", approved_by: "Veer" });
-    expect(dayApproval([a, b])).toEqual({ by: "Veer", waiting: false });
-    expect(dayApproval([a, { ...b, approved_by_id: null, approved_by: null }])).toEqual({ by: null, waiting: true });
-    expect(dayApproval([meal(D(17), "lunch", [])])).toBeNull();
   });
 });
 

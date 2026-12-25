@@ -583,11 +583,38 @@ describe("two phones, and answers that never come", () => {
     expect(orders()).toBe(before + 1);
     expect(await tap({ action: "pay" })).toMatchObject({ ok: false, code: "paying" });
     expect(orders()).toBe(before + 1);
+    // Nor may a new bill put the ordered things back in Zepto's cart meanwhile.
+    expect(await tap({ action: "quote" })).toMatchObject({ ok: false, code: "paying" });
     await db.query("update private.zepto_connections set paying_at = now() - interval '4 minutes' where household_id = $1", [sharma]);
     await tap({ action: "quote" });
     expect(await tap({ action: "pay" })).toMatchObject({ ok: true, status: "awaiting_payment" });
     await tap({ action: "drop", order: (await waiting())[0] });
     expect(await refused(db, priya, "select public.zepto_srv_pay_claim($1, gen_random_uuid())", [sharma])).toMatch(/permission denied/);
+  });
+
+  it("an order Zepto took but Sorted couldn't write down is never called 'not ordered'", async () => {
+    await tap({ action: "quote" });
+    const before = orders();
+    const rpc: ZeptoDeps["rpc"] = (fn, args) => (fn === "zepto_srv_order_placed" ? Promise.reject(new Error("database away")) : deps.rpc(fn, args));
+    expect(await handleZepto({ ...deps, rpc }, sharma, priyaM, { action: "pay" })).toMatchObject({ ok: false, code: "pay_unsure" });
+    expect(orders()).toBe(before + 1);
+    expect(await tap({ action: "pay" })).toMatchObject({ ok: false, code: "paying" });
+    await db.query("update private.zepto_connections set paying_key = null, paying_at = null where household_id = $1", [sharma]);
+  });
+
+  it("taken off the list and put back, a thing already in the cart isn't bought again", async () => {
+    const [ketchup] = (await tap({ action: "search", q: "ketchup" })).products;
+    const row = async () => (await db.query("select id from public.shopping_items where household_id = $1 and name = 'Ketchup' and removed_at is null and bought_at is null", [sharma])).rows[0].id;
+    const due = async () => (await as(db, service, "select public.zepto_srv_list_due($1, true) as r", [sharma]))[0].r.map((x: any) => x.name);
+    const add = () => as(db, priya, "select public.add_to_list($1, $2::jsonb)", [sharma, JSON.stringify([{ item_id: null, name: "Ketchup" }])]);
+    for (const l of (await facts()).lines.filter((l: any) => l.variant_id === "v-ketchup")) await tap({ action: "remove", line: l.id });
+    await add();
+    expect(await due()).toContain("Ketchup");
+    await tap({ action: "put", product: ketchup, quantity: 1, wanted: "Ketchup", list_row: await row() });
+    await as(db, priya, "select public.remove_from_list($1)", [await row()]);
+    await add();
+    expect(await due()).not.toContain("Ketchup");
+    await as(db, priya, "select public.remove_from_list($1)", [await row()]);
   });
 
   it("an unpaid order runs out only after Zepto was asked, so a late payment still counts", async () => {
