@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ListRow } from "../../../shared/src/index.ts";
 import type { KitchenFacts } from "../kitchen/stock.ts";
-import { coversGap, deliveryFee, deliveryGap, freeFrom, goodsPaise, neededSoon } from "./delivery.ts";
+import { billLines, coversGap, deliveryFee, feeHelp, feesPaise, fillGap, freeFrom, goodsPaise, neededSoon } from "./delivery.ts";
 
 const now = new Date("2026-12-25T13:00:00Z"); // Friday evening
 const bill = (goods: number, fee: number, more: { label: string; paise: number }[] = []) => ({
@@ -10,6 +10,12 @@ const bill = (goods: number, fee: number, more: { label: string; paise: number }
 });
 const past = (goods: number, fee: number, days: number) => ({ ...bill(goods, fee), created_at: new Date(now.getTime() - days * 86_400_000).toISOString() });
 
+// The gap when one thing is worth it for the fee alone.
+const deliveryGap = (...a: Parameters<typeof feeHelp>) => {
+  const h = feeHelp(...a);
+  return h?.near ? h.gap : null;
+};
+
 describe("how far from free delivery", () => {
   it("the approved picture: ₹178 with a ₹30 fee is ₹21 short", () => {
     expect(deliveryGap(bill(17800, 3000), [], now)).toBe(2100);
@@ -17,12 +23,12 @@ describe("how far from free delivery", () => {
     expect(coversGap(1900, 2100)).toBe(false); // would still be charged
     expect(coversGap(26900, 2100)).toBe(false); // too much to buy to save ₹30
   });
-  it("says nothing when delivery is free, not on the bill, or the bill says both", () => {
+  it("says nothing when delivery is free, not on the bill, or the bill can't be made out", () => {
     expect(deliveryGap(bill(17800, 0), [], now)).toBeNull();
     expect(deliveryGap({ total_paise: 17800, bill: [{ label: "Handling fee", paise: 1000 }] }, [], now)).toBeNull();
     expect(deliveryFee({ total_paise: 21300, bill: [{ label: "Free delivery", paise: 0 }, { label: "Delivery fee", paise: 3500 }] })).toBeNull();
   });
-  it("says nothing when the gap is too big for the fee it would save", () => {
+  it("is not near when the gap is too big for the fee it would save", () => {
     expect(deliveryGap(bill(8000, 3000), [], now)).toBeNull();
     expect(deliveryGap(bill(50000, 3000), [], now)).toBeNull(); // past every limit, and still charged
   });
@@ -39,6 +45,37 @@ describe("how far from free delivery", () => {
     expect(freeFrom([past(16000, 0, 45)], now)).toBe(19900); // too old
     // Free at ₹160 last week, yet ₹178 is charged today: today's limit is the next one up.
     expect(deliveryGap(bill(17800, 3000), [past(16000, 0, 3)], now)).toBe(2100);
+  });
+});
+
+describe("a small cart: a real bill of 25 December", () => {
+  const lines = [{ label: "Delivery fee", paise: 3500 }, { label: "Packaging fee", paise: 1300 }, { label: "Small cart fee", paise: 1500 }];
+  const real = { total_paise: 13000, bill: [...lines, { label: "Free delivery", paise: 0 }] };
+  it("₹63 of the ₹130 is fees, ₹50 of it goes with a bigger cart, with or without the item total on the bill", () => {
+    const want = { gap: 13200, near: false, fees: 6300, avoidable: 5000, small: true, heavy: true };
+    expect(feeHelp(real, [], now, 6700)).toEqual(want);
+    expect(feeHelp({ ...real, bill: [{ label: "Item total", paise: 6700 }, ...real.bill] }, [], now)).toEqual(want);
+  });
+  it("never shows a delivery fee and Free delivery together: the total says which is true", () => {
+    expect(billLines(real, 6700)).toEqual(lines);
+    const waived = { total_paise: 9500, bill: real.bill };
+    expect(billLines(waived, 6700).map((l) => l.paise)).toEqual([0, 1300, 1500]);
+    expect(deliveryFee(waived, 6700)).toBe(0);
+    expect(feesPaise(waived, 6700)).toBe(2800);
+    expect(feeHelp(waived, [], now, 6700)).toBeNull();
+  });
+  it("goes by the limit when Zepto writes it beside Free delivery", () => {
+    const said = (w: string) => feeHelp({ ...real, bill: [...lines, { label: "Free delivery", paise: 0, said: w }] }, [], now, 6700)!.gap;
+    expect(said("on orders above ₹249")).toBe(18200);
+    expect(said("add ₹32 more")).toBe(3200);
+    expect(said("₹99")).toBe(3200); // a known limit
+    expect(said("₹35")).toBe(13200); // the fee, not a limit
+  });
+  it("fills the cart with several needed things, no more than it takes", () => {
+    const o = (paise: number) => ({ paise });
+    expect(fillGap([o(4200), o(1900), o(26900), o(3200), o(8900)], 13200)).toEqual({ pick: [o(4200), o(1900), o(8900)], covers: true });
+    expect(fillGap([o(4200), o(1900)], 13200)).toEqual({ pick: [o(4200), o(1900)], covers: false });
+    expect(fillGap([], 13200)).toEqual({ pick: [], covers: false });
   });
 });
 

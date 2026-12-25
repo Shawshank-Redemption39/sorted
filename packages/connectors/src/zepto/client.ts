@@ -21,7 +21,7 @@ export interface ZeptoCartItem extends ZeptoProduct {
 
 export interface ZeptoBill {
   totalPaise: number;
-  lines: { label: string; paise: number }[]; // item total, delivery fee, handling fee...
+  lines: { label: string; paise: number; said?: string }[]; // item total, delivery fee, handling fee...
   methods: string[]; // kept for old saved bills; Zepto's connection takes UPI payment only
 }
 
@@ -313,16 +313,17 @@ const rupees = (s: string): number | null => {
 export function readBillText(text: string): ZeptoBill | null {
   const total = /Amount\s+To\s+Pay\**\s*:\s*\**\s*(?:₹|rs\.?|inr)?\s*([\d,]+(?:\.\d+)?)/i.exec(text);
   if (!total) return null;
-  const lines: { label: string; paise: number }[] = [];
+  const lines: ZeptoBill["lines"] = [];
   for (const m of text.matchAll(/^[\s>*•-]*\**\s*([A-Za-z][A-Za-z &/]*?)\s*\**\s*:\s*\**\s*(.+?)\s*\**\s*$/gm)) {
     const name = m[1]!.trim();
     if (/amount to pay/i.test(name) || !FEE.test(name) || lines.some((l) => l.label.toLowerCase() === name.toLowerCase())) continue;
     // "Total savings on this order" and the like sum up rows already listed: counting them again doubles the discount.
     if (/saving|saved|^total\b/i.test(name)) continue;
-    // "Free delivery: ₹99" names a charge Zepto waived, not one it takes.
+    // "Free delivery: ₹99" names a charge Zepto waived, not one it takes. Zepto also writes it on a bill that does
+    // charge delivery, so its words are kept: they may be the limit.
     const paise = /^free\b/i.test(m[2]!) || /^free\b/i.test(name) ? 0 : rupees(m[2]!);
     if (paise == null) continue;
-    lines.push({ label: name[0]!.toUpperCase() + name.slice(1).toLowerCase(), paise: /discount|saving/i.test(name) ? -Math.abs(paise) : paise });
+    lines.push({ label: name[0]!.toUpperCase() + name.slice(1).toLowerCase(), paise: /discount|saving/i.test(name) ? -Math.abs(paise) : paise, ...(/^free\b/i.test(name) ? { said: m[2]!.slice(0, 80) } : {}) });
   }
   return { totalPaise: Math.round(Number(total[1]!.replace(/,/g, "")) * 100), lines, methods: [] };
 }

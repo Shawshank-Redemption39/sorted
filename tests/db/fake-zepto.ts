@@ -46,6 +46,7 @@ export const SHELF: FakeProduct[] = [
   { id: "v-atta-5kg", sp: "sp-18", name: "Aashirvaad Shudh Chakki Whole Wheat Atta", brand: "Aashirvaad", pack: "5 kg", price: 26900 },
   { id: "v-peas", sp: "sp-19", name: "Fresh Green Peas", pack: "500 g", price: 6900 },
   { id: "v-methi", sp: "sp-20", name: "Methi Leaves (Fenugreek)", pack: "1 bunch", price: 1900 },
+  { id: "v-lemon", sp: "sp-23", name: "Lemon", pack: "4 pcs", price: 1600 },
   { id: "v-kabuli", sp: "sp-21", name: "Tata Sampann Kabuli Chana", brand: "Tata Sampann", pack: "500 g", price: 9900 },
   { id: "v-rice", sp: "sp-22", name: "Daawat Sona Masoori Rice", brand: "Daawat", pack: "1 kg", price: 8900 },
 ];
@@ -62,6 +63,7 @@ export class FakeZepto {
   calls: string[] = [];
   deliveryFee = 3000;
   freeFrom = Infinity; // delivery is free once the things in the cart come to this much (paise)
+  smallCart = false; // as on a real bill: packaging always, a small cart fee, and "Free delivery" beside a delivery fee
   tokenLife = 3600;
   refuse = new Set<string>(); // products Zepto won't take: the whole change is refused
   broken: string | null = null; // a tool that answers with an outage (HTTP 503)
@@ -85,7 +87,9 @@ export class FakeZepto {
     let items = 0;
     for (const [id, q] of this.cart) items += (SHELF.find((p) => p.id === id)?.price ?? 2000) * q;
     const fee = items >= this.freeFrom ? 0 : this.deliveryFee;
-    return { items, fee, total: items + fee };
+    const pack = this.smallCart ? 1300 : 0;
+    const small = this.smallCart && fee ? 1500 : 0;
+    return { items, fee, pack, small, total: items + fee + pack + small };
   }
 
   private product(p: FakeProduct) {
@@ -129,7 +133,7 @@ export class FakeZepto {
         if (a.userAddressId !== this.selected || a.riderTip !== 0 || a.useZeptoCash !== false) throw new Error("Bad input");
         const t = this.total();
         if (a.confirmOrder !== true)
-          return [`Order preview (not placed yet)`, `Item Total: ${rs(t.items)}`, t.fee ? `Delivery Fee: ${rs(t.fee)}` : `Delivery Fee: FREE (was ₹35)`, `**Amount To Pay: ${rs(t.total)}**`].join("\n");
+          return [`Order preview (not placed yet)`, `Item Total: ${rs(t.items)}`, t.fee ? `Delivery Fee: ${rs(t.fee)}` : `Delivery Fee: FREE (was ₹35)`, ...(t.pack ? [`Packaging Fee: ${rs(t.pack)}`] : []), ...(t.small ? [`Small Cart Fee: ${rs(t.small)}`, `Free delivery: ₹35`] : []), `**Amount To Pay: ${rs(t.total)}**`].join("\n");
         const o = { id: randomUUID(), status: "PENDING", total: t.total };
         this.orders.unshift(o);
         this.cart.clear();

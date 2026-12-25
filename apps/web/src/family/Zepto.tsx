@@ -13,7 +13,7 @@ import QRCode from "qrcode";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ErrorNote, Sheet, Stepper, useToast } from "../components/ui";
 import { rpc, useCatalog, useFacts, useRefreshFacts, useRefreshKitchen } from "../lib/data";
-import { cartTotalPaise, dayLabel, deliveryFee, ist, kindOf, kindOfProduct, kindsFor, nameWithKind, paiseText, parsePack, QUOTE_MINUTES, rankProducts, usualKey, zeptoQuery, type HomeFacts, type Ranked, type ZeptoFacts, type ZeptoLine, type ZeptoOrderFacts, type ZeptoQuoteFacts } from "../lib/engines";
+import { billLines, cartTotalPaise, dayLabel, deliveryFee, ist, kindOf, kindOfProduct, kindsFor, nameWithKind, paiseText, parsePack, QUOTE_MINUTES, rankProducts, usualKey, zeptoQuery, type HomeFacts, type Ranked, type ZeptoFacts, type ZeptoLine, type ZeptoOrderFacts, type ZeptoQuoteFacts } from "../lib/engines";
 import { goBack, useBackCloses } from "../lib/back";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
@@ -1227,33 +1227,39 @@ function Pay({ f, z, quote, onBack, onOwed }: { f: HomeFacts; z: ZeptoFacts; quo
   const clearOthers = async (variant?: string) => {
     if (await tap("clear_others", variant ? { variant } : {})) await again();
   };
-  // One thing more, for free delivery: into the cart, then Zepto's new bill. Until that is here the old one stays whole.
+  // More things, for free delivery: into the cart, then Zepto's new bill. Until that is here the old one stays whole.
   const cart = useCartEdits(f.household.id, z.lines);
-  const [adding, setAdding] = useState<{ variant: string; lines: ZeptoLine[] } | null>(null);
-  const [added, setAdded] = useState<{ p: EditProduct; name: string; out?: boolean } | null>(null);
-  const change = async (p: EditProduct, n: number, more?: { row: Extra["row"]; wanted: string }) => {
+  const [adding, setAdding] = useState<{ variants: string[]; lines: ZeptoLine[] } | null>(null);
+  const [added, setAdded] = useState<Extra[]>([]);
+  const [tried, setTried] = useState<"added" | "out" | null>(null); // enough was added for free delivery, or taken out again
+  const change = async (xs: Extra[], n: number) => {
     setNotPaid(null);
-    setAdding({ variant: p.variantId, lines: z.lines });
-    cart.set(p, n, more);
-    const took = await cart.flush();
+    setAdding({ variants: xs.map((x) => x.p.variantId), lines: z.lines });
+    for (const x of xs) cart.set(x.p, n, n > 0 ? { row: x.row, wanted: x.wanted } : undefined);
+    const all = await cart.flush();
+    const inCart = xs.filter((x) => cart.landed(x.p.variantId)); // Zepto may refuse one of several
     // No new bill: the old one no longer counts, so Pay gives way to asking again.
     if (!(await again())) setQ((was) => ({ ...was, at: new Date(0).toISOString() }));
     setAdding(null);
-    return took;
+    return { all, inCart };
   };
-  const addExtra = async (x: Extra) => {
-    if (await change(x.p, 1, { row: x.row, wanted: x.wanted })) setAdded({ p: x.p, name: x.name });
+  const addExtra = async (xs: Extra[], covers: boolean) => {
+    const { all, inCart } = await change(xs, 1);
+    setAdded((was) => [...was, ...inCart]);
+    if (all && covers) setTried("added");
   };
-  const takeOut = async (x: { p: EditProduct; name: string }) => {
-    if (await change(x.p, 0)) setAdded({ ...x, out: true }); // they have tried: nothing more is offered on this bill
+  const takeOut = async () => {
+    if ((await change(added, 0)).all) setTried("out"); // they have tried: nothing more is offered on this bill
   };
+  const addedNames = added.map((x) => x.name).join(", ").replace(/, ([^,]*)$/, " and $1");
   const lines = adding?.lines ?? z.lines;
   const items = lineTotal(lines);
-  const fees = q.bill.filter((b) => !/item|sub.?total/i.test(b.label));
   // What is in the real Zepto cart besides this order, by name. Whatever part of Zepto's total is
   // still unexplained after that is shown as a difference, never guessed at.
   const others = q.others ?? [];
   const othersPaise = others.reduce((s, o) => s + (o.pricePaise ?? 0) * o.quantity, 0);
+  const inZepto = items + othersPaise;
+  const fees = billLines(q, inZepto).filter((b) => !/item|sub.?total/i.test(b.label));
   const extra = q.total_paise - items - fees.reduce((s, b) => s + b.paise, 0) - othersPaise;
   const until = clockIst(new Date(Date.parse(q.at) + QUOTE_MINUTES * 60_000));
   return (
@@ -1278,15 +1284,15 @@ function Pay({ f, z, quote, onBack, onOwed }: { f: HomeFacts; z: ZeptoFacts; quo
             <b>{b.paise === 0 ? "Free" : paiseText(b.paise)}</b>
           </div>
         ))}
-        {!added ? (
-          left > 0 && !unsure && <DeliveryHelp f={f} z={{ ...z, lines }} quote={q} busy={adding !== null || busy !== null} adding={adding?.variant ?? null} onAdd={addExtra} />
+        {!tried ? (
+          left > 0 && !unsure && <DeliveryHelp f={f} z={{ ...z, lines }} quote={q} items={inZepto} busy={adding !== null || busy !== null} adding={adding?.variants ?? []} more={added.length > 0} onAdd={addExtra} />
         ) : (
           // The guess was wrong: said plainly, with a way back.
-          !added.out && Boolean(deliveryFee(q)) && (
+          tried === "added" && Boolean(deliveryFee(q, inZepto)) && (
             <div className="zp-others" role="status">
-              <span style={{ fontSize: 14.5, lineHeight: 1.4 }}>Zepto still charges delivery with {added.name} added.</span>
-              <button className="zp-add" style={{ alignSelf: "flex-start" }} disabled={adding !== null || busy !== null} onClick={() => takeOut(added)}>
-                {adding ? "Removing…" : `Take ${added.name} out`}
+              <span style={{ fontSize: 14.5, lineHeight: 1.4 }}>Zepto still charges delivery with {addedNames} added.</span>
+              <button className="zp-add" style={{ alignSelf: "flex-start" }} disabled={adding !== null || busy !== null} onClick={takeOut}>
+                {adding ? "Removing…" : added.length > 1 ? "Take them out" : `Take ${addedNames} out`}
               </button>
             </div>
           )

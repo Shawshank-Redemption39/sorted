@@ -98,6 +98,7 @@ async function main() {
   const APP = process.env.APP_URL ?? "http://localhost:5173/";
   const fake = new FakeZepto();
   if (process.env.ZEPTO_FREE_FROM) fake.freeFrom = Number(process.env.ZEPTO_FREE_FROM) * 100;
+  if (process.env.ZEPTO_SMALL_CART) (fake.smallCart = true), (fake.deliveryFee = 3500); // a small cart pays three fees, as on a real bill
   fake.allowed.push(/^http:\/\/localhost:54321\//);
   const zeptoDeps: ZeptoDeps = {
     rpc: rpcAdapter(server), fetch: fake.fetch, tokenKey: SECRET, redirectUri: process.env.ZEPTO_PASTE ? "http://localhost/callback" : `http://localhost:${PORT}/functions/v1/zepto/return`,

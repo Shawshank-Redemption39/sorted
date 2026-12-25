@@ -63,7 +63,7 @@ interface ConnRow {
   address_id: string | null;
   address_label: string | null;
   needs_signin: boolean;
-  quote: (Quote & { bill: { label: string; paise: number }[]; methods: string[] }) | null;
+  quote: (Quote & { bill: { label: string; paise: number; said?: string }[]; methods: string[] }) | null;
 }
 export interface Line {
   id: string;
