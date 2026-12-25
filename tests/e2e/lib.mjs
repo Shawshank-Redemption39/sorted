@@ -33,7 +33,7 @@ export async function walk(name, { launch = {}, phone = PHONE } = {}) {
   const db = new pg.Client({ host: "localhost", port: Number(process.env.SORTED_PG_PORT ?? 54329), user: "postgres", database: process.env.SORTED_DB ?? "sorted_dev" });
   await db.connect();
   // BROWSER=webkit runs in Safari's engine.
-  const browser = await playwright[process.env.BROWSER ?? "chromium"].launch(launch);
+  const browser = await playwright[process.env.BROWSER ?? "chromium"].launch({ ...launch, env: { ...process.env, LD_PRELOAD: "" } });
   const errors = [];
   const pages = [];
   const bugs = [];
@@ -49,8 +49,21 @@ export async function walk(name, { launch = {}, phone = PHONE } = {}) {
     /** Another phone, with nothing on it yet. */
     phone: async (more = {}) => {
       const page = await (await browser.newContext({ ...phone, ...more })).newPage();
+      // The phone's clock, moved by this many hours, when the backend runs on a moved clock too (README.md).
+      const shift = Number(process.env.CLOCK_SHIFT_HOURS ?? 0) * 3_600_000;
+      if (shift)
+        await page.addInitScript((ms) => {
+          const Real = Date;
+          globalThis.Date = class extends Real {
+            constructor(...a) {
+              super(...(a.length ? a : [Real.now() + ms]));
+            }
+            static now = () => Real.now() + ms;
+          };
+        }, shift);
       page.setDefaultTimeout(12_000);
-      page.on("pageerror", (e) => errors.push(e.message));
+      // Safari's engine calls a request cut short by opening another page an error of the page.
+      page.on("pageerror", (e) => / due to access control checks\.$/.test(e.message) || errors.push(e.message));
       pages.push(page);
       return page;
     },
@@ -114,6 +127,8 @@ export async function walk(name, { launch = {}, phone = PHONE } = {}) {
     for (const [i, p] of pages.entries()) {
       if (p.isClosed()) continue;
       console.error(`phone ${i + 1} was at ${p.url()}`);
+      const words = await p.evaluate(() => [...document.querySelectorAll(".sheet, .toast, .strip, .g-over, .page")].map((e) => `[${e.className}] ${e.innerText.replace(/\s+/g, " ").slice(0, 500)}`)).catch(() => []);
+      console.error(`and showed:\n${words.join("\n")}`);
       await p.screenshot({ path: `${OUT}/failed-${i + 1}.png` }).catch(() => {});
     }
     if (errors.length) console.error("page errors:", errors);
