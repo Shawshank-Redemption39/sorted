@@ -18,6 +18,7 @@ Every run makes its own homes and its own cook's number, so the scripts can run 
 same `dev:stack`, two at a time. The exceptions:
 
 - `zepto.e2e.mjs` needs a `dev:stack` that was **just started**: the stand-in Zepto has one account and one cart.
+- `zepto-delivery.e2e.mjs` needs one just started with `ZEPTO_FREE_FROM=199 pnpm dev:stack`: delivery is then free from ₹199.
 - `zepto-connect.e2e.mjs` needs `ZEPTO_PASTE=1 pnpm dev:stack`. Never run it beside another Zepto script.
 - `journey.e2e.mjs` moves the clock and needs its own set-up, below.
 
@@ -31,6 +32,7 @@ same `dev:stack`, two at a time. The exceptions:
 | `food` | Finding dishes, staples, a dish's ingredients and amounts, leaving something out, checking a day, calories and protein, and the week's food budget |
 | `house` | The House tab: letting someone in, what was spent and who paid, days off, thank-yous, and the salary from due to confirmed |
 | `zepto` | Ordering: a typed list, packs, aisles, search, the cart, the bill, holding to pay, an unpaid order (no real orders) |
+| `zepto-delivery` | A cart just short of free delivery: what the bill offers, one tap for free delivery, and when Zepto still charges |
 | `zepto-connect` | Signing in to Zepto by copy and paste: the film, the steps, and a phone that reloads halfway |
 | `cook` | The cook's own side: signing in, today, a meal, tomorrow's check, days off, homes, pay, language |
 | `back` | Where the phone's back and the app's ‹ lead |

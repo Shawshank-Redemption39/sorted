@@ -13,13 +13,14 @@ import QRCode from "qrcode";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ErrorNote, Sheet, Stepper, useToast } from "../components/ui";
 import { rpc, useCatalog, useFacts, useRefreshFacts, useRefreshKitchen } from "../lib/data";
-import { cartTotalPaise, dayLabel, ist, kindOf, kindOfProduct, kindsFor, nameWithKind, paiseText, parsePack, QUOTE_MINUTES, rankProducts, usualKey, zeptoQuery, type HomeFacts, type Ranked, type ZeptoFacts, type ZeptoLine, type ZeptoOrderFacts, type ZeptoQuoteFacts } from "../lib/engines";
+import { cartTotalPaise, dayLabel, deliveryFee, ist, kindOf, kindOfProduct, kindsFor, nameWithKind, paiseText, parsePack, QUOTE_MINUTES, rankProducts, usualKey, zeptoQuery, type HomeFacts, type Ranked, type ZeptoFacts, type ZeptoLine, type ZeptoOrderFacts, type ZeptoQuoteFacts } from "../lib/engines";
 import { goBack, useBackCloses } from "../lib/back";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
 import { lineProduct, useCartEdits, type EditProduct } from "../lib/cartEdits";
 import { asQuery, fetchAhead, forgetShelves, heldProducts, shelfQuery, useRefreshZepto, useZepto, zeptoTap } from "../lib/zepto";
 import { FamilyNav } from "./common";
+import { DeliveryHelp, type Extra } from "./DeliveryHelp";
 import { ProductCard, type CardProduct } from "./ProductCard";
 import "./zepto.css";
 
@@ -1181,7 +1182,28 @@ function Pay({ f, z, quote, onBack, onOwed }: { f: HomeFacts; z: ZeptoFacts; quo
   const clearOthers = async (variant?: string) => {
     if (await tap("clear_others", variant ? { variant } : {})) await again();
   };
-  const items = lineTotal(z.lines);
+  // One thing more, for free delivery: into the cart, then Zepto's new bill. Until that is here the old one stays whole.
+  const cart = useCartEdits(f.household.id, z.lines);
+  const [adding, setAdding] = useState<{ variant: string; lines: ZeptoLine[] } | null>(null);
+  const [added, setAdded] = useState<{ p: EditProduct; name: string; out?: boolean } | null>(null);
+  const change = async (p: EditProduct, n: number, more?: { row: Extra["row"]; wanted: string }) => {
+    setNotPaid(null);
+    setAdding({ variant: p.variantId, lines: z.lines });
+    cart.set(p, n, more);
+    const took = await cart.flush();
+    // No new bill: the old one no longer counts, so Pay gives way to asking again.
+    if (!(await again())) setQ((was) => ({ ...was, at: new Date(0).toISOString() }));
+    setAdding(null);
+    return took;
+  };
+  const addExtra = async (x: Extra) => {
+    if (await change(x.p, 1, { row: x.row, wanted: x.wanted })) setAdded({ p: x.p, name: x.name });
+  };
+  const takeOut = async (x: { p: EditProduct; name: string }) => {
+    if (await change(x.p, 0)) setAdded({ ...x, out: true }); // they have tried: nothing more is offered on this bill
+  };
+  const lines = adding?.lines ?? z.lines;
+  const items = lineTotal(lines);
   const fees = q.bill.filter((b) => !/item|sub.?total/i.test(b.label));
   // What is in the real Zepto cart besides this order, by name. Whatever part of Zepto's total is
   // still unexplained after that is shown as a difference, never guessed at.
@@ -1201,16 +1223,29 @@ function Pay({ f, z, quote, onBack, onOwed }: { f: HomeFacts; z: ZeptoFacts; quo
         <span className="zp-lbl">Zepto's bill</span>
         <div className="zp-line">
           <span>
-            {z.lines.length} item{z.lines.length === 1 ? "" : "s"}
+            {lines.length} item{lines.length === 1 ? "" : "s"}
           </span>
           <b>{paiseText(items)}</b>
         </div>
         {fees.map((b) => (
-          <div key={b.label} className="zp-line">
+          <div key={b.label} className="zp-line" style={b.paise === 0 ? { color: "var(--go)" } : undefined}>
             <span>{b.label}</span>
             <b>{b.paise === 0 ? "Free" : paiseText(b.paise)}</b>
           </div>
         ))}
+        {!added ? (
+          left > 0 && !unsure && <DeliveryHelp f={f} z={{ ...z, lines }} quote={q} busy={adding !== null || busy !== null} adding={adding?.variant ?? null} onAdd={addExtra} />
+        ) : (
+          // The guess was wrong: said plainly, with a way back.
+          !added.out && Boolean(deliveryFee(q)) && (
+            <div className="zp-others" role="status">
+              <span style={{ fontSize: 14.5, lineHeight: 1.4 }}>Zepto still charges delivery with {added.name} added.</span>
+              <button className="zp-add" style={{ alignSelf: "flex-start" }} disabled={adding !== null || busy !== null} onClick={() => takeOut(added)}>
+                {adding ? "Removing…" : `Take ${added.name} out`}
+              </button>
+            </div>
+          )
+        )}
         {others.length > 0 && (
           <div className="zp-others">
             <span className="zp-lbl">Also in your Zepto cart, not from this order</span>
@@ -1267,7 +1302,7 @@ function Pay({ f, z, quote, onBack, onOwed }: { f: HomeFacts; z: ZeptoFacts; quo
           Through Sorted, Zepto takes UPI only. For card, Zepto Cash or cash on delivery, order from the Zepto app.
         </div>
       </div>
-      <ErrorNote error={error} />
+      <ErrorNote error={error ?? cart.error} />
       {/* Pay floats over the page: no scrolling down to reach it. */}
       <div className="zp-float">
         {unsure ? (
@@ -1275,7 +1310,7 @@ function Pay({ f, z, quote, onBack, onOwed }: { f: HomeFacts; z: ZeptoFacts; quo
             Back to cart
           </button>
         ) : left > 0 ? (
-          <HoldButton label={`Hold to pay ${paiseText(q.total_paise)}`} busyLabel={busy === "pay" ? "Placing the order…" : "Asking Zepto…"} busy={busy !== null} onHeld={pay} />
+          <HoldButton label={`Hold to pay ${paiseText(q.total_paise)}`} busyLabel={busy === "pay" ? "Placing the order…" : "Asking Zepto…"} busy={busy !== null || adding !== null} onHeld={pay} />
         ) : (
           <button className="zp-btn" disabled={busy !== null} onClick={again}>
             {busy ? "Asking Zepto…" : "Get Zepto's bill again"}

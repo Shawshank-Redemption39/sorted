@@ -6,6 +6,7 @@
 //   /functions/v1/zepto    -> Zepto ordering, same server code, against a stand-in Zepto (no real orders).
 //                             Its sign-in page signs in at once; "pay" an order with: curl -X POST localhost:54321/fake-zepto/paid
 //                             ZEPTO_PASTE=1 signs in the way the live app does: copy the address, paste it back.
+//                             ZEPTO_FREE_FROM=199 makes delivery free from ₹199, as in some of Zepto's areas (else it always costs ₹30).
 // Usage: POSTGREST_BIN=/path/to/postgrest pnpm dev:stack   (needs `pnpm db:local` first)
 // Then run the web app with VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=<printed key>.
 import { createServer, request } from "node:http";
@@ -96,6 +97,7 @@ async function main() {
   // Zepto, against the stand-in. It "returns" to this server, like the hosted sign-in will.
   const APP = process.env.APP_URL ?? "http://localhost:5173/";
   const fake = new FakeZepto();
+  if (process.env.ZEPTO_FREE_FROM) fake.freeFrom = Number(process.env.ZEPTO_FREE_FROM) * 100;
   fake.allowed.push(/^http:\/\/localhost:54321\//);
   const zeptoDeps: ZeptoDeps = {
     rpc: rpcAdapter(server), fetch: fake.fetch, tokenKey: SECRET, redirectUri: process.env.ZEPTO_PASTE ? "http://localhost/callback" : `http://localhost:${PORT}/functions/v1/zepto/return`,
