@@ -1,7 +1,7 @@
 /* The Zepto screens (Connect, cart, choose a brand, pay, paid), drawn to the approved mockups
    09, 26, 27, 28 and 29. Colours follow the app's look. Class names start with "zp-" and nothing outside these screens uses them. */
 /* The mockups' own colours, set here so these screens match them exactly. */
-.zp, .zp-two, .zp-scope {
+.zp, .zp-scope {
   --zp-purple: #5a1e9a; --zp-purple-light: #f1e7fb;
   /* Since the redesign (21 Dec) these follow the app's Clay + saffron colours. */
   --kesar: var(--teal); --kesar-dark: var(--teal-dark); --kesar-light: var(--teal-light);
@@ -90,7 +90,6 @@ select.zp-chip { appearance: none; -webkit-appearance: none; padding-right: 14px
 .zp-tickrow svg { color: var(--go); flex: none; }
 .zp-tickrow b { flex: 1; font-weight: 800; }
 .zp-link { background: none; border: 0; padding: 0; color: var(--kesar); font-weight: 750; font-size: 13.5px; cursor: pointer; }
-.zp-two { display: flex; gap: 10px; }
 
 /* A cart line: the product (tap to swap), then Remove and plus/minus, each one tap. */
 .zp-item { border-top: 1px solid var(--line); transition: opacity 0.15s; }
@@ -114,69 +113,25 @@ select.zp-chip { appearance: none; -webkit-appearance: none; padding-right: 14px
 .zp-step.done .num { background: var(--go); color: #fff; }
 .zp-step .body { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
 .zp-step strong { font-size: 16px; font-weight: 800; line-height: 1.3; }
-.zp-addr { display: flex; align-items: center; gap: 8px; background: var(--bg); border-radius: 14px; padding: 8px 10px; box-shadow: inset 0 0 0 1px var(--line); }
-.zp-addr .bar { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--card); border-radius: 10px; padding: 6px 10px; box-shadow: inset 0 0 0 1px var(--line); }
-.zp-addr .copy { font-size: 12.5px; font-weight: 800; color: #fff; background: var(--ink); border-radius: 9px; padding: 5px 10px; }
 
-/* Groceries: the shop. A big search, aisles that scroll sideways, two products to a row, and the cart
-   always in reach above the bottom bar. */
+/* The search box on the cart and on Swap. */
 .zp-search.big { height: 54px; border-radius: 27px; background: var(--card); box-shadow: var(--shadow), inset 0 0 0 1.5px var(--line); }
 .zp-search.big input { font-size: 16px; }
-/* Suggestions under the search box. They float over the page, so nothing below moves or resizes. */
-.zp-search.big { position: relative; z-index: 6; }
 /* The cross sits in a small soft circle, drawn so it is dead centre; the space a finger can tap is 44px. */
 .zp-clear { border: 0; background: none; color: var(--kesar); width: 44px; height: 44px; margin: 0 -10px 0 -4px; flex: none; cursor: pointer; display: grid; place-items: center; padding: 0; position: relative; }
 .zp-clear::before { content: ""; position: absolute; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--kesar) 13%, transparent); transition: background 0.15s; }
 .zp-clear:active::before { background: color-mix(in srgb, var(--kesar) 26%, transparent); }
 .zp-clear svg { position: relative; }
-/* A soft veil behind the suggestions, so the aisle chips and shelf do not peek around them. */
-.zp-veil { position: fixed; inset: 0; background: rgba(250, 244, 236, 0.78); z-index: 5; }
-.zp-hints { position: absolute; left: 0; right: 0; top: calc(100% + 8px); background: var(--card); border-radius: 20px; box-shadow: 0 14px 36px rgba(28, 22, 12, 0.18), inset 0 0 0 1px var(--line); overflow: hidden auto; max-height: min(60vh, 440px); display: flex; flex-direction: column; }
-.zp-hint { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 14px; border: 0; background: none; text-align: left; width: 100%; cursor: pointer; color: var(--ink); font: inherit; }
-.zp-hint + .zp-hint { box-shadow: inset 0 1px 0 var(--line); }
-.zp-hint:active { background: rgba(0, 0, 0, 0.04); }
-.zp-hint .what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.zp-hint .what strong { font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.zp-hint .what i { font-style: normal; font-size: 13px; color: var(--muted); }
-.zp-hint b { flex: none; font-size: 15px; }
-.zp-hint.word { min-height: 52px; }
-.zp-hint .glass { width: 44px; height: 36px; flex: none; display: grid; place-items: center; color: var(--muted); }
-.zp-hint.none { color: var(--muted); font-size: 14.5px; cursor: default; }
-.zp-hint.all { justify-content: center; font-weight: 800; font-size: 14.5px; color: var(--teal, #1f5f5b); min-height: 52px; }
-.zp-aisles { display: flex; gap: 8px; overflow-x: auto; margin: 0 -18px; padding: 2px 18px 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-.zp-aisles::-webkit-scrollbar { display: none; }
-.zp-aisles .zp-chip { flex: none; }
-.zp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.zp-prod { background: var(--card); border-radius: 20px; box-shadow: var(--shadow); padding: 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; transition: opacity 0.15s; }
-.zp-prod.busy { opacity: 0.5; }
-.zp-prod.out { opacity: 0.55; }
-.zp-prod.ghost { height: 216px; background: var(--line); opacity: 0.45; box-shadow: none; }
-.zp-prod .zp-thumb { width: 100%; height: 104px; border-radius: 14px; }
-.zp-prod .zp-thumb img { width: 92px; height: 92px; }
-.zp-prod .zp-thumb i { width: 38px; height: 46px; }
-.zp-prod strong { font-size: 14.5px; font-weight: 800; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.zp-prod .zp-badge { align-self: flex-start; }
-.zp-prod .foot { margin-top: auto; padding-top: 4px; display: flex; flex-direction: column; gap: 8px; }
-.zp-prod .foot .zp-qty { justify-content: space-between; }
-.zp-prod .foot .zp-add { width: 100%; }
-.zp-prod .zp-price s { font-size: 12px; font-weight: 600; color: var(--muted); margin-left: 5px; }
-.zp-prod .zp-qty button { width: 48px; }
 .zp-add { height: 40px; padding: 0 18px; border-radius: 20px; border: 0; background: var(--kesar-light); color: var(--kesar); font-weight: 800; font-size: 14.5px; cursor: pointer; box-shadow: inset 0 0 0 1.5px var(--kesar); }
 .zp-add:disabled { opacity: 0.5; cursor: default; }
 
-/* Groceries: sort and filter chips, ratings, and the shelf while the next aisle loads */
-.zp-shelfhead { display: flex; flex-direction: column; gap: 8px; }
-.zp-filters select.zp-chip { padding-right: 28px; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: calc(100% - 15px) 52%, calc(100% - 10px) 52%; background-size: 5px 5px; background-repeat: no-repeat; max-width: 220px; }
 .zp-stars { font-size: 12.5px; font-weight: 750; color: var(--ink); }
 .zp-stars i { font-style: normal; font-weight: 600; color: var(--muted); }
-.zp-badge.top { color: var(--ink); background: var(--haldi-light); }
-.zp-grid.stale { opacity: 0.45; transition: opacity 0.15s; pointer-events: none; }
 .zp-others { display: flex; flex-direction: column; gap: 8px; background: var(--haldi-light); border-radius: 16px; padding: 12px 14px; margin: 4px 0; }
 
 /* Tap a product's photo to open its card. The photo is its own button beside the row, so the row keeps doing what it did. */
 button.zp-thumb.tap { border: 0; padding: 0; cursor: zoom-in; position: relative; }
 button.zp-thumb.tap::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 14px; height: 14px; border-radius: 7px; background: rgba(255, 253, 248, 0.92) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23574a3d' stroke-width='3' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6'/%3E%3Cpath d='m20 20-4.5-4.5'/%3E%3C/svg%3E") center / 9px no-repeat; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15); }
-.zp-prod button.zp-thumb.tap::after { width: 22px; height: 22px; border-radius: 11px; right: 6px; bottom: 6px; background-size: 12px; }
 .zp-rowwrap { display: flex; align-items: center; padding-left: 18px; }
 .zp-rowwrap .zp-row { padding-left: 12px; }
 .zp-optwrap { display: flex; align-items: center; border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line); background: var(--card); padding-left: 12px; }
@@ -188,7 +143,6 @@ button.zp-thumb.tap::after { content: ""; position: absolute; right: 3px; bottom
 .zp-pickwrap.out { opacity: 0.5; }
 .zp-pickwrap .zp-pick, .zp-pickwrap .zp-pick.on { box-shadow: none; background: none; padding-left: 12px; }
 .zp-pickwrap .zp-pick:disabled { opacity: 1; }
-.zp-hint .zp-thumb.tap { flex: none; }
 
 /* The product card: Zepto's product page, inside Sorted. */
 .zp-pcard { display: flex; flex-direction: column; gap: 14px; }
@@ -209,39 +163,8 @@ button.zp-thumb.tap::after { content: ""; position: absolute; right: 3px; bottom
 .zp-fact b { font-size: 13px; font-weight: 800; }
 .zp-fact span { color: var(--ink); white-space: pre-line; }
 
-/* Which kind: "Which chicken?" in the search suggestions and above the shelf. */
-.zp-hint.kindhead { min-height: 34px; padding: 8px 14px 2px; font-size: 11.5px; font-weight: 800; letter-spacing: 1.1px; text-transform: uppercase; color: var(--muted); cursor: default; }
-.zp-hint.kind .what strong { font-weight: 700; }
-.zp-hint.withpic { padding: 0 0 0 14px; gap: 0; cursor: default; }
-.zp-hintbtn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 14px 8px 12px; border: 0; background: none; text-align: left; cursor: pointer; color: var(--ink); font: inherit; }
-.zp-hintbtn:active { background: rgba(0, 0, 0, 0.04); }
-.zp-hintbtn .what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.zp-hintbtn .what strong { font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.zp-hintbtn .what i { font-style: normal; font-size: 13px; color: var(--muted); }
-.zp-hintbtn b { flex: none; font-size: 15px; }
-.zp-kind { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--haldi-light); border-radius: 18px; padding: 12px 14px; box-shadow: inset 0 0 0 1.5px var(--haldi); font-size: 14.5px; }
-.zp-kind select.zp-chip { padding-right: 30px; max-width: 200px; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: calc(100% - 16px) 52%, calc(100% - 11px) 52%; background-size: 5px 5px; background-repeat: no-repeat; }
-
-/* The cart bar sits just above the tab bar, fixed, in ink so it doesn't read as a second tab bar.
-   A spacer after it lets the end of the page scroll clear of both. */
-.zp-cartbar { position: fixed; left: 12px; right: 12px; bottom: calc(86px + env(safe-area-inset-bottom)); max-width: 456px; margin: 0 auto; z-index: 11; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--ink); color: #fff; border-radius: 20px; padding: 8px 8px 8px 16px; text-decoration: none; box-shadow: 0 12px 26px -12px rgba(28, 26, 22, 0.6); font-size: 14.5px; line-height: 1.25; }
-.zp-cartbar span span { font-size: 11.5px; opacity: 0.7; }
-.zp-cartbar .go { background: var(--card); color: var(--teal); font-weight: 800; border-radius: 14px; padding: 9px 14px; white-space: nowrap; }
-.zp-cartspace { height: 64px; flex: none; }
-
-/* What the cook asked for, waiting for the family's OK */
-.zp-asked { display: flex; flex-direction: column; gap: 8px; }
-.zp-askrow { display: flex; align-items: center; gap: 10px; background: var(--card); border-radius: 14px; padding: 8px 8px 8px 14px; font-weight: 700; }
-.zp-askrow .grow { flex: 1; min-width: 0; }
-.zp-askrow .zp-add { padding: 8px 14px; }
-.zp-add.wide { align-self: stretch; }
-.zp-askrow .zp-link { color: var(--muted); padding: 6px 4px; }
-/* The toast clears the cart bar. */
-body:has(.zp-cartbar) .toast { bottom: calc(152px + env(safe-area-inset-bottom)); }
-
 /* The bill and Pay buttons float above the page at all times; the page leaves room under them. */
 .zp-float { position: fixed; left: 0; right: 0; bottom: 0; max-width: 480px; margin: 0 auto; z-index: 12; padding: 14px 18px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--bg) 72%, transparent); }
 body:has(.nav) .zp-float { bottom: calc(66px + env(safe-area-inset-bottom)); padding-bottom: 10px; }
 body:has(.zp-float) { --zp-room: calc(110px + env(safe-area-inset-bottom)); }
-body:has(.zp-float) .page, body:has(.zp-float) .zp-page { padding-bottom: var(--zp-room); }
-body:has(.zp-float) .zp-cartbar { display: none; }
+body:has(.zp-float) .page { padding-bottom: var(--zp-room); }

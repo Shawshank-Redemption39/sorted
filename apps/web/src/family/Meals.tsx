@@ -23,6 +23,7 @@ import {
 import { plateFor, useFood } from "../lib/food";
 import { useSession } from "../lib/session";
 import { useSuggestDays } from "../lib/suggest";
+import "./meals.css";
 
 /** Sorted reads meals up to 10 days ahead. The list opens on the first six; "Next week" shows the rest. */
 const AHEAD = 10;

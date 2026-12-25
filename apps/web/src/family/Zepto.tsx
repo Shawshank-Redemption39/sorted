@@ -23,10 +23,11 @@ import { FamilyNav } from "./common";
 import { ProductCard, type CardProduct } from "./ProductCard";
 import "./zepto.css";
 
-export const lineTotal = (lines: ZeptoLine[]) => cartTotalPaise(lines.map((l) => ({ variantId: l.variant_id, quantity: l.quantity, pricePaise: l.price_paise })));
+const lineTotal = (lines: ZeptoLine[]) => cartTotalPaise(lines.map((l) => ({ variantId: l.variant_id, quantity: l.quantity, pricePaise: l.price_paise })));
 const plain = (name: string) => name.replace(/ \(.*\)$/, "");
 const clockIst = (at: Date | string) => new Date(at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }).toLowerCase();
-const RECENT = 3 * 3600_000;
+/** Paid less than three hours ago: Zepto may still be on the way. */
+export const paidLately = (o: ZeptoOrderFacts | null) => (o?.status === "paid" && Date.now() - Date.parse(o.paid_at ?? o.created_at) < 3 * 3600_000 ? o : null);
 
 const svg = (d: ReactNode, size = 20, width = 2) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -34,9 +35,9 @@ const svg = (d: ReactNode, size = 20, width = 2) => (
   </svg>
 );
 const IconBack = () => svg(<path d="M15 5l-7 7 7 7" />);
-export const IconCheck = ({ size = 18 }: { size?: number }) => svg(<path d="M5 12.5l4.5 4.5L19 7.5" />, size, 2.4);
+const IconCheck = ({ size = 18 }: { size?: number }) => svg(<path d="M5 12.5l4.5 4.5L19 7.5" />, size, 2.4);
 const IconBin = () => svg(<path d="M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7M10.5 11v5M13.5 11v5" />, 17, 1.8);
-export const IconSearch = () => svg(<><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></>, 18, 1.8);
+const IconSearch = () => svg(<><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></>, 18, 1.8);
 
 function ZTop({ title, onBack }: { title: string; onBack: () => void }) {
   return (
@@ -49,7 +50,6 @@ function ZTop({ title, onBack }: { title: string; onBack: () => void }) {
   );
 }
 
-/** The picture of a product, on the mockup's tinted square. */
 /**
  * A smaller copy of a Zepto photo, from Zepto's own picture server, so a shelf of 60 doesn't pull
  * 60 full-size photos. Any other address is left as it is.
@@ -102,6 +102,22 @@ export function useTap(household: string) {
   return { tap, busy, error, setError };
 }
 
+/** Ends a home's Zepto sign-in, once the person has said yes again. */
+export function useDisconnect(household: string, onError: (why: string) => void) {
+  const refresh = useRefreshZepto();
+  return async () => {
+    if (!confirm("Disconnect Zepto? Sorted takes what it added out of your Zepto cart, then deletes the sign-in.")) return;
+    // What Sorted added leaves the Zepto cart first, so nothing is left there that Sorted no longer shows.
+    await zeptoTap(household, "empty");
+    try {
+      await rpc("disconnect_zepto", { p_household: household });
+      await refresh();
+    } catch (e) {
+      onError(friendlyError(e));
+    }
+  };
+}
+
 type View = { at: "cart" } | { at: "brand"; line: ZeptoLine } | { at: "pay"; quote: ZeptoQuoteFacts } | { at: "address" };
 
 export function Zepto() {
@@ -120,7 +136,7 @@ export function Zepto() {
   useBackCloses(cart, view.at !== "cart" && Boolean(z?.lines.length || view.at === "address"));
   if (!f || !z) return <div className="page">{zq.error ? <div className="error">{friendlyError(zq.error)}</div> : null}</div>;
   const waiting = z.order?.status === "awaiting_payment" ? z.order : null;
-  const paid = z.order?.status === "paid" && Date.now() - Date.parse(z.order.paid_at ?? z.order.created_at) < RECENT ? z.order : null;
+  const paid = paidLately(z.order);
   let body: ReactNode;
   if (!z.connected || z.needs_signin) body = <Connect f={f} z={z} failed={signin === "failed"} onBack={home} onDone={() => setParams({}, { replace: true })} />;
   else if (!z.has_address || view.at === "address") body = <Address f={f} first={!z.has_address} onBack={z.has_address ? cart : home} onClose={cart} />;
@@ -613,7 +629,6 @@ function CartSearch({ household, z, onCard }: { household: string; z: ZeptoFacts
 function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack: () => void; go: (v: View) => void; note?: ReactNode }) {
   const { tap, busy, error, setError } = useTap(f.household.id);
   const toast = useToast();
-  const refresh = useRefreshZepto();
   const cart = useCartEdits(f.household.id, z.lines);
   const [card, setCard] = useState<(CardProduct & { add?: EditProduct }) | null>(null);
   const covered = new Set(z.lines.map((l) => l.list_row));
@@ -646,7 +661,7 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
   // Swap opens at once: what Zepto has for each thing in the cart is fetched while the cart is read.
   const lineQueries = z.lines.map((l) => zeptoQuery(lineAsk(l))).join("|");
   useEffect(() => {
-    if (lineQueries) void fetchAhead(qc, f.household.id, lineQueries.split("|"), 10);
+    if (lineQueries) void fetchAhead(qc, f.household.id, lineQueries.split("|").slice(0, 10));
   }, [qc, f.household.id, lineQueries]);
 
   const build = async () => {
@@ -673,17 +688,7 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
     const r = await tap<{ quote: ZeptoQuoteFacts }>("quote");
     if (r) go({ at: "pay", quote: r.quote });
   };
-  const disconnect = async () => {
-    if (!confirm("Disconnect Zepto? Sorted takes what it added out of your Zepto cart, then deletes the sign-in.")) return;
-    // What Sorted added leaves the Zepto cart first, so nothing is left there that Sorted no longer shows.
-    await zeptoTap(f.household.id, "empty");
-    try {
-      await rpc("disconnect_zepto", { p_household: f.household.id });
-      await refresh();
-    } catch (e) {
-      setError(friendlyError(e));
-    }
-  };
+  const disconnect = useDisconnect(f.household.id, setError);
 
   // Below the cart, not above it: it is read from Zepto a moment after the page opens, and must not push the cart down under a thumb.
   const leftovers = others.length > 0 && (
@@ -1459,54 +1464,11 @@ function Paid({ f, order, onMore }: { f: HomeFacts; order: ZeptoOrderFacts; onMo
   );
 }
 
-// ---------- The card on Kitchen ----------
+// ---------- What was spent ----------
 
-// Every home is offered Zepto ordering, in Kitchen and on the shopping list. Setting VITE_ZEPTO=0
+// Every home is offered Zepto ordering, in Groceries. Setting VITE_ZEPTO=0
 // at build time hides the offer again (a connected home still sees its cart).
-const INVITE = import.meta.env.VITE_ZEPTO !== "0";
-
-/** Kitchen's order card: connect, or what's in the cart and what it comes to. */
-export function ZeptoCard({ f }: { f: HomeFacts }) {
-  const { householdId } = useSession();
-  const z = useZepto(householdId).data;
-  if (!z || (!z.connected && !INVITE)) return null;
-  const open = f.list.filter((r) => !r.bought_at).length;
-  const waiting = z.order?.status === "awaiting_payment";
-  const paid = z.order?.status === "paid" && Date.now() - Date.parse(z.order.paid_at ?? z.order.created_at) < 3 * 3600_000;
-  let title: string;
-  let line: string;
-  if (!z.connected) {
-    title = "Order from Zepto";
-    line = "Connect your Zepto account and Sorted fills the cart with what's short. You pay Zepto yourself.";
-  } else if (z.needs_signin) {
-    title = "Zepto needs you to sign in again";
-    line = "Tap to sign in and keep ordering.";
-  } else if (!z.has_address) {
-    title = "Zepto: choose where to deliver";
-    line = "One more step before Sorted can fill your cart.";
-  } else if (waiting) {
-    title = `Pay Zepto ${paiseText(z.order!.total_paise)}`;
-    line = "The order is placed and waiting for the UPI payment.";
-  } else if (z.lines.length) {
-    title = `${z.lines.length} item${z.lines.length === 1 ? "" : "s"} in your Zepto cart, about ${paiseText(lineTotal(z.lines))}`;
-    line = "Check it, change brands, then pay. Zepto brings it in minutes.";
-  } else if (paid) {
-    title = `Paid ${paiseText(z.order!.total_paise)}. Zepto is on the way`;
-    line = "Usually about 10 minutes.";
-  } else {
-    title = "Shop on Zepto";
-    line = open ? `${open} on your list. Sorted adds what tomorrow needs at 7 pm, or shop now in Groceries.` : "Search anything, see every pack and price, pay Zepto yourself.";
-  }
-  return (
-    <Link className={`card${waiting ? " pay-due" : ""}`} to={waiting ? "/zepto?order=waiting" : z.lines.length || paid ? "/zepto" : "/groceries"} style={{ textDecoration: "none", color: "inherit" }}>
-      <div className="row between">
-        <h3>{title}</h3>
-        <span className="go-link">{z.connected ? "Open" : "Connect"}</span>
-      </div>
-      <span className="line">{line}</span>
-    </Link>
-  );
-}
+export const INVITE = import.meta.env.VITE_ZEPTO !== "0";
 
 /** Money: what this home paid Zepto through Sorted, this month and the orders behind it. */
 export function GrocerySpend() {

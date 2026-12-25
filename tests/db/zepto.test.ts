@@ -272,6 +272,19 @@ describe("the cart", () => {
     expect(zepto.cart.get("v-own-chips")).toBe(2);
   });
 
+  it("adds several things in one go, or none when one of them isn't a real product", async () => {
+    const [ketchup, potato] = await Promise.all(["ketchup", "potato"].map(async (q) => (await tap({ action: "search", q })).products[0]));
+    const items = [{ product: ketchup, quantity: 1, wanted: "Ketchup" }, { product: potato, quantity: 2, wanted: "Potato" }];
+    expect(await tap({ action: "put_many", items: [...items, { product: { name: "Nothing" }, quantity: 1 }] })).toMatchObject({ ok: false });
+    expect(zepto.cart.has("v-ketchup")).toBe(false);
+    expect(await tap({ action: "put_many", items })).toEqual({ ok: true });
+    const added = (await facts()).lines.filter((l: any) => ["Ketchup", "Potato"].includes(l.wanted));
+    expect(added.map((l: any) => [l.wanted, l.quantity, l.added_by]).sort()).toEqual([["Ketchup", 1, "Priya"], ["Potato", 2, "Priya"]]);
+    expect(zepto.orders).toEqual([]);
+    for (const l of added) await tap({ action: "remove", line: l.id });
+    expect(zepto.cart.get("v-own-chips")).toBe(2);
+  });
+
   it("a pack chosen for a list item links to that item, so paying it off clears it from the list", async () => {
     // Potato is on the list but the fill put nothing in the cart for it, like okra waiting for a pack choice.
     await as(db, priya, `select public.add_to_list($1, '[{"name":"Potato"}]')`, [sharma]);

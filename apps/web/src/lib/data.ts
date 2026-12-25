@@ -61,6 +61,7 @@ export interface CatalogItem {
   name: string;
   names: string[];
   shelf: string;
+  price_per?: string | null; // "kg", "bunch": the pack a home usually buys
 }
 
 /** Sorted's dishes with their main ingredients, and every item (for typing your own dish or list). Loaded once. */
@@ -93,7 +94,7 @@ export function useCatalog() {
       const [dishes, recipes, items] = await Promise.all([
         supabase.from("dishes").select("id, name, name_hi, cuisine, meals, tags").order("name"),
         supabase.from("recipes").select("catalog_key, dish_id, diet, jain_safe, has_onion_garlic, recipe_ingredients(role, items(id, name, names, assumed_present, shelf))").eq("author_kind", "sorted"),
-        supabase.from("items").select("id, name, names, shelf").order("name"),
+        supabase.from("items").select("id, name, names, shelf, price_per").order("name"),
       ]);
       for (const r of [dishes, recipes, items]) if (r.error) throw r.error;
       const ings = new Map<string, Ingredient[]>();

@@ -1,0 +1,57 @@
+/* House: the people, what the home spent, and the cook. Shared pieces are in tabs.css. */
+
+.house { font-size: 15px; font-weight: 500; }
+
+.folks { display: flex; margin: 0 -18px; padding: 4px 10px 0; overflow-x: auto; scrollbar-width: none; }
+.folks::-webkit-scrollbar { display: none; }
+.folks button { flex: none; width: 74px; padding: 4px 2px; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; line-height: 1.35; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.folks .face { margin: 0 auto 6px; }
+.face { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--peach); color: var(--teal-dark); font-size: 18px; font-weight: 700; }
+.face.new { background: none; border: 1.5px dashed var(--teal); }
+.face.chef { width: 48px; height: 48px; background: var(--ink); color: #fff; }
+
+.big-money { font-size: 44px; font-weight: 700; line-height: 1.05; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
+.payers { margin-top: 10px; }
+.payer { display: block; width: 100%; padding: 11px 0 9px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.payer b { font-size: 16px; font-weight: 600; }
+.payer .who { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track { display: block; height: 14px; margin-top: 7px; border-radius: 5px; background: var(--line); overflow: hidden; }
+.track i { display: block; height: 100%; border-radius: 5px; background: var(--ink); transition: width 0.35s; }
+
+.tray.cook-tray { margin-top: 14px; padding: 16px; }
+.cook-top { display: flex; align-items: center; gap: 12px; width: 100%; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.cook-top > svg { flex: none; color: var(--teal); }
+.cook-days { display: grid; gap: 3px; align-items: end; height: 34px; margin: 16px 0 8px; }
+.cook-days i { height: 100%; border-radius: 3px; }
+.cook-days .worked { background: var(--ink); }
+.cook-days .off { border: 1.5px solid var(--ink); }
+.cook-days .ahead { background: #dfc0aa; }
+.cook-days .ahead-off { border: 1.5px solid #cda88f; }
+/* Nothing is known about that day: only a mark where it would be. */
+.cook-days .unknown { height: 5px; background: #cda88f; }
+.cook-acts { display: flex; gap: 8px; margin-top: 14px; }
+.cook-acts > * { flex: 1; min-width: 0; padding: 0 8px; }
+
+/* Lists inside the sheets, and on the You and salary pages */
+.info-row { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.info-row:last-child { border-bottom: 0; }
+.info-row b { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.info-row .sub { font-size: 13px; color: var(--muted); }
+.info-row .num { flex: none; font-weight: 700; }
+.info-row .tab-link { flex: none; }
+.house .strip-text b { overflow-wrap: anywhere; } /* a long name at the door */
+.house .chip { min-height: 44px; }
+.house .sheet h3 { font-size: 18px; }
+.house h4 { margin: 4px 0 0; font-size: 16px; font-weight: 700; }
+
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+.cal span { font-size: 12px; color: var(--muted); }
+.cal button { height: 44px; padding: 0; border: 0; border-radius: 11px; background: var(--card); font: inherit; font-weight: 600; cursor: pointer; }
+.cal .now { background: var(--ink); color: #fff; }
+.cal .now:disabled { background: var(--ink); color: #fff; }
+.cal .off { background: none; box-shadow: inset 0 0 0 1.5px var(--teal); color: var(--teal-dark); }
+.cal button:disabled { background: none; color: var(--muted); font-weight: 500; cursor: default; }
+.cal .off:disabled { box-shadow: inset 0 0 0 1.5px var(--line); }
+
+/* While a sheet is open, a "saved" line shows at the top, clear of the sheet's buttons. */
+body:has(.house .sheet-back .sheet) .toast { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }

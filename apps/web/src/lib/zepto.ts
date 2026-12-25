@@ -1,6 +1,7 @@
 // Zepto ordering: what the screens read, and the taps they send to the server.
 // The home's Zepto sign-in never comes to the app; the server keeps it locked.
-import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { rpc } from "./data";
 import { supabase } from "./supabase";
 import type { ZeptoFacts, ZeptoProduct } from "./engines";
@@ -40,9 +41,13 @@ export async function zeptoTap<T = Record<string, unknown>>(household: string, a
 // Groceries opens with the shelves the phone saw last, at once, and refreshes them quietly. Prices on
 // a kept shelf can be a little old; the bill always reads Zepto's real cart before anyone pays.
 const SHELVES = (household: string) => `sorted.shelves.v1.${household}`;
-const KEEP = 12;
-type Kept = Record<string, { at: number; products: unknown[] }>;
-// Read from the phone's storage once: twelve full shelves are big, and Groceries asks on every letter typed.
+const KEEP = 45;
+/** Of an aisle or a search the phone keeps this many, and of a search for one thing on the list, a few. */
+const LONG = 40;
+const SHORT = 12;
+type KeptShelf = { at: number; products: ShopProduct[]; part?: boolean };
+type Kept = Record<string, KeptShelf>;
+// Read from the phone's storage once: the shelves are big, and Groceries asks on every letter typed.
 const keptNow = new Map<string, Kept>();
 const readKept = (household: string): Kept => {
   let kept = keptNow.get(household);
@@ -56,20 +61,19 @@ const readKept = (household: string): Kept => {
   }
   return kept;
 };
-export function savedShelf<T>(household: string, q: string): { at: number; products: T[] } | undefined {
-  return readKept(household)[q] as { at: number; products: T[] } | undefined;
-}
-export function saveShelf(household: string, q: string, products: unknown[]): void {
-  const all = { ...readKept(household), [q]: { at: Date.now(), products } };
-  const newest = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, KEEP);
-  const kept: Kept = Object.fromEntries(newest);
+/** `part`: there was more on it than the phone keeps, so opening it asks Zepto again. */
+function saveShelves(household: string, shelves: { q: string; products: ShopProduct[] }[], most: number): void {
+  const at = Date.now();
+  const all = { ...readKept(household) };
+  for (const { q, products } of shelves) all[q] = { at, products: products.slice(0, most), ...(products.length > most ? { part: true } : {}) };
+  const kept: Kept = Object.fromEntries(Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, KEEP));
   keptNow.set(household, kept);
   try {
     localStorage.setItem(SHELVES(household), JSON.stringify(kept));
   } catch {
-    // The phone's storage is full: keep only this shelf.
+    // The phone's storage is full: keep only what the home bought before.
     try {
-      localStorage.setItem(SHELVES(household), JSON.stringify({ [q]: all[q] }));
+      localStorage.setItem(SHELVES(household), JSON.stringify({ "": kept[""] }));
     } catch {
       /* nothing kept; the shelf still shows */
     }
@@ -88,17 +92,17 @@ export const asQuery = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase(
  * for again when it is over ten minutes old.
  */
 export function shelfQuery(household: string, q: string) {
-  const kept = savedShelf<ShopProduct>(household, q);
+  const kept = readKept(household)[q];
   return {
     queryKey: ["zepto-shop", household, q],
     staleTime: SHELF_FRESH,
     queryFn: async () => {
       const r = await zeptoTap<{ products: ShopProduct[] }>(household, "shop", { q });
       if (!r.ok) throw new Error(r.error);
-      saveShelf(household, q, r.products);
+      saveShelves(household, [{ q, products: r.products }], LONG);
       return r.products;
     },
-    ...(kept ? { initialData: kept.products, initialDataUpdatedAt: kept.at } : {}),
+    ...(kept ? { initialData: kept.products, initialDataUpdatedAt: kept.part ? 0 : kept.at } : {}),
   };
 }
 
@@ -117,22 +121,60 @@ export function heldProducts(qc: QueryClient, household: string, q: string): Sho
   return [...found.values()];
 }
 
-/** Fetch these searches ahead, five to a trip, so opening one shows it at once. Ones still fresh are skipped. */
-export async function fetchAhead(qc: QueryClient, household: string, queries: string[], most = 15): Promise<void> {
+const asking = new Set<string>(); // searches on their way, so two screens never ask for the same one
+
+/**
+ * Fetch these searches ahead, five to a trip, so opening one shows it at once. Ones still fresh, or
+ * already on their way, are skipped. Answers with Zepto's words when it couldn't.
+ */
+export async function fetchAhead(qc: QueryClient, household: string, queries: string[], keep: "aisle" | "thing" = "thing"): Promise<string | null> {
+  const id = (q: string) => `${household}|${q}`;
   const fresh = (q: string) => {
-    const k = savedShelf<ShopProduct>(household, q);
+    const k = readKept(household)[q];
     // A shelf this phone kept under ten minutes ago needs no new trip.
-    if (k && Date.now() - k.at < SHELF_FRESH && !qc.getQueryState(["zepto-shop", household, q])) qc.setQueryData(["zepto-shop", household, q], k.products, { updatedAt: k.at });
+    if (k && Date.now() - k.at < SHELF_FRESH) return true;
     const st = qc.getQueryState(["zepto-shop", household, q]);
     return st?.data !== undefined && Date.now() - st.dataUpdatedAt < SHELF_FRESH;
   };
-  const qs = [...new Set(queries)].filter((q) => q && !fresh(q)).slice(0, most);
-  for (let i = 0; i < qs.length; i += 5) {
-    const r = await zeptoTap<{ shelves: { q: string; products: ShopProduct[] }[] }>(household, "shop", { qs: qs.slice(i, i + 5) });
-    if (!r.ok || !Array.isArray(r.shelves)) return;
-    for (const sh of r.shelves) {
-      if (!fresh(sh.q)) qc.setQueryData(["zepto-shop", household, sh.q], sh.products);
-      saveShelf(household, sh.q, sh.products);
+  const qs = [...new Set(queries)].filter((q) => q && !asking.has(id(q)) && !fresh(q));
+  qs.forEach((q) => asking.add(id(q)));
+  try {
+    for (let i = 0; i < qs.length; i += 5) {
+      const r = await zeptoTap<{ shelves: { q: string; products: ShopProduct[] }[] }>(household, "shop", { qs: qs.slice(i, i + 5) });
+      if (!r.ok) return r.error;
+      for (const sh of r.shelves) qc.setQueryData(["zepto-shop", household, sh.q], sh.products);
+      saveShelves(household, r.shelves, keep === "aisle" ? LONG : SHORT);
     }
+    return null;
+  } finally {
+    qs.forEach((q) => asking.delete(id(q)));
   }
+}
+
+const dataOf = (results: { data: ShopProduct[] | undefined }[]) => results.map((r) => r.data);
+
+/**
+ * What Zepto has for each of these searches, all together: from the phone at once, then asked for
+ * again quietly when it is old. A search still on its way is not in the answer.
+ */
+export function useShelves(household: string, queries: string[], keep: "aisle" | "thing" = "thing", on = true): { of: (q: string) => ShopProduct[] | undefined; failed: string | null; retry: () => void } {
+  const qc = useQueryClient();
+  const [failed, setFailed] = useState<string | null>(null);
+  const key = on ? [...new Set(queries)].filter(Boolean).join("|") : "";
+  const qs = useMemo(() => (key ? key.split("|") : []), [key]);
+  const retry = useCallback(() => {
+    if (qs.length) void fetchAhead(qc, household, qs, keep).then(setFailed);
+  }, [qc, household, qs, keep]);
+  useEffect(() => {
+    retry();
+    // Back on the app after a while: old prices are asked for again.
+    const back = () => document.visibilityState === "visible" && retry();
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [retry]);
+  const data = useQueries({ queries: qs.map((q) => ({ ...shelfQuery(household, q), enabled: false })), combine: dataOf });
+  return useMemo(() => {
+    const byQuery = new Map(qs.map((q, i) => [q, data[i]]));
+    return { of: (q: string) => byQuery.get(q), failed, retry };
+  }, [qs, data, failed, retry]);
 }

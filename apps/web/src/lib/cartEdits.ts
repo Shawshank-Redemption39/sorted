@@ -9,8 +9,8 @@ import type { ZeptoFacts, ZeptoLine, ZeptoProduct } from "./engines";
 import { zeptoTap } from "./zepto";
 
 export type EditProduct = Pick<ZeptoProduct, "variantId" | "storeProductId" | "name" | "brand" | "pack" | "pricePaise" | "image"> & Partial<ZeptoProduct> & { bought?: boolean };
-/** The list row a product is bought for. */
-export type ForRow = { id: string; itemId: string | null };
+/** The list row a product is bought for, or just what it is ("onion") when it isn't on the list yet. */
+export type ForRow = { id: string | null; itemId: string | null };
 export interface Edit {
   n: number; // how many the person asked for; 0 takes it out
   p: EditProduct;
@@ -29,7 +29,7 @@ class CartEdits {
   error: string | null = null;
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
   private sending: Promise<void> = Promise.resolve();
-  private queued = 0;
+  private due = new Set<string>(); // waiting for their turn
   private done = new Map<string, number>(); // sent, and shown until the cart is read again
   private subs = new Set<() => void>();
   constructor(private readonly household: string, private readonly qc: QueryClient) {}
@@ -64,30 +64,38 @@ class CartEdits {
   private send(id: string): Promise<void> {
     clearTimeout(this.timers.get(id));
     this.timers.delete(id);
-    this.queued++;
-    this.sending = this.sending.then(async () => {
-      try {
-        const e = this.edits[id];
-        if (e && this.done.get(id) !== e.n) {
-          const r = await this.tell(e);
-          if (!r.ok) this.show(this.edits, r.error);
-          this.done.set(id, e.n);
-        }
-      } finally {
-        this.queued--;
-      }
-      // The cart is read again once, after the last change, not after each.
-      if (this.queued === 0) await this.settle();
-    });
-    return this.sending;
+    this.due.add(id);
+    return (this.sending = this.sending.then(() => this.sendDue()));
   }
 
-  private tell({ n, p, row, wanted }: Edit) {
-    const line = this.qc.getQueryData<ZeptoFacts>(["zepto", this.household])?.lines.find((l) => l.variant_id === p.variantId);
-    if (n <= 0) return zeptoTap(this.household, "remove", { line: line?.id, variant: p.variantId });
-    if (line && !row) return zeptoTap(this.household, "qty", { line: line.id, quantity: n });
-    const { bought, ...product } = p;
-    return zeptoTap(this.household, "put", { product: { ...product, ...(bought ? { why: "Bought before" } : {}) }, quantity: n, wanted: wanted ?? line?.wanted ?? p.name, list_row: row?.id, item_id: row?.itemId ?? null });
+  /** Everything due by now, in one go: "Add all 8" is one trip to Zepto, not eight. */
+  private async sendDue() {
+    if (!this.due.size) return; // went along with the turn before
+    const edits = [...this.due].map((id) => this.edits[id]).filter((e): e is Edit => e !== undefined && this.done.get(e.p.variantId) !== e.n);
+    this.due.clear();
+    const added = edits.filter((e) => e.n > 0 && (e.row || !this.line(e)));
+    const calls = added.length > 1 ? [added, ...edits.filter((e) => !added.includes(e)).map((e) => [e])] : edits.map((e) => [e]);
+    for (const es of calls) {
+      const r = await (es.length > 1 ? zeptoTap(this.household, "put_many", { items: es.map((e) => this.put(e)) }) : this.tell(es[0]!));
+      if (!r.ok) this.show(this.edits, r.error);
+      for (const e of es) this.done.set(e.p.variantId, e.n);
+    }
+    // The cart is read again once, after the last change, not after each.
+    if (!this.due.size) await this.settle();
+  }
+
+  private line = (e: Edit) => this.qc.getQueryData<ZeptoFacts>(["zepto", this.household])?.lines.find((l) => l.variant_id === e.p.variantId);
+
+  private put(e: Edit) {
+    const { bought, ...product } = e.p;
+    return { product: { ...product, ...(bought ? { why: "Bought before" } : {}) }, quantity: e.n, wanted: e.wanted ?? this.line(e)?.wanted ?? e.p.name, list_row: e.row?.id ?? undefined, item_id: e.row?.itemId ?? null };
+  }
+
+  private tell(e: Edit) {
+    const line = this.line(e);
+    if (e.n <= 0) return zeptoTap(this.household, "remove", { line: line?.id, variant: e.p.variantId });
+    if (line && !e.row) return zeptoTap(this.household, "qty", { line: line.id, quantity: e.n });
+    return zeptoTap(this.household, "put", this.put(e));
   }
 
   private async settle() {

@@ -393,6 +393,19 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
       return {};
     }
 
+    // "Add all": several things the person tapped at once, in one trip to Zepto.
+    case "put_many": {
+      const items = (Array.isArray(body.items) ? body.items : []).slice(0, 40) as { product: ZeptoProduct & { why?: string }; quantity: number; wanted?: string; list_row?: string; item_id?: string }[];
+      const good = (x: (typeof items)[number]) => x?.product?.variantId && x.product.storeProductId && x.product.name && Number.isFinite(x.product.pricePaise) && Number.isInteger(x.quantity) && x.quantity >= 1 && x.quantity <= 20;
+      if (!items.length || !items.every(good)) throw new Sorry("Pick something from Zepto's list.");
+      await withZepto(d, household, (z) => z.setCart(items.map((x) => changeTo(x.product, x.quantity))));
+      for (const { product: p, quantity, ...x } of items) {
+        const wanted = asKindOf({ item_id: x.item_id ?? null, name: x.wanted || p.name }, p.name).name;
+        await d.rpc("zepto_srv_line_put", { p_household: household, p_line: null, p_row: lineRow(p, { wanted, quantity, usual: p.why === "Bought before", list_row: x.list_row || undefined, item_id: x.item_id || undefined }), p_added_by: member.name });
+      }
+      return {};
+    }
+
     // Plus or minus on a cart line: the same product, a different number.
     case "qty": {
       const old = (await lines()).find((l) => l.id === str(body.line));
