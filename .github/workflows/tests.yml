@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [webkit]
+        browser: [chromium, webkit]
     env:
       PLAYWRIGHT: "1.63.0"
       POSTGREST: v12.2.3
@@ -65,7 +65,7 @@ jobs:
           curl -fsSL "https://github.com/PostgREST/postgrest/releases/download/$POSTGREST/postgrest-$POSTGREST-linux-static-x64.tar.xz" | tar -xJ -C "$RUNNER_TEMP"
           echo "POSTGREST_BIN=$RUNNER_TEMP/postgrest" >> "$GITHUB_ENV"
           pnpm db:local
-      - run: TRIES=1 bash tests/e2e/all.sh webkit zepto zepto zepto zepto zepto zepto
+      - run: bash tests/e2e/all.sh ${{ matrix.browser }}
       # Made-up homes only: look through these before a release (RELEASE.md).
       - uses: actions/upload-artifact@v4
         if: always()
