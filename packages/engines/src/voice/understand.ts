@@ -714,6 +714,8 @@ function read(c: Tok[], before: Part[], ready: boolean): Part[] {
   const status = statusOf(c);
   // "Namak mat dalna": not a thing to buy, and not a thing that ran out. "Mat lana" is: don't buy it.
   if (items.length && c.some((t) => /^(mat|मत)$/.test(t.raw)) && !has(c, "NEED")) return tell();
+  // "Didi ne bola aaj mat aao": what somebody told the cook, not a thing called "aao".
+  if (!items.length && unknown.length && c.some((t) => /^(mat|मत)$/.test(t.raw)) && !has(c, "NEED")) return tell();
   // "Paneer ki zaroorat nahi hai": not needed, so not missing.
   if (items.length && has(c, "NEG") && /(^| )(z|j)a+r(oo|u)ra?t/.test(spoken)) return tell();
   // "Chhole wala nahi hai": the one for chhole, not chhole itself.

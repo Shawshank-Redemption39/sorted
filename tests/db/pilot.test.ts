@@ -149,7 +149,7 @@ describe("the cook's visit on WhatsApp", () => {
     ]);
     expect(f.list[1]!.needed_by).not.toBeNull();
     expect(f.events[0]!.title).toMatch(/^Rekha checked today's and \w+'s food$/);
-    expect(f.events[0]!.body).toMatch(/^Needed today: Tomato \(running low\)\. Needed for \w+: Paneer\. Buy by \w{3} 10:30 AM\. Approve it on Home and it goes into the Zepto cart\.$/);
+    expect(f.events[0]!.body).toMatch(/^Needed today: Tomato \(running low\)\. Needed for \w+: Paneer\. Buy by \w{3} 10:30 AM\. Approve it in Groceries and it goes into the Zepto cart\.$/);
     const card = homeSummary(f, new Date()).today; // today's meals are with Rekha
     expect(card.map((c) => c.state)).toEqual(["with_cook", "with_cook"]);
   });

@@ -1010,9 +1010,11 @@ function decideNote(input: CookInput, repeated = false): CookDecision {
       const v = visitReply(f, now);
       return out(v.replies, v.actions, v.question ?? null, f.household.id);
     }
-    // Anything else is taken as it always is, for this home. The arrival question is never asked again.
+    // Anything else is taken as it always is, for this home. The arrival question isn't sent again, but
+    // its buttons still work: "aaj thoda late aaungi", and then Haan ji at the door.
     const d = decideNote({ ...input, open: null, last_home: { household_id: f.household.id, at: now.toISOString() } }, repeated);
-    return d.question === "keep" ? { ...d, question: null } : d;
+    const there = intent.kind === "started" || intent.kind === "cooked"; // cooking already: nothing left to ask
+    return d.question === "keep" && there ? { ...d, question: null } : d;
   }
   if (intent.kind === "login") {
     return out([loginReply(homes)], [{ type: "login_link" }]);
@@ -1861,14 +1863,14 @@ function applyMissing(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[
       household_id: f.household.id,
       kind: q.missing.length ? "check_missing" : "check_ok",
       title: `${cook} checked ${dayName(q.date)}'s food`,
-      body: q.missing.length ? `Needed: ${names}.${by ? ` Buy by ${whenLabel(by)}.` : ""} Approve it on Home and it goes into the Zepto cart.` : "Everything is at home.",
+      body: q.missing.length ? `Needed: ${names}.${by ? ` Buy by ${whenLabel(by)}.` : ""} Approve it in Groceries and it goes into the Zepto cart.` : "Everything is at home.",
       dedupe: null,
     });
   } else if (q.for && f.meals.some((m) => m.id === q.for!.meal_id && m.date === q.for!.date && !m.cooked_at)) {
     // She named the dish it is for: the list gets it for that dish's day and meal.
     const meal = f.meals.find((m) => m.id === q.for!.meal_id)!;
     actions.push({ type: "report_missing", household_id: f.household.id, date: meal.date, missing: q.missing.map((x) => ({ ...x, for_meals: [meal.meal] })) });
-    actions.push({ type: "event", household_id: f.household.id, kind: "ran_out", title: `${cook} added to your shopping list`, body: `Needed for ${meal.date === today ? "today" : dayName(meal.date)}'s ${meal.meal}: ${names}. Approve it on Home and it goes into the Zepto cart.`, dedupe: null });
+    actions.push({ type: "event", household_id: f.household.id, kind: "ran_out", title: `${cook} added to your shopping list`, body: `Needed for ${meal.date === today ? "today" : dayName(meal.date)}'s ${meal.meal}: ${names}. Approve it in Groceries and it goes into the Zepto cart.`, dedupe: null });
   } else {
     // Something ran out: for today, unless only the next cooking day's meals need it.
     const keyOf = (x: { item_id: string | null; name: string }) => x.item_id ?? x.name.toLowerCase();
@@ -1880,7 +1882,7 @@ function applyMissing(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[
     if (nowList.length) actions.push({ type: "report_missing", household_id: f.household.id, date: today, missing: missingForDay(dayMeals.length ? dayMeals : mealsOfDay(f, today), nowList) });
     if (next && later.length) actions.push({ type: "report_missing", household_id: f.household.id, date: next, missing: missingForDay(nextMeals, later) });
     const words = (xs: Missing[]) => listWords(xs.map((m) => `${m.name}${m.status === "low" ? " (running low)" : ""}`));
-    const body = later.length && next ? [nowList.length ? `Needed today: ${words(nowList)}.` : "", `Needed for ${dayName(next)}: ${words(later)}.`, "Approve it on Home and it goes into the Zepto cart."].filter(Boolean).join(" ") : `${names}. Approve it on Home and it goes into the Zepto cart.`;
+    const body = later.length && next ? [nowList.length ? `Needed today: ${words(nowList)}.` : "", `Needed for ${dayName(next)}: ${words(later)}.`, "Approve it in Groceries and it goes into the Zepto cart."].filter(Boolean).join(" ") : `${names}. Approve it in Groceries and it goes into the Zepto cart.`;
     actions.push({ type: "event", household_id: f.household.id, kind: "ran_out", title: `${cook} added to your shopping list`, body, dedupe: null });
   }
   const body = q.missing.length ? addedLine(f, q.missing) : `${homeTag(f)}: ${W(f).allGood}`;
@@ -1925,7 +1927,7 @@ function applyCheck(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[];
     : [
         forToday.length ? `Needed today: ${names(forToday)}.` : "",
         forNext.length && q.date ? `Needed for ${dayName(q.date)}: ${names(forNext)}.${by ? ` Buy by ${whenLabel(by)}.` : ""}` : "",
-        "Approve it on Home and it goes into the Zepto cart.",
+        "Approve it in Groceries and it goes into the Zepto cart.",
       ].filter(Boolean).join(" ");
   actions.push({ type: "event", household_id: f.household.id, kind: found.length ? "check_missing" : "check_ok", title: title ?? `${cook} checked ${listWords([q.today ? "today's" : "", q.date ? `${dayName(q.date)}'s` : ""].filter(Boolean))} food`, body, dedupe: null });
   const named = namedLines(f, q, now);
