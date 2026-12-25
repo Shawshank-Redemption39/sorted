@@ -2,7 +2,7 @@
 // same box puts things on the shopping list.
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { isTypedList, itemForWord, kindsFor, nameWithKind, normalizeName, packFor, paiseText, typedList, zeptoQuery, type TypedThing } from "../../lib/engines";
+import { isTypedList, itemForWord, kindsFor, nameWithKind, normalizeName, packFor, paiseText, TYPED_MOST, typedList, zeptoQuery, type TypedThing } from "../../lib/engines";
 import { friendlyError } from "../../lib/supabase";
 import { asQuery, heldProducts, shelfQuery, useShelves, type ShopProduct } from "../../lib/zepto";
 import { ProductCard } from "../ProductCard";
@@ -51,7 +51,7 @@ export function FindPage({ shop, onBack }: { shop: Shop; onBack: () => void }) {
   const [q, setQ] = useState("");
   const items = shop.catalog?.items ?? [];
   const typed = typedList(q, items);
-  const many = isTypedList(q, typed);
+  const many = isTypedList(typed);
   const box = useAboveKeyboard();
   return (
     <div className="g-over find" ref={box} role="region" aria-label="Search">
@@ -223,20 +223,32 @@ function Many({ shop, text, things, onDone }: { shop: Shop; text: string; things
     return { t, x: things[i]!, hit, wait: shop.linked && !shelf && !shelves.failed };
   });
   const ok = rows.filter((r) => r.hit);
+  const [adding, setAdding] = useState(false);
+  // What was typed stays until it is saved: with no internet the page stays open.
   const add = async () => {
+    setAdding(true);
+    if (await save()) onDone();
+    else setAdding(false);
+  };
+  const save = async (): Promise<boolean> => {
     if (!shop.linked) {
       // The amount goes with the name, for whoever is at the market: "Potato (2 kg)".
       const list = rows.map(({ t, x }) => ({ item_id: t.item_id, name: `${x.name.replace(/ \(.*\)$/, "")}${amountText(x) ? ` (${amountText(x)})` : ""}` }));
       // Already on the list: only a new amount changes it, in place of the old row.
       const old = (x: { item_id: string | null }) => (x.item_id ? shop.f.list.find((r) => !r.bought_at && r.item_id === x.item_id) : undefined);
-      const fresh = list.filter((x, i) => !old(x) || (amountText(rows[i]!.x) && old(x)!.name !== x.name));
-      if (await shop.addToList(fresh, undefined, fresh.flatMap((x) => old(x)?.id ?? []))) shop.show({ text: `${list.length} on your list` });
-      return onDone();
+      const fresh = list.filter((x, i) => !old(x) || (amountText(rows[i]!.x) && old(x)!.name.toLowerCase() !== x.name.toLowerCase()));
+      if (!(await shop.addToList(fresh, undefined, fresh.flatMap((x) => old(x)?.id ?? [])))) return false;
+      shop.show({ text: `${list.length} on your list` });
+      return true;
     }
     const was = ok.map(({ t, hit }) => ({ t, p: hit!.p, n: hit!.n, before: shop.cart.qty(hit!.p.variantId) }));
     was.forEach(({ t, p, n, before }) => shop.put(t, p, Math.max(n, before)));
+    await shop.cart.flush();
+    // Why the others didn't is already on the screen, in Zepto's words.
+    const went = was.filter(({ p }) => shop.cart.landed(p.variantId));
+    if (went.length < was.length) return went.length > 0;
     shop.show({ text: `Added ${was.length === 1 ? "1 thing" : `${was.length} things`}`, action: { label: "Undo", run: () => was.forEach(({ p, before }) => shop.cart.set(p, before)) } });
-    onDone();
+    return true;
   };
   return (
     <>
@@ -256,12 +268,13 @@ function Many({ shop, text, things, onDone }: { shop: Shop; text: string; things
             {shop.linked && !hit && !wait && <Keep shop={shop} x={{ item_id: t.item_id, name: x.name }} words="Keep on list" />}
           </div>
         ))}
+        {things.length === TYPED_MOST && <p className="g-note">That is {TYPED_MOST} things, the most for one go. Add these, then type the rest.</p>}
         {shelves.failed && <p className="g-note">{shelves.failed}</p>}
       </div>
       {(ok.length > 0 || !shop.linked) && (
         <div className="g-foot">
-          <button className="g-big" disabled={rows.some((r) => r.wait)} onClick={() => void add()}>
-            {shop.linked ? `Add ${ok.length === 1 ? "this" : `all ${ok.length}`}, ${paiseText(ok.reduce((s, r) => s + r.hit!.p.pricePaise * r.hit!.n, 0))}` : `Add ${rows.length === 1 ? "this" : `all ${rows.length}`} to the list`}
+          <button className="g-big" disabled={adding || rows.some((r) => r.wait)} onClick={() => void add()}>
+            {adding ? "Adding…" : shop.linked ? `Add ${ok.length === 1 ? "this" : `all ${ok.length}`}, ${paiseText(ok.reduce((s, r) => s + r.hit!.p.pricePaise * r.hit!.n, 0))}` : `Add ${rows.length === 1 ? "this" : `all ${rows.length}`} to the list`}
           </button>
         </div>
       )}

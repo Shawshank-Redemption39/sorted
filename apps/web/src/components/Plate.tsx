@@ -48,9 +48,14 @@ const tomato = cube("#dd5a3a", "#a93318", 5);
 
 /** First match wins, so the more exact names come first. */
 const LOOKS: [RegExp, Look][] = [
+  [/biryani|pulao|pulav/, { gravy: "#e6b75c", bits: [[ball("#fff3cf", "#dfae55", 2.2), 40, 34], [pea, 7, 28], [dhania, 5, 24]] }],
+  [/fish|prawn|mach(h|er)|jhinga|chingri|kolambi/, { gravy: "#c4571f", bits: [[cube("#f3dcc0", "#cfa476", 9), 5, 20], [dhania, 8, 28]] }],
+  [/chicken|mutton|keema|murgh|gosht|mangsho|\bmeat/, { gravy: "#a8431c", bits: [[blob("#d08a4e", "#8d4a1f"), 11, 27], [dhania, 7, 27]] }],
+  [/\begg\b|\banda\b|\bdim(er)?\b|omelet/, { gravy: "#b9501e", bits: [[ball("#fffaf0", "#e9dcc4", 10), 4, 18], [dhania, 7, 28]] }],
+  [/dhokla|handvo/, { gravy: "#e9d9a8", bits: [[cube("#f3d35c", "#d3a62f", 9), 9, 26], [dhania, 7, 28]] }],
   [/palak paneer|saag paneer/, { gravy: "#4c7a2c", bits: [[paneer, 9, 26], [greens, 4, 20]] }],
   [/(matar|mutter|peas).*paneer|paneer.*(matar|mutter)/, { gravy: "#c65a24", bits: [[paneer, 8, 26], [pea, 13, 31]] }],
-  [/paneer|kofta|korma|malai/, { gravy: "#c8642a", bits: [[paneer, 10, 28], [dhania, 7, 26]] }],
+  [/paneer|tofu|kofta|korma|malai/, { gravy: "#c8642a", bits: [[paneer, 10, 28], [dhania, 7, 26]] }],
   [/(palak|methi|lauki).*(dal|chana)|dal.*palak/, { gravy: "#8a9a30", bits: [[greens, 9, 28], [ball("#f1d36a", "#d3ab36", 2), 22, 31]] }],
   [/aloo.*(matar|peas)|(matar|peas).*aloo/, { gravy: "#c9791f", bits: [[potato, 9, 26], [pea, 15, 31], [dhania, 6, 24]] }],
   [/aloo.*(methi|palak)|(methi|palak).*aloo/, { gravy: "#8c8a2f", bits: [[greens, 12, 29], [potato, 10, 28]] }],
@@ -58,19 +63,19 @@ const LOOKS: [RegExp, Look][] = [
   [/noodle|pasta|vermicelli|sev\b/, { gravy: "#d28a34", bits: [[leaf("#f4d58e"), 34, 32], [tomato, 4, 22], [greens, 3, 24]] }],
   [/gob[hi]|cauliflower/, { gravy: "#cf942c", bits: [[potato, 8, 27], [gobi, 9, 29], [dhania, 6, 24]] }],
   [/rajma|lobia/, { gravy: "#8e3219", bits: [[bean("#c46043", "#7a2413"), 19, 30], [dhania, 5, 20]] }],
-  [/chole|chana|chhole|chickpea/, { gravy: "#8a4218", bits: [[ball("#e0ae62", "#ab7431", 5.4), 16, 29], [dhania, 6, 24]] }],
+  [/chole|chana|usal|matki|misal|chhole|chickpea/, { gravy: "#8a4218", bits: [[ball("#e0ae62", "#ab7431", 5.4), 16, 29], [dhania, 6, 24]] }],
   [/makhani|masoor|sabut/, { gravy: "#7a3620", bits: [[ball("#a5583a", "#5e2413", 2.4), 24, 31], [dhania, 5, 22]] }],
   [/kadhi/, { gravy: "#e9b93b", bits: [[ball("#d99a35", "#a96a1a", 7.5), 6, 20], [dhania, 9, 28]] }],
   [/sambar|sambhar|rasam/, { gravy: "#c9681f", bits: [[tomato, 6, 24], [greens, 4, 22], [dhania, 8, 28]] }],
-  [/\bdal\b|daal|toor|moong|arhar|panchmel/, { gravy: "#e3a62f", bits: [[ball("#f3cd68", "#d99b28", 2), 26, 31], [chilli, 4, 18], [dhania, 7, 26]] }],
+  [/\bdal\b|daal|toor|moong|arhar|panchmel|amti|varan|zunka|pithla/, { gravy: "#e3a62f", bits: [[ball("#f3cd68", "#d99b28", 2), 26, 31], [chilli, 4, 18], [dhania, 7, 26]] }],
   [/fish|prawn|machh|jhinga/, { gravy: "#c4571f", bits: [[cube("#f3dcc0", "#cfa476", 9), 5, 20], [dhania, 8, 28]] }],
   [/chicken|mutton|keema|murgh|gosht|meat/, { gravy: "#a8431c", bits: [[blob("#d08a4e", "#8d4a1f"), 11, 27], [dhania, 7, 27]] }],
-  [/\begg|anda|omelet|bhurji/, { gravy: "#b9501e", bits: [[ball("#fffaf0", "#e9dcc4", 10), 4, 18], [dhania, 7, 28]] }],
-  [/bhindi|beans|okra|karela|tinda|parwal/, { gravy: "#a8a23c", bits: [[bean("#7fae4a", "#4b7a2b"), 20, 31]] }],
+  [/\begg|\banda\b|omelet|bhurji/, { gravy: "#b9501e", bits: [[ball("#fffaf0", "#e9dcc4", 10), 4, 18], [dhania, 7, 28]] }],
+  [/bhind[ia]|tindora|beans|okra|karela|tinda|parwal/, { gravy: "#a8a23c", bits: [[bean("#7fae4a", "#4b7a2b"), 20, 31]] }],
   [/palak|saag|methi|lauki|tori|turai|salad|sprouts|kachumber|thoran/, { gravy: "#6d8f3c", bits: [[greens, 13, 30], [ball("#e8f0d8", "#b9cc97", 2.4), 9, 28]] }],
-  [/baingan|bharta|brinjal/, { gravy: "#7b4a2c", bits: [[blob("#9a6a44", "#5a3018"), 12, 28], [dhania, 9, 28]] }],
+  [/baingan|bharta|brinjal|begun|vangi|ringan/, { gravy: "#7b4a2c", bits: [[blob("#9a6a44", "#5a3018"), 12, 28], [dhania, 9, 28]] }],
   [/fried rice|pulao|pulav|biryani|khichdi|tehri|lemon rice|tomato rice|masale bhaat|bisi bele|pongal|dalia|oats/, { gravy: "#e6b75c", bits: [[ball("#fff3cf", "#dfae55", 2.2), 40, 34], [pea, 7, 28], [dhania, 5, 24]] }],
-  [/aloo|potato|jeera/, { gravy: "#d09a35", bits: [[potato, 14, 29], [dhania, 9, 28]] }],
+  [/aloo|\balur?\b|bata[tk]a|potato|jeera/, { gravy: "#d09a35", bits: [[potato, 14, 29], [dhania, 9, 28]] }],
   [/kaddu|pumpkin|gajar|carrot|halwa/, { gravy: "#d0761f", bits: [[cube("#f0a04a", "#c56a1b"), 12, 28], [dhania, 6, 24]] }],
 ];
 const OTHERS: Look[] = [
@@ -79,8 +84,8 @@ const OTHERS: Look[] = [
   { gravy: "#cf942c", bits: [[pea, 14, 30], [potato, 5, 22]] },
 ];
 
-const BREAD = /roti|chapati|chapatti|phulka|paratha|parantha|naan|puri|poori|thepla|bhakri|kulcha|bhatur|dosa|chilla|cheela|uttapam|toast|sandwich/;
-const RICE = /^(steamed |plain |boiled |jeera |curd )?(rice|chawal|bhaat|bhat)$|idli|upma|poha|raita|\bcurd\b|dahi/;
+const BREAD = /roti|chapati|chapatti|phulka|paratha|parantha|naan|puri|poori|thepla|bhakri|kulcha|bhatur|dosa|chilla|cheela|uttapam|thalipeeth|toast|sandwich/;
+const RICE = /^(steamed |plain |boiled |jeera |curd )?(rice|chawal|bhaat|bhat)$|\bidli|upma|poha|^(plain )?(dahi|curd)$|raita|kheer|payasam|coconut chutney/;
 const seedOf = (name: string) => [...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7);
 
 const steel = (c: number, r: number) => `<circle cx="${c}" cy="${c}" r="${r}" fill="url(#pl-st)"/><circle cx="${c}" cy="${c}" r="${n1(r * 0.92)}" fill="url(#pl-st2)"/>`;

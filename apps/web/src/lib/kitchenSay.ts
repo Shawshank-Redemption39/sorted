@@ -2,13 +2,14 @@
 // with a word when it couldn't be. Finished also puts the thing on the shopping list; We have it
 // takes it off again.
 import { useCallback, useRef, useState } from "react";
-import { rpc, useRefreshFacts } from "./data";
+import { rpc, useRefreshFacts, useRefreshKitchen } from "./data";
 import { friendlyError } from "./supabase";
 
 export type Said = "out" | "have";
 
 export function useKitchenSay(household: string, onError: (why: string) => void) {
-  const refresh = useRefreshFacts();
+  const refreshFacts = useRefreshFacts();
+  const refreshKitchen = useRefreshKitchen();
   const [said, setSaid] = useState<Record<string, Said>>({});
   const taps = useRef<Record<string, number>>({});
   const turn = useRef(Promise.resolve());
@@ -22,7 +23,7 @@ export function useKitchenSay(household: string, onError: (why: string) => void)
         if (!newest()) return;
         try {
           await rpc("kitchen_say", { p_household: household, p_item: x.item_id, p_name: x.name, p_what: what });
-          await refresh();
+          await Promise.all([refreshFacts(), refreshKitchen()]);
         } catch (e) {
           onError(friendlyError(e));
         }
@@ -30,7 +31,7 @@ export function useKitchenSay(household: string, onError: (why: string) => void)
         if (newest()) setSaid(({ [x.key]: _gone, ...rest }) => rest);
       });
     },
-    [household, refresh, onError],
+    [household, refreshFacts, refreshKitchen, onError],
   );
   return { said, say };
 }

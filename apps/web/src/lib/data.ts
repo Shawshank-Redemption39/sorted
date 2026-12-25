@@ -25,13 +25,25 @@ export function useFacts(householdId: string | null | undefined) {
   });
 }
 
-/** The kitchen diary, read only when the Kitchen page is open. */
-export function useKitchen(householdId: string | null | undefined) {
+/**
+ * The kitchen diary. It is big, so it is kept apart from the home's facts and read again only when a
+ * page needs it and it is over five minutes old, or after something that changes it (useRefreshKitchen).
+ * `now`: the page is about the diary itself, so it is read on every opening.
+ */
+export function useKitchen(householdId: string | null | undefined, now = false) {
   return useQuery({
-    queryKey: ["facts", householdId, "kitchen"], // under "facts", so a save refreshes it too
+    queryKey: ["kitchen", householdId],
     queryFn: () => rpc<KitchenFacts>("kitchen_facts", { p_household: householdId }),
     enabled: Boolean(householdId),
+    staleTime: 5 * 60_000,
+    refetchOnMount: now ? "always" : true,
   });
+}
+
+/** After "it's finished", "we have it", something bought, or a paid order. */
+export function useRefreshKitchen() {
+  const qc = useQueryClient();
+  return () => qc.invalidateQueries({ queryKey: ["kitchen"] });
 }
 
 export function useRefreshFacts() {
@@ -65,7 +77,7 @@ export interface CatalogItem {
 }
 
 /** Sorted's dishes with their main ingredients, and every item (for typing your own dish or list). Loaded once. */
-const CATALOG_KEY = "sorted-catalog-v3";
+const CATALOG_KEY = "sorted-catalog-v4";
 /** everyday: per dish, the masalas always at home (salt, turmeric, oil...), shown on the dish page but never checked or bought. */
 type Catalog = { dishes: DishOption[]; items: CatalogItem[]; everyday?: Record<string, string[]> };
 /** The copy saved on this phone last time, so Pick food opens with dishes at once. Read once: it is big, and screens ask on every tap. */
@@ -73,6 +85,7 @@ let catalogCopy: { data: Catalog; at: number } | null | undefined;
 function savedCatalog(): { data: Catalog; at: number } | undefined {
   if (catalogCopy === undefined) {
     try {
+      localStorage.removeItem("sorted-catalog-v3"); // before items had price_per
       const raw = localStorage.getItem(CATALOG_KEY);
       catalogCopy = raw ? (JSON.parse(raw) as { data: Catalog; at: number }) : null;
     } catch {

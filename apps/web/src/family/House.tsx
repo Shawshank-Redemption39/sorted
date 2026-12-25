@@ -1,13 +1,13 @@
 // House: the home's people, what it spent and who paid, and the cook. (Wireframe approved 25 Dec;
 // it takes the place of Profile and Money.) The strip above the tabs holds the one thing to do:
-// someone at the door, the cook's salary once it is due, or else adding something you paid for.
+// someone at the door, the cook's salary once it is due, and always last, adding something you paid for.
 import { useState } from "react";
 import { Icon, Sheet } from "../components/ui";
 import { flash } from "../components/Flash";
 import { useFacts } from "../lib/data";
 import { ist, monthName, payDue, rupeesText, type HomeFacts } from "../lib/engines";
 import { useSession } from "../lib/session";
-import { FamilyNav, SettingsGear, capital, cookOf } from "./common";
+import { FamilyNav, SettingsGear, capital, cookOf, initial } from "./common";
 import { useNeedStrip, type Need } from "./needStrip";
 import { FoodWeekRow, FoodWeekSheet } from "./FoodWeek";
 import { CookSheet, CookTray, DaysOffSheet } from "./HouseCook";
@@ -34,7 +34,7 @@ export function House() {
         {(f.members ?? []).map((m) => (
           <button key={m.id} onClick={() => setOpen({ s: "person", id: m.id })}>
             <span className="face" aria-hidden="true">
-              {m.name[0]?.toUpperCase()}
+              {initial(m.name)}
             </span>
             {m.id === f.me?.id ? "You" : capital(m.name)}
           </button>
@@ -107,16 +107,15 @@ function HouseNav({ f, onJoin, onAdd }: { f: HomeFacts; onJoin: (id: string) => 
     const { month, amount_inr, days_worked } = due.month;
     needs.push({ key: "pay", title: `Pay ${capital(cookOf(f))} for ${monthName(month)}`, sub: `${rupeesText(amount_inr ?? f.pay!.monthly_inr!)}, ${days_worked} day${days_worked === 1 ? "" : "s"} worked`, to: "/money", word: "Pay" });
   }
-  if (!needs.length)
-    needs.push({
-      key: "add",
-      title: "Paid for something?",
-      sub: "Zepto orders add themselves",
-      act: (
-        <button className="strip-pill" onClick={onAdd}>
-          Add
-        </button>
-      ),
-    });
+  needs.push({
+    key: "add",
+    title: "Paid for something?",
+    sub: "Zepto orders add themselves",
+    act: (
+      <button className="strip-pill" onClick={onAdd}>
+        Add
+      </button>
+    ),
+  });
   return <FamilyNav strip={useNeedStrip(needs).strip} />;
 }

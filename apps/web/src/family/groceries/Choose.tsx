@@ -92,8 +92,7 @@ export function Choose({ shop, t, onClose }: { shop: Shop; t: Thing; onClose: ()
             <button
               className="g-big"
               onClick={() => {
-                shop.put(t, sel, 1);
-                void shop.approve([t]);
+                shop.add([{ t, p: sel }]);
                 onClose();
               }}
             >

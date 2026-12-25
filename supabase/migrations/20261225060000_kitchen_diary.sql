@@ -143,8 +143,8 @@ begin
     open_row := s;
     open_row.bought_at := null;
     -- A paid Zepto order that covers this row has its own line, with the amount.
-    if not exists (select 1 from public.zepto_orders o join public.zepto_cart_lines l on l.order_id = o.id
-                   where o.household_id = s.household_id and o.status = 'paid' and o.paid_at = s.bought_at
+    if not exists (select 1 from public.zepto_orders o join public.zepto_cart_lines l on l.order_id = o.id and l.household_id = o.household_id
+                   where l.household_id = s.household_id and o.household_id = s.household_id and o.status = 'paid' and o.paid_at = s.bought_at
                      and private.cart_line_covers(l, open_row)) then
       insert into private.kitchen_events (household_id, item_id, name, what, how, said_by, source_key, at)
       values (s.household_id, s.item_id, s.name, 'bought', 'list', s.bought_by, k, s.bought_at)
@@ -238,11 +238,10 @@ begin
       v_row := private.add_needed(p_household, p_item, v_name, 'out', null, '{}', null, 'family', private.member_name(v_me));
     end if;
   elsif p_what = 'have' then
-    -- Take back what Finished put on the list. Rows added any other way stay.
+    -- It is at home, so it comes off the list, whoever put it there (Finished, someone at home, or the cook).
     update public.shopping_items s set removed_at = now()
     where s.household_id = p_household and s.bought_at is null and s.removed_at is null
-      and coalesce(s.item_id, lower(s.name)) = v_key
-      and exists (select 1 from private.kitchen_events e where e.source_key = 'say:' || s.id and e.what = 'out' and e.undone_at is null);
+      and (coalesce(s.item_id, lower(s.name)) = v_key or lower(s.name) = lower(v_name));
   end if;
 
   -- A second tap within the hour adds nothing.

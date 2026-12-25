@@ -5,6 +5,7 @@ import { flash } from "../components/Flash";
 import { usePeople, type PersonRow } from "../lib/data";
 import { formatHouseCode, type HomeFacts } from "../lib/engines";
 import { useSession } from "../lib/session";
+import { friendlyError } from "../lib/supabase";
 import { capital, useRun } from "./common";
 
 /** The home's join link: the thing family members tap. One place builds it. */
@@ -153,9 +154,23 @@ export function InviteSheet({ f }: { f: HomeFacts }) {
 
 /** Opened from your own circle in House, and from the You page. */
 export function LeaveSheet({ f, onClose }: { f: HomeFacts; onClose: () => void }) {
-  const { signOut } = useSession();
+  const { signOut, leaveHome } = useSession();
   const h = useHomePeople(f);
-  const { run, busy, error } = useRun();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const leave = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await leaveHome(f.household.id);
+      onClose();
+      flash(`You left ${f.household.name}`);
+    } catch (e) {
+      setError(friendlyError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   const stay = (
     <button className="btn ghost" onClick={onClose}>
       Stay
@@ -183,7 +198,7 @@ export function LeaveSheet({ f, onClose }: { f: HomeFacts; onClose: () => void }
           Sign out instead
         </button>
       )}
-      <button className="btn danger" disabled={busy} onClick={async () => (await run("leave_home", { p_household: f.household.id })) && (await signOut())}>
+      <button className="btn danger" disabled={busy} onClick={leave}>
         Leave the home
       </button>
       {stay}

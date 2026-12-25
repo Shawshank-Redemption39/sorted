@@ -16,7 +16,7 @@ const GROUP: Record<KitchenLine["status"], Group> = { out: "Ran out", needed: "N
 export function AtHome() {
   const { householdId } = useSession();
   const f = useFacts(householdId).data;
-  const kitchen = useKitchen(householdId);
+  const kitchen = useKitchen(householdId, true);
   const items = useCatalog().data?.items;
   const toast = useToast();
   const { said, say } = useKitchenSay(householdId!, (why) => toast.show({ text: why }));

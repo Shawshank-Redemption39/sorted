@@ -3,6 +3,7 @@
 .nm-words { position: relative; z-index: 1; width: 190px; line-height: 1.35; }
 .next-meal .nm-words h2 { font-size: 30px; line-height: 1.08; letter-spacing: -0.025em; margin: 6px 0 8px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .next-meal .nm-words h2.long { font-size: 23px; }
+.next-meal .nm-words h2.longer { font-size: 19px; }
 .nm-words > span { display: block; }
 .nm-words .muted { font-size: 14px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .next-meal .thali { position: absolute; right: -74px; top: -4px; width: 276px; height: 276px; }
@@ -15,6 +16,8 @@
 .day-date span { font-size: 14px; color: var(--muted); }
 .day-off { min-height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .day-note { margin: 0; padding: 4px 0 8px; font-size: 13px; color: var(--muted); }
+.day-meals > .link:first-child { padding-top: 12px; }
+.day-note.above { padding: 12px 0 0; }
 .meal-line { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 4px 0; border: 0; background: none; font: inherit; color: var(--ink); text-align: left; text-decoration: none; cursor: pointer; }
 .ml-plates { flex: none; width: 66px; display: flex; }
 .ml-plates .plates { gap: 0; }
@@ -39,5 +42,6 @@
   .nm-words { width: 158px; }
   .next-meal .nm-words h2 { font-size: 27px; }
   .next-meal .nm-words h2.long { font-size: 21px; }
+  .next-meal .nm-words h2.longer { font-size: 18px; }
   .next-meal .thali { right: -96px; }
 }

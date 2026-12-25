@@ -275,9 +275,9 @@ function PickInner({ f, date, meal, drafts }: { f: HomeFacts; date: string; meal
               <DishRow key={d.key} d={d} facts={facts(d)} notAgain={isNotAgain(f, d)} on={chosen.includes(d.key)} onClick={() => toggle(d.key)} />
             ))}
           </div>
-          <ErrorNote error={error} />
           {total && <div className="bar-space" />}
           <div className="bottom-bar">
+            <ErrorNote error={error} />
             {total && <div className="bar-sum">{total}</div>}
             <button className="btn" disabled={busy || (!chosen.length && (!startKeys.length || Boolean(approver)))} onClick={() => save()}>
               {busy

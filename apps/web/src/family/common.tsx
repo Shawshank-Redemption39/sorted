@@ -39,6 +39,8 @@ export function useRun() {
       if (done) toast.show({ text: done });
       return true;
     } catch (e) {
+      // Refused: the home may have let this person go. Its facts say so, and the session moves on.
+      if ((e as { code?: string }).code === "42501") void refresh();
       setError(friendlyError(e));
       return false;
     } finally {
@@ -51,7 +53,7 @@ export function useRun() {
 /** The profile circle: your first letter. Opens your own page (name, alerts, feedback, signing out). */
 export function SettingsGear() {
   const { active } = useSession();
-  const letter = (active?.username ?? "").trim().charAt(0).toUpperCase() || "•";
+  const letter = initial((active?.username ?? "").trim()) || "•";
   return (
     <Link className="avatar" to="/settings" aria-label="Your profile">
       {letter}
@@ -64,6 +66,8 @@ export const myAsk = (f: HomeFacts, date: string, meal: Meal) => (f.change_reque
 export const askWords = (r: ChangeRequest) => (r.no_cooking ? "no cooking" : r.names.map(capital).join(", "));
 
 export const cookOf = (f: HomeFacts) => f.cook?.name ?? "your cook";
+/** The letter in someone's circle. A whole character: an emoji is two halves, and one half shows as "�". */
+export const initial = (name: string) => ([...name][0] ?? "").toUpperCase();
 export const capital = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 
 /** Dish names, each a link to the dish screen when the meal exists. */

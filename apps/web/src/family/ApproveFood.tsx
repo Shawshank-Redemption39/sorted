@@ -6,6 +6,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Plate } from "../components/Plate";
+import { flash } from "../components/Flash";
 import { ErrorNote } from "../components/ui";
 import { checkDeadline, cookCanCheck, dayName, needsApproval, whenLabel, type ChangeRequest, type DayCards, type HomeFacts, type MealRow } from "../lib/engines";
 import { capital, useRun } from "./common";
@@ -24,13 +25,16 @@ function mealLine(m: MealRow) {
 
 /** Requests to change food you approved, and your own asks still waiting. */
 export function ChangeAsks({ f }: { f: HomeFacts }) {
-  const { run, busy, error, toast } = useRun();
+  const { run, busy, error } = useRun();
   const me = f.me?.id;
   const open = (f.change_requests ?? []).filter((r) => r.status === "open");
   const mine = open.filter((r) => r.ask_to_id === me);
   const waiting = open.filter((r) => r.asked_by_id === me);
-  // The toast stays after the last request is answered, so "Changed" still shows.
-  if (!mine.length && !waiting.length) return toast.node;
+  if (!mine.length && !waiting.length) return null;
+  // The sheet closes with the last answer, so the app itself says what was done.
+  const decide = async (r: ChangeRequest, allow: boolean, said: string) => {
+    if (await run("decide_meal_change", { p_request: r.id, p_allow: allow })) flash(said);
+  };
   const now = new Date();
   const current = (r: ChangeRequest) => f.meals.find((m) => m.date === r.date && m.meal === r.meal);
   const to = (r: ChangeRequest) => (r.no_cooking ? NO_COOKING[r.no_cooking] ?? "No cooking" : r.names.map(capital).join(", "));
@@ -55,10 +59,10 @@ export function ChangeAsks({ f }: { f: HomeFacts }) {
               <span className="mk">To</span>
               <span className="name">{to(r)}</span>
             </div>
-            <button className="btn" disabled={busy} onClick={() => run("decide_meal_change", { p_request: r.id, p_allow: true }, `Changed ${when}`)}>
+            <button className="btn" disabled={busy} onClick={() => decide(r, true, `Changed ${when}`)}>
               Allow the change
             </button>
-            <button className="btn ghost" disabled={busy} onClick={() => run("decide_meal_change", { p_request: r.id, p_allow: false }, `Kept ${m ? mealLine(m) : "it"}`)}>
+            <button className="btn ghost" disabled={busy} onClick={() => decide(r, false, `Kept ${m ? mealLine(m) : "it"}`)}>
               Keep {m ? mealLine(m) : "it as it is"}
             </button>
           </div>
@@ -70,7 +74,6 @@ export function ChangeAsks({ f }: { f: HomeFacts }) {
         </div>
       ))}
       <ErrorNote error={error} />
-      {toast.node}
     </>
   );
 }

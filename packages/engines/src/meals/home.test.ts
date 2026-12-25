@@ -25,8 +25,8 @@ describe("Home looks at today and the next cooking day, and no further", () => {
     const f = evening([meal(D(17), "dinner", ["rajma"]), meal(D(18), "dinner", [])]);
     const p = homePlan(f, at(17, "09:41"));
     expect(p.hero).toBe(0);
-    expect(p.meals[0]).toMatchObject({ today: true, kicker: "Tonight · 6:30 PM", short: "Dinner", word: "Needs OK", tone: "act" });
-    expect(p.meals[1]).toMatchObject({ today: false, kicker: "Friday · Dinner", short: "Fri dinner", word: "Pick", tone: "act" });
+    expect(p.meals[0]).toMatchObject({ today: true, comes: "6:30 PM", word: "Needs OK", tone: "act" });
+    expect(p.meals[1]).toMatchObject({ today: false, comes: null, word: "Pick", tone: "act" });
     expect(p.asks.map((a) => [a.kind, a.when])).toEqual([["approve", "today"], ["pick", "Friday"]]);
   });
 
@@ -81,7 +81,7 @@ describe("what Home asks, most urgent first", () => {
     const f = sharma([meal(D(16), "lunch", ["rajma"], { ...ok, cooked_at: at(16, "13:10").toISOString() }), meal(D(16), "dinner", ["aloo_gobi"], { ...ok, checked_at: at(15, "10:40").toISOString() })]);
     const p = homePlan(f, at(16, "15:00"));
     // The cook comes once, in the morning: dinner has no time of its own to show.
-    expect(p.meals.slice(0, 2).map((m) => [m.kicker, m.word])).toEqual([["Today's lunch", "Cooked"], ["Tonight", "Planned"]]);
+    expect(p.meals.slice(0, 2).map((m) => [m.card.meal.meal, m.comes, m.word])).toEqual([["lunch", null, "Cooked"], ["dinner", null, "Planned"]]);
     expect(p.hero).toBe(1);
     // Sunday: the cook is off and nothing is planned, so Home shows only Monday.
     const sun = homePlan(sharma(), at(20, "11:00"));
@@ -122,6 +122,14 @@ describe("a new home's first plan covers two days", () => {
 });
 
 describe("the time of day is respected", () => {
+  it("says when the cook comes only while that visit is still ahead, and only on a day the cook works", () => {
+    const f = sharma([meal(D(17), "lunch", ["rajma"], ok), meal(D(20), "lunch", ["rajma"], ok)]);
+    const lunch = (day: number, hhmm: string) => homePlan(f, at(day, hhmm)).meals[0]!;
+    expect(lunch(17, "09:00").comes).toBe("10:30 AM");
+    expect(lunch(17, "10:31").comes).toBeNull();
+    expect(lunch(20, "09:00")).toMatchObject({ today: true, comes: null }); // Sunday, off
+  });
+
   it("a lunch whose time has gone by with nothing picked is over, not something to pick", () => {
     // Lunch and dinner home, cook at 10:30. Thursday 4 PM: lunch was never picked, dinner is.
     const f = sharma([meal(D(17), "dinner", ["rajma"], ok), meal(D(18), "lunch", ["aloo_gobi"], ok), meal(D(18), "dinner", ["rajma"], ok)]);

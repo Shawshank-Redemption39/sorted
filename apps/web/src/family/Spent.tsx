@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Chip, ErrorNote, RowLink } from "../components/ui";
 import { ist, monthName, rupeesText, type HomeFacts, type SpendPayment } from "../lib/engines";
-import { WHAT_WORDS, paymentWords, useRefreshSpend, useSpend } from "../lib/spend";
+import { WHAT_WORDS, amountTyped, paymentWords, useRefreshSpend, useSpend, wholeRupees } from "../lib/spend";
 import { useZepto } from "../lib/zepto";
 import { capital, cookOf, useRun } from "./common";
 
@@ -67,6 +67,17 @@ export function Payments({ f, payer, onAdd, onZepto }: { f: HomeFacts; payer?: P
     <>
       <h3>{!payer ? `Paid in ${month}` : payer.id && payer.id === me ? `What you paid in ${month}` : `What ${capital(payer.name)} paid in ${month}`}</h3>
       <span className="big-money">{rupeesText(list.reduce((n, p) => n + p.amount_inr, 0))}</span>
+      {/* One person at home: who paid says nothing, so what it went on is added up instead. */}
+      {!payer && s.people.length === 1 && s.by_what.length > 1 && (
+        <div>
+          {s.by_what.map((w) => (
+            <div key={w.what} className="kv">
+              <span>{w.what === "cook" ? `${cook}'s salary` : WHAT_WORDS[w.what]}</span>
+              <b>{rupeesText(w.total_inr)}</b>
+            </div>
+          ))}
+        </div>
+      )}
       <div>
         {list.length === 0 && <span className="muted">Nothing yet this month.</span>}
         {list.map((p) => (
@@ -84,7 +95,10 @@ export function Payments({ f, payer, onAdd, onZepto }: { f: HomeFacts; payer?: P
                 className="tab-link"
                 disabled={busy}
                 aria-label={`Remove ${paymentWords(p, cook)}, ${rupeesText(p.amount_inr)}`}
-                onClick={async () => (await run("remove_payment", { p_payment: p.id })) && (await refreshSpend())}
+                onClick={async () => {
+                  await run("remove_payment", { p_payment: p.id });
+                  await refreshSpend(); // also when it failed: someone else may have removed it already
+                }}
               >
                 Remove
               </button>
@@ -114,7 +128,7 @@ export function AddPayment({ f, onSaved }: { f: HomeFacts; onSaved: (said: strin
   const [what, setWhat] = useState<(typeof WHATS)[number]>("vegetables");
   const [who, setWho] = useState(f.me?.id ?? people[0]?.id ?? null);
   const save = async () => {
-    const n = Number(amount);
+    const n = wholeRupees(amount);
     if (n < 1 || n > 200000) return setError("Type an amount in rupees, up to 2,00,000");
     if (!(await run("add_payment", { p_household: f.household.id, p_amount_inr: n, p_what: what, p_paid_by: who }))) return;
     await refreshSpend();
@@ -125,7 +139,7 @@ export function AddPayment({ f, onSaved }: { f: HomeFacts; onSaved: (said: strin
       <h3>What did you pay for?</h3>
       <label className="sp-input">
         <span aria-hidden="true">₹</span>
-        <input inputMode="numeric" autoFocus value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="Amount" aria-label="Amount in rupees" />
+        <input inputMode="numeric" autoFocus value={amount} onChange={(e) => setAmount(amountTyped(e.target.value))} placeholder="Amount" aria-label="Amount in rupees" />
       </label>
       <div className="chips" role="group" aria-label="What for">
         {WHATS.map((w) => (

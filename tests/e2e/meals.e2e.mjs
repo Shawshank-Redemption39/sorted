@@ -110,7 +110,7 @@ const kicker = async (p) => (await p.locator(".nm-words > span").first().innerTe
   await home.as("select public.set_cook_leave($1, $2, true)", [home.id, (await home.day(4)).d]);
   await open(veer);
   const offDay = veer.locator(`#day-${(await home.day(4)).d}`);
-  await sees(offDay.getByText("Rekha is off"), "a day off says so");
+  await sees(offDay.getByText("Rekha is on leave"), "a day off says so");
   await offDay.getByRole("button", { name: "Plan it" }).click();
   await btn(sheet(veer), "Eating out").click();
   await sheet(veer).waitFor({ state: "detached" });

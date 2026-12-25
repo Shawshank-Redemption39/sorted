@@ -6,6 +6,7 @@ import { Chip, ErrorNote, RowLink } from "../components/ui";
 import { addDays, ist, weekStart, type HomeFacts } from "../lib/engines";
 import { rupees, useFood, useFoodBudget, useMealsBetween, weekSpend } from "../lib/food";
 import { useSession } from "../lib/session";
+import { amountTyped, wholeRupees } from "../lib/spend";
 import { useZepto } from "../lib/zepto";
 import { useRun } from "./common";
 
@@ -104,8 +105,8 @@ export function FoodWeekSheet({ f, onClose }: { f: HomeFacts; onClose: () => voi
       )}
       {typed !== null && (
         <div className="row">
-          <input className="input" inputMode="numeric" autoFocus placeholder="₹ a week" value={typed} onChange={(e) => setTyped(e.target.value.replace(/\D/g, "").slice(0, 6))} aria-label="Weekly food budget in rupees" />
-          <button className="btn sm" style={{ minHeight: 48 }} disabled={busy || Number(typed) < 100} onClick={() => save(Number(typed))}>
+          <input className="input" inputMode="numeric" autoFocus placeholder="₹ a week" value={typed} onChange={(e) => setTyped(amountTyped(e.target.value))} aria-label="Weekly food budget in rupees" />
+          <button className="btn sm" style={{ minHeight: 48 }} disabled={busy || wholeRupees(typed) < 100} onClick={() => save(wholeRupees(typed))}>
             Save
           </button>
         </div>

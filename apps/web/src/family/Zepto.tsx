@@ -12,13 +12,13 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import QRCode from "qrcode";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ErrorNote, Sheet, Stepper, useToast } from "../components/ui";
-import { rpc, useFacts, useRefreshFacts } from "../lib/data";
+import { rpc, useCatalog, useFacts, useRefreshFacts, useRefreshKitchen } from "../lib/data";
 import { cartTotalPaise, dayLabel, ist, kindOf, kindOfProduct, kindsFor, nameWithKind, paiseText, parsePack, QUOTE_MINUTES, rankProducts, usualKey, zeptoQuery, type HomeFacts, type Ranked, type ZeptoFacts, type ZeptoLine, type ZeptoOrderFacts, type ZeptoQuoteFacts } from "../lib/engines";
 import { goBack, useBackCloses } from "../lib/back";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
 import { lineProduct, useCartEdits, type EditProduct } from "../lib/cartEdits";
-import { asQuery, fetchAhead, heldProducts, shelfQuery, useRefreshZepto, useZepto, zeptoTap } from "../lib/zepto";
+import { asQuery, fetchAhead, forgetShelves, heldProducts, shelfQuery, useRefreshZepto, useZepto, zeptoTap } from "../lib/zepto";
 import { FamilyNav } from "./common";
 import { ProductCard, type CardProduct } from "./ProductCard";
 import "./zepto.css";
@@ -130,6 +130,7 @@ export function Zepto() {
   const z = zq.data;
   const [view, setView] = useState<View>({ at: "cart" });
   const [orderMore, setOrderMore] = useState(false);
+  const [owed, setOwed] = useState(""); // they held Pay, and this earlier order is still to be paid
   const home = () => goBack(nav, "/");
   const cart = () => setView({ at: "cart" });
   // Swap, the bill and the address open inside this page: the phone's back returns to the cart.
@@ -142,10 +143,11 @@ export function Zepto() {
   else if (!z.has_address || view.at === "address") body = <Address f={f} first={!z.has_address} onBack={z.has_address ? cart : home} onClose={cart} />;
   // An unpaid order takes the screen only when the cart is empty or the person asked for it:
   // "View cart" with new things in the cart must open the cart.
-  else if (waiting && (!z.lines.length || params.get("order") === "waiting")) body = <PayNow f={f} order={waiting} onBack={z.lines.length ? () => setParams({}, { replace: true }) : home} />;
+  else if (waiting && (!z.lines.length || owed === waiting.id || params.get("order") === "waiting"))
+    body = <PayNow f={f} order={waiting} onBack={z.lines.length ? () => (setOwed(""), setParams({}, { replace: true })) : home} />;
   else if (paid && !z.lines.length && !orderMore) body = <Paid f={f} order={paid} onMore={() => setOrderMore(true)} />;
   else if (view.at === "brand" && z.lines.some((l) => l.id === view.line.id)) body = <Brand key={view.line.id} f={f} z={z} line={z.lines.find((l) => l.id === view.line.id)!} onBack={cart} />;
-  else if (view.at === "pay" && z.lines.length) body = <Pay f={f} z={z} quote={view.quote} onBack={cart} />;
+  else if (view.at === "pay" && z.lines.length) body = <Pay f={f} z={z} quote={view.quote} onBack={cart} onOwed={(id) => (cart(), setOwed(id))} />;
   else
     body = (
       <Cart
@@ -446,6 +448,12 @@ export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: Zep
 
 export function Address({ f, first, onBack, onClose }: { f: HomeFacts; first: boolean; onBack: () => void; onClose: () => void }) {
   const { tap, busy, error } = useTap(f.household.id);
+  const qc = useQueryClient();
+  const pick = async (id: string) => {
+    if (!(await tap("set_address", { id }))) return;
+    forgetShelves(qc, f.household.id);
+    onClose();
+  };
   const [list, setList] = useState<{ id: string; label: string; line: string }[] | null>(null);
   useEffect(() => {
     void tap<{ addresses: { id: string; label: string; line: string }[] }>("addresses").then((r) => setList(r?.addresses ?? []));
@@ -463,7 +471,7 @@ export function Address({ f, first, onBack, onClose }: { f: HomeFacts; first: bo
         {list === null && !error && <div className="zp-row zp-sub">Asking Zepto for your saved addresses…</div>}
         {list?.length === 0 && !error && <div className="zp-row zp-sub">Zepto has no saved address for this number. Add your home address in the Zepto app, then come back.</div>}
         {list?.map((a) => (
-          <button key={a.id} className="zp-row" disabled={busy !== null} onClick={async () => (await tap("set_address", { id: a.id })) && onClose()}>
+          <button key={a.id} className="zp-row" disabled={busy !== null} onClick={() => void pick(a.id)}>
             <span className="grow">
               <strong>{a.label}</strong>
               {a.line && (
@@ -632,7 +640,7 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
   const cart = useCartEdits(f.household.id, z.lines);
   const [card, setCard] = useState<(CardProduct & { add?: EditProduct }) | null>(null);
   const covered = new Set(z.lines.map((l) => l.list_row));
-  const uncovered = f.list.filter((r) => !r.bought_at && !covered.has(r.id));
+  const uncovered = f.list.filter((r) => !r.bought_at && !r.in_cart && !r.ordered && !covered.has(r.id));
   const { total } = cart;
   const kinds = cart.lines.length + cart.adding.length; // how many different things
   const bySorted = z.lines.length > 0 && z.lines.every((l) => l.added_by === "Sorted");
@@ -896,6 +904,7 @@ function Brand({ f, z, line, onBack }: { f: HomeFacts; z: ZeptoFacts; line: Zept
   const [pack, setPack] = useState("");
   const [card, setCard] = useState<Ranked | null>(null);
   const want = plain(line.wanted);
+  const names = useCatalog().data?.items.find((i) => i.id === line.item_id)?.names;
   // Chicken, milk, rice…: which kind, in a dropdown. It opens on the kind that is in the cart now.
   const kinds = kindsFor(line.item_id);
   const [kind, setKind] = useState(kindOf(lineAsk(line))?.key ?? "");
@@ -904,8 +913,8 @@ function Brand({ f, z, line, onBack }: { f: HomeFacts; z: ZeptoFacts; line: Zept
   const ask = useMemo(() => {
     if (typed) return { item_id: null, name: typed }; // words typed are looked for as typed
     const k = kinds?.kinds.find((x) => x.key === kind);
-    return { item_id: line.item_id, name: k ? nameWithKind(line.wanted.split(",")[0]!, k) : line.wanted.split(",")[0]! };
-  }, [typed, kind, kinds, line.item_id, line.wanted]);
+    return { item_id: line.item_id, names, name: k ? nameWithKind(line.wanted.split(",")[0]!, k) : line.wanted.split(",")[0]! };
+  }, [typed, kind, kinds, line.item_id, line.wanted, names]);
   // "Always buy this brand", as the home chose it before.
   const usual = z.usuals?.[usualKey(ask)] ?? z.usuals?.[usualKey({ item_id: line.item_id, name: line.wanted })] ?? null;
   const [always, setAlways] = useState(usual === line.variant_id);
@@ -1138,7 +1147,7 @@ function HoldButton({ label, busyLabel, busy, onHeld }: { label: string; busyLab
   );
 }
 
-function Pay({ f, z, quote, onBack }: { f: HomeFacts; z: ZeptoFacts; quote: ZeptoQuoteFacts; onBack: () => void }) {
+function Pay({ f, z, quote, onBack, onOwed }: { f: HomeFacts; z: ZeptoFacts; quote: ZeptoQuoteFacts; onBack: () => void; onOwed: (order: string) => void }) {
   const { tap, busy, error } = useTap(f.household.id);
   const [q, setQ] = useState(quote);
   const [left, setLeft] = useState(QUOTE_MINUTES * 60);
@@ -1158,7 +1167,8 @@ function Pay({ f, z, quote, onBack }: { f: HomeFacts; z: ZeptoFacts; quote: Zept
     setNotPaid(null);
     const was = q.total_paise;
     let why = "";
-    const r = await tap<{ order_id: string }>("pay", {}, (said) => (why = said));
+    const r = await tap<{ order_id: string; already?: boolean }>("pay", {}, (said) => (why = said));
+    if (r?.already) return onOwed(r.order_id); // an earlier order comes first
     if (r) return; // the screen moves to the payment by itself
     // Said until they hold Pay again: the new bill must not slip in without a word.
     const now = await again();
@@ -1272,6 +1282,7 @@ function Pay({ f, z, quote, onBack }: { f: HomeFacts; z: ZeptoFacts; quote: Zept
 /** The order is placed and waits for the UPI payment. Asks Zepto every 4 seconds whether it came. */
 function PayNow({ f, order, onBack }: { f: HomeFacts; order: ZeptoOrderFacts; onBack: () => void }) {
   const refresh = useRefreshZepto();
+  const refreshKitchen = useRefreshKitchen();
   const [qr, setQr] = useState<string | null>(null);
   const [dropping, setDropping] = useState(false);
   const drop = async () => {
@@ -1302,6 +1313,7 @@ function PayNow({ f, order, onBack }: { f: HomeFacts; order: ZeptoOrderFacts; on
       if (r.ok && r.status !== "awaiting_payment") {
         page.current?.close();
         page.current = null;
+        void refreshKitchen(); // what was paid for is at home soon
         await refresh(); // the screen moves on by itself, also when it was paid from another phone
       }
       if (over) return;
@@ -1387,6 +1399,7 @@ function PayNow({ f, order, onBack }: { f: HomeFacts; order: ZeptoOrderFacts; on
 
 function Paid({ f, order, onMore }: { f: HomeFacts; order: ZeptoOrderFacts; onMore: () => void }) {
   const refreshFacts = useRefreshFacts();
+  const refreshKitchen = useRefreshKitchen();
   const toast = useToast();
   const [help, setHelp] = useState(false);
   const [back, setBack] = useState<Set<string>>(new Set());
@@ -1396,6 +1409,7 @@ function Paid({ f, order, onMore }: { f: HomeFacts; order: ZeptoOrderFacts; onMo
     try {
       await rpc("unmark_bought", { p_row: row });
       setBack(new Set([...back, row]));
+      void refreshKitchen();
       await refreshFacts();
       toast.show({ text: "It's back on your shopping list." });
     } catch (e) {

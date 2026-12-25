@@ -102,9 +102,10 @@ export interface ThingProps {
   onSet: (n: number) => void;
   onOpen: () => void; // other packs
   onNo?: () => void;
+  onKeep?: () => void; // the cook's ask that Zepto doesn't have: yes to it all the same
 }
 
-export function Tile({ t, pick, n, on, onTap, onSet, onOpen, onNo }: ThingProps) {
+export function Tile({ t, pick, n, on, onTap, onSet, onOpen, onNo, onKeep }: ThingProps) {
   const dead = pick.state === "none" && on === undefined;
   return (
     <div className={`g-tile${n || on ? " on" : ""}${dead ? " out" : ""}`}>
@@ -121,12 +122,17 @@ export function Tile({ t, pick, n, on, onTap, onSet, onOpen, onNo }: ThingProps)
       <b>{t.name}</b>
       <Pack t={t} pick={pick} onOpen={onOpen} />
       <Price pick={pick} />
+      {dead && onKeep && (
+        <button className="tab-link" onClick={onKeep}>
+          Keep on list
+        </button>
+      )}
     </div>
   );
 }
 
 /** The same thing as one line of a list. */
-export function Line({ t, pick, n, onTap, onSet, onOpen }: ThingProps) {
+export function Line({ t, pick, n, onTap, onSet, onOpen, onKeep }: ThingProps) {
   const ok = pick.state === "ok";
   const words = (
     <>
@@ -153,8 +159,8 @@ export function Line({ t, pick, n, onTap, onSet, onOpen }: ThingProps) {
         {words}
       </button>
       {pick.state === "none" ? (
-        <button className="tab-link" onClick={onOpen}>
-          See similar
+        <button className="tab-link" onClick={onKeep ?? onOpen}>
+          {onKeep ? "Keep on list" : "See similar"}
         </button>
       ) : n ? (
         <Steps name={t.name} n={n} onSet={onSet} />

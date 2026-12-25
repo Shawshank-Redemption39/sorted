@@ -1,6 +1,6 @@
 // Who eats a meal: people tapped off, guests, "keep my food", and trips of a few days. The cook only
 // ever sees how many to cook for.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Chip, ErrorNote, Icon, Sheet, Stepper } from "../components/ui";
 import { flash } from "../components/Flash";
 import { rpc, useRefreshFacts } from "../lib/data";
@@ -31,6 +31,7 @@ function Chillies({ heat }: { heat: number }) {
 /**
  * Who eats this meal, as tapped. A tap shows at once and is saved behind it, one at a time, so the
  * person never waits for it; if it can't be saved it goes back to how it was and says why.
+ * `settled` waits for the taps so far, and says whether they were all saved.
  */
 export function useWho(f: HomeFacts, date: string, meal: Meal) {
   const refresh = useRefreshFacts();
@@ -38,6 +39,14 @@ export function useWho(f: HomeFacts, date: string, meal: Meal) {
   const [wish, setWish] = useState<Record<string, number>>({}); // "guest" -> how many; a member's id -> 1 out, 0 eating
   const wishRef = useRef(wish);
   const line = useRef<Promise<void>>(Promise.resolve());
+  const failed = useRef(0);
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
   const show = (w: Record<string, number>) => {
     wishRef.current = w;
     setWish(w);
@@ -54,7 +63,9 @@ export function useWho(f: HomeFacts, date: string, meal: Meal) {
         else await rpc("set_member_out", { ...args, p_member: key, p_out: value === 1 });
         await refresh();
       } catch (e) {
+        failed.current++;
         setError(friendlyError(e));
+        if (!here.current) flash(friendlyError(e)); // the screen was closed meanwhile
       }
       if (wishRef.current[key] === value) {
         const { [key]: _saved, ...rest } = wishRef.current;
@@ -62,9 +73,14 @@ export function useWho(f: HomeFacts, date: string, meal: Meal) {
       }
     });
   };
+  const settled = async () => {
+    const before = failed.current;
+    await line.current;
+    return failed.current === before;
+  };
   const notes = notesFor(f, date, meal).filter((n) => !(n.kind === "out" && n.member_id && n.member_id in wish) && !(n.kind === "guest" && n.member_id === me && "guest" in wish));
   for (const [key, value] of Object.entries(wish)) if (value > 0) notes.push({ id: `saving:${key}`, date, meal, kind: key === "guest" ? "guest" : "out", count: value, member_id: key === "guest" ? me : key, by: null });
-  return { notes, set, error, saving: Object.keys(wish).length > 0 };
+  return { notes, set, settled, error, saving: Object.keys(wish).length > 0 };
 }
 
 /** "Cooking for 4": tap a family member off for this meal, add guests, choose how spicy. */

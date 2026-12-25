@@ -33,7 +33,7 @@ export interface ZeptoProduct {
 export interface Wanted {
   item_id: string | null;
   name: string;
-  names?: string[];
+  names?: string[]; // what else it is called, from the catalog: "besan", "kala chana"
   price_per?: string | null; // from the catalog: "kg", "100 g", "bunch", "piece"
 }
 
@@ -160,6 +160,31 @@ export interface Ranked extends ZeptoProduct {
   why: string; // "Bought before", "Usual pack", "Closest pack", or why not
 }
 
+// Brackets that say which one, not another name for it: "Urad dal (white)".
+const NOT_A_NAME = new Set(["white", "black", "green", "red", "yellow", "fresh"]);
+const one = (w: string) => w.replace(/s$/, "");
+
+/**
+ * How a thing that isn't tuned is known in a product's name, the surest first: all the words of its
+ * name; another name it has ("Gram flour (besan)" is besan too), or the same words as one or many;
+ * and with three words or more, all but the first, which is a brand or a detail ("Amul brown bread").
+ * One word of several is never enough: tomatoes are not tomato ketchup.
+ */
+function namedAs(w: Wanted): ((product: string[]) => boolean)[] {
+  const own = words(clean(w.name));
+  const all = (ws: string[]) => (p: string[]) => ws.every((x) => p.some((y) => y.startsWith(x)));
+  const same = (ws: string[]) => (p: string[]) => ws.every((x) => p.some((y) => one(y) === one(x)));
+  const bracket = words(/\(([^)]*)\)/.exec(w.name)?.[1] ?? "");
+  const others = [...(w.names ?? []).map(words), ...(bracket.length === 1 && !NOT_A_NAME.has(bracket[0]!) ? [bracket] : [])]
+    // "sauce" alone says too little to be tomato ketchup.
+    .filter((n) => n.length && !(n.length === 1 && NOT_THE_THING.includes(n[0]!) && !own.includes(n[0]!)));
+  return [
+    all(own),
+    (p) => [own, ...others].some((n) => same(n)(p)),
+    ...(own.length > 2 ? [all(own.slice(1))] : []),
+  ];
+}
+
 /**
  * Zepto's whole search list for one thing, best first. The family sees all of it to pick a brand;
  * Sorted puts the first one that fits in the cart. Order: what this home bought before, then the
@@ -169,15 +194,22 @@ export function rankProducts(w: Wanted, products: ZeptoProduct[], boughtBefore: 
   const t = tuning(w);
   const own = new Set(words(clean(w.name)));
   const tuned = Boolean((w.item_id && TUNED[w.item_id]) || kindOf(w));
-  // Tuned things: the words as given, anywhere in the name. Everything else: the thing's own name, and the general avoid list.
-  const must: (string | string[])[] = t.must ?? [...own].map((o) => [o]);
+  // Tuned things: the words as given, anywhere in the name. Everything else: its own names (namedAs), and the general avoid list.
+  const must = t.must ?? [];
   const avoid = tuned ? t.avoid ?? [] : NOT_THE_THING.filter((a) => !own.has(a));
   const has = (text: string, term: string | string[]) => (Array.isArray(term) ? term.some((x) => text.includes(x)) : text.includes(term));
-  const scored = products.map((p) => {
+  const badWord = (p: ZeptoProduct) => {
     const name = p.name.toLowerCase();
     const spaced = ` ${words(p.name).join(" ")} `;
-    const named = tuned ? must.every((m) => has(name, m)) : must.length === 0 || must.some((m) => has(spaced, ` ${(m as string[])[0]}`));
-    const bad = p.isAd ? "an advert" : tuned ? avoid.find((a) => name.includes(a)) : avoid.find((a) => spaced.includes(` ${a} `) || spaced.includes(` ${a}s `));
+    return p.isAd ? "an advert" : avoid.find((a) => (tuned ? name.includes(a) : spaced.includes(` ${a} `) || spaced.includes(` ${a}s `)));
+  };
+  // The surest way of knowing it that finds something to buy on this shelf is the one used.
+  const ways = tuned ? [] : namedAs(w);
+  const way = ways.find((is) => products.some((p) => p.inStock && !badWord(p) && is(words(p.name)))) ?? ways[0];
+  const scored = products.map((p) => {
+    const name = p.name.toLowerCase();
+    const named = way ? way(words(p.name)) : must.every((m) => has(name, m));
+    const bad = badWord(p);
     const pack = parsePack(p.pack) ?? parsePack(p.name);
     const size = pack?.grams ?? pack?.ml ?? pack?.count ?? null;
     const want = pack?.grams != null ? t.grams : pack?.ml != null ? t.ml : pack?.count != null ? t.count : undefined;
@@ -281,7 +313,7 @@ const things = (n: number) => `${n} item${n === 1 ? "" : "s"}`;
 export function fillNotice(added: number, totalPaise: number, notFound: string[], names: string[] = []): { title: string; body: string } {
   const miss = notFound.length ? ` Couldn't find on Zepto: ${notFound.map(clean).join(", ")}.` : "";
   // Say what Sorted put in the cart, by name: nobody should find a thing there they were not told about.
-  const what = names.length ? `Sorted added: ${names.slice(0, 8).join(", ")}${names.length > 8 ? ` and ${names.length - 8} more` : ""}. Open Groceries to remove any you don't want, change brands or add things, then pay.` : "Open Kitchen to change brands or add things, then pay.";
+  const what = names.length ? `Sorted added: ${names.slice(0, 8).join(", ")}${names.length > 8 ? ` and ${names.length - 8} more` : ""}. Open Groceries to remove any you don't want, change brands or add things, then pay.` : "Open Groceries to change brands or add things, then pay.";
   return {
     title: `Tomorrow is ready to stock: ${things(added)} in your Zepto cart, about ${paiseText(totalPaise)}`,
     body: `${what} Zepto brings it in minutes, so pay when someone is home to take it. Nothing is ordered until someone taps Pay.${miss}`,

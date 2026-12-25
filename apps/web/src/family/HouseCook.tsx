@@ -5,7 +5,7 @@ import { Chip, ErrorNote, Icon, RowLink } from "../components/ui";
 import { addDays, clock, isCookDay, ist, monthName, monthOf, pronouns, rupeesText, weekdayOf, type CookSchedule, type HomeFacts, type IsoDate, type Weekday } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { useWorkedDays } from "../lib/spend";
-import { capital, cookOf, useRun } from "./common";
+import { capital, cookOf, initial, useRun } from "./common";
 
 const DAY: Record<Weekday, string> = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
 const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}` : (xs[0] ?? ""));
@@ -44,7 +44,7 @@ export function CookTray({ f, onCook, onOff }: { f: HomeFacts; onCook: () => voi
     <section className="tray cook-tray">
       <button className="cook-top" onClick={onCook}>
         <span className="face chef" aria-hidden="true">
-          {cook[0]}
+          {initial(cook)}
         </span>
         <span className="grow stack tight">
           <h2>{cook}</h2>
@@ -141,7 +141,7 @@ export function DaysOffSheet({ f, onClose }: { f: HomeFacts; onClose: () => void
           const weekly = s.days_off.includes(weekdayOf(d));
           const cooked = known?.days.includes(d) ?? false;
           const closed = !marked && (weekly || cooked || d < (known?.since ?? today));
-          const off = marked || (weekly && !cooked);
+          const off = !cooked && (marked || weekly); // came anyway: a worked day, as the salary counts it
           return (
             <button
               key={d}

@@ -4,14 +4,14 @@
 //
 // A home that isn't on Zepto uses the same page: things go on the shopping list, with no prices.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ToastMsg } from "../../components/ui";
 import { lineProduct, useCartEdits, type EditProduct } from "../../lib/cartEdits";
-import { rpc, useCatalog, useKitchen, useRefreshFacts } from "../../lib/data";
+import { rpc, useCatalog, useKitchen, useRefreshFacts, useRefreshKitchen } from "../../lib/data";
 import { asUsualKind, kindOf, kindOfProduct, kindsFor, likelyFinished, rankProducts, usualKey, zeptoQuery, type HomeFacts, type ListRow, type Ranked, type WallItem, type Wanted, type ZeptoFacts } from "../../lib/engines";
 import { useKitchenSay } from "../../lib/kitchenSay";
 import { friendlyError } from "../../lib/supabase";
-import { shelfQuery, useShelves, type ShopProduct } from "../../lib/zepto";
+import { shelfQuery, shelvesAt, useShelves, type ShopProduct } from "../../lib/zepto";
 
 export interface Thing {
   key: string;
@@ -43,6 +43,7 @@ export const AISLES: { key: string; name: string; q: string; item: string | null
   { key: "snacks", name: "Snacks", q: "snacks", item: null, shelf: "packaged" },
   { key: "cleaning", name: "Cleaning", q: "cleaning", item: null, shelf: "cleaning" },
 ];
+const UNDO_MS = 6500; // a little longer than the line with Undo stays (useToast)
 const AISLE_QUERIES = AISLES.map((a) => a.q);
 
 const upper = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
@@ -66,7 +67,10 @@ export type Shop = ReturnType<typeof useShop>;
 export function useShop(f: HomeFacts, z: ZeptoFacts, show: (t: ToastMsg) => void) {
   const household = f.household.id;
   const linked = z.connected && !z.needs_signin && z.has_address;
+  const qc = useQueryClient();
+  useState(() => linked && shelvesAt(qc, household, z.address_label ?? "")); // before any shelf is read
   const refresh = useRefreshFacts();
+  const refreshKitchen = useRefreshKitchen();
   const catalog = useCatalog().data;
   const kitchen = useKitchen(household);
   const cart = useCartEdits(household, z.lines);
@@ -83,7 +87,7 @@ export function useShop(f: HomeFacts, z: ZeptoFacts, show: (t: ToastMsg) => void
   const thing = useCallback(
     (x: { item_id: string | null; name: string }, row?: ListRow): Thing => {
       const item = x.item_id ? items.get(x.item_id) : undefined;
-      const want = asUsualKind({ item_id: x.item_id, name: x.name, price_per: item?.price_per }, z.usuals ?? {}, past ?? []);
+      const want = asUsualKind({ item_id: x.item_id, name: x.name, names: item?.names, price_per: item?.price_per }, z.usuals ?? {}, past ?? []);
       return { key: keyOf(x), item_id: x.item_id, name: homeName(x.name), shelf: item?.shelf ?? null, want, row, tag: row && (row.status === "low" ? "low" : "finished") };
     },
     [items, z.usuals, past],
@@ -144,31 +148,51 @@ export function useShop(f: HomeFacts, z: ZeptoFacts, show: (t: ToastMsg) => void
   // ---- Taps ----
   const put = (t: Thing, p: EditProduct, n: number) => cart.set({ ...p, bought: bought.has(p.variantId) }, n, { row: { id: t.row?.id ?? null, itemId: t.item_id }, wanted: t.want.name });
 
-  /** The family's yes to what the cook asked for. After the cart has them, so nothing is added twice. */
+  /** The family's yes to what the cook asked for. */
   const [yes, setYes] = useState<ReadonlySet<string>>(new Set());
   const isYes = (t: Thing) => !t.row?.waiting || yes.has(t.row.id);
-  const approve = async (ts: Thing[]) => {
-    const rows = ts.flatMap((t) => (isYes(t) ? [] : [t.row!.id]));
-    if (!rows.length) return;
-    setYes((y) => new Set([...y, ...rows]));
-    await cart.flush();
+  /** Shown at once. `when`: which of them it is still for, once the cart has answered. */
+  const approve = async (ts: Thing[], when?: () => Promise<Thing[]>) => {
+    const rows = (xs: Thing[]) => xs.flatMap((t) => (t.row?.waiting ? [t.row.id] : []));
+    const asked = rows(ts.filter((t) => !isYes(t)));
+    if (!asked.length) return;
+    const takeBack = (ids: string[]) => setYes((y) => new Set([...y].filter((id) => !ids.includes(id))));
+    setYes((y) => new Set([...y, ...asked]));
     try {
-      await rpc("approve_cook_items", { p_household: household, p_rows: rows });
+      const still = when ? rows(await when()) : asked;
+      takeBack(asked.filter((id) => !still.includes(id)));
+      if (!still.length) return;
+      await rpc("approve_cook_items", { p_household: household, p_rows: still });
       await refresh();
     } catch (e) {
-      setYes((y) => new Set([...y].filter((id) => !rows.includes(id))));
+      takeBack(asked);
       sorry(friendlyError(e));
     }
   };
 
-  /** Into the cart, each as the pack it shows. Undo takes out what this tap put in. */
+  // Leaving the page takes the Undo away too.
+  const leaving = useRef(new Set<() => void>());
+  useEffect(() => () => leaving.current.forEach((go) => go()), []);
+  const undoGone = () => new Promise<void>((go) => (leaving.current.add(go), setTimeout(go, UNDO_MS)));
+
+  /** Into the cart, and with it the yes to the cook's ask: only for what Zepto took and nobody has undone. */
+  const add = (now: { t: Thing; p: EditProduct }[], undo = false) => {
+    now.forEach(({ t, p }) => put(t, p, 1));
+    void approve(now.map((x) => x.t), async () => {
+      await cart.flush();
+      // Said for good only when the Undo on the screen has gone.
+      if (undo) await undoGone().then(cart.flush);
+      return now.filter((x) => cart.landed(x.p.variantId)).map((x) => x.t);
+    });
+  };
+
+  /** All of these, each as the pack it shows. Undo takes out what this tap put in. */
   const addAll = (ts: Thing[]) => {
     const now = ts.flatMap((t) => {
       const s = seen(t);
       return s.pick.state === "ok" && !s.n ? [{ t, p: s.pick.p }] : [];
     });
-    now.forEach(({ t, p }) => put(t, p, 1));
-    void approve(ts);
+    add(now, now.length > 1);
     if (now.length > 1) show({ text: `Added ${now.length} things`, action: { label: "Undo", run: () => now.forEach(({ p }) => cart.set(p, 0)) } });
   };
 
@@ -177,13 +201,12 @@ export function useShop(f: HomeFacts, z: ZeptoFacts, show: (t: ToastMsg) => void
     if (has) cart.set(has.p, n);
   };
 
-  /** Another pack or kind: the one in the cart is changed for it. */
+  /** Another pack or kind: the one in the cart is changed for it, and stays if Zepto refuses. */
   const choose = (t: Thing, p: EditProduct) => {
     setChosen((c) => ({ ...c, [t.key]: p }));
     const has = inCart(t);
     if (!has || has.p.variantId === p.variantId) return;
-    cart.set(has.p, 0);
-    put(t, p, has.n);
+    cart.swap(has.p, { ...p, bought: bought.has(p.variantId) }, has.n, { row: { id: t.row?.id ?? null, itemId: t.item_id }, wanted: t.want.name });
   };
 
   // Finished: on the shopping list, and with Zepto in the cart too. Tapping it again takes both back.
@@ -214,15 +237,20 @@ export function useShop(f: HomeFacts, z: ZeptoFacts, show: (t: ToastMsg) => void
     const id = t.row!.id;
     const back = () => setGone((g) => new Set([...g].filter((x) => x !== id)));
     setGone((g) => new Set(g).add(id));
+    const saved = (async () => await rpc(fn, { p_row: id }))();
     const undo = async () => {
+      // Not saved: it is back on the list already, with a word about why.
+      if (!(await saved.then(() => true, () => false))) return;
       if (fn === "mark_bought") await rpc("unmark_bought", { p_row: id });
       else await rpc("add_to_list", { p_household: household, p_items: [{ item_id: t.item_id, name: t.row!.name }] });
+      void refreshKitchen();
       await refresh();
       back();
     };
     show({ text: words, action: { label: "Undo", run: () => void undo().catch((e) => sorry(friendlyError(e))) } });
     try {
-      await rpc(fn, { p_row: id });
+      await saved;
+      if (fn === "mark_bought") void refreshKitchen();
       await refresh();
     } catch (e) {
       back();
@@ -233,8 +261,9 @@ export function useShop(f: HomeFacts, z: ZeptoFacts, show: (t: ToastMsg) => void
   const addToList = async (xs: { item_id: string | null; name: string }[], words?: string, instead: string[] = []) => {
     if (words) show({ text: words });
     try {
-      for (const id of instead) await rpc("remove_from_list", { p_row: id });
+      // The new row first: if that fails, what the cook asked for is still there.
       if (xs.length) await rpc("add_to_list", { p_household: household, p_items: xs });
+      for (const id of instead) await rpc("remove_from_list", { p_row: id });
       await refresh();
       return true;
     } catch (e) {
@@ -249,7 +278,7 @@ export function useShop(f: HomeFacts, z: ZeptoFacts, show: (t: ToastMsg) => void
   return {
     f, z, household, linked, catalog, items, cart, past, bought, asks, list, wall, finished, shelves, aisles,
     toBuy, // everything on the shopping list, by key
-    thing, seen, inCart, put, addAll, approve, isYes, setQty, choose, toggle, isOut, takeOff, addToList, say, show,
+    thing, seen, inCart, put, add, addAll, approve, isYes, setQty, choose, toggle, isOut, takeOff, addToList, say, show,
   };
 }
 

@@ -56,7 +56,7 @@ export function Groceries() {
         <FamilyNav />
       </div>
     );
-  return <Home f={f} z={z} />;
+  return <Home key={z.address_label} f={f} z={z} />; // another address, another store: start afresh
 }
 
 /** Which page is open over this one, kept in the address so the phone's back closes it. */
@@ -81,6 +81,7 @@ function Home({ f, z }: { f: HomeFacts; z: ZeptoFacts }) {
     onTap: () => (shop.seen(t).n ? shop.setQty(t, 0) : shop.addAll([t])),
     onSet: (n) => shop.setQty(t, n),
     onOpen: () => setOpen(t),
+    onKeep: shop.isYes(t) ? undefined : () => void shop.approve([t]),
   });
 
   return (

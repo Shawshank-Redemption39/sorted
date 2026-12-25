@@ -1,6 +1,8 @@
 /* House: the people, what the home spent, and the cook. Shared pieces are in tabs.css. */
 
-.house { font-size: 15px; font-weight: 500; }
+.house { font-size: 15px; font-weight: 500; overflow-wrap: break-word; } /* a very long name never widens the page */
+
+.house .top h1, .house .kv span, .info-row .said { min-width: 0; overflow-wrap: anywhere; }
 
 .folks { display: flex; margin: 0 -18px; padding: 4px 10px 0; overflow-x: auto; scrollbar-width: none; }
 .folks::-webkit-scrollbar { display: none; }
@@ -39,6 +41,7 @@
 .info-row .sub { font-size: 13px; color: var(--muted); }
 .info-row .num { flex: none; font-weight: 700; }
 .info-row .tab-link { flex: none; }
+.info-row .said { max-width: 50%; text-align: right; }
 .house .strip-text b { overflow-wrap: anywhere; } /* a long name at the door */
 .house .chip { min-height: 44px; }
 .house .sheet h3 { font-size: 18px; }

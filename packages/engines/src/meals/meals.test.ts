@@ -17,6 +17,16 @@ describe("meal states", () => {
     expect(mealCard(sharma([m]), m, at(16, "20:05")).line).toBe("Rekha has left for today. Check these yourself");
   });
 
+  it("doesn't say the cook has left before the cook has come, or in a home with no cook", () => {
+    const m = meal(D(17), "lunch", ["matar_paneer"], { picked_at: at(16, "20:00").toISOString() });
+    const line = (day: number, time: string, extra = {}) => mealCard(sharma([m], [], extra), m, at(day, time)).line;
+    expect(line(17, "08:00")).toBe("Not checked yet. Check these yourself");
+    expect(line(17, "12:00")).toBe("Rekha has left for today. Check these yourself");
+    const twice = { schedule: { ...sharma().schedule!, second_arrives_at: "18:00" } };
+    expect(line(17, "12:00", twice)).toBe("Not checked yet. Check these yourself");
+    expect(line(16, "20:05", { cook: null, schedule: null })).toBe("Check these yourself");
+  });
+
   it("picked just after the deadline while she is still here goes to her", () => {
     const m = meal(D(17), "lunch", ["matar_paneer"], { picked_at: at(16, "10:50").toISOString() });
     expect(mealState(m, { ...ctx(at(16, "10:51")), cookPresent: true })).toBe("waiting_check");

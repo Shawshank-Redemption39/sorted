@@ -1,8 +1,8 @@
 // The shopping list on its own, for whoever goes to the shop: tick what was bought, or send the list
 // to someone. Adding is the search on Groceries.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { RowLink, Top, useToast } from "../components/ui";
-import { rpc, useCatalog, useFacts, useRefreshFacts } from "../lib/data";
+import { rpc, useCatalog, useFacts, useRefreshFacts, useRefreshKitchen } from "../lib/data";
 import { dayLabel, ist, type ListRow } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
@@ -17,7 +17,9 @@ export function List() {
   const f = useFacts(householdId).data;
   const items = useCatalog().data?.items;
   const refresh = useRefreshFacts();
+  const refreshKitchen = useRefreshKitchen();
   const toast = useToast();
+  const turn = useRef<Promise<unknown>>(Promise.resolve()); // Undo waits until the tick is saved
   // Ticked a moment ago: moves at once, and back with a word when it couldn't be saved.
   const [ticked, setTicked] = useState<Record<string, boolean>>({});
   if (!f) return <div className="page tab" />;
@@ -29,13 +31,17 @@ export function List() {
   const mark = async (r: ListRow, yes: boolean) => {
     setTicked((t) => ({ ...t, [r.id]: yes }));
     if (yes) toast.show({ text: `${plain(r.name)} bought`, action: { label: "Undo", run: () => void mark(r, false) } });
+    const save = turn.current.then(() => rpc(yes ? "mark_bought" : "unmark_bought", { p_row: r.id }));
+    turn.current = save.catch(() => {});
     try {
-      await rpc(yes ? "mark_bought" : "unmark_bought", { p_row: r.id });
+      await save;
+      void refreshKitchen();
       await refresh();
     } catch (e) {
       toast.show({ text: friendlyError(e) });
     }
-    setTicked(({ [r.id]: _done, ...rest }) => rest);
+    // Ticked again meanwhile: that tap says how it is.
+    setTicked((t) => (t[r.id] === yes ? (({ [r.id]: _done, ...rest }) => rest)(t) : t));
   };
   const text = open.map((r) => `• ${r.name}${r.status === "low" ? " (running low)" : ""}`).join("\n");
   const row = (r: ListRow, sub: string, yes: boolean) => (

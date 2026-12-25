@@ -10,6 +10,7 @@ export function useZepto(householdId: string | null | undefined, fast = false) {
   return useQuery({
     queryKey: ["zepto", householdId],
     enabled: Boolean(householdId),
+    refetchOnMount: "always", // back from Zepto's sign-in, what the phone kept still says "not connected"
     refetchInterval: fast ? 4_000 : 20_000,
     refetchIntervalInBackground: false,
     queryFn: () => rpc<ZeptoFacts>("zepto_facts", { p_household: householdId }),
@@ -80,6 +81,33 @@ function saveShelves(household: string, shelves: { q: string; products: ShopProd
   }
 }
 
+const SHELVES_AT = (household: string) => `sorted.shelves.at.${household}`;
+/** Another address is another Zepto store: the prices kept from the old one go, and are asked for again. */
+export function forgetShelves(qc: QueryClient, household: string): void {
+  era++;
+  asking.clear();
+  keptNow.set(household, {});
+  qc.removeQueries({ queryKey: ["zepto-shop", household] });
+  try {
+    localStorage.removeItem(SHELVES(household));
+    localStorage.removeItem(SHELVES_AT(household));
+  } catch {
+    /* nothing was kept */
+  }
+}
+/** The same when the address was changed on another phone. */
+export function shelvesAt(qc: QueryClient, household: string, address: string): void {
+  try {
+    const was = localStorage.getItem(SHELVES_AT(household));
+    if (was === address) return;
+    if (was !== null) forgetShelves(qc, household);
+    localStorage.setItem(SHELVES_AT(household), address);
+  } catch {
+    /* a phone that can't remember kept no shelves either */
+  }
+}
+let era = 0; // goes up with the address: an answer about the old one is not kept
+
 /** A product on one of Zepto's shelves, as the Groceries tab, the cart's search and Swap all show it. */
 export type ShopProduct = ZeptoProduct & { bought: boolean };
 export const SHELF_FRESH = 10 * 60_000;
@@ -97,9 +125,10 @@ export function shelfQuery(household: string, q: string) {
     queryKey: ["zepto-shop", household, q],
     staleTime: SHELF_FRESH,
     queryFn: async () => {
+      const at = era;
       const r = await zeptoTap<{ products: ShopProduct[] }>(household, "shop", { q });
       if (!r.ok) throw new Error(r.error);
-      saveShelves(household, [{ q, products: r.products }], LONG);
+      if (at === era) saveShelves(household, [{ q, products: r.products }], LONG);
       return r.products;
     },
     ...(kept ? { initialData: kept.products, initialDataUpdatedAt: kept.part ? 0 : kept.at } : {}),
@@ -138,16 +167,18 @@ export async function fetchAhead(qc: QueryClient, household: string, queries: st
   };
   const qs = [...new Set(queries)].filter((q) => q && !asking.has(id(q)) && !fresh(q));
   qs.forEach((q) => asking.add(id(q)));
+  const at = era;
   try {
     for (let i = 0; i < qs.length; i += 5) {
       const r = await zeptoTap<{ shelves: { q: string; products: ShopProduct[] }[] }>(household, "shop", { qs: qs.slice(i, i + 5) });
+      if (at !== era) return null;
       if (!r.ok) return r.error;
       for (const sh of r.shelves) qc.setQueryData(["zepto-shop", household, sh.q], sh.products);
       saveShelves(household, r.shelves, keep === "aisle" ? LONG : SHORT);
     }
     return null;
   } finally {
-    qs.forEach((q) => asking.delete(id(q)));
+    if (at === era) qs.forEach((q) => asking.delete(id(q)));
   }
 }
 

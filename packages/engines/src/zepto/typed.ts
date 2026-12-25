@@ -8,29 +8,71 @@ export interface TypedThing {
   item_id: string | null; // null: not in Sorted's catalog ("maggi"), looked for on Zepto as typed
   name: string;
   amount: Pack | null; // "2 kg", "1 dozen" (12 pieces)
-  packs: number; // "2 maggi", "doodh do packet"
+  packs: number; // "2 pyaaz", "doodh do packet"
+  said: boolean; // a number was said, so it is a thing to buy and not somebody searching
 }
+
+/** The most things one typed list is read for. */
+export const TYPED_MOST = 60;
 
 const NUMBERS: Record<string, number> = {
   ek: 1, do: 2, teen: 3, tin: 3, char: 4, chaar: 4, paanch: 5, panch: 5, chhe: 6, che: 6, saat: 7, aath: 8, nau: 9, das: 10,
-  aadha: 0.5, adha: 0.5, half: 0.5, dedh: 1.5, dhai: 2.5, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6,
+  aadha: 0.5, adha: 0.5, half: 0.5, sawa: 1.25, dedh: 1.5, dhai: 2.5, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6,
 };
 const WORD = Object.keys(NUMBERS).join("|");
 const UNIT = "kgs?|kilos?|gms?|grams?|g|ltrs?|lit(?:re|er)s?|l|ml|dozens?|darjan|darzan|pieces?|pcs?|packs?|packets?|pkts?|bunch(?:es)?";
-const DIGITS = new RegExp(`(?<![\\w.])(\\d+(?:\\.\\d+)?)\\s*(${UNIT})?(?![\\w.])`, "i");
+const NUMBER = "(?<![\\w.])(\\d+(?:\\.\\d+)?)";
+const WITH_UNIT = new RegExp(`${NUMBER}\\s*(${UNIT})(?![\\w.])`, "i");
+const BARE = new RegExp(`${NUMBER}(?![\\w.])`);
 // "do kilo aloo", "doodh do packet"; with no unit, only first or last: "do pyaaz", "bread ek".
-const SPOKEN = new RegExp(`\\b(${WORD})\\s+(${UNIT})\\b|^(${WORD})\\s+(?=\\S)|\\s(${WORD})$`, "i");
+const SPOKEN = new RegExp(`\\b(${WORD})\\s+(${UNIT})\\b`, "i");
+const SPOKEN_BARE = new RegExp(`^(${WORD})\\s+(?=\\S)|\\s(${WORD})$`, "i");
 
-function amountOf(text: string): { amount: Pack | null; packs: number; rest: string; said: boolean } {
-  const d = DIGITS.exec(text);
-  const w = d ? null : SPOKEN.exec(text);
-  const m = d ?? w;
-  if (!m) return { amount: null, packs: 1, rest: text, said: false };
-  const n = d ? Number(d[1]) : NUMBERS[(w![1] ?? w![3] ?? w![4])!.toLowerCase()]!;
-  const unit = (m[2] ?? "").toLowerCase();
-  const rest = `${text.slice(0, m.index)} ${text.slice(m.index + m[0].length)}`;
-  const amount: Pack | null = /^k/.test(unit) ? { grams: n * 1000 } : /^g/.test(unit) ? { grams: n } : unit === "ml" ? { ml: n } : /^l/.test(unit) ? { ml: n * 1000 } : /^d/.test(unit) ? { count: n * 12 } : /^p(ie|c)/.test(unit) ? { count: n } : null;
-  return { amount, packs: amount ? 1 : Math.min(20, Math.max(1, Math.round(n))), rest, said: true };
+/** The ways people write a number, made one: "½ kg", "1/2 kg", "1,5 kg", "2x milk", "aloo-2kg". */
+const plainNumbers = (text: string) =>
+  text
+    .replace(/(\d*)\s*([¼½¾])/g, (_, n: string, f: string) => String(Number(n || 0) + { "¼": 0.25, "½": 0.5, "¾": 0.75 }[f]!))
+    .replace(/(?<![\w./])(?:(\d+)\s+)?(1\/2|1\/4|3\/4)(?![\d/])/g, (_, n: string | undefined, f: string) => String(Number(n ?? 0) + Number(f[0]) / Number(f[2])))
+    .replace(/(?<=\d),(?=\d{3}\s*(?:g|gms?|grams?|ml)\b)/gi, "") // "1,500 g"
+    .replace(new RegExp(`(?<=\\d),(?=(?:5|25|50|75)\\s*(?:${UNIT})\\b)`, "gi"), ".")
+    .replace(/(?<![\w.])(\d+)\s*[x×]\s*(\d+(?:\.\d+)?)(?=\s*(?:kgs?|gms?|grams?|g|ltrs?|l|ml)\b)/gi, (_, n: string, size: string) => String(Number(n) * Number(size)))
+    .replace(/(?<![\w.])(\d+)\s*[x×]\s*(?=\p{L})/giu, "$1 packs ")
+    .replace(/(?<=\p{L}\s*)(?:\s|^)[x×]\s*(\d+)(?![\w.])/giu, " $1 packs")
+    .replace(/(?<=\p{L})\s*[-–:]\s*(?=\d)/gu, " ");
+
+const tidy = (s: string) => s.replace(/\(\s*\)/g, " ").replace(/\b(?:of|ka|ki|ke)\b/gi, " ").replace(/\s+/g, " ").trim();
+type Said = { amount: Pack | null; packs: number; name: string; said: boolean };
+
+/** `isItem`: a number with no unit is a count only before a thing Sorted knows. "7 up" and "24 mantra atta" are names. */
+function amountOf(text: string, isItem: (name: string) => boolean): Said {
+  const take = (m: RegExpExecArray, n: number, unit = ""): Said => {
+    const amount: Pack | null = /^k/.test(unit) ? { grams: n * 1000 } : /^g/.test(unit) ? { grams: n } : unit === "ml" ? { ml: n } : /^l/.test(unit) ? { ml: n * 1000 } : /^d/.test(unit) ? { count: n * 12 } : /^p(ie|c)/.test(unit) ? { count: n } : null;
+    return { amount, packs: amount ? 1 : Math.min(20, Math.max(1, Math.round(n))), name: tidy(`${text.slice(0, m.index)} ${text.slice(m.index + m[0].length)}`), said: true };
+  };
+  const d = WITH_UNIT.exec(text);
+  if (d) return take(d, Number(d[1]), d[2]!.toLowerCase());
+  const w = SPOKEN.exec(text);
+  if (w) return take(w, NUMBERS[w[1]!.toLowerCase()]!, w[2]!.toLowerCase());
+  const b = BARE.exec(text);
+  const s = b ? null : SPOKEN_BARE.exec(text);
+  const counted = b ? take(b, Number(b[1])) : s ? take(s, NUMBERS[(s[1] ?? s[2])!.toLowerCase()]!) : null;
+  return counted && isItem(counted.name) ? counted : { amount: null, packs: 1, name: tidy(text), said: false };
+}
+
+/** "aloo 2 kg pyaaz 1 kg tamatar 500 g": no commas, but each amount belongs to one thing. */
+function perAmount(part: string, isItem: (name: string) => boolean): string[] {
+  const cut = (each: string): string[] | null => {
+    const at = [...part.matchAll(new RegExp(each, "gi"))];
+    if (at.length < 2) return null;
+    // Amounts come first ("2 kg aloo 1 kg pyaaz") or last ("aloo 2 kg pyaaz 1 kg").
+    const ends = at[0]!.index === 0 ? at.slice(1).map((m) => m.index) : at.slice(0, -1).map((m) => m.index + m[0].length);
+    return [0, ...ends].map((from, i) => part.slice(from, ends[i]).trim());
+  };
+  const unit = `${NUMBER}\\s*(?:${UNIT})(?![\\w.])|\\b(?:${WORD})\\s+(?:${UNIT})\\b`;
+  const all = cut(`${unit}|${NUMBER}(?![\\w.])`);
+  if (all?.every((x) => isItem(amountOf(x, isItem).name))) return all;
+  const units = cut(unit);
+  return units?.every((x) => amountOf(x, isItem).name.length > 1) ? units : [part];
 }
 
 /** The names of a catalog, worked out once: this runs on every letter typed. */
@@ -66,23 +108,27 @@ const upper = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 /** The things in what was typed. One plain word is a search, not a list: see `isTypedList`. */
 export function typedList(text: string, items: NamedItem[]): TypedThing[] {
   const nameOf = (id: string) => items.find((i) => i.id === id)!.name;
+  /** "aloo pyaaz doodh": every word is a thing. */
+  const eachWord = (name: string) => {
+    const inside = findItemsInText(name, items);
+    return inside.length > 1 && inside.reduce((n, x) => n + x.matched.split(" ").length, 0) === normalizeName(name).split(" ").length ? inside : null;
+  };
+  const isItem = (name: string) => name.length > 1 && (itemForWord(name, items) !== null || eachWord(name) !== null);
   const out: TypedThing[] = [];
-  for (const part of text.split(/[,;\n+]|\s(?:and|aur)\s/i)) {
-    const { amount, packs, rest } = amountOf(part.trim().replace(/^(?:[-•*]|\d+[.)])\s+/, ""));
-    const name = rest.replace(/\b(?:of|ka|ki|ke)\b/gi, " ").replace(/\s+/g, " ").trim();
+  const parts = plainNumbers(text).split(/[,;\n+]|\s(?:and|aur|और)\s/i).map((p) => p.trim().replace(/^(?:[-•*]|\d+[.)])\s+/, ""));
+  for (const part of parts.flatMap((p) => perAmount(p, isItem))) {
+    const { amount, packs, name, said } = amountOf(part, isItem);
     if (name.length < 2) continue;
     const id = itemForWord(name, items);
-    // "aloo pyaaz doodh": no commas, but every word is a thing.
-    const inside = id ? [] : findItemsInText(name, items);
-    if (inside.length > 1 && inside.reduce((n, x) => n + x.matched.split(" ").length, 0) === normalizeName(name).split(" ").length)
-      out.push(...inside.map((x, i) => ({ item_id: x.item, name: nameOf(x.item), amount: i ? null : amount, packs: i ? 1 : packs })));
-    else out.push({ item_id: id, name: id ? nameOf(id) : upper(name), amount, packs });
+    const inside = id ? null : eachWord(name);
+    if (inside) out.push(...inside.map((x, i) => ({ item_id: x.item, name: nameOf(x.item), amount: i ? null : amount, packs: i ? 1 : packs, said })));
+    else out.push({ item_id: id, name: id ? nameOf(id) : upper(name), amount, packs, said });
   }
-  return out.slice(0, 30);
+  return out.slice(0, TYPED_MOST);
 }
 
 /** Several things, or one with an amount ("2 kg aloo"). "Paneer" alone is somebody searching. */
-export const isTypedList = (text: string, things: TypedThing[]) => things.length > 1 || (things.length === 1 && amountOf(text.trim()).said);
+export const isTypedList = (things: TypedThing[]) => things.length > 1 || Boolean(things[0]?.said);
 
 /** Which pack, and how many of it, for what was typed. `fits`: Zepto's packs of that thing, best first. */
 export function packFor<T extends Pick<Ranked, "pack" | "name">>(t: Pick<TypedThing, "amount" | "packs">, fits: T[]): { p: T; n: number } | null {

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ErrorNote, Top } from "../components/ui";
+import { flash } from "../components/Flash";
 import { rpc } from "../lib/data";
 import { formatHouseCode, normalizeHouseCode, normalizeUsername } from "../lib/engines";
 import { rememberHomeName, useSession } from "../lib/session";
@@ -99,7 +100,7 @@ const JOIN_ERRORS: Record<string, string> = {
 export function JoinHome() {
   const nav = useNavigate();
   const [params] = useSearchParams();
-  const { refresh, chooseHome } = useSession();
+  const { refresh, chooseHome, householdId } = useSession();
   const [code, setCode] = useState(params.get("code") ?? "");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -123,6 +124,10 @@ export function JoinHome() {
         if (r.household_name) rememberHomeName(r.household_id, r.household_name);
         chooseHome(r.household_id);
         nav("/", { replace: true });
+      } else if (householdId) {
+        // Already in a home: it stays open, so the wait is said in a line instead of a page.
+        nav("/", { replace: true });
+        flash(`Asked ${r.household_name ?? "the home"}. An admin there lets you in`);
       } else {
         nav("/waiting", { replace: true, state: { home: r.household_name } });
       }

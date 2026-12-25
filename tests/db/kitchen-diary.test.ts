@@ -105,7 +105,7 @@ describe("At home: Finished, low, We have it", () => {
     expect((await facts()).events.find((e: any) => e.item_id === "sugar")).toMatchObject({ how: "family", by: "Priya" });
   });
 
-  it("We have it corrects that, and takes off only the row Finished added", async () => {
+  it("We have it corrects that, and takes the thing off the list whoever put it there", async () => {
     await say("have", "sugar");
     expect(await kinds("sugar")).toEqual(["out", "seen"]);
     expect(await open("Sugar")).toEqual([]);
@@ -113,7 +113,13 @@ describe("At home: Finished, low, We have it", () => {
     await say("out", "tea");
     expect((await open("Tea")).length).toBe(1);
     await say("have", "tea");
-    expect((await open("Tea")).length).toBe(1);
+    expect(await open("Tea")).toEqual([]);
+    // The cook asked for it: someone at home sees there is some.
+    await db.query("insert into public.shopping_items (household_id, item_id, name, for_date, source, status) values ($1, 'ghee', 'Ghee', private.today_ist() + 1, 'cook', 'out')", [sharma]);
+    expect(await kinds("ghee")).toEqual(["out"]);
+    await say("have", "ghee");
+    expect(await open("Ghee")).toEqual([]);
+    expect(await kinds("ghee")).toEqual(["seen"]);
   });
 
   it("bought after Finished is bought", async () => {

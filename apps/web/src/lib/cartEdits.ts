@@ -16,13 +16,24 @@ export interface Edit {
   p: EditProduct;
   row?: ForRow;
   wanted?: string;
+  swap?: string; // the product this one takes the place of
+  at: number; // which tap it was
 }
+type More = Pick<Edit, "row" | "wanted" | "swap">;
 type Edits = Record<string, Edit>;
 
 /** A line already in the cart, as a product, so the same buttons work on it. */
 export const lineProduct = (l: ZeptoLine): EditProduct => ({ variantId: l.variant_id, storeProductId: l.store_product_id, name: l.product_name, brand: l.brand, pack: l.pack, pricePaise: l.price_paise, image: l.image });
 
 const WAIT = 300; // taps closer together than this go to Zepto as one
+const MOST = 40; // as many as the server takes in one go
+
+/** "Couldn't add Paneer, Milk: sold out." Zepto's reason, with what it is about. */
+function refusal(no: { e: Edit; why: string }[]): string {
+  const by = new Map<string, string[]>();
+  for (const { e, why } of no) by.set(why, [...(by.get(why) ?? []), (e.wanted ?? e.p.name).split(/,| \(/)[0]!]);
+  return [...by].map(([why, names]) => `Couldn't add ${names.join(", ")}: ${why.replace(/^(?!Zepto)./, (c) => c.toLowerCase()).replace(/\.$/, "")}.`).join(" ");
+}
 
 class CartEdits {
   edits: Edits = {};
@@ -31,6 +42,9 @@ class CartEdits {
   private sending: Promise<void> = Promise.resolve();
   private due = new Set<string>(); // waiting for their turn
   private done = new Map<string, number>(); // sent, and shown until the cart is read again
+  private refused = new Set<string>(); // the last change to it didn't go in
+  private refusals = 0; // how many times Zepto said no
+  private taps = 0;
   private subs = new Set<() => void>();
   constructor(private readonly household: string, private readonly qc: QueryClient) {}
 
@@ -46,20 +60,43 @@ class CartEdits {
   }
   version: { edits: Edits; error: string | null } = { edits: this.edits, error: null };
 
-  set(p: EditProduct, n: number, more: { row?: ForRow; wanted?: string } = {}) {
+  set(p: EditProduct, n: number, more: More = {}) {
     const id = p.variantId;
-    this.show({ ...this.edits, [id]: { n, p, ...more } }, null);
+    const was = this.edits[id]; // tapped again before Zepto answered: still for the same thing on the list
+    const swap = more.swap ?? was?.swap;
+    const edit: Edit = { n, p, row: more.row ?? was?.row, wanted: more.wanted ?? was?.wanted, ...(swap && swap !== id ? { swap } : {}), at: ++this.taps };
+    this.show({ ...this.edits, [id]: edit }, null);
     this.done.delete(id);
+    this.refused.delete(id);
     clearTimeout(this.timers.get(id));
     this.timers.set(id, setTimeout(() => void this.send(id), WAIT));
   }
 
-  /** Everything still waiting goes to Zepto now; resolves when Zepto has all of it. False if something was refused. */
+  /** Another pack in place of the one in the cart. The old one stays until Zepto has taken the new one. */
+  swap(old: EditProduct, p: EditProduct, n: number, more: Omit<More, "swap">) {
+    let from = old.variantId;
+    if (this.timers.has(from)) {
+      // Zepto hasn't heard of that one yet: it is left out, and what was there before it is what goes.
+      clearTimeout(this.timers.get(from));
+      this.timers.delete(from);
+      const { [from]: unsent, ...rest } = this.edits;
+      this.edits = rest;
+      from = unsent?.swap ?? from;
+    }
+    this.set(p, n, { ...more, swap: from });
+  }
+
+  /** Everything still waiting goes to Zepto now; resolves when Zepto has answered all of it. False if any of it was refused. */
   async flush(): Promise<boolean> {
+    const before = this.refusals;
+    if (this.error) this.show(this.edits, null); // about an earlier change, already gone from the cart shown
     for (const id of [...this.timers.keys()]) void this.send(id);
     await this.sending;
-    return this.error === null;
+    return this.refusals === before;
   }
+
+  /** Is it in the cart now, after `flush`: not refused, and not taken out again meanwhile? */
+  landed = (id: string) => !this.refused.has(id) && (this.edits[id] ? this.edits[id].n > 0 : Boolean(this.lineOf(id)));
 
   private send(id: string): Promise<void> {
     clearTimeout(this.timers.get(id));
@@ -73,27 +110,63 @@ class CartEdits {
     if (!this.due.size) return; // went along with the turn before
     const edits = [...this.due].map((id) => this.edits[id]).filter((e): e is Edit => e !== undefined && this.done.get(e.p.variantId) !== e.n);
     this.due.clear();
-    const added = edits.filter((e) => e.n > 0 && (e.row || !this.line(e)));
-    const calls = added.length > 1 ? [added, ...edits.filter((e) => !added.includes(e)).map((e) => [e])] : edits.map((e) => [e]);
-    for (const es of calls) {
-      const r = await (es.length > 1 ? zeptoTap(this.household, "put_many", { items: es.map((e) => this.put(e)) }) : this.tell(es[0]!));
-      if (!r.ok) this.show(this.edits, r.error);
-      for (const e of es) this.done.set(e.p.variantId, e.n);
-    }
+    const added = edits.filter((e) => e.n > 0 && !e.swap && (e.row || !this.line(e)));
+    const alone = added.length > 1 ? edits.filter((e) => !added.includes(e)) : edits;
+    for (let i = 0; added.length > 1 && i < added.length; i += MOST) await this.many(added.slice(i, i + MOST));
+    for (const e of alone) await this.one(e);
     // The cart is read again once, after the last change, not after each.
     if (!this.due.size) await this.settle();
   }
 
-  private line = (e: Edit) => this.qc.getQueryData<ZeptoFacts>(["zepto", this.household])?.lines.find((l) => l.variant_id === e.p.variantId);
+  private async many(es: Edit[]) {
+    const r = await zeptoTap<{ failed?: { variant: string; error: string }[] }>(this.household, "put_many", { items: es.map((e) => this.put(e)) });
+    // A server from before "several at once": one by one.
+    if (!r.ok && /doesn't know that button/.test(r.error)) {
+      for (const e of es) await this.one(e);
+      return;
+    }
+    if (!r.ok) return this.refuse(es, r.code === "zepto" ? refusal(es.map((e) => ({ e, why: r.error }))) : r.error);
+    const why = new Map((r.failed ?? []).map((f) => [f.variant, f.error]));
+    const no = es.flatMap((e) => (why.has(e.p.variantId) ? [{ e, why: why.get(e.p.variantId)! }] : []));
+    for (const e of es) if (!why.has(e.p.variantId)) this.done.set(e.p.variantId, e.n);
+    if (no.length) this.refuse(no.map((x) => x.e), refusal(no));
+  }
+
+  private async one(e: Edit) {
+    const r = await this.tell(e);
+    if (r.ok) this.done.set(e.p.variantId, e.n);
+    else this.refuse([e], e.n > 0 && r.code === "zepto" ? refusal([{ e, why: r.error }]) : r.error);
+  }
+
+  /** It didn't go in: the cart goes back to what Zepto has, unless it was tapped again since. */
+  private refuse(es: Edit[], why: string) {
+    this.refusals++;
+    const still = es.filter((e) => this.edits[e.p.variantId] === e);
+    still.forEach((e) => this.refused.add(e.p.variantId));
+    this.show(Object.fromEntries(Object.entries(this.edits).filter(([, e]) => !still.includes(e))), why);
+  }
+
+  private lineOf = (id: string) => this.qc.getQueryData<ZeptoFacts>(["zepto", this.household])?.lines.find((l) => l.variant_id === id);
+  private line = (e: Edit) => this.lineOf(e.p.variantId);
 
   private put(e: Edit) {
     const { bought, ...product } = e.p;
     return { product: { ...product, ...(bought ? { why: "Bought before" } : {}) }, quantity: e.n, wanted: e.wanted ?? this.line(e)?.wanted ?? e.p.name, list_row: e.row?.id ?? undefined, item_id: e.row?.itemId ?? null };
   }
 
-  private tell(e: Edit) {
+  private async tell(e: Edit) {
     const line = this.line(e);
-    if (e.n <= 0) return zeptoTap(this.household, "remove", { line: line?.id, variant: e.p.variantId });
+    const old = e.swap ? this.lineOf(e.swap) : undefined;
+    const drop = () => zeptoTap(this.household, "remove", { variant: e.swap });
+    if (e.n <= 0) {
+      if (e.swap) await drop();
+      return zeptoTap(this.household, "remove", { line: line?.id, variant: e.p.variantId });
+    }
+    // Zepto takes the old pack out and the new one in together, or neither.
+    if (e.swap) {
+      const r = await zeptoTap(this.household, "put", { ...this.put(e), line: old?.id });
+      return r.ok && !old ? drop() : r;
+    }
     if (line && !e.row) return zeptoTap(this.household, "qty", { line: line.id, quantity: e.n });
     return zeptoTap(this.household, "put", this.put(e));
   }
@@ -120,10 +193,12 @@ export function useCartEdits(household: string, lines: ZeptoLine[]) {
   const { edits, error } = useSyncExternalStore(store.subscribe, useCallback(() => store.version, [store]));
   return useMemo(() => {
     const byProduct = new Map(lines.map((l) => [l.variant_id, l]));
-    const qty = (id: string) => edits[id]?.n ?? byProduct.get(id)?.quantity ?? 0;
+    // A pack that is being changed for another is no longer shown.
+    const swapped = new Set(Object.values(edits).flatMap((e) => (e.swap && !((edits[e.swap]?.at ?? 0) > e.at) ? [e.swap] : [])));
+    const qty = (id: string) => (swapped.has(id) ? 0 : (edits[id]?.n ?? byProduct.get(id)?.quantity ?? 0));
     const shown = lines.map((l) => ({ ...l, quantity: qty(l.variant_id) })).filter((l) => l.quantity > 0);
     /** Just added, and not a line of the cart yet. */
-    const adding = Object.values(edits).filter((e) => e.n > 0 && !byProduct.has(e.p.variantId));
+    const adding = Object.values(edits).filter((e) => e.n > 0 && !swapped.has(e.p.variantId) && !byProduct.has(e.p.variantId));
     return {
       qty,
       lines: shown,
@@ -133,7 +208,9 @@ export function useCartEdits(household: string, lines: ZeptoLine[]) {
       pending: Object.keys(edits).length > 0,
       error,
       set: store.set.bind(store),
+      swap: store.swap.bind(store),
       flush: () => store.flush(),
+      landed: store.landed,
     };
   }, [store, edits, error, lines]);
 }

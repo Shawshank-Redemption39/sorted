@@ -47,8 +47,9 @@ export function FirstPrompts({ f }: { f: HomeFacts }) {
   const where = <span className="small muted">You'll always find this in {now === "zepto" ? "Groceries" : "House"}.</span>;
   const cook = f.cook?.name ?? "your cook";
 
+  // One sheet each, so the phone's back closes the second prompt too instead of leaving the page.
   return (
-    <Sheet onClose={() => finish(now)}>
+    <Sheet key={now} onClose={() => finish(now)}>
       {now === "family" && (
         <>
           <h3>Who else is in your home?</h3>

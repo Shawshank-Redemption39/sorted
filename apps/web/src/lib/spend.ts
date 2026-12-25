@@ -16,8 +16,15 @@ export function useSpend(householdId: string | null | undefined) {
 
 export function useRefreshSpend() {
   const qc = useQueryClient();
-  return () => qc.invalidateQueries({ queryKey: ["spend"] });
+  // "all": also while no screen shows it, so House is right the moment it opens.
+  return () => qc.invalidateQueries({ queryKey: ["spend"], refetchType: "all" });
 }
+
+/** What someone may type as an amount: up to six digits, and paise if they want ("150.50"). The dot
+ *  stays on the screen, so the digits after it never run on into the rupees. */
+export const amountTyped = (s: string) => /^\d{0,6}(\.\d{0,2})?/.exec(s.replace(/[^\d.]/g, ""))![0];
+/** The whole rupees in it: the paise are dropped. */
+export const wholeRupees = (typed: string) => Math.floor(Number(typed) || 0);
 
 export const WHAT_WORDS: Record<string, string> = { groceries: "Groceries", vegetables: "Vegetables", milk: "Milk", gas: "Gas", other: "Something else" };
 
@@ -33,6 +40,8 @@ export function paymentWords(p: SpendPayment, cook: string): string {
 export function useWorkedDays(householdId: string, month: IsoDate) {
   return useQuery({
     queryKey: ["facts", householdId, "worked-days", month], // under "facts", so a save refreshes it too
+    refetchInterval: 15_000, // like the facts: a meal cooked just now shows while House is open
+    refetchIntervalInBackground: false,
     queryFn: async (): Promise<{ since: IsoDate; days: IsoDate[] }> => {
       const [meals, link] = await Promise.all([
         supabase.from("meals").select("date, cooked_at, started_at, not_cooked_at").eq("household_id", householdId).gte("date", month).lt("date", addDays(month, 32).slice(0, 8) + "01"),
