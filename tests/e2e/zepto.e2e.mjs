@@ -157,8 +157,8 @@ await see("Amul Fresh Paneer");
 await shot("cart-swapped");
 // Searching shows every pack, cheapest first, and adds nothing until one is tapped.
 await page.getByLabel("Search Zepto").fill("paneer");
-await see("cheapest first");
-await see("Cheapest");
+await see("best price first");
+await see("Best price");
 await shot("cart-search");
 await page.getByLabel("Search Zepto").fill("");
 // One tap for one more, one tap to remove; the list can put it back.

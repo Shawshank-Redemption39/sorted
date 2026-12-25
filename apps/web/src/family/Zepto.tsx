@@ -561,7 +561,7 @@ function CartSearch({ household, z, onCard }: { household: string; z: ZeptoFacts
       {typed.length >= 2 && (
         <div className="zp-card pad" style={{ gap: 10 }}>
           <span className="zp-lbl" aria-live="polite">
-            {ready ? (found.length ? `${typed} on Zepto now · cheapest first` : `Zepto has no ${typed} near you right now`) : shelf.error ? "Zepto didn't answer" : `Looking for ${typed} on Zepto…`}
+            {ready ? (found.length ? `${typed} on Zepto now · best price first` : `Zepto has no ${typed} near you right now`) : shelf.error ? "Zepto didn't answer" : `Looking for ${typed} on Zepto…`}
           </span>
           {shelf.error && term === typed ? <ErrorNote error={friendlyError(shelf.error)} /> : null}
           {(every ? found : found.slice(0, SHOWN)).map((p, n) => {
@@ -571,7 +571,7 @@ function CartSearch({ household, z, onCard }: { household: string; z: ZeptoFacts
                 <Thumb src={p.image} n={n} label={p.name} onOpen={() => onCard({ ...p, add: p.inStock ? p : undefined })} />
                 <span className="zp-opt">
                   <span style={{ flex: 1, minWidth: 0 }}>
-                    <strong>{p.name}</strong> {ready && n === 0 && fits > 1 && <span className="zp-badge">Cheapest</span>}
+                    <strong>{p.name}</strong> {ready && n === 0 && fits > 1 && <span className="zp-badge">Best price</span>}
                     {p.why === "Bought before" && <span className="zp-badge">You buy this</span>}
                     <br />
                     <span className="zp-sub">{[p.pack, perUnit(p)?.text].filter(Boolean).join(" · ")}</span>
