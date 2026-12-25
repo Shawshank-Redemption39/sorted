@@ -136,3 +136,43 @@ describe("a cook's note, part by part", () => {
     for (const t of ["nal se pani tapak raha hai", "main kaam chhod rahi hoon", "zzz qqq"]) expect(read(t)).toBe("tell");
   });
 });
+
+const CHATTY = `
+arre didi kya bataun aaj bus late mili, itni garmi hai, aur dekha to paneer hai hi nahi fridge mein => paneer out
+arre didi kya bataun aaj bus late mili itni garmi hai bahar aur dekha to paneer hai hi nahi fridge mein => paneer out
+अरे दीदी क्या बताऊं आज बस बहुत लेट मिली और देखा तो पनीर है ही नहीं फ्रिज में => paneer out
+haan didi kaisi hain aap, main theek hoon, woh atta khatam ho gaya hai kal hi maine bola tha bhaiya ko => yes, atta out
+nahi nahi didi paneer to hai maine galat dekha tha matar nahi hai => paneer have, green_peas out
+didi beti ki tabiyat kharab hai to kal main nahi aa paungi parso pakka aa jaungi => leave +1
+sab rakha hai aloo bhi hai gobhi bhi hai kuch chahiye nahi => all_there, potato have, cauliflower plenty
+haan sab hai tension mat lo main bana dungi => all_there
+सब सामान है, कोई दिक्कत नहीं है => all_there
+pyaz mehnge ho gaye hain bazaar mein par ghar mein do hi pyaz bache hain => onion low
+paneer to mehnga hai par hai nahi ghar mein => paneer out
+kal behen aayi thi gaon se to main late ho gayi khana bana diya hai maine dekh lijiyega => cooked
+bana diya sab, rajma achha bana hai, chawal bhi ho gaya, main nikal rahi hoon => cooked
+abhi to sabzi kaat rahi hoon, thoda time lagega => started, not_yet
+तेल का पैकेट तो खुला हुआ है पर उसमें ज़्यादा नहीं बचा, दो दिन चलेगा बस => cooking_oil low
+राजमा तो भिगोया नहीं था मैंने, तो रात को कैसे बनेगा? => tell, question
+kal wali dal bachi hai, uska kya karna hai => tell, question
+namaste didi, kaisi hain aap, main abhi pahunchi hoon, dekh ke batati hoon => menu, wait
+tension mat lo => chat
+aap log kal bahar ja rahe ho => tell
+baarish mein bheeg gayi aaj late ho jayega khana => tell
+bahar barish ho rahi hai main late aaungi => tell
+achha tamatar aur adrak dono khatam hain => tomato out, ginger out
+chawal dekh lijiye kam hai shayad => rice low
+raat ko neend nahi aayi didi, sab hai => all_there
+abhi khana nahi bana, thoda ruk jao => not_yet, wait
+beta kaisa hai aapka, aur didi hari mirch nahi hai => green_chilli out
+main keh rahi hoon na sab hai, aap befikar raho => all_there
+haan samajh gayi => yes
+samajh nahi aaya => explain
+garmi hai AC chala do => tell
+bachche ka exam hai kal isliye thoda jaldi jaungi => tell, tell
+mere paise abhi tak nahi mile aur jeera bhi khatam hai => tell, jeera out
+`.trim().split("\n").map((l) => l.split(" => ") as [string, string]);
+
+describe("a cook who is chatting: the useful part is found, the talk is left out", () => {
+  it.each(CHATTY)("%s", (note, parts) => expect(read(note)).toBe(parts));
+});

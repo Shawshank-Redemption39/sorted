@@ -217,6 +217,8 @@ function intentOf(input: CookInput, h: Heard, open: OpenQuestion | null): CookIn
   // Nobody sends a voice note only to say they are coming today: a "nahi" was likely lost, so the day off is asked about.
   if (input.voice && h.coming && h.tell.length === 1 && !h.leave && !h.items.length && !h.things.length) return { kind: "leave", when: "today" };
   if (h.tell.length) return { kind: "free" };
+  // "Haan ji, main bana dungi, chinta mat kijiye": friendly, but no answer to the question that is open.
+  if (h.chat && !stock && !h.all_there && !h.something && !h.leave && !h.cooked && !h.started && !h.menu && !h.wait) return { kind: "thanks" };
   if (h.something && !h.things.length && !h.leave && h.items.every((x) => !isGone(x.status))) return { kind: "something_missing" };
   if (stock) return { kind: "free" };
   const kinds = [h.leave, h.cooked, h.started, h.all_there, h.explain].filter(Boolean).length;

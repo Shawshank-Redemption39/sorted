@@ -25,6 +25,8 @@ export interface Heard {
   wait: boolean;
   menu: boolean;
   explain: boolean;
+  /** Friendly talk, with at most a yes beside it. */
+  chat: boolean;
   started: boolean;
   cooked: { meal: Meal | null } | null;
   not_yet: boolean;
@@ -40,7 +42,7 @@ export interface Heard {
 }
 
 export function hear(parts: Part[]): Heard {
-  const h: Heard = { items: [], things: [], something: false, all_there: false, yes: false, no: false, wait: false, menu: false, explain: false, started: false, cooked: null, not_yet: false, leave: null, prefers: null, coming: false, tell: [], says: false };
+  const h: Heard = { items: [], things: [], something: false, all_there: false, yes: false, no: false, wait: false, menu: false, explain: false, chat: false, started: false, cooked: null, not_yet: false, leave: null, prefers: null, coming: false, tell: [], says: false };
   let sure = false;
   for (const p of parts) {
     switch (p.k) {
@@ -88,6 +90,9 @@ export function hear(parts: Part[]): Heard {
         h[p.k] = true;
     }
   }
+  // "Masale nahi hain, haldi nahi hai": the second says which.
+  const gone = h.items.filter((i) => i.status === "out" || i.status === "low").map((i) => i.item_id);
+  h.things = h.things.filter((t) => !((t.hint === "masala" || t.hint === "veg" || t.hint === "dal") && COULD_BE[t.hint].some((id) => gone.includes(id))));
   // "Paneer nahi hai to kya banau": the menu doesn't answer that, the family does.
   const ask = parts.find((p) => p.k === "menu" && p.words) as { words?: string } | undefined;
   if (ask && (h.things.length || h.items.some((i) => i.status === "out" || i.status === "low"))) h.tell.push(ask.words!);
