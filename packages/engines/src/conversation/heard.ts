@@ -31,6 +31,8 @@ export interface Heard {
   leave: { days: DayRef[]; span: number | null } | null;
   /** She can't read, or asked for voice or for writing. */
   prefers: "voice" | "text" | null;
+  /** She says she is coming today. */
+  coming: boolean;
   /** Her own words for the family: gas, guests, a question, anything the engine can't act on. */
   tell: string[];
   /** The note says something about the home, more than its name or a greeting. */
@@ -38,7 +40,7 @@ export interface Heard {
 }
 
 export function hear(parts: Part[]): Heard {
-  const h: Heard = { items: [], things: [], something: false, all_there: false, yes: false, no: false, wait: false, menu: false, explain: false, started: false, cooked: null, not_yet: false, leave: null, prefers: null, tell: [], says: false };
+  const h: Heard = { items: [], things: [], something: false, all_there: false, yes: false, no: false, wait: false, menu: false, explain: false, started: false, cooked: null, not_yet: false, leave: null, prefers: null, coming: false, tell: [], says: false };
   let sure = false;
   for (const p of parts) {
     switch (p.k) {
@@ -66,6 +68,11 @@ export function hear(parts: Part[]): Heard {
       case "prefers":
         sure = true;
         h.prefers = p.how;
+        h.tell.push(p.words);
+        break;
+      case "coming":
+        sure = true;
+        h.coming = true;
         h.tell.push(p.words);
         break;
       case "question":

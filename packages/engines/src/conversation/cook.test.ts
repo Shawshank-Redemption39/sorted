@@ -1050,4 +1050,17 @@ describe("a whole note, understood by Sorted's own engine", () => {
   it("a garbled 'bana … gaya' never marks food cooked", () => {
     expect(kinds(say("bhi bhi bana jo gaya", f, at(16, "12:00"), null, { voice: true, last_home: { household_id: "H1", at: at(16, "11:50").toISOString() } }))).toEqual([]);
   });
+
+  it("a voice 'aaj yahin aaungi' may be a lost 'nahi': the day off is asked, never assumed", () => {
+    const d = say("आज यहीं आऊँगा", f, at(16, "09:00"), null, { voice: true });
+    expect(d.question).toMatchObject({ type: "confirm_leave", date: D(16) });
+    expect(d.actions).toEqual([]);
+    expect(say("aaj aaungi", f, at(16, "09:00")).question).toBe("keep"); // typed, it is what it says
+  });
+
+  it("a misheard name is still found with 'khatam hone wala hai' after it", () => {
+    const q = say("कमाकर खत्म होने वाला है", f, at(16, "10:33"), check(), { voice: true });
+    expect(q.replies[0]!.buttons).toContain("Tamatar");
+    expect((q.question as { things: unknown[] }).things).toMatchObject([{ status: "low" }]);
+  });
 });

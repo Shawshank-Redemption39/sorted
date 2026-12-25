@@ -31,6 +31,7 @@ export type Part =
   | { k: "started" }
   | { k: "not_yet"; words: string } // "10 min mein ho jayega"
   | { k: "leave"; days: DayRef[]; span: number | null; words: string }
+  | { k: "coming"; words: string } // "aaj aaungi": in a voice note, easily a misheard "aaj nahi aaungi"
   | { k: "menu"; words?: string } // "aaj kya banau"; words: only when it was a question, not a hello
   | { k: "amounts"; words: string } // "kitne log hai", "paneer kitna dalna hai": today's menu answers it
   | { k: "prefers"; how: "voice" | "text"; words: string } // "padhna nahi aata", "bol ke batao" / "likh ke bhejo"
@@ -474,6 +475,8 @@ function read(c: Tok[], before: Part[]): Part[] {
     return [{ k: "leave", days, span, words }];
   }
   if (!items.length && has(c, "GO") && c.some((t) => /^(gaon|gaav|village|गांव|गाँव)$/.test(t.raw))) return span && !has(c, "WEEKDAY") ? [{ k: "leave", days, span, words }] : tell();
+  if (has(c, "DAY") && c.some((t) => /^(late|let|लेट)$/.test(t.raw)) && !items.length) return tell();
+  if (has(c, "COME") && c.some((t) => t.tag === "DAY" && t.n === 0) && !items.length && !has(c, "TIME", "THING", "LEAVE", "ILL", "GO", "INSTEAD") && unknown.length <= 1) return [{ k: "coming", words }];
   if (has(c, "COME", "LEAVE", "ILL") && !items.length) return tell();
 
   // Cooking.
@@ -538,7 +541,7 @@ function read(c: Tok[], before: Part[]): Part[] {
     if (group && !(unknown.length && has(c, "WALA"))) return [{ k: "thing", hint: group.hint!, status: status === "low" ? "low" : "out", words: nameOfThing(c) }];
     if (desc || has(c, "CHEEZ") || noun || has(c, "WALA")) {
       const hint: ThingHint = desc?.hint ?? group?.hint ?? (c.some((t) => /^(saman|saaman|samaan|सामान)$/.test(t.raw)) ? "all" : null);
-      return [{ k: "thing", hint, status: status === "low" ? "low" : "out", words: nameOfThing(c), ...(hint === null && noun && !has(c, "CHEEZ", "WALA") ? { unknown: true } : {}) }];
+      return [{ k: "thing", hint, status: status === "low" ? "low" : "out", words: nameOfThing(c), ...(hint === null && noun && !has(c, "CHEEZ") && !c.some((t, i) => t.tag === "WALA" && c[i - 1]?.tag !== "SOON") ? { unknown: true } : {}) }];
     }
     if (has(c, "WOH") && c.length >= 4 && !before.length) return [{ k: "thing", hint: null, status: "out", words: nameOfThing(c) }];
   }
@@ -562,7 +565,8 @@ function read(c: Tok[], before: Part[]): Part[] {
 
 /** The part of the clause that names the thing: "woh hari wali cheez", without "nahi hai". */
 function nameOfThing(c: Tok[]): string {
-  const named = c.filter((t) => ["GROUP", "DESC", "WALA", "CHEEZ", "X"].includes(t.tag));
+  // "Khatam hone wala hai": that "wala" belongs to the ending, not to the thing.
+  const named = c.filter((t, i) => ["GROUP", "DESC", "WALA", "CHEEZ", "X"].includes(t.tag) && !(t.tag === "WALA" && c[i - 1]?.tag === "SOON"));
   const out = (named.length ? named : c.filter((t) => t.tag !== "NEG" && t.tag !== "BE")).map((t) => t.raw).join(" ");
   return out || wordsOf(c);
 }
@@ -627,9 +631,16 @@ export function soundsNearest(words: string, candidates: NamedItem[], limit = 2)
   const said = fold(words.replace(/\s+/g, ""));
   if (said.length < 2) return [];
   return candidates
-    .map((c) => ({ id: c.id, off: Math.min(...[c.name.replace(/\s*\([^)]*\)/g, ""), ...c.names].map((n) => fold(n.replace(/[\s-]+/g, ""))).filter(Boolean).map((n) => distance(said, n) / Math.max(said.length, n.length))) }))
+    .map((c) => ({ id: c.id, off: Math.min(...[c.name.replace(/\s*\([^)]*\)/g, ""), ...c.names].map((n) => fold(n.replace(/[\s-]+/g, ""))).filter(Boolean).map((n) => nearness(said, n))) }))
     .filter((c) => c.off <= 0.5)
     .sort((a, b) => a.off - b.off)
     .slice(0, limit)
     .map((c) => c.id);
+}
+
+/** 0 is the same sound. English names in Hindi letters keep their consonants and lose their vowels ("एन्अनियन" for onion), so those count on their own too. */
+function nearness(a: string, b: string): number {
+  const whole = distance(a, b) / Math.max(a.length, b.length);
+  const [x, y] = [a, b].map((w) => w.replace(/[aeiouy]/g, "")) as [string, string];
+  return x.length < 2 || y.length < 2 ? whole : Math.min(whole, 0.1 + distance(x, y) / Math.max(x.length, y.length));
 }

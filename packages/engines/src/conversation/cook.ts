@@ -214,6 +214,8 @@ function intentOf(input: CookInput, h: Heard, open: OpenQuestion | null): CookIn
   if (i.kind !== "free" && !(i.kind === "leave" && (h.items.length || h.things.length || h.tell.length || h.cooked))) return i;
   const stock = h.items.length > 0 || h.things.length > 0;
   if (h.not_yet && h.tell.length === 1 && !stock && !h.leave) return open?.type === "confirm_cooked" ? { kind: "no" } : { kind: "free" };
+  // Nobody sends a voice note only to say they are coming today: a "nahi" was likely lost, so the day off is asked about.
+  if (input.voice && h.coming && h.tell.length === 1 && !h.leave && !h.items.length && !h.things.length) return { kind: "leave", when: "today" };
   if (h.tell.length) return { kind: "free" };
   if (h.something && !h.things.length && !h.leave && h.items.every((x) => !isGone(x.status))) return { kind: "something_missing" };
   if (stock) return { kind: "free" };
