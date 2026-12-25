@@ -219,6 +219,20 @@ await rate("Roti", "Not again");
 const rated = (await db.query("select d.dish_id, f.rating from public.dish_feedback f join public.meal_dishes d on d.meal_id = f.meal_id and d.position = f.position join public.meals m on m.id = f.meal_id where m.household_id = $1 order by d.position", [home.id])).rows;
 ok(JSON.stringify(rated) === JSON.stringify([{ dish_id: "aloo_gobi", rating: "loved" }, { dish_id: "roti", rating: "not_again" }]), "both are saved");
 
+// The buttons under the next meal never sit on the plate.
+if (await priya.locator(".nm-acts .tray-btn").count())
+  ok(
+    await priya.evaluate(() => {
+      const t = document.querySelector(".next-meal .thali").getBoundingClientRect();
+      const [x, y] = [t.x + t.width / 2, t.y + t.height / 2];
+      return [...document.querySelectorAll(".nm-acts .tray-btn")].every((b) => {
+        const r = b.getBoundingClientRect();
+        return Math.hypot(x - Math.max(r.left, Math.min(x, r.right)), y - Math.max(r.top, Math.min(y, r.bottom))) >= t.width / 2;
+      });
+    }),
+    "the buttons under the next meal are clear of the plate",
+  );
+
 // Who's eating opens on the meal tapped, every time.
 const who = async (which) => {
   await which.click();

@@ -131,6 +131,7 @@ export function Zepto() {
   const z = zq.data;
   const [view, setView] = useState<View>({ at: "cart" });
   const [orderMore, setOrderMore] = useState(false);
+  const [justIn, setJustIn] = useState(false); // connecting Zepto right now: it ends on "You're all set"
   const [owed, setOwed] = useState(""); // they held Pay, and this earlier order is still to be paid
   const home = () => goBack(nav, "/");
   const cart = () => setView({ at: "cart" });
@@ -140,8 +141,19 @@ export function Zepto() {
   const waiting = z.order?.status === "awaiting_payment" ? z.order : null;
   const paid = paidLately(z.order);
   let body: ReactNode;
-  if (!z.connected || z.needs_signin) body = <Connect f={f} z={z} failed={signin === "failed"} onBack={home} onDone={() => setParams({}, { replace: true })} />;
-  else if (!z.has_address || view.at === "address") body = <Address f={f} first={!z.has_address} onBack={z.has_address ? cart : home} onClose={cart} />;
+  if (!z.connected || z.needs_signin) body = <Connect f={f} z={z} failed={signin === "failed"} onBack={home} onTry={() => setJustIn(true)} onDone={() => setParams({}, { replace: true })} />;
+  else if (!z.has_address || view.at === "address") body = <Address f={f} first={!z.has_address} onBack={z.has_address ? cart : home} onTry={z.has_address ? undefined : () => setJustIn(true)} onClose={cart} />;
+  // Continue goes back to where connecting was started, or to the cart when something is waiting in it.
+  else if (justIn)
+    body = (
+      <AllSet z={z} onContinue={() => (z.lines.length || waiting ? setJustIn(false) : home())}>
+        {!z.lines.length && !waiting && (
+          <button className="zp-btn ghost" onClick={() => nav("/groceries", { replace: true })}>
+            Go to Groceries
+          </button>
+        )}
+      </AllSet>
+    );
   // An unpaid order takes the screen only when the cart is empty or the person asked for it:
   // "View cart" with new things in the cart must open the cart.
   else if (waiting && (!z.lines.length || owed === waiting.id || params.get("order") === "waiting"))
@@ -274,7 +286,16 @@ function keepSignIn(s: SignInStep | null) {
   }
 }
 
-export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: ZeptoFacts; failed: boolean; onBack: () => void; onDone: () => void }) {
+const Bullet = ({ children }: { children: ReactNode }) => (
+  <div className="zp-bullet">
+    <span className="dot">
+      <IconCheck size={14} />
+    </span>
+    <span>{children}</span>
+  </div>
+);
+
+export function Connect({ f, z, failed, onBack, onTry, onDone }: { f: HomeFacts; z: ZeptoFacts; failed: boolean; onBack: () => void; onTry: () => void; onDone: () => void }) {
   const { tap, busy, error } = useTap(f.household.id);
   // The sign-in under way, when the address has to be pasted back: Zepto's page, and whether they have
   // tapped through to it. Every change is kept on the phone too.
@@ -311,6 +332,7 @@ export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: Zep
     onDone();
   };
   const finish = async () => {
+    onTry();
     if (await tap("finish", { url: pasted })) done();
   };
   const pasteNow = async () => {
@@ -323,6 +345,7 @@ export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: Zep
     }
     if (/[?&]code=/.test(text) && /[?&]state=/.test(text)) {
       setPasted(text);
+      onTry();
       if (await tap("finish", { url: text })) done();
     } else setPasteHelp(true);
   };
@@ -388,14 +411,6 @@ export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: Zep
       </>
     );
   }
-  const bullet = (text: string) => (
-    <div className="zp-bullet">
-      <span className="dot">
-        <IconCheck size={14} />
-      </span>
-      <span>{text}</span>
-    </div>
-  );
   return (
     <>
       <h2 className="zp-h2" style={{ paddingTop: 8 }}>
@@ -430,10 +445,10 @@ export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: Zep
             <span className="zp-sub">Usually arrives in minutes</span>
           </span>
         </div>
-        {bullet("You sign in on Zepto's own page with your phone and OTP")}
-        {bullet("Sorted builds the cart from what your menu is missing, in the packs you usually buy")}
-        {bullet("You see Zepto's exact bill and pay yourself. Sorted never touches money")}
-        {bullet("Disconnect any time, from the Zepto cart")}
+        <Bullet>You sign in on Zepto's own page with your phone and OTP</Bullet>
+        <Bullet>Sorted builds the cart from what your menu is missing, in the packs you usually buy</Bullet>
+        <Bullet>You see Zepto's exact bill and pay yourself. Sorted never touches money</Bullet>
+        <Bullet>Disconnect any time, from the Zepto cart</Bullet>
       </div>
       <button className="zp-btn" disabled={busy !== null} onClick={start}>
         {busy ? "Opening Zepto…" : z.needs_signin ? "Sign in to Zepto again" : "Connect Zepto"}
@@ -447,10 +462,35 @@ export function Connect({ f, z, failed, onBack, onDone }: { f: HomeFacts; z: Zep
   );
 }
 
-export function Address({ f, first, onBack, onClose }: { f: HomeFacts; first: boolean; onBack: () => void; onClose: () => void }) {
+/** Zepto is connected: says so, what happens next, and lets them carry on with the app. */
+export function AllSet({ z, onContinue, children }: { z: ZeptoFacts; onContinue: () => void; children?: ReactNode }) {
+  return (
+    <>
+      <div className="zp-allset">
+        <span className="zp-tick">
+          <IconCheck size={34} />
+        </span>
+        <h2 className="zp-h2">You're all set</h2>
+        <span className="zp-sub">Zepto is connected and delivers to {z.address_label ?? "your address"}.</span>
+      </div>
+      <div className="zp-card pad" style={{ gap: 14 }}>
+        <Bullet>Every evening at 7, Sorted puts what tomorrow's food is short of in your Zepto cart</Bullet>
+        <Bullet>You check the bill and pay Zepto yourself. Nothing is ordered before that</Bullet>
+      </div>
+      <button className="zp-btn" onClick={onContinue}>
+        Continue
+      </button>
+      {children}
+    </>
+  );
+}
+
+/** `onTry`: they have picked one, and Zepto is being told. */
+export function Address({ f, first, onBack, onTry, onClose }: { f: HomeFacts; first: boolean; onBack: () => void; onTry?: () => void; onClose: () => void }) {
   const { tap, busy, error } = useTap(f.household.id);
   const qc = useQueryClient();
   const pick = async (id: string) => {
+    onTry?.();
     if (!(await tap("set_address", { id }))) return;
     forgetShelves(qc, f.household.id);
     onClose();
@@ -765,8 +805,13 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
         </div>
         {kinds === 0 && (
           <div className="zp-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 10 }}>
-            <span style={{ fontSize: 15 }}>{uncovered.length ? "Sorted hasn't added anything yet." : "Nothing here. Your list has nothing to buy."}</span>
-            <span className="zp-sub">Every evening at 7, Sorted adds what tomorrow's food is short of and tells you. You can also build the cart now.</span>
+            <span style={{ fontSize: 15 }}>{uncovered.length ? "Sorted hasn't added anything yet." : "Your cart is empty, and your list has nothing to buy."}</span>
+            <span className="zp-sub">Every evening at 7, Sorted adds what tomorrow's food is short of and tells you.{uncovered.length ? " You can also build the cart now." : ""}</span>
+            {!uncovered.length && (
+              <Link className="zp-btn" to="/groceries">
+                Add things from Groceries
+              </Link>
+            )}
           </div>
         )}
         {cart.lines.map((l, n) => (

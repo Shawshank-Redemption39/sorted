@@ -14,7 +14,7 @@ import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
 import { useZepto } from "../lib/zepto";
 import { FamilyNav } from "./common";
-import { Address, Connect, INVITE, paidLately, useDisconnect } from "./Zepto";
+import { Address, AllSet, Connect, INVITE, paidLately, useDisconnect } from "./Zepto";
 import { Aisle, AislePhoto } from "./groceries/Aisle";
 import { Choose } from "./groceries/Choose";
 import { FindPage } from "./groceries/FindPage";
@@ -29,6 +29,7 @@ export function Groceries() {
   const z = zq.data;
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
+  const [justIn, setJustIn] = useState(false); // connecting Zepto right now: it ends on "You're all set"
   const back = () => goBack(nav, "/groceries");
   const failed = params.get("zepto") === "failed";
   if (!f || !z)
@@ -48,10 +49,19 @@ export function Groceries() {
       <div className="page">
         <div className="zp">
           {connecting ? (
-            <Connect f={f} z={z} failed={failed} onBack={back} onDone={() => setParams({}, { replace: true })} />
+            <Connect f={f} z={z} failed={failed} onBack={back} onTry={() => setJustIn(true)} onDone={() => setParams({}, { replace: true })} />
           ) : (
-            <Address f={f} first={first} onBack={() => (first ? goBack(nav, "/") : back())} onClose={() => (first ? setParams({}, { replace: true }) : back())} />
+            <Address f={f} first={first} onBack={() => (first ? goBack(nav, "/") : back())} onTry={first ? () => setJustIn(true) : undefined} onClose={() => (first ? setParams({}, { replace: true }) : back())} />
           )}
+        </div>
+        <FamilyNav />
+      </div>
+    );
+  if (justIn && z.connected && !z.needs_signin)
+    return (
+      <div className="page">
+        <div className="zp">
+          <AllSet z={z} onContinue={() => setJustIn(false)} />
         </div>
         <FamilyNav />
       </div>
