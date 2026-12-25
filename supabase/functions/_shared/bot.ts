@@ -247,7 +247,7 @@ export async function sweep(deps: BotDeps): Promise<number> {
       const [f] = await loadHomes(deps, [r.household_id]);
       if (!f) continue;
       const s = sweepHome(f, who.open_question, now, who.last_home);
-      if (!s.replies.length) continue;
+      if (!s.replies.length && !s.actions.length) continue;
       await carryOut(deps, who.cook.id, s.actions);
       if (s.question !== "keep") await deps.rpc("bot_set_open_question", { p_cook: who.cook.id, p_question: s.question });
       await queueReplies(deps, r.phone, s.replies);

@@ -943,7 +943,9 @@ function decideNote(input: CookInput, repeated = false): CookDecision {
     // One home at a time: naming another home closes the one she was talking about.
     const before = lastHome && lastHome !== named.household.id ? byId.get(lastHome) ?? null : null;
     const replies = before ? [{ household_id: null, body: W(named).switchedHome(shortName(before), shortName(named)) }, ...v.replies] : v.replies;
-    return out(replies, v.actions, v.question ?? null, named.household.id);
+    // The visit starts afresh: what was read back and never answered isn't lost with it.
+    const left = unconfirmed(named, open, now, 0);
+    return out(replies, [...(left ? [left] : []), ...v.actions], v.question ?? null, named.household.id);
   }
 
   // A name none of her homes has: say so. Never another home's food because part of the name fits.
@@ -1106,7 +1108,9 @@ function decideNote(input: CookInput, repeated = false): CookDecision {
           if (d) return d;
         }
         if (open.type === "confirm_missing" && intent.kind === "no") {
-          return out([{ household_id: f.household.id, body: `${homeTag(f)}: ${W(f).tellAgain}` }], [], { type: "what_missing", household_id: f.household.id, date: open.date, meal_ids: open.meal_ids, today: open.today ?? null, tries: 0, expires_at: expiry }, f.household.id);
+          // The family may have been told it wasn't confirmed: that no longer stands.
+          const told: CookAction[] = unconfirmed(f, open, now) ? [{ type: "event", household_id: f.household.id, kind: "cook_corrected", title: `${cookName(f)} said that wasn't right`, body: "What was read as missing was a mistake.", dedupe: `corrected:${open.expires_at}` }] : [];
+          return out([{ household_id: f.household.id, body: `${homeTag(f)}: ${W(f).tellAgain}` }], told, { type: "what_missing", household_id: f.household.id, date: open.date, meal_ids: open.meal_ids, today: open.today ?? null, tries: 0, expires_at: expiry }, f.household.id);
         }
         if (open.type !== "confirm_missing" && checked && (intent.kind === "all_there" || (open.type === "check" && intent.kind === "yes"))) {
           return applyCheck(f, checked, [], now);
@@ -1875,6 +1879,30 @@ function neededByFor(f: HomeFacts, date: IsoDate, mealIds: string[]): Date {
 
 // ---------- Between her messages ----------
 
+/** How long "Sahi hai ji?" waits for an answer before the family is told it is not confirmed. */
+export const UNCONFIRMED_AFTER_MS = 15 * 60_000;
+const askedAt = (q: OpenQuestion) => Date.parse(q.expires_at) - QUESTION_LIFETIME_MS;
+
+/**
+ * Something was read back as missing and never answered: the family is told once, as not confirmed. Nothing goes
+ * on the list, and the question stays open, so a late yes still works.
+ */
+function unconfirmed(f: HomeFacts, open: OpenQuestion | null, now: Date, after = UNCONFIRMED_AFTER_MS): Extract<CookAction, { type: "event" }> | null {
+  if (!open || (open.type !== "confirm_missing" && open.type !== "which_item") || open.household_id !== f.household.id || !open.missing.length) return null;
+  if (now.getTime() - askedAt(open) < after || Date.parse(open.expires_at) <= now.getTime()) return null;
+  const names = (low: boolean) => listHindi(open.missing.filter((m) => (m.status === "low") === low).map((m) => m.name.replace(/\s*\([^)]*\)/, "").toLowerCase()), "and");
+  const what = [names(false) && `out of ${names(false)}`, names(true) && `low on ${names(true)}`].filter(Boolean).join(" and ");
+  const note = open.also?.note ? ` Also said: “${open.also.note}”.` : "";
+  return {
+    type: "event",
+    household_id: f.household.id,
+    kind: "cook_unconfirmed",
+    title: `You may be ${what}`,
+    body: `Not confirmed: ${cookName(f)} hasn't answered when asked if this is right.${note} Nothing was added to your list.`,
+    dedupe: `unconfirmed:${open.expires_at}`,
+  };
+}
+
 /**
  * Run every minute for a home whose cook is here (she wrote in the last 45 minutes):
  * the family picked the next day while she is still in the kitchen, or changed
@@ -1885,9 +1913,11 @@ export function sweepHome(f: HomeFacts, open: OpenQuestion | null, now: Date, ta
   // last 45 minutes, and never while she is answering another home's question.
   const opened = talkingAbout && talkingAbout.household_id === f.household.id && now.getTime() - Date.parse(talkingAbout.at) < 45 * 60_000;
   const otherAsking = open && Date.parse(open.expires_at) > now.getTime() && questionHome(open) && questionHome(open) !== f.household.id;
-  if (!opened || otherAsking) return { replies: [], actions: [], question: "keep" };
+  // Told even when the home was opened longer ago: a note can come an hour after its name.
+  const waiting = unconfirmed(f, open, now);
+  const actions: CookAction[] = waiting ? [waiting] : [];
+  if (!opened || otherAsking) return { replies: [], actions, question: "keep" };
   const replies: Out[] = [];
-  const actions: CookAction[] = [];
   let question: OpenQuestion | null | "keep" = "keep";
   const changed = menuChanged(f, now);
   if (changed) {

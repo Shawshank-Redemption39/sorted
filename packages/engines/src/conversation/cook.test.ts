@@ -1100,3 +1100,28 @@ describe("what she says she will make, against the plan", () => {
     expect(d.replies.at(-1)!.body).toContain("aloo nahi");
   });
 });
+
+describe("read back as missing and never answered", () => {
+  const f = sharma(week());
+  const asked = () => say("paneer nahi hai", f, at(16, "10:35"), say("Sharma", f, at(16, "10:32")).question as OpenQuestion).question as OpenQuestion;
+
+  it("tells the family after 15 minutes, as not confirmed, and says nothing to her", () => {
+    const q = asked();
+    expect(sweepHome(f, q, at(16, "10:49")).actions).toEqual([]);
+    const s = sweepHome(f, q, at(16, "10:50"));
+    expect(s).toMatchObject({ replies: [], question: "keep", actions: [{ type: "event", kind: "cook_unconfirmed", title: "You may be out of paneer" }] });
+    // The same key every minute, so the family is told once.
+    expect(sweepHome(f, q, at(16, "11:10")).actions).toEqual(s.actions);
+  });
+
+  it("a late yes still puts it on the list; a late no takes the notice back", () => {
+    const q = asked();
+    expect(say("Haan ji", f, at(16, "11:00"), q).actions.some((a) => a.type === "check_answer" && a.missing[0]?.item_id === "paneer")).toBe(true);
+    expect(say("Nahi", f, at(16, "11:00"), q).actions).toMatchObject([{ kind: "cook_corrected" }]);
+    expect(say("Nahi", f, at(16, "10:36"), q).actions).toEqual([]);
+  });
+
+  it("isn't lost when she opens the home again instead of answering", () => {
+    expect(say("Sharma", f, at(16, "10:40"), asked()).actions.some((a) => a.type === "event" && a.kind === "cook_unconfirmed")).toBe(true);
+  });
+});
