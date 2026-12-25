@@ -180,19 +180,19 @@ describe("the cook's visit on WhatsApp", () => {
     expect(outbox.length).toBe(again);
   });
 
-  it("a missing thing she never confirms reaches the family once, after 15 minutes, and not the list", async () => {
+  it("a missing thing the cook never confirms is asked about once more, and stays off the list", async () => {
     await cookSays("paneer khatam");
     const list = (await facts()).list.length;
-    const later = { ...deps, now: () => new Date(Date.now() + 16 * 60_000) };
-    const told = async () => (await facts()).events.filter((e) => e.kind === "cook_unconfirmed");
+    const events = (await facts()).events.length;
+    const later = { ...deps, now: () => new Date(deps.now!().getTime() + 16 * 60_000) };
     const sent = outbox.length;
     await sweep(deps);
-    expect(await told()).toEqual([]);
-    await sweep(later);
-    await sweep(later);
-    expect((await told()).map((e) => e.title)).toEqual(["You may be out of paneer"]);
     expect(outbox.length).toBe(sent);
+    await Promise.all([sweep(later), sweep(later)]);
+    await sweep(later);
+    expect(outbox.slice(sent).map((o) => o.body)).toEqual([expect.stringMatching(/^\*Sharma ghar\*: bas ek baar bata dijiye ji\. .*paneer nahi.*Sahi hai ji\?$/)]);
     expect((await facts()).list.length).toBe(list);
+    expect((await facts()).events.length).toBe(events);
     await cookSays("Nahi");
     await db.query("update public.cooks set open_question = null");
   });
