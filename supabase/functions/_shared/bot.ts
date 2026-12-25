@@ -3,7 +3,7 @@
 // Every database write goes through a bot_* function, so this file never writes a table directly.
 
 import { CONSENT_VERSION, LOGIN_LINK_SLOT, decideCook, spokenName, sweepHome, type CookAction, type CookDecision, type OpenQuestion, type Out } from "../../../packages/engines/src/conversation/index.ts";
-import { readNote, type ReadChange, type Reading } from "../../../packages/engines/src/voice/index.ts";
+import { readNote } from "../../../packages/engines/src/voice/index.ts";
 import { parseWebhook, type WhatsAppList } from "../../../packages/connectors/src/whatsapp/cloudApi.ts";
 import type { HomeFacts } from "../../../packages/shared/src/index.ts";
 
@@ -19,7 +19,6 @@ export interface BotDeps {
   send(phone: string, body: string, buttons: string[] | null, list?: WhatsAppList | null): Promise<{ ok: boolean; wa_id?: string; error?: string }>;
   downloadAudio?(mediaId: string): Promise<{ bytes: Uint8Array; mime: string }>;
   transcribe?(audio: Uint8Array, mime: string, hints: string[]): Promise<string>;
-  readWithAi?(note: string, items: { id: string; names: string[] }[]): Promise<ReadChange[]>;
   /** Where the app lives, for her one-time login link. */
   appUrl?: string;
   now?(): Date;
@@ -142,7 +141,7 @@ async function processOne(deps: BotDeps, m: Incoming, items: CatalogItem[]) {
   }
 
   const homeWords = homes.flatMap((h) => h.household.name.toLowerCase().split(/\s+/));
-  const reading: Reading = readNote(text, items, homeWords);
+  const reading = readNote(text, items, homeWords);
   const input = {
     cook: who.cook,
     homes,
@@ -151,17 +150,9 @@ async function processOne(deps: BotDeps, m: Incoming, items: CatalogItem[]) {
     text,
     now,
     reading,
-    ai_reading: null as Reading | null,
-    ai_available: Boolean(deps.readWithAi),
     voice: isVoice,
   };
-  let d: CookDecision = decideCook(input);
-  let readBy: "rules" | "ai" = "rules";
-  if (d.needs_ai && deps.readWithAi) {
-    const changes = await deps.readWithAi(text, items.map((i) => ({ id: i.id, names: [i.name, ...i.names] })));
-    d = decideCook({ ...input, ai_reading: { changes, unclear_items: [], leftover_words: false } });
-    readBy = "ai";
-  }
+  const d: CookDecision = decideCook(input);
 
   const done = await carryOut(deps, who.cook?.id ?? null, d.actions);
   if (who.cook && d.question !== "keep") await deps.rpc("bot_set_open_question", { p_cook: who.cook.id, p_question: d.question });
@@ -180,7 +171,7 @@ async function processOne(deps: BotDeps, m: Incoming, items: CatalogItem[]) {
     p_household: d.household_id,
     p_body: isVoice ? text : null,
     p_understood: understood,
-    p_read_by: understood ? readBy : null,
+    p_read_by: understood ? "rules" : null,
   });
 }
 
@@ -256,7 +247,7 @@ export async function sweep(deps: BotDeps): Promise<number> {
       const [f] = await loadHomes(deps, [r.household_id]);
       if (!f) continue;
       const s = sweepHome(f, who.open_question, now, who.last_home);
-      if (!s.replies.length) continue;
+      if (!s.replies.length && !s.actions.length) continue;
       await carryOut(deps, who.cook.id, s.actions);
       if (s.question !== "keep") await deps.rpc("bot_set_open_question", { p_cook: who.cook.id, p_question: s.question });
       await queueReplies(deps, r.phone, s.replies);

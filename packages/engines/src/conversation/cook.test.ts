@@ -17,8 +17,6 @@ function say(text: string, f: HomeFacts | HomeFacts[], now: Date, open: OpenQues
     text,
     now,
     reading: readNote(text, ITEMS, ["sharma", "ghar"]),
-    ai_reading: null,
-    ai_available: false,
     ...extra,
   });
 }
@@ -369,11 +367,13 @@ describe("a visit", () => {
     expect(more.actions).toEqual([]);
   });
 
-  it("a voice note the bot can't match is read back first; Haan sends her words to the family, Nahi asks again", () => {
+  it("a voice note the bot can't match is asked for once more, then read back; Haan sends her words to the family, Nahi asks again", () => {
     const f = sharma(week());
     const q = say("Sharma", f, at(16, "10:32")).question as OpenQuestion;
     const ask = say("Kuch kam hai", f, at(16, "10:33"), q);
-    const heard = say("Eben, khaay, nu. Eben, nu.", f, at(16, "10:34"), ask.question as OpenQuestion, { voice: true });
+    const once = say("Eben, khaay, nu. Eben, nu.", f, at(16, "10:34"), ask.question as OpenQuestion, { voice: true });
+    expect(once.question).toMatchObject({ type: "say_again", back: { type: "what_missing" } });
+    const heard = say("Eben, khaay, nu. Eben, nu.", f, at(16, "10:34"), once.question as OpenQuestion, { voice: true });
     expect(heard.replies[0]!.body).toBe('*Sharma ghar*: maine yeh suna: "Eben, khaay, nu. Eben, nu.". Yeh ghar walon ko bhej doon?');
     expect(heard.replies[0]!.buttons).toEqual(["Haan ji", "Nahi"]);
     expect(heard.actions).toEqual([]);
@@ -595,7 +595,7 @@ describe("leave", () => {
 
 describe("first time and strangers", () => {
   it("a number no family added is told how to join", () => {
-    const d = decideCook({ cook: null, homes: [], open: null, last_home: null, text: "hi", now: at(16, "10:00"), reading: readNote("hi", []), ai_reading: null, ai_available: false });
+    const d = decideCook({ cook: null, homes: [], open: null, last_home: null, text: "hi", now: at(16, "10:00"), reading: readNote("hi", []) });
     expect(d.replies[0]!.body).toContain("abhi kisi ghar se juda nahi hai");
   });
 
@@ -930,5 +930,198 @@ describe("English on WhatsApp", () => {
   it("an English day off is understood", () => {
     const d = say("day off tomorrow", english(), at(16, "12:00"));
     expect(d.replies[0]!.body).toBe("Day off tomorrow? Shall I tell Sharma ghar?");
+  });
+});
+
+describe("a whole note, understood by Sorted's own engine", () => {
+  const f = sharma(week());
+  const check = () => say("Sharma", f, at(16, "10:32")).question as OpenQuestion;
+  const kinds = (d: { actions: { type: string }[] }) => d.actions.map((a) => a.type);
+  const body = (d: ReturnType<typeof say>) => d.replies.map((r) => r.body).join("\n---\n");
+
+  it("reads back everything she said, and sends nothing before her Haan", () => {
+    const q = say("paneer nahi hai, gas bhi khatam, parso nahi aaungi", f, at(16, "10:33"), check());
+    expect(body(q)).toBe('*Sharma ghar*: Kal ke liye: paneer nahi. Parso chhutti. Ghar walon ko yeh bhi bata dein: "gas bhi khatam". Sahi hai ji?');
+    expect(q.actions).toEqual([]);
+    const d = haan(q, f, at(16, "10:34"));
+    expect(kinds(d)).toContain("check_answer");
+    expect(d.actions).toContainEqual({ type: "leave", household_ids: ["H1"], date: D(18) });
+    expect(d.actions).toContainEqual(expect.objectContaining({ kind: "cook_note", body: "“gas bhi khatam”" }));
+  });
+
+  it("keeps what is clear and asks only about the unclear part, with buttons", () => {
+    const q = say("paneer nahi hai aur woh hari wali cheez bhi", f, at(16, "10:33"), check());
+    expect(q.question).toMatchObject({ type: "which_item", missing: [{ item_id: "paneer", status: "out" }] });
+    expect(q.replies[0]!.body).toContain("paneer likh liya. *hari wali cheez* matlab kya, ji?");
+    const buttons = q.replies[0]!.buttons!;
+    expect(buttons.at(-1)).toBe("Kuch aur");
+    expect(q.actions).toEqual([]);
+    const tapped = say(buttons[0]!, f, at(16, "10:34"), q.question as OpenQuestion);
+    expect(tapped.question).toMatchObject({ type: "confirm_missing" });
+    expect((tapped.question as { missing: unknown[] }).missing).toHaveLength(2);
+  });
+
+  it("still unclear after one question: her own words go to the family, after her Haan", () => {
+    const q = say("woh hari wali cheez nahi hai", f, at(16, "10:33"), check());
+    const other = say("Kuch aur", f, at(16, "10:34"), q.question as OpenQuestion);
+    expect(body(other)).toBe("*Sharma ghar*: uska naam likh ya bol dijiye.");
+    const still = say("arre wohi patte wali", f, at(16, "10:35"), other.question as OpenQuestion);
+    expect(body(still)).toContain('Ghar walon ko yeh bhi bata dein: "hari wali cheez: arre wohi patte wali". Sahi hai ji?');
+    const d = haan(still, f, at(16, "10:36"));
+    expect(d.actions).toContainEqual(expect.objectContaining({ kind: "cook_note" }));
+  });
+
+  it("never takes 'hai' as missing: one thing is there, the other isn't", () => {
+    const q = say("aloo hai par paneer nahi", f, at(16, "10:33"), check());
+    expect((q.question as { missing: { item_id: string }[] }).missing.map((m) => m.item_id)).toEqual(["paneer"]);
+  });
+
+  it("'paneer mil gaya' during the read-back takes it off, and the check is asked again", () => {
+    const q = say("paneer nahi hai", f, at(16, "10:33"), check());
+    const d = say("paneer mil gaya", f, at(16, "10:34"), q.question as OpenQuestion);
+    expect(d.actions).toEqual([]);
+    expect(d.question).toMatchObject({ type: "check" });
+  });
+
+  it("'paneer' then a lone 'hai' never sends paneer as missing", () => {
+    const q = say("paneer", f, at(16, "10:33"), check());
+    const d = say("hai", f, at(16, "10:34"), q.question as OpenQuestion);
+    expect(d.actions).toEqual([]);
+    expect(d.question).toBe("keep");
+  });
+
+  it("a question is not a missing thing", () => {
+    const d = say("bhindi bana doon kya", f, at(16, "10:33"), check());
+    expect(d.question).toBe("keep");
+    expect(kinds(d)).toEqual(["event", "last_home"]);
+  });
+
+  it("leave takes real days, and 'chhutti nahi hai' is not a leave", () => {
+    const many = say("kal aur parso nahi aaungi", f, at(16, "12:00"));
+    expect(body(many)).toBe("Kal aur parso chhutti? Sharma ghar ko bata dein?");
+    const d = say("Haan", f, at(16, "12:01"), many.question as OpenQuestion);
+    expect(d.actions.filter((a) => a.type === "leave").map((a) => (a as { date: string }).date)).toEqual([D(17), D(18)]);
+    expect(d.replies).toHaveLength(1);
+    expect(body(say("3 din ki chhutti chahiye", f, at(16, "12:00")))).toBe("Kal se Shanivaar tak chhutti? Sharma ghar ko bata dein?");
+    expect(say("25 tarikh ko chhutti", f, at(16, "12:00")).question).toMatchObject({ date: D(25) });
+    expect(say("chhutti nahi hai kal aaungi", f, at(16, "12:00")).question).toBe("keep");
+  });
+
+  it("a home's name with news in it is news for that home, not a hello", () => {
+    const mehta = { ...sharma(week()), household: { ...f.household, id: "H2", name: "Mehta ghar" } } as HomeFacts;
+    const d = say("sharma atta khatam", [f, mehta], at(16, "10:33"));
+    expect(d.question).toMatchObject({ type: "confirm_missing", household_id: "H1", missing: [{ item_id: "atta" }] });
+    expect(say("sharma ji", [f, mehta], at(16, "10:33")).actions).toContainEqual(expect.objectContaining({ type: "menu_given", household_id: "H1" }));
+    // No name and two homes: which one is asked, and what she said is not lost.
+    const q = say("paneer khatam", [f, mehta], at(16, "10:33"));
+    expect(q.question).toMatchObject({ type: "which_home", note: { text: "paneer khatam" } });
+    for (const answer of ["2", "Mehta"]) expect(say(answer, [f, mehta], at(16, "10:34"), q.question as OpenQuestion).question).toMatchObject({ type: "confirm_missing", household_id: "H2", missing: [{ item_id: "paneer" }] });
+  });
+
+  it("a photo or a silent voice note gets its own reply, never 'samajh nahi aaya'", () => {
+    expect(body(say("", f, at(16, "10:33"), check()))).toContain("Likh kar ya bol kar bata dijiye.");
+    expect(body(say("", f, at(16, "10:33"), check(), { voice: true }))).toContain("awaaz saaf nahi aayi");
+  });
+
+  it("speaks English to a cook who chose it", () => {
+    const e = { ...f, cook: { ...f.cook!, language: "en" } } as HomeFacts;
+    const q = say("no paneer, gas is over", e, at(16, "10:33"), say("Sharma", e, at(16, "10:32")).question as OpenQuestion);
+    expect(body(q)).toMatch(/paneer missing\. I'll also tell the family: "gas is over"\. Is that right\?$/);
+  });
+
+  it("a misheard name is offered as the nearest-sounding things in this home's food", () => {
+    const q = say("कमाकर खत्म", f, at(16, "10:33"), check(), { voice: true });
+    expect(q.question).toMatchObject({ type: "which_item" });
+    expect(q.replies[0]!.buttons).toContain("Tamatar");
+    expect(q.actions).toEqual([]);
+  });
+
+  it("a garbled voice note is asked for once more, then read back before the family gets it", () => {
+    const first = say("हर जी बढ़ोतरी", f, at(16, "10:33"), check(), { voice: true });
+    expect(first.question).toMatchObject({ type: "say_again", back: { type: "check" } });
+    expect(first.actions).toEqual([]);
+    const clear = say("sab hai", f, at(16, "10:34"), first.question as OpenQuestion, { voice: true });
+    expect(kinds(clear)).toContain("check_answer");
+    const again = say("हर जी बढ़ोतरी", f, at(16, "10:34"), first.question as OpenQuestion, { voice: true });
+    expect(again.question).toMatchObject({ type: "confirm_note" });
+    expect(again.actions).toEqual([]);
+  });
+
+  it("a garbled 'bana … gaya' never marks food cooked", () => {
+    expect(kinds(say("bhi bhi bana jo gaya", f, at(16, "12:00"), null, { voice: true, last_home: { household_id: "H1", at: at(16, "11:50").toISOString() } }))).toEqual([]);
+  });
+
+  it("a voice 'aaj yahin aaungi' may be a lost 'nahi': the day off is asked, never assumed", () => {
+    const d = say("आज यहीं आऊँगा", f, at(16, "09:00"), null, { voice: true });
+    expect(d.question).toMatchObject({ type: "confirm_leave", date: D(16) });
+    expect(d.actions).toEqual([]);
+    expect(say("aaj aaungi", f, at(16, "09:00")).question).toBe("keep"); // typed, it is what it says
+  });
+
+  it("a misheard name is still found with 'khatam hone wala hai' after it", () => {
+    const q = say("कमाकर खत्म होने वाला है", f, at(16, "10:33"), check(), { voice: true });
+    expect(q.replies[0]!.buttons).toContain("Tamatar");
+    expect((q.question as { things: unknown[] }).things).toMatchObject([{ status: "low" }]);
+  });
+});
+
+describe("what she says she will make, against the plan", () => {
+  // Today lunch aloo gobi, dinner rajma; tomorrow lunch matar paneer.
+  const now = at(16, "10:00");
+  const check = () => {
+    const f = sharma(week());
+    return { f, open: say("Sharma", f, now).question as OpenQuestion };
+  };
+
+  it("shows the plan when the dish is another one, and her words still go to the family after her Haan", () => {
+    const { f, open } = check();
+    const d = say("aaj bhindi masala banaungi, aloo nahi hai", f, now, open);
+    expect(d.replies[0]!.body).toMatch(/^\*Sharma ghar\*: plan yeh hai:\n\*AAJ LUNCH\*: Aloo gobi/i);
+    expect(d.replies[0]!.body).toContain("bhindi masala banaungi");
+    expect(d.actions).toEqual([]);
+    expect(d.question).toMatchObject({ type: "confirm_missing", missing: [{ item_id: "potato", status: "out" }] });
+    expect(haan(d, f, now).actions.some((a) => a.type === "event" && a.kind === "cook_note")).toBe(true);
+  });
+
+  it("takes the planned dish as an okay: nothing for the family, and the check still waits", () => {
+    const { f, open } = check();
+    const d = say("aaj rajma banaungi", f, now, open);
+    expect(d.actions).toEqual([]);
+    expect(d.question).toBe("keep");
+    expect(d.replies[0]!.body).not.toContain("plan yeh hai");
+  });
+
+  it("asks the read-back again after explaining, when she didn't understand", () => {
+    const { f, open } = check();
+    const first = say("aloo nahi hai", f, now, open);
+    const d = say("samajh nahi aaya", f, now, first.question as OpenQuestion);
+    expect(d.question).toBe("keep");
+    expect(d.replies.at(-1)!.buttons).toEqual(["Haan ji", "Nahi"]);
+    expect(d.replies.at(-1)!.body).toContain("aloo nahi");
+  });
+});
+
+describe("read back as missing and never answered", () => {
+  const f = sharma(week());
+  const asked = () => say("paneer nahi hai", f, at(16, "10:35"), say("Sharma", f, at(16, "10:32")).question as OpenQuestion).question as OpenQuestion;
+
+  it("tells the family after 15 minutes, as not confirmed, and says nothing to her", () => {
+    const q = asked();
+    expect(sweepHome(f, q, at(16, "10:49")).actions).toEqual([]);
+    const s = sweepHome(f, q, at(16, "10:50"));
+    expect(s).toMatchObject({ replies: [], question: "keep", actions: [{ type: "event", kind: "cook_unconfirmed", title: "You may be out of paneer" }] });
+    // The same key every minute, so the family is told once.
+    expect(sweepHome(f, q, at(16, "11:10")).actions).toEqual(s.actions);
+  });
+
+  it("a late yes still puts it on the list; a late no takes the notice back", () => {
+    const q = asked();
+    expect(say("Haan ji", f, at(16, "11:00"), q).actions.some((a) => a.type === "check_answer" && a.missing[0]?.item_id === "paneer")).toBe(true);
+    expect(say("Nahi", f, at(16, "11:00"), q).actions).toMatchObject([{ kind: "cook_corrected" }]);
+    expect(say("Nahi", f, at(16, "10:36"), q).actions).toEqual([]);
+  });
+
+  it("isn't lost when she opens the home again instead of answering", () => {
+    expect(say("Sharma", f, at(16, "10:40"), asked()).actions.some((a) => a.type === "event" && a.kind === "cook_unconfirmed")).toBe(true);
   });
 });

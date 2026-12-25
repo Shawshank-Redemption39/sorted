@@ -236,10 +236,15 @@ export function cookUnsure(f: HomeFacts, now: Date): HomeEvent | null {
   );
 }
 
-/** Words from the cook that Sorted couldn't turn into list items, today, oldest first: each is kept on Home until it is read. */
+/**
+ * Words from the cook that Sorted couldn't turn into list items, today, oldest first: each is kept on Home until it is read.
+ * So is something read back as missing and never answered, until the cook settles it.
+ */
 export function cookNotes(f: HomeFacts, now: Date): HomeEvent[] {
   const today = ist(now).date;
-  return (f.events ?? []).filter((x) => x.kind === "cook_note" && ist(new Date(x.created_at)).date === today).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+  const settles = ["check_missing", "check_ok", "ran_out", "cook_corrected"];
+  const settled = (e: HomeEvent) => f.events.some((x) => settles.includes(x.kind) && Date.parse(x.created_at) > Date.parse(e.created_at));
+  return (f.events ?? []).filter((x) => (x.kind === "cook_note" || (x.kind === "cook_unconfirmed" && !settled(x))) && ist(new Date(x.created_at)).date === today).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
 }
 
 /** The cook made another day's food today: the latest such update, kept on Home and Week for the day. */

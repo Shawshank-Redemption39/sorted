@@ -180,6 +180,23 @@ describe("the cook's visit on WhatsApp", () => {
     expect(outbox.length).toBe(again);
   });
 
+  it("a missing thing she never confirms reaches the family once, after 15 minutes, and not the list", async () => {
+    await cookSays("paneer khatam");
+    const list = (await facts()).list.length;
+    const later = { ...deps, now: () => new Date(Date.now() + 16 * 60_000) };
+    const told = async () => (await facts()).events.filter((e) => e.kind === "cook_unconfirmed");
+    const sent = outbox.length;
+    await sweep(deps);
+    expect(await told()).toEqual([]);
+    await sweep(later);
+    await sweep(later);
+    expect((await told()).map((e) => e.title)).toEqual(["You may be out of paneer"]);
+    expect(outbox.length).toBe(sent);
+    expect((await facts()).list.length).toBe(list);
+    await cookSays("Nahi");
+    await db.query("update public.cooks set open_question = null");
+  });
+
   it("a list Sorted sends ('Saamaan chuniye') is saved with the message and goes out with it", async () => {
     const list = { button: "Saamaan chuniye", sections: [{ title: "Kal: Rajma", rows: [{ id: "sorted:miss:rajma", title: "Rajma" }] }] };
     await as(db, service, "select public.bot_queue_out($1, $2, $3, null, $4)", [COOK, "*Sharma ghar*: kya kam hai?", home, JSON.stringify(list)]);
