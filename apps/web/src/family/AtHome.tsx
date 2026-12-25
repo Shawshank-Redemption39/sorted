@@ -1,4 +1,4 @@
-// Kitchen: what's to buy, and what Sorted can honestly say is at home, with where it heard it.
+// At home: what's to buy, and what Sorted can honestly say is at home, with where it heard it.
 // Nothing to count or keep up. The Zepto card opens the cart Sorted fills from the list.
 import { Link } from "react-router-dom";
 import { Top } from "../components/ui";
@@ -10,7 +10,7 @@ import { ZeptoCard } from "./Zepto";
 
 const TAG: Record<KitchenStatus, string> = { out: "Ran out", low: "Low", needed: "Needed", have: "Have", not_sure: "Not sure" };
 
-export function Kitchen() {
+export function AtHome() {
   const { householdId } = useSession();
   const f = useFacts(householdId).data;
   const kitchen = useKitchen(householdId);
@@ -19,7 +19,7 @@ export function Kitchen() {
   const lines = kitchen.data ? kitchenLines(f, kitchen.data, new Date()) : [];
   return (
     <div className="page">
-      <Top back="/settings" title="Kitchen" />
+      <Top back="/groceries" title="At home" />
       <Link className="card" to="/list" style={{ textDecoration: "none", color: "inherit" }}>
         <div className="row between">
           <h3>Shopping list</h3>

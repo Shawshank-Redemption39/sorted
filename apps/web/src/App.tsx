@@ -2,17 +2,17 @@ import { lazy, Suspense, useEffect } from "react";
 import { useIsRestoring } from "@tanstack/react-query";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Flash } from "./components/Flash";
+import { PlateDefs } from "./components/Plate";
 import { Spinner } from "./components/ui";
 import { CreateHome, JoinHome, Waiting, Welcome } from "./family/Welcome";
 import { Setup } from "./family/Setup";
 import { StartCook, Tour } from "./family/Tour";
-import { Home } from "./family/Home";
+import { Meals } from "./family/Meals";
 import { Pick, PickStart } from "./family/Pick";
 import { CheckDay } from "./family/CheckDay";
 import { Tomorrow, TomorrowNeeds } from "./family/Tomorrow";
 import { List } from "./family/List";
 import { EditCook, Settings } from "./family/Settings";
-import { Week } from "./family/Week";
 import { Dish } from "./family/Dish";
 import { HoldForFeedback } from "./family/Feedback";
 import { useCatalog } from "./lib/data";
@@ -22,24 +22,26 @@ import { isConfigured } from "./lib/supabase";
 import { isCookLoginLink, useCookFacts } from "./cook/data";
 
 // The biggest parts that most opens don't need: the cook's side, and Zepto's screens (Groceries,
-// Kitchen and Money share Zepto's code). They load on their own, and are fetched quietly right
+// House and Money share Zepto's code). They load on their own, and are fetched quietly right
 // after the first screen shows (and kept by the app's offline copy), so a tap never waits on them.
 const loadCook = () => import("./cook/CookSide");
 const loadZepto = () => import("./family/Zepto");
 const loadGroceries = () => import("./family/Groceries");
-const loadKitchen = () => import("./family/Kitchen");
+const loadAtHome = () => import("./family/AtHome");
 const loadMoney = () => import("./family/Money");
+const loadHouse = () => import("./family/House");
 const CookSide = lazy(() => loadCook().then((m) => ({ default: m.CookSide })));
 const Zepto = lazy(() => loadZepto().then((m) => ({ default: m.Zepto })));
 const Groceries = lazy(() => loadGroceries().then((m) => ({ default: m.Groceries })));
-const Kitchen = lazy(() => loadKitchen().then((m) => ({ default: m.Kitchen })));
+const AtHome = lazy(() => loadAtHome().then((m) => ({ default: m.AtHome })));
+const House = lazy(() => loadHouse().then((m) => ({ default: m.House })));
 const Money = lazy(() => loadMoney().then((m) => ({ default: m.Money })));
 
 function useLoadTheRestSoon(cook: boolean) {
   useEffect(() => {
     const go = () => {
       if (cook) return void loadCook();
-      for (const load of [loadGroceries, loadZepto, loadKitchen, loadMoney]) void load();
+      for (const load of [loadGroceries, loadZepto, loadHouse, loadAtHome, loadMoney]) void load();
     };
     const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
     if (w.requestIdleCallback) w.requestIdleCallback(go, { timeout: 2500 });
@@ -59,17 +61,18 @@ export function App() {
   const cook = isCookLoginLink(loc.hash) || loc.pathname === "/cook" || loc.pathname.startsWith("/cook/");
   return (
     <div className="app">
+      <PlateDefs />
       <Suspense fallback={<Spinner />}>{cook ? <CookSide /> : <Family />}</Suspense>
       <Flash />
     </div>
   );
 }
 
-/** The front door of a home that is set up: Groceries when back from Zepto's sign-in, the tour the first time, else Today.
+/** The front door of a home that is set up: Groceries when back from Zepto's sign-in, the tour the first time, else Meals.
  *  Nothing else decides where the app opens. Only a failed sign-in stays in the address, so Groceries can say so. */
 function FrontDoor({ zepto, tourSeen }: { zepto: string | null; tourSeen: boolean }) {
   if (zepto !== null) return <Navigate to={zepto === "failed" ? "/groceries?zepto=failed" : "/groceries"} replace />;
-  return tourSeen ? <Home /> : <Navigate to="/tour" replace />;
+  return tourSeen ? <Meals /> : <Navigate to="/tour" replace />;
 }
 
 function Family() {
@@ -138,11 +141,13 @@ function Family() {
           <Route path="/tomorrow/:date" element={<Tomorrow />} />
           <Route path="/tomorrow/:date/needs" element={<TomorrowNeeds />} />
           <Route path="/list" element={<List />} />
-          <Route path="/week" element={<Week />} />
+          {/* Today and Week became one tab, Meals (25 Dec). Old links, saved pages and alerts still land there. */}
+          <Route path="/week" element={<Navigate to="/" replace />} />
+          <Route path="/house" element={<House />} />
           <Route path="/groceries" element={<Groceries />} />
-          {/* The Table tab was folded into Week; old links still land somewhere useful. */}
-          <Route path="/table" element={<Navigate to="/week" replace />} />
-          <Route path="/kitchen" element={<Kitchen />} />
+          <Route path="/table" element={<Navigate to="/" replace />} />
+          <Route path="/at-home" element={<AtHome />} />
+          <Route path="/kitchen" element={<Navigate to="/at-home" replace />} />
           <Route path="/money" element={<Money />} />
           <Route path="/zepto" element={<Zepto />} />
           <Route path="/dish/:mealId/:position" element={<Dish />} />

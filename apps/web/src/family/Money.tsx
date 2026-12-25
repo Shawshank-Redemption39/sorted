@@ -12,7 +12,7 @@ import { useSession } from "../lib/session";
 import { FamilyNav, useRun } from "./common";
 import { GrocerySpend } from "./Zepto";
 import { FoodWeek } from "./FoodWeek";
-import { Spent } from "./Home";
+import { Spent } from "./Spent";
 
 export function Money() {
   const { householdId, isAdmin } = useSession();
