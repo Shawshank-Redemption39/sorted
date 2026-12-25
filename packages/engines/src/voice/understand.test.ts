@@ -56,6 +56,7 @@ tel sampla => cooking_oil out
 haan ji sab hai => all_there
 kuch kam nahi hai => all_there
 nahi sab hai => all_there
+sab saman aa gaya => all_there
 everything there madam => all_there
 ruko dekh ke batati hoon => wait
 pata nahi => wait

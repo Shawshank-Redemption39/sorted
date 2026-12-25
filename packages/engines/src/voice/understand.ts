@@ -289,7 +289,7 @@ function tokens(text: string, names: NameList, homeWords: Set<string>): Tok[] {
     if (homeWords.has(t.f) || homeWords.has(t.raw)) { t.tag = "FILL"; continue; }
     // "fridge mein": where, not a broken fridge. "aa gaya" is arriving; "le aana" is asking for it.
     if (/^(mein|me|main|में)$/.test(next?.raw ?? "") && /^(fridge|freezer|फ्रिज)$/.test(t.raw)) { t.tag = "FILL"; continue; }
-    if (/^(aa|आ)$/.test(t.raw) && /^(ga?y|गय|गई|गए)/.test(next?.raw ?? "")) { t.tag = out.slice(0, i).some((x) => x.item && !x.stop) ? "GOT" : "HERE"; continue; }
+    if (/^(aa|आ)$/.test(t.raw) && /^(ga?y|गय|गई|गए)/.test(next?.raw ?? "")) { t.tag = out.slice(0, i).some((x) => (x.item || x.tag === "SAB" || x.tag === "CHEEZ") && !x.stop) ? "GOT" : "HERE"; continue; }
     if (/^(le|lete|leke|ले|लेते)$/.test(t.raw) && /^(aa|आ)/.test(next?.raw ?? "")) { t.tag = "NEED"; next!.tag = "FILL"; i++; continue; }
     if (/^(likh|लिख)$/.test(t.raw) && next && out.slice(0, i).some((x) => x.item)) { t.tag = "NEED"; next.tag = "FILL"; i++; continue; }
     // "Paneer bhej do" asks for it; "haan bhej do" is a yes to what was read back.
@@ -514,7 +514,7 @@ function read(c: Tok[], before: Part[]): Part[] {
   if (has(c, "SAB", "BE") && has(c, "SAB") && c.findIndex((t) => t.tag === "NEG") === 0 && c.at(-1)!.tag === "BE" && !unknown.length && c.filter((t) => t.tag === "NEG").length === 1 && c[1]?.tag === "SAB") return [{ k: "all_there" }];
   if (has(c, "SAB", "KUCH") && !has(c, "GROUP", "DESC", "WALA")) {
     const none = has(c, "KUCH") && !has(c, "SAB");
-    if (!none && (status === "have" || status === "plenty" || has(c, "YES")) && !unknown.length) return [{ k: "all_there" }];
+    if (!none && (status === "have" || status === "plenty" || status === "bought" || has(c, "YES")) && !unknown.length) return [{ k: "all_there" }];
     if (none && has(c, "NEG") && has(c, "NEED", "LOW")) return [{ k: "all_there" }];
     if (isGone(status)) return [{ k: "thing", hint: "all", status: status === "low" ? "low" : "out", words }];
   }
