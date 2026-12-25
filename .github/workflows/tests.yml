@@ -34,3 +34,44 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm --filter @sorted/web build
       - run: pnpm test
+
+  # Clicks through the app as it will be published, on iPhone sizes, in Chrome and in Safari's engine.
+  # Stops a release when a button doesn't work, or something overlaps, is cut off or can't be tapped.
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    env:
+      PLAYWRIGHT: "1.63.0"
+      POSTGREST: v12.2.3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Get the browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" "playwright@$PLAYWRIGHT"
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps ${{ matrix.browser }}
+          echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
+      - name: Get the stand-in backend
+        run: |
+          curl -fsSL "https://github.com/PostgREST/postgrest/releases/download/$POSTGREST/postgrest-$POSTGREST-linux-static-x64.tar.xz" | tar -xJ -C "$RUNNER_TEMP"
+          echo "POSTGREST_BIN=$RUNNER_TEMP/postgrest" >> "$GITHUB_ENV"
+          pnpm db:local
+      - run: bash tests/e2e/all.sh ${{ matrix.browser }}
+      # Made-up homes only: look through these before a release (RELEASE.md).
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens-${{ matrix.browser }}
+          path: |
+            build/e2e-shots
+            build/e2e-logs
+          retention-days: 7

@@ -22,6 +22,12 @@ same `dev:stack`, two at a time. The exceptions:
 - `zepto-connect.e2e.mjs` needs `ZEPTO_PASTE=1 pnpm dev:stack`. Never run it beside another Zepto script.
 - `journey.e2e.mjs` moves the clock and needs its own set-up, below.
 
+Or all of them, on a backend of its own, as every release does: `POSTGREST_BIN=… bash tests/e2e/all.sh`
+(add `webkit` for Safari's engine). `BROWSER=webkit` does the same for one script.
+
+Every picture a script takes with `shot()` is also looked at on three iPhone sizes by `look.mjs`: nothing
+may overlap, be cut off, show through a bar or be out of reach of a tap.
+
 ## What each one checks
 
 | Script | What it walks through |
@@ -40,10 +46,12 @@ same `dev:stack`, two at a time. The exceptions:
 | `back` | Where the phone's back and the app's ‹ lead |
 | `open-on-home` | The app opens on Meals after setup and signing in, a reload stays put, and old links still work |
 | `screens` | Every screen at five sizes: nothing under a bar, nothing scrolling sideways, never two bars; feedback by holding the screen; their / his / her |
+| `looks` | The family's screens with very short and very long names, and the plate with one dish and with three |
 | `voice-feedback` | A voice note about the app, a phone that refuses the microphone, and typing |
 
 ## When a line is red
 
+- `LOOKS WRONG: …` names the screen, the size and what is wrong. The rest still runs.
 - `Not as expected: …` stops the run. `failed-1.png` beside the pictures shows the phone at that moment.
 - `BUG IN THE APP: …` is a known mistake in the app. The rest still runs, and the run ends red until the app
   is fixed; the line then turns to `ok` by itself.
