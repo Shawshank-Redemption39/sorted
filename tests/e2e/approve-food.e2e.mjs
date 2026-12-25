@@ -55,7 +55,7 @@ await priya.locator(".dock .btn").click(); // "Plan Tue and Wed" opens Today
 for (let k = 0; k < 4; k++) await priya.getByRole("button", { name: "Later", exact: true }).click({ timeout: 3000 }).catch(() => {});
 
 // Day 1 on Today: the first day's food, picked meal by meal, then approved.
-await priya.locator(".next-meal").waitFor();
+await priya.locator(".today").waitFor();
 await shot(priya, "day1-today-pick-first");
 await priya.goto(`${APP}/week`);
 const waiting = () => priya.getByRole("link", { name: /Suggested · Check|Needs OK · Approve/ });
@@ -104,10 +104,10 @@ await rahul.getByText(/Waiting for Priya/).first().waitFor();
 await shot(rahul, "rahul-waiting");
 
 // Priya sees the request and allows it.
-await priya.goto(APP + "/");
+await priya.goto(APP + "/more");
 await priya.getByText("Rahul wants a change").waitFor();
 await shot(priya, "priya-today");
-await priya.locator(".needs-you").getByRole("button", { name: "See" }).click();
+await priya.locator(".more-ask", { hasText: "Rahul wants a change" }).getByRole("button", { name: "See" }).click();
 await shot(priya, "priya-change-request");
 await btn(priya, "Allow the change").click();
 await priya.getByText(/Changed/).waitFor();

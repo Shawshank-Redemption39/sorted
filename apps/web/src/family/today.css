@@ -1,42 +1,74 @@
-/* Today, in the cut-out look: the next meal's plates float, the thing that needs you is the big
-   orange line with its pill at the bottom, then a row of small plates, then the month's money. */
-.page.home { gap: 18px; }
-.next-meal { margin-top: 0; }
-.nm-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 24px; }
-.nm-word { flex: none; }
-.next-meal .plate-field { animation: nm-in 0.35s ease-out both; }
-@keyframes nm-in { from { opacity: 0; transform: translateY(8px); } }
-.nm-title { font: inherit; }
-.nm-line { font-size: 13.5px; font-weight: 600; line-height: 1.4; color: var(--muted); }
-.nm-change { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; margin: -4px 0 -8px; font-size: 14.5px; font-weight: 700; color: var(--mud-dark); text-decoration: underline; text-underline-offset: 4px; }
+/* Today: one question and the one tap that answers it (25 Dec). The food floats, the big orange
+   words say what to do, the pill does it. Nothing else is on the screen. */
+.today-top { display: flex; align-items: center; justify-content: space-between; min-height: 48px; }
+.today-home { font-size: 15px; font-weight: 800; }
+.today-more { text-decoration: none; }
+.page.today-pick, .page.today-pay, .page.today-calm { min-height: 100dvh; padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
+.page.today-pay { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+.today-head { margin-top: auto; }
+.today-head .hl-big { max-width: 9ch; }
+.today-head .hl-sub b { color: var(--mud-dark); }
+.more-ideas { margin-left: 10px; padding: 12px 0; margin-block: -12px; border: 0; background: none; font: inherit; font-weight: 800; color: var(--mud-dark); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.today-week { margin-top: 18px; }
+.today-art { flex: 1; display: grid; place-items: center; min-height: 300px; animation: today-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes today-in { from { opacity: 0; transform: translateY(14px) scale(0.97); } }
 
-/* The thing that needs you */
-.needs-you { display: flex; flex-direction: column; gap: 6px; }
-.needs-you .hl-sub { margin-top: 4px; }
-.needs-you .hl-sub.error { padding: 0; background: none; color: #a8321f; }
-.ny-kicker { display: flex; align-items: center; flex-wrap: wrap; gap: 0 4px; }
-.ny-next { position: relative; margin-left: auto; padding: 0; border: 0; background: none; font: inherit; letter-spacing: 0.04em; text-transform: none; font-size: 14px; color: var(--mud); cursor: pointer; }
-.ny-next::after { content: ""; position: absolute; inset: -14px -10px; }
-.needs-you .dock .btn.sm { min-height: 54px; padding: 14px 32px; font-size: 17px; }
-.needs-you .dock .btn.sm.secondary { min-height: 54px; background: #fff; text-decoration: none; box-shadow: 0 12px 26px -12px rgba(70, 40, 20, 0.35), var(--ring); }
+/* A whole meal: the main plate, and its roti or rice on a smaller plate tucked beside it. */
+.meal-plate { position: relative; display: block; flex: none; }
+.meal-plate > span { position: absolute; display: block; }
+
+/* Four plates, a loose zig-zag. */
+.ideas { flex: 1; display: grid; grid-template-columns: 1fr 1fr; align-content: center; row-gap: 14px; padding: 4px 0 30px; animation: today-in 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.ideas > .float-plate:nth-child(even) { translate: 0 26px; }
+.ideas .float-plate { justify-content: flex-start; }
+.ideas .float-plate b { max-width: 17ch; }
+.ideas .with { font-weight: 600; color: var(--muted); }
+.ideas .plate, .order-head .plate { filter: drop-shadow(0 14px 16px rgba(70, 48, 24, 0.2)) drop-shadow(0 4px 6px rgba(70, 48, 24, 0.1)); }
+
+/* One meal and what it is missing */
+.order-head { display: flex; flex-direction: column; align-items: flex-start; }
+.order-head .meal-plate { align-self: center; margin: -6px 0 14px; }
+.order-head .hl-big { font-size: clamp(38px, 11.4vw, 48px); }
+.order-head .warn { color: var(--mud); }
+.order-sec { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.order-sec .section-title { margin: 0; }
+.order-sec .mini { min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: #fff; box-shadow: var(--ring); color: var(--mud-dark); font: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; }
+.at-home { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 0 0; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.at-home .pile { display: flex; flex: none; }
+.at-home .pile > * + * { margin-left: -18px; }
+.at-home .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.at-home b { font-size: 16px; font-weight: 800; letter-spacing: -0.01em; }
+.at-home small { font-size: 13.5px; font-weight: 600; color: var(--muted); }
+.at-home .chev { rotate: 90deg; transition: rotate 0.2s; }
+.at-home .chev.up { rotate: -90deg; }
+.home-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 6px; }
+.home-ing { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 700; line-height: 1.2; text-align: center; color: var(--ink); }
+button.home-ing { cursor: pointer; }
+button.home-ing:active { scale: 0.96; }
+
+/* Other dishes */
+.find-page { gap: 18px; }
+.find-page .hl-big { font-size: clamp(36px, 11vw, 46px); max-width: 10ch; }
+.find-q { width: 100%; min-height: 56px; padding: 0 22px; border: 0; border-radius: 999px; background: #fff; box-shadow: 0 14px 30px -14px rgba(70, 40, 20, 0.35), var(--ring); font: inherit; font-size: 17px; font-weight: 600; color: var(--ink); }
+.find-q:focus { outline: 2.5px solid var(--mud); outline-offset: 1px; }
+.find-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 8px; }
+.find-page .float-plate { justify-content: flex-start; }
+.find-more { align-self: center; padding: 12px 0; font-size: 14.5px; font-weight: 700; color: var(--mud-dark); text-align: center; text-underline-offset: 4px; }
+
+/* More: what waits for an answer, then the way to everything else */
+.more-page { gap: 14px; }
+.more-asks { display: flex; flex-direction: column; margin-bottom: 14px; }
+.more-asks .hl-big { font-size: clamp(36px, 11vw, 46px); max-width: 8ch; margin-bottom: 14px; }
+.more-ask { display: flex; align-items: center; gap: 14px; padding: 16px 0; border-top: 1px solid var(--line); }
+.more-ask .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.more-ask b { font-size: 17px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.25; }
+.more-ask small { font-size: 13.5px; font-weight: 600; line-height: 1.35; color: var(--muted); }
+.more-ask .btn.sm { flex: none; min-height: 44px; }
+.more-links { display: flex; flex-direction: column; }
+.more-links a { display: flex; flex-direction: column; gap: 2px; padding: 15px 0; border-top: 1px solid var(--line); text-decoration: none; color: var(--ink); }
+.more-links b { font-size: 24px; font-weight: 900; letter-spacing: -0.025em; line-height: 1.1; color: var(--mud); }
+.more-links small { font-size: 14px; font-weight: 600; color: var(--muted); }
 .ny-two { display: flex; gap: 10px; }
-.needs-you .ny-two .btn.sm { min-width: 128px; }
-.needs-you.calm:not(.no) .ny-title { color: var(--sage); }
-
-/* Today's and the next cooking day's meals, as small plates in a row */
-.nm-rail { display: flex; gap: 6px; overflow-x: auto; margin: 4px -20px 0; padding: 14px 20px 10px; scrollbar-width: none; border-top: 1px solid var(--line); }
-.nm-rail::-webkit-scrollbar { display: none; }
-.nm-tile { flex: 0 0 92px; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 0; border: 0; background: none; font: inherit; color: var(--ink); text-align: center; text-decoration: none; cursor: pointer; }
-.nm-pic { width: 80px; height: 80px; margin-bottom: 6px; display: grid; place-items: center; border-radius: 50%; transition: box-shadow 0.2s, transform 0.15s; }
-.nm-tile:active .nm-pic { transform: scale(0.95); }
-.nm-tile.on .nm-pic { box-shadow: 0 0 0 2.5px var(--mud); }
-.nm-go { background: #fff; color: var(--mud); width: 64px; height: 64px; margin: 8px 0 14px; box-shadow: 0 10px 20px -8px rgba(70, 40, 20, 0.22), var(--ring); }
-.nm-short { font-size: 14px; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; }
-.nm-state { font-size: 12.5px; font-weight: 700; white-space: nowrap; color: var(--mud-dark); }
-.nm-state.go { color: var(--sage); }
-.nm-state.act { color: var(--mud); }
-.nm-state.off { color: var(--muted); }
-.nm-tile:focus-visible, .sp-chip:focus-visible, .sp-total:focus-visible, .ny-next:focus-visible { outline: 2.5px solid var(--mud); outline-offset: 2px; }
 
 /* What the home spent this month, and who paid */
 .spent { display: flex; flex-direction: column; gap: 14px; min-height: 92px; padding-top: 20px; border-top: 1px solid var(--line); }
@@ -61,6 +93,9 @@
 .sp-input { display: flex; align-items: center; gap: 6px; padding: 12px 20px; border-radius: 24px; background: #fff; box-shadow: 0 0 0 1px var(--line); font-size: 40px; font-weight: 900; letter-spacing: -0.03em; color: var(--mud); }
 .sp-input:focus-within { box-shadow: 0 0 0 2px var(--mud), 0 8px 20px -10px rgba(150, 72, 30, 0.35); }
 .sp-input input { width: 100%; min-width: 0; border: 0; outline: none; background: none; font: inherit; color: inherit; font-variant-numeric: tabular-nums; }
-@media (prefers-reduced-motion: reduce) { .next-meal .plate-field { animation: none; } }
+.sp-chip:focus-visible, .sp-total:focus-visible, .more-links a:focus-visible, .home-ing:focus-visible { outline: 2.5px solid var(--mud); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .ideas, .today-art { animation: none; } }
 /* The cook's asks open in a pop-up: no box inside the box. */
 .sheet .cook-asks { padding: 0; background: none; box-shadow: none; border-radius: 0; }
+/* On Today the words sit at the bottom, so a passing message comes in at the top instead of over them. */
+body:has(.page.today) .toast { bottom: auto; top: calc(74px + env(safe-area-inset-top)); }

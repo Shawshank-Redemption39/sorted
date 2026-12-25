@@ -68,16 +68,18 @@ await rohan.goto(`${APP}/join?code=${home.house_code}`);
 await btn(rohan, "Skip").click({ timeout: 3000 }).catch(() => {});
 await rohan.locator("#name").fill("Rohan");
 await rohan.locator(".btn").first().click();
-await priya.getByText("Rohan wants to join").waitFor({ timeout: 25000 }); // Today asks again every 20 seconds
-ok(true, "Today shows who is waiting to join");
+const bell = priya.getByRole("link", { name: /^More, \d+ waiting for you$/ });
+await bell.waitFor({ timeout: 25000 }); // Today asks again every 20 seconds
+ok(true, "Today counts who is waiting to join");
 await shot(priya, "today-join");
-await priya.locator(".needs-you").getByRole("button", { name: "See" }).click();
+await bell.click();
+await priya.locator(".more-ask", { hasText: "Rohan wants to join" }).getByRole("button", { name: "See" }).click();
 await btn(priya, "Let in").click();
 await priya.getByText("Rohan is in").waitFor();
 await priya.getByText("Rohan wants to join").waitFor({ state: "detached" });
 ok(true, "Let in works from Today, and the card goes");
 
-// Approving Sorted's idea for the first day needs a lot of shopping: the headline counts it.
+// Approving Sorted's idea for the first day needs a lot of shopping: Today asks to buy it, counted.
 await priya.goto(`${APP}/week`);
 await priya.getByRole("link", { name: /Suggested|Needs OK/ }).first().click();
 await btn(priya, /^Approve /).click();
@@ -85,7 +87,10 @@ await priya.getByText(/Going (in your cart|on your list)/).waitFor();
 await btn(priya, /^Done/).click();
 await priya.waitForTimeout(1500);
 await priya.goto(APP);
-const headline = priya.locator(".ny-title").filter({ hasText: /^Buy \d+ things/ });
+// If tonight's dinner is still open, that comes first: pick it, and its own order is counted the same way.
+await priya.locator(".today").waitFor();
+if ((await priya.locator(".today").getAttribute("data-step")) === "pick") await priya.locator(".ideas .float-plate").first().click();
+const headline = priya.locator(".today .dock .btn").filter({ hasText: /^Buy \d+ things/ });
 await headline.waitFor();
 ok(true, `a long list is counted: "${await headline.innerText()}"`);
 await shot(priya, "today-headline");

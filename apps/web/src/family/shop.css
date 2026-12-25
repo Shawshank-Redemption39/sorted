@@ -14,14 +14,14 @@
 .ing-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 6px; padding: 4px 0; }
 .dish-cell { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; min-width: 0; padding: 0; border: 0; background: none; font: inherit; color: var(--ink); text-decoration: none; }
 button.dish-cell { cursor: pointer; }
-button.dish-cell:active .ing-img, button.dish-cell:active .ing-dish { scale: 0.95; }
-.dish-cell > .ing-img, .dish-cell > .ing-dish { margin-bottom: 6px; transition: scale 0.15s; }
+button.dish-cell:active .ing-img { scale: 0.95; }
+.dish-cell > .ing-img { margin-bottom: 6px; transition: scale 0.15s; }
 .dish-cell b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; max-width: 100%; font-size: 13.5px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.2; overflow: hidden; overflow-wrap: break-word; }
 .dish-cell .st { font-size: 12px; gap: 5px; }
 .dish-cell .st::before { width: 6px; height: 6px; }
 .dish-cell small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 11.5px; font-weight: 600; line-height: 1.3; color: var(--muted); }
 .dish-cell .undo { min-height: 32px; padding: 0 8px; border: 0; background: none; font: inherit; font-size: 12.5px; font-weight: 700; color: var(--mud-dark); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.dish-cell.out > .ing-img, .dish-cell.out > .ing-dish { filter: grayscale(0.9) drop-shadow(0 8px 8px rgba(70, 48, 24, 0.1)); opacity: 0.5; }
+.dish-cell.out > .ing-img { filter: grayscale(0.9) drop-shadow(0 8px 8px rgba(70, 48, 24, 0.1)); opacity: 0.5; }
 .dish-cell.out b { color: var(--faint); }
 .dish-cell.on b { color: var(--mud-dark); text-decoration: underline; text-underline-offset: 3px; }
 .dish-strip { display: flex; gap: 6px; overflow-x: auto; margin: 0 -20px; padding: 4px 20px 8px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
@@ -45,6 +45,11 @@ button.dish-cell:active .ing-img, button.dish-cell:active .ing-dish { scale: 0.9
   background: #fff; border-radius: 26px; padding: 16px 20px; box-shadow: 0 22px 44px -18px rgba(70, 40, 20, 0.28), 0 0 0 1px rgba(70, 40, 20, 0.04);
 }
 .shop-page .zp-askrow { background: none; box-shadow: none; border-top: 1px solid var(--line); border-radius: 0; padding: 8px 0 0; gap: 12px; }
+.shop-page .zp-askrow { display: grid; grid-template-columns: auto 1fr auto; row-gap: 0; }
+.shop-page .zp-askrow > * { grid-row: 1 / 3; }
+.shop-page .zp-askrow > button { grid-column: 3; justify-self: center; }
+.shop-page .zp-askrow > .zp-add { grid-row: 1; }
+.shop-page .zp-askrow > .zp-link { grid-row: 2; }
 .shop-page .zp-askrow .grow { display: flex; flex-direction: column; }
 .shop-page .zp-search.big { box-shadow: 0 14px 30px -14px rgba(70, 40, 20, 0.35), 0 0 0 1px rgba(70, 40, 20, 0.06); }
 .shop-page .zp-card.pad.zp-empty { background: none; box-shadow: none; padding: 4px 0; border-radius: 0; }
@@ -133,8 +138,7 @@ button.zp-thumb.tap::after { right: -2px; bottom: -2px; }
 .zp-pcard .zp-big .dish { width: min(240px, 62vw); height: min(240px, 62vw); border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: 0 26px 36px -18px rgba(70, 40, 20, 0.4), 0 0 0 1px rgba(70, 40, 20, 0.05); overflow: hidden; }
 .zp-pcard .zp-big .dish img { width: 66%; height: 66%; object-fit: contain; }
 .zp-pcard .zp-big .cut { filter: drop-shadow(0 22px 22px rgba(70, 48, 24, 0.28)); }
-.zp-pcard .zp-big .cut > .ing-img, .zp-pcard .zp-big .cut > .ing-dish { width: min(220px, 58vw) !important; height: min(220px, 58vw) !important; }
-.zp-pcard .zp-big .cut .ing-dish img { width: 64%; height: 64%; }
+.zp-pcard .zp-big .cut > .ing-img { width: min(220px, 58vw) !important; height: min(220px, 58vw) !important; }
 .zp-pcard .zp-off { left: auto; right: 8%; top: 12px; }
 .zp-pics { justify-content: center; }
 .zp-pics button { border-radius: 50%; }
@@ -182,7 +186,7 @@ button.zp-thumb.tap::after { right: -2px; bottom: -2px; }
 .zitem { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; min-width: 0; color: #fff; transition: opacity 0.15s; }
 .zitem.busy { opacity: 0.45; }
 .zitem .pic { width: 92px; height: 92px; display: grid; place-items: center; border: 0; padding: 0; background: none; cursor: zoom-in; margin-bottom: 8px; border-radius: 50%; }
-.zitem .pic .ing-img, .zitem .pic .ing-dish { width: 92px !important; height: 92px !important; filter: drop-shadow(0 14px 14px rgba(10, 0, 25, 0.4)); }
+.zitem .pic .ing-img { width: 92px !important; height: 92px !important; filter: drop-shadow(0 14px 14px rgba(10, 0, 25, 0.4)); }
 .zitem > .zp-thumb { width: 88px; height: 88px; margin: 2px 0 10px; box-shadow: 0 14px 22px -10px rgba(10, 0, 25, 0.6); }
 .zitem .pic:active { scale: 0.96; }
 .zitem .nm { border: 0; background: none; padding: 0; font: inherit; color: #fff; font-size: 14px; font-weight: 800; line-height: 1.2; cursor: pointer; max-width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -208,6 +212,9 @@ button.zp-thumb.tap::after { right: -2px; bottom: -2px; }
 .zbill { display: flex; flex-direction: column; gap: 10px; color: #fff; }
 .zbill .zp-line { font-size: 15px; color: rgba(255, 255, 255, 0.86); }
 .zbill .zp-line b { color: #fff; }
+.zbill .what { font-weight: 700; color: #fff; }
+.zbill .what small { margin-left: 8px; font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, 0.72); }
+.zbill .zp-link.edit { align-self: flex-start; min-height: 44px; margin: -8px 0; color: #fff; }
 .zbill .zp-rule { background: rgba(255, 255, 255, 0.2); }
 .zbill .zp-sub { color: rgba(255, 255, 255, 0.72); font-size: 13px; }
 .zbill .zfloat .zp-line { color: var(--ink); }
@@ -229,7 +236,7 @@ button.zp-thumb.tap::after { right: -2px; bottom: -2px; }
 .zp-purple .dish-cell { color: #fff; }
 .zp-purple .dish-cell .st.ok { color: #cfe3bf; }
 .zp-purple .dish-cell small { color: rgba(255, 255, 255, 0.66); }
-.zp-purple .dish-cell .ing-img, .zp-purple .dish-cell .ing-dish { filter: drop-shadow(0 12px 12px rgba(10, 0, 25, 0.45)); }
+.zp-purple .dish-cell .ing-img { filter: drop-shadow(0 12px 12px rgba(10, 0, 25, 0.45)); }
 
 /* Connect: the bag, the words, what happens, in white. */
 .zp-points { display: flex; flex-direction: column; gap: 12px; }

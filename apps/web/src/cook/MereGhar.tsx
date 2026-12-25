@@ -5,7 +5,6 @@ import { ist } from "../lib/engines";
 import { cookTap, useCookFacts, useRefreshCook } from "./data";
 import { CookTop, HouseIcon } from "./CookSide";
 import { Plate } from "../components/Plate";
-import { plateIngs } from "./parts";
 import { useWords } from "./words";
 
 // "Nahi" sends nothing (the family isn't told); the home just stays out of sight on this phone
@@ -104,7 +103,7 @@ export function MereGhar() {
           return (
             <div className="ghar" key={h.household.id}>
               <span className="ghar-pic" aria-hidden="true">
-                {dish ? <Plate name={dish.name} id={dish.dish_id} ings={plateIngs(dish)} size={84} /> : <span className="plate-empty stone" style={{ width: 84, height: 84 }} />}
+                {dish ? <Plate name={dish.name} id={dish.dish_id} size={84} /> : <span className="plate-empty stone" style={{ width: 84, height: 84 }} />}
                 <span className="ghar-house">
                   <HouseIcon size={16} />
                 </span>

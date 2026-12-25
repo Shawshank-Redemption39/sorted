@@ -72,7 +72,7 @@ await page.getByText("You're set.").waitFor();
 await shot("youre-set");
 const t0 = Date.now();
 await page.locator(".dock .btn").click();
-await page.locator(".next-meal").waitFor();
+await page.locator(".today").waitFor();
 console.log("planning opened in", Date.now() - t0, "ms");
 await shot("planning");
 if (errors.length) console.error("page errors:", errors);

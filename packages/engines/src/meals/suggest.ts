@@ -75,3 +75,38 @@ export function suggestMeal(x: SuggestInput): string[] {
   const b = byId.get(base);
   return b && fitsDiet(b, x.home) ? [main.dish_id, base] : [main.dish_id];
 }
+
+// ---------- A few whole meals to choose from ----------
+
+/** A dish that is a whole plate by itself, by name: no roti or rice goes beside it. */
+const WHOLE = /dosa|idli|uttapam|vada|pav|upma|poha|pongal|noodles|pasta|sandwich|toast|maggi|chilla|cheela|dhokl|handvo|thalipeeth|bath$|bhaat|luchi|sabudana|muthiya|roll/;
+/** Eaten with rice in most homes, not roti. */
+const WITH_RICE = /^rajma$|kadhi|sambar|rasam|amti|macher|fish|chingri|kolambi|dal_bengali|shukto|avial/;
+
+/** One main made into a meal: with rice or roti beside it, when it needs one. */
+export function asMeal(main: SuggestDish, x: Pick<SuggestInput, "home" | "dishes" | "meal">): string[] {
+  if (complete(main) || WHOLE.test(main.dish_id) || x.meal === "breakfast") return [main.dish_id];
+  const b = x.dishes.find((d) => d.dish_id === (WITH_RICE.test(main.dish_id) ? "plain_rice" : "roti"));
+  return b && fitsDiet(b, x.home) ? [main.dish_id, b.dish_id] : [main.dish_id];
+}
+
+/**
+ * Meals for "What's for dinner?", best first: two the home likes, then something new, and so on.
+ * The same all day, so the plates don't shuffle under someone's thumb. What was eaten lately, and
+ * anything "not again", is left out; festive dishes come only if the home picked them as regulars.
+ */
+export function mealIdeas(x: SuggestInput, n: number): string[][] {
+  const avoid = new Set([...(x.avoid ?? []), ...x.recent.slice(0, 6), ...(x.taken ?? [])]);
+  const ok = (d: SuggestDish) => d.meals.includes(x.meal) && fitsDiet(d, x.home) && !avoid.has(d.dish_id) && !isSide(d);
+  const likes = new Set(x.home.regulars);
+  const steady = (d: SuggestDish) => hash(`${x.date}|${x.meal}|${d.dish_id}`);
+  const sorted = (l: SuggestDish[]) => l.sort((a, b) => steady(a) - steady(b));
+  const liked = sorted(x.dishes.filter((d) => likes.has(d.dish_id) && ok(d)));
+  const fresh = sorted(x.dishes.filter((d) => !likes.has(d.dish_id) && ok(d) && !d.tags.includes("festive")));
+  const mains: SuggestDish[] = [];
+  while (mains.length < n && (liked.length || fresh.length)) {
+    const d = (mains.length % 3 === 2 ? fresh.shift() ?? liked.shift() : liked.shift() ?? fresh.shift())!;
+    mains.push(d);
+  }
+  return mains.map((d) => asMeal(d, x));
+}

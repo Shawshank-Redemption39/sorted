@@ -6,7 +6,7 @@ import { rpc, useCatalog, useFacts, useHomeDishes, useRefreshFacts, type Catalog
 import { addDays, checkDeadline, dayLabel, dayName, homeSummary, ist, isCookDay, isLocked, mealsOfDay, needsApproval, normalizeName, notesFor, planDays, pronouns, shortDay, whenLabel, type HomeFacts, type Meal, type NoCooking } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { askWords, capital, isNotAgain, myAsk } from "./common";
-import { Plate, tablePhoto } from "../components/Plate";
+import { Plate, wellKnown } from "../components/Plate";
 import { Dock, FloatPlate } from "../components/Cutout";
 import "./plan.css";
 import { plateFor, rupees, useFood } from "../lib/food";
@@ -98,7 +98,7 @@ function PickInner({ f, date, meal, drafts }: { f: HomeFacts; date: string; meal
     const list = q ? all.filter((d) => dishMatches(d, search)) : all.filter((d) => d.own || d.meals.includes(meal));
     // The home's usual dishes first, then the ones with photos, then the rest A to Z.
     const regular = new Set(f.household.regulars ?? []);
-    const rank = (d: DishOption) => (d.own ? 0 : d.dish_id && regular.has(d.dish_id) ? 1 : tablePhoto(d.name, d.dish_id) ? 2 : 3);
+    const rank = (d: DishOption) => (d.own ? 0 : d.dish_id && regular.has(d.dish_id) ? 1 : wellKnown(d.dish_id) ? 2 : 3);
     if (!q) list.sort((a, b) => rank(a) - rank(b));
     return list.slice(0, q ? 60 : 200);
   }, [all, search, meal, f.household.regulars]);
@@ -555,7 +555,7 @@ function DishTile({
     <button type="button" className={`float-plate ptile${on ? " on" : ""}`} aria-pressed={on} onClick={onClick} title={ings}>
       <span className="bob" style={{ "--d": `${5.2 + (i % 3) * 0.9}s`, "--dl": `-${(i % 7) * 1.3}s` } as CSSProperties}>
         <span className="pv">
-          <Plate name={d.name} id={d.dish_id} size={132} ings={d.ingredients.map((x) => x.item_id ?? x.name)} />
+          <Plate name={d.name} id={d.dish_id} size={132} />
           <span className="tick" aria-hidden="true">{on && <Icon name="check" />}</span>
         </span>
       </span>

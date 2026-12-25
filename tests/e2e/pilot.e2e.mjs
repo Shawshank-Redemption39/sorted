@@ -89,9 +89,9 @@ cook(COOK, "Haan");
 await page.reload();
 await page.waitForTimeout(1200);
 await shot("home-after-cook-check");
-// Kitchen lives behind the profile circle now; its list circle opens the shopping list.
-await page.getByRole("link", { name: "Profile and home" }).click();
-await page.getByRole("link", { name: /^Kitchen/ }).click();
+// Kitchen is on More; its list circle opens the shopping list.
+await page.getByRole("link", { name: /^More/ }).click();
+await page.getByRole("link", { name: "Kitchen", exact: true }).click();
 await page.waitForURL(/kitchen/);
 await page.getByRole("link", { name: /^Shopping list/ }).first().click();
 await page.waitForURL(/list/);

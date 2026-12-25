@@ -84,7 +84,7 @@ export function SetupStory({ onDone, onSkip }: { onDone: () => void; onSkip: () 
           </div>
           <ol className="promise start-promise">
             <li>
-              <span className="pr-pic" aria-hidden="true"><Plate name="Rajma" id="rajma" ings={["rajma", "rice"]} size={64} /></span>
+              <span className="pr-pic" aria-hidden="true"><Plate name="Rajma" id="rajma" size={64} /></span>
               <b>You pick the food</b>
             </li>
             <li>

@@ -20,7 +20,7 @@
 .check-row { gap: 12px; }
 .check-row .toggle2 { flex: none; }
 .check-row .toggle2 button { padding: 6px 10px; font-size: 13.5px; min-height: 40px; }
-.item.off .ing-img, .item.off .ing-dish { opacity: 0.4; filter: grayscale(1); }
+.item.off .ing-img { opacity: 0.4; filter: grayscale(1); }
 .btn.have-btn.on { background: var(--sage-light); color: var(--sage); box-shadow: none; }
 
 /* Money: two-part budget bar (spent, then still planned) side by side. */

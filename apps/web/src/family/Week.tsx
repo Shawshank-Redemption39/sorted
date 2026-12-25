@@ -5,7 +5,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Sheet, Top } from "../components/ui";
-import { Plate, platePhoto, tablePhoto } from "../components/Plate";
+import { Plate, platePhoto, wellKnown } from "../components/Plate";
 import { Dock } from "../components/Cutout";
 import { useFacts } from "../lib/data";
 import { addDays, cookUnsure, dayApproval, dayLabel, isCookDay, ist, mealCard, mealsOfDay, needsApproval, notesFor, notesLine, peopleFor, planDays, shortDay, swappedToday, weekDays, weekStart, type HomeFacts, type MealCard } from "../lib/engines";
@@ -277,7 +277,7 @@ function WeekDay({ f, date, today, onNotes, first }: { f: HomeFacts; date: strin
 /** The dish a meal's plate shows: one with a photo if any, else the first that isn't a side. */
 function heroDish(c: MealCard) {
   const ds = c.meal.dishes;
-  return ds.find((d) => platePhoto(d.name, d.dish_id)) ?? ds.find((d) => tablePhoto(d.name, d.dish_id)) ?? ds.find((d) => !/^(roti|rice|steamed rice|plain rice|chapati|phulka)$/i.test(d.name)) ?? ds[0];
+  return ds.find((d) => platePhoto(d.name, d.dish_id)) ?? ds.find((d) => wellKnown(d.dish_id)) ?? ds.find((d) => !/^(roti|rice|steamed rice|plain rice|chapati|phulka)$/i.test(d.name)) ?? ds[0];
 }
 
 /** A meal floating as a plate: the day and meal, the dishes (each opens its screen), the status word,
@@ -305,7 +305,7 @@ function WeekPlate({ f, c, i, dayK, style }: { f: HomeFacts; c: MealCard; i: num
     <div className="float-plate wk-plate" style={style}>
       <Link className="wk-pv" to={to} aria-label={hero ? `${hero.name}: what goes into it` : cooking ? `Pick ${m.meal} for ${dayK}` : `${m.meal}: no cooking`}>
         <span className="bob" style={{ "--d": `${5.2 + (i % 3) * 0.9}s`, "--dl": `-${(i % 7) * 1.3}s` } as CSSProperties}>
-          <span>{hero ? <Plate name={hero.name} id={hero.dish_id} ings={hero.ingredients.map((x) => x.item_id ?? x.name)} size={128} /> : <span className="plate-empty stone" style={{ width: 128, height: 128, opacity: cooking ? 1 : 0.55 }} />}</span>
+          <span>{hero ? <Plate name={hero.name} id={hero.dish_id} size={128} /> : <span className="plate-empty stone" style={{ width: 128, height: 128, opacity: cooking ? 1 : 0.55 }} />}</span>
         </span>
       </Link>
       <span className="day-k">

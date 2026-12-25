@@ -19,7 +19,7 @@
 .welcome-art.start-art.small { height: 270px; margin-bottom: -20px; }
 .welcome-art.start-art > span { animation: start-bob 6s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate; }
 .welcome-art.start-art .wa-p .plate { filter: drop-shadow(0 26px 30px rgba(70, 48, 24, 0.26)) drop-shadow(0 6px 10px rgba(70, 48, 24, 0.1)); }
-.welcome-art.start-art .wa-i .ing-img, .welcome-art.start-art .wa-i .ing-dish { filter: drop-shadow(0 14px 14px rgba(70, 48, 24, 0.24)); }
+.welcome-art.start-art .wa-i .ing-img { filter: drop-shadow(0 14px 14px rgba(70, 48, 24, 0.24)); }
 .welcome-art.start-art .p1 { left: 64%; top: 46%; animation-duration: 6.4s; rotate: -6deg; }
 .welcome-art.start-art .p2 { left: 20%; top: 26%; animation-duration: 5.6s; animation-delay: -2s; rotate: 8deg; }
 .welcome-art.start-art .p3 { left: 24%; top: 76%; animation-duration: 7s; animation-delay: -4s; rotate: -3deg; }
@@ -50,7 +50,7 @@
 .chase .bubble.me { background: #f8dcc8; }
 .chase .chat-sep span { background: var(--bg); }
 .chase-i { position: absolute; z-index: 2; animation: start-bob-i 5.6s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate; }
-.chase-i .ing-img, .chase-i .ing-dish { filter: drop-shadow(0 14px 14px rgba(70, 48, 24, 0.26)); }
+.chase-i .ing-img { filter: drop-shadow(0 14px 14px rgba(70, 48, 24, 0.26)); }
 .chase-i.c1 { right: -10px; top: -26px; rotate: 10deg; }
 .chase-i.c2 { left: -12px; bottom: -6px; animation-delay: -2.4s; rotate: -8deg; }
 @keyframes start-bob-i { from { translate: 0 -5px; } to { translate: 0 6px; } }
@@ -58,7 +58,7 @@
 .promise.start-promise li { grid-template-columns: 64px 1fr; column-gap: 16px; align-items: center; }
 .promise.start-promise li::before { display: none; }
 .promise.start-promise .pr-pic { grid-row: span 2; display: grid; place-items: center; }
-.promise.start-promise .pr-pic .plate, .start-promise .pr-pic .ing-img, .start-promise .pr-pic .ing-dish { filter: drop-shadow(0 12px 12px rgba(70, 48, 24, 0.24)); }
+.promise.start-promise .pr-pic .plate, .start-promise .pr-pic .ing-img { filter: drop-shadow(0 12px 12px rgba(70, 48, 24, 0.24)); }
 .promise.start-promise b { font-size: 17.5px; align-self: end; }
 .promise.start-promise li > span:last-child { align-self: start; }
 .story.start .dock .dots { margin-bottom: 8px; }

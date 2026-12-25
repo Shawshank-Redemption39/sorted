@@ -226,8 +226,9 @@ await shot("paid-help");
 await page.goto(`${APP}/money`);
 await see("Groceries this month, on Zepto through Sorted");
 await shot("money");
-await page.goto(`${APP}/`);
 await page.locator(".sp-amount", { hasText: "₹208" }).waitFor(); // the order counts in what the home spent
+await page.goto(`${APP}/`);
+await page.locator(".today").waitFor();
 await shot("today");
 
 // The cook adds something the family didn't note. They see who added it, and add it in one tap.
@@ -283,7 +284,8 @@ await shot("cart-after-drop");
 // Disconnecting is tapped in a pop-up, and leads one page back, to Groceries: not past it to Today.
 await page.waitForTimeout(1500);
 await page.goto(APP);
-await page.locator('a[href$="/groceries"]:visible').first().click();
+await page.getByRole("link", { name: /^More/ }).click();
+await page.getByRole("link", { name: "Groceries", exact: true }).click();
 await page.getByRole("link", { name: /View cart/ }).click();
 await see("Your Zepto cart");
 await click("Disconnect Zepto");

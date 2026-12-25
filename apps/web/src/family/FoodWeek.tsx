@@ -127,7 +127,7 @@ export function FoodWeek() {
           <div className="kv" style={{ alignItems: "center" }}>
             <span>Family favourite</span>
             <span className="fav-row">
-              <Plate name={favourite} id={dishByName.get(favourite)?.dish_id} ings={(dishByName.get(favourite)?.ingredients ?? []).map((i) => i.item_id ?? i.name)} size={72} />
+              <Plate name={favourite} id={dishByName.get(favourite)?.dish_id} size={72} />
               <b>{favourite}</b>
             </span>
           </div>

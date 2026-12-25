@@ -1,5 +1,5 @@
-// Today, "next meal first": the next meal on top, today's and the next cooking day's meals under
-// it, what the home spent and who paid, and one bar above the tabs for the thing that needs you.
+// Today asks for one thing at a time: pick a meal, then order what it needs. Nothing else is on it.
+// What waits for an answer, the week, the shop and money are behind the round button (More).
 // Today never asks about a day after the next cooking day; that is Week's job.
 // Needs: pnpm db:local, pnpm dev:stack, the web app on :5173. Screenshots: build/e2e-shots/home/.
 import { createRequire } from "node:module";
@@ -84,70 +84,79 @@ for (let k = 1; ahead.length < 2; k++) {
   if (d.name !== "Sunday") ahead.push(d);
 }
 const [next, after] = ahead;
-const dock = veer.locator(".needs-you");
-const home$ = async () => {
+const step = (kind) => veer.locator(`.today[data-step=${kind}]`);
+const dock = veer.locator(".dock .btn").first();
+const words = async () => (await veer.locator("body").innerText()).replace(/\s+/g, " ");
+const home$ = async (kind) => {
   await veer.goto(APP);
-  await veer.locator(".next-meal").waitFor();
+  await step(kind).waitFor();
   await veer.waitForTimeout(500);
+};
+const nothingElse = async (where) => {
+  const t = await words();
+  for (const gone of ["₹", "This week", "This month", "Groceries", "Updates", "Later days"]) ok(!t.includes(gone), `${where}: no "${gone}"`);
 };
 
 // This home has been planning for a while: its first two-day plan is behind it (see the end for a new home).
 await db.query("update public.households set created_at = now() - interval '30 days' where id = $1", [home]);
-// 1. First open: tonight is the big card even though nothing is picked, and the bar asks for today first.
-await home$();
-ok((await veer.locator(".nm-kicker").innerText()).toLowerCase().startsWith("tonight"), "tonight's dinner is the big card");
-ok((await dock.innerText()).includes("Pick today's food"), "the bar asks for today first");
-ok((await veer.locator(".nm-tile").count()) === 3, "under it: tonight, the next cooking day, and a way into Week");
-await shot(veer, "first-open");
+// 1. First open: one question, four plates, nothing else.
+await home$("pick");
+ok((await words()).includes("What's for dinner?"), "it asks what's for dinner");
+ok((await veer.locator(".ideas .float-plate").count()) === 4, "with four plates to tap");
+ok(await veer.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1), "all on one screen, no scrolling");
+await nothingElse("picking");
+await shot(veer, "pick");
+const names = await veer.locator(".ideas .float-plate b").allInnerTexts();
+await veer.getByRole("button", { name: "Show me others" }).click();
+ok((await veer.locator(".ideas .float-plate b").allInnerTexts()).every((x) => !names.includes(x)), "Show me others brings four different ones");
 
-// 2. Tonight picked and approved, the next day approved: nothing about the day after appears.
-const dish = (await db.query("select id from public.dishes where id = 'rajma' or true order by (id = 'rajma') desc limit 1")).rows[0].id;
-await asVeer("select public.plan_meal($1, $2, 'dinner', $3)", [home, today.d, JSON.stringify([{ dish_id: dish }])]);
-await asVeer("select public.confirm_day($1, $2)", [home, today.d]);
-await home$();
-// The cook's last visit was before this was picked, so the home checks tonight's ingredients itself.
-ok((await dock.innerText()).includes("Check today's ingredients"), "today still comes first: check tonight's ingredients");
-await shot(veer, "today-approved-check-it");
-await dock.getByRole("button", { name: "Show the next thing" }).click();
-ok((await dock.innerText()).includes(`${next.name}'s food`), `"Next" shows the second thing: ${next.name}'s food`);
-await shot(veer, "second-thing-next-day");
-await asVeer("select public.confirm_day($1, $2)", [home, next.d]);
-await home$();
-const body = await veer.locator("body").innerText();
-ok(!body.includes(after.name), `with ${next.name} approved, Today says nothing about ${after.name}`);
-ok(!(await dock.innerText()).includes("Pick"), "and never asks to pick a further day");
-await shot(veer, "next-day-approved-no-further-day");
+// 2. A tap opens that meal and what it is missing; "Have it" takes a thing off the order.
+await veer.locator(".ideas .float-plate").first().click();
+await veer.waitForURL(/\/order\//);
+const rows = veer.getByRole("region", { name: "To buy" }).locator(".stack-row");
+const total = await rows.count();
+ok(total > 1 && (await dock.innerText()) === `Buy ${total} things`, `one button, for the ${total} things to buy`);
+await shot(veer, "order");
+await rows.first().getByRole("button").click();
+ok((await rows.count()) === total - 1, "Have it moves a thing off the order");
+await dock.click();
+await veer.waitForURL(/\/groceries/);
+const tonight = (await db.query("select m.suggested, m.approved_by, (select count(*)::int from public.meal_dishes d where d.meal_id = m.id) as dishes from public.meals m where household_id = $1 and date = $2 and meal = 'dinner'", [home, today.d])).rows[0];
+ok(!tonight.suggested && tonight.approved_by === me.id && tonight.dishes > 0, "that one tap picked the meal and approved it");
+const listed = (await db.query("select count(*)::int as n from public.shopping_items where household_id = $1 and for_date = $2 and bought_at is null", [home, today.d])).rows[0].n;
+ok(listed === total - 1, `and put ${total - 1} things on the list`);
+await home$("order");
+await shot(veer, "still-to-buy");
 
-// 3. Tonight's ingredients checked at home: the headline turns calm and green.
-// (Once the cook's visit time has passed, the next day's check falls to the family too, so both days are checked here.)
-await db.query("update public.meals set checked_at = now(), checked_by = 'family' where household_id = $1 and date = any($2)", [home, [today.d, next.d]]);
-await home$();
-// Late in the evening Today asks whether dinner was cooked. "No" answers in red with a cross and an Undo; "Yes" in green.
-if (await veer.getByText(/^Was .+ cooked\?$/).first().isVisible().catch(() => false)) {
-  await dock.getByRole("button", { name: "No", exact: true }).click();
-  await veer.locator(".needs-you.calm.no").waitFor();
-  ok((await dock.innerText()).includes("marked as not cooked"), "not cooked is said in red, with a cross");
-  await shot(veer, "not-cooked-red");
-  await dock.getByRole("button", { name: "Undo" }).click();
-  await dock.getByRole("button", { name: "Yes", exact: true }).click();
-  await veer.locator(".needs-you.calm:not(.no)").waitFor();
-  ok((await dock.innerText()).includes("marked as cooked"), "cooked is said in green");
-  await dock.getByRole("button", { name: "Undo" }).waitFor({ state: "detached", timeout: 6000 });
-  await home$();
-}
-await veer.locator(".needs-you.calm").waitFor();
-ok((await dock.innerText()).includes("is sorted"), "nothing needs anyone: the bar is calm");
+// 3. Bought: the next cooking day is asked for, then nothing at all.
+await db.query("update public.shopping_items set bought_at = now() where household_id = $1", [home]);
+await home$("pick");
+ok((await words()).includes(`What's for ${next.name} dinner?`), `then it asks for ${next.name}`);
+await shot(veer, "next-day");
+await veer.locator(".ideas .float-plate").first().click();
+await veer.waitForURL(/\/order\//);
+while (await rows.count()) await rows.first().getByRole("button").click();
+ok((await dock.innerText()) === "Looks good", "with everything at home there is nothing to order");
+await dock.click();
+await step("calm").waitFor();
+const body = await words();
+ok(body.includes("All sorted."), "nothing needs anyone: All sorted");
+ok(!body.includes(after.name), `and nothing about ${after.name}`);
+ok((await veer.locator(".dock").count()) === 0, "and it asks for no tap");
+await nothingElse("calm");
 await shot(veer, "calm");
-// The calm line is the page's headline, not a bar over it: it stays, and nothing covers the page.
-await veer.waitForTimeout(3500);
-ok(await veer.locator(".needs-you.calm h1").isVisible(), "the calm headline stays");
-ok((await veer.locator(".needs-you .dock .btn").count()) === 0, "and asks for no tap");
-// A tap on the row under the big card shows that meal in it.
-await veer.locator(".nm-tile").nth(1).click();
-ok((await veer.locator(".nm-kicker").innerText()).toLowerCase().startsWith(next.name.toLowerCase()), "a tap on the row shows that meal in the big card");
-await shot(veer, "next-day-in-the-big-card");
 
-// 4. Money: real payments and who paid. Veer types one in.
+// Searching for something else leads to the same page.
+await veer.goto(`${APP}/find/${after.d}/dinner`);
+await veer.getByLabel("Search dishes").fill("chawal");
+await veer.locator(".find-grid .float-plate").first().waitFor();
+await shot(veer, "other-dishes");
+
+// 4. Money: real payments and who paid, behind More. Veer types one in.
+await veer.goto(`${APP}/more`);
+await shot(veer, "more");
+await veer.getByRole("link", { name: "Money", exact: true }).click();
+await veer.locator(".sp-amount").waitFor();
 ok((await veer.locator(".sp-amount").innerText()) === "₹0", "the month starts at nothing");
 await btn("+ Add").click();
 await veer.locator(".sheet input").fill("240");
@@ -162,7 +171,8 @@ const rohan = (await db.query("insert into public.members (household_id, usernam
 await db.query("insert into public.zepto_orders (household_id, zepto_order_id, status, total_paise, placed_by, placed_by_name, paid_at) values ($1, 'E2E-1', 'paid', 18250, $2, 'Rohan', now())", [home, rohan]);
 const cook = (await db.query("select cook_id from public.links where household_id = $1 limit 1", [home])).rows[0].cook_id;
 await db.query("insert into public.cook_payments (household_id, cook_id, month, amount_inr, method, paid_at, paid_by) values ($1, $2, date_trunc('month', private.today_ist())::date, 6000, 'upi', now(), $3)", [home, cook, me.id]);
-await home$();
+await veer.goto(`${APP}/money`);
+await veer.locator(".sp-amount", { hasText: "6,423" }).waitFor();
 ok((await veer.locator(".sp-amount").innerText()) === "₹6,423", "Zepto orders and the cook's pay add themselves");
 const chips = await veer.locator(".sp-chip").allInnerTexts();
 ok(chips.length === 2 && chips[0].includes("You paid") && chips[0].includes("₹6,240") && chips[1].includes("Rohan paid") && chips[1].includes("₹183"), "each person's share shows");
@@ -173,32 +183,27 @@ ok((await veer.locator(".sheet").getByRole("button", { name: /Remove/ }).count()
 await shot(veer, "what-one-person-paid");
 await veer.keyboard.press("Escape");
 
-// 5. The cook asks for something: it takes the bar, and opens as a sheet with Approve and Remove.
-await db.query("insert into public.shopping_items (household_id, name, status, for_date, for_meals, source, added_by) values ($1, 'Paneer', 'out', $2, '{dinner}', 'cook', 'Rekha')", [home, next.d]);
-await home$();
-ok((await dock.innerText()).includes("Rekha asked for Paneer"), "what the cook asked for takes the bar");
+// 5. The cook asks for something: a count on the round button, the ask on More, a sheet to approve it.
+await db.query("insert into public.shopping_items (household_id, name, status, for_date, for_meals, source, added_by) values ($1, 'Paneer', 'out', null, '{}', 'cook', 'Rekha')", [home]);
+await veer.goto(APP);
+const more = veer.getByRole("link", { name: /^More, \d+ waiting for you$/ });
+await more.waitFor();
 await shot(veer, "cook-asked");
-await dock.getByRole("button", { name: "See" }).click();
+await more.click();
+await veer.getByText("Rekha asked for Paneer").waitFor();
+await shot(veer, "waiting-for-you");
+await veer.locator(".more-ask", { hasText: "Rekha asked" }).getByRole("button").click();
 await veer.locator(".sheet").getByRole("button", { name: "Approve", exact: true }).waitFor();
 await shot(veer, "cook-asked-sheet");
 await veer.locator(".sheet").getByRole("button", { name: "Approve", exact: true }).click();
 await veer.locator(".sheet").waitFor({ state: "detached" });
-ok(!(await dock.innerText()).includes("asked for"), "approving it clears the bar and closes the sheet");
+ok(!(await words()).includes("asked for"), "approving it clears the ask and closes the sheet");
 
-// Nothing from the old Today is left on the page.
-const page = await veer.locator("body").innerText();
-for (const gone of ["kcal", "Updates", "Share menu on WhatsApp", "Alert me on this phone", "at a glance"]) ok(!page.includes(gone), `no "${gone}" on Today`);
-// A brand-new home's first plan is two days: Today also asks about the second one, for everyone at home.
+// A brand-new home's first plan is two days: Today goes on to the second one.
 await db.query("update public.households set created_at = now() where id = $1", [home]);
-await home$();
-ok((await veer.locator("body").innerText()).includes(after.name.slice(0, 3)), `a new home's first plan: Today also shows ${after.name}`);
-// The ask for that day is one of the things waiting, behind "Next" if something else comes first.
-let asked = false;
-for (let k = 0; k < 5 && !asked; k++) {
-  asked = (await dock.innerText()).includes(`${after.name}'s food`);
-  if (!asked && (await dock.getByRole("button", { name: "Show the next thing" }).count())) await dock.getByRole("button", { name: "Show the next thing" }).click();
-}
-ok(asked, `and asks for ${after.name}'s food`);
+await db.query("update public.shopping_items set bought_at = now() where household_id = $1 and bought_at is null", [home]);
+await home$("pick");
+ok((await words()).includes(`What's for ${after.name} dinner?`), `a new home's first plan: Today also asks for ${after.name}`);
 await shot(veer, "first-time-two-days");
 ok(errors.length === 0, `no page errors (${errors.join(" | ")})`);
 console.log(`\nAll good. Screenshots in ${OUT}/`);

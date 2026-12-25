@@ -5,11 +5,11 @@ import { useQuery } from "@tanstack/react-query";
 import { ErrorNote, Sheet, useToast } from "../components/ui";
 import { Dock } from "../components/Cutout";
 import { useCatalog } from "../lib/data";
-import { Ing, Plate } from "../components/Plate";
+import { Ing, Plate, sideScale } from "../components/Plate";
 import { supabase } from "../lib/supabase";
 import { ingredientsOf, isCookDay, isEverydaySide, laterMeals, videoLink, ist, mealsOfDay, normalizeName, type CookDish, type CookMealRow, type Ingredient, type Made, type Meal, type TapMissing } from "../lib/engines";
 import { asHome, cookTap, markSeen, useCookFacts, useRefreshCook } from "./data";
-import { Arrow, ItemTile, SuppliesLine, itemKey, plateIngs, type ItemState } from "./parts";
+import { Arrow, ItemTile, SuppliesLine, itemKey, type ItemState } from "./parts";
 import { CookTop } from "./CookSide";
 import { toCheck } from "./Kal";
 import { canSpeak, speak, useWords } from "./words";
@@ -93,12 +93,12 @@ export function MealScreen() {
           </svg>
         )}
         <span className="meal-plate">
-          {decided && first ? <Plate name={first.name} id={first.dish_id} ings={plateIngs(first)} size={250} /> : <span className="plate-empty stone" style={{ width: 200, height: 200 }} />}
+          {decided && first ? <Plate name={first.name} id={first.dish_id} size={230} /> : <span className="plate-empty stone" style={{ width: 200, height: 200 }} />}
         </span>
         {decided &&
           meal.dishes.slice(1, 3).map((d, i) => (
             <span key={d.position} className={`meal-side s${i}`}>
-              <Plate name={d.name} id={d.dish_id} ings={plateIngs(d)} size={104} />
+              <Plate name={d.name} id={d.dish_id} size={Math.round(230 * sideScale(d))} />
             </span>
           ))}
       </div>
@@ -211,7 +211,7 @@ export function MealScreen() {
               disabled={busy}
               onClick={() => run({ type: "swap", household_id: h.household.id, meal: meal.meal as Meal, other_id: m.id! }, w.t("family_told"))}
             >
-              <Plate name={m.dishes[0]!.name} id={m.dishes[0]!.dish_id} ings={plateIngs(m.dishes[0]!)} size={64} />
+              <Plate name={m.dishes[0]!.name} id={m.dishes[0]!.dish_id} size={64} />
               <span className="grow stack tight">
               <span className="small muted">
                 {w.dayName(m.date)} · {w.meal(m.meal)}
@@ -306,7 +306,7 @@ function DishCard({ dish, named, busy, canConfirm, onAnswer }: { dish: CookDish;
     <section className="cook-sec cook-dish">
       {named && (
         <div className="dish-top">
-          <Plate name={dish.name} id={dish.dish_id} ings={plateIngs(dish)} size={64} />
+          <Plate name={dish.name} id={dish.dish_id} size={64} />
           <h2 className="cook-h">{w.dish(dish)}</h2>
         </div>
       )}

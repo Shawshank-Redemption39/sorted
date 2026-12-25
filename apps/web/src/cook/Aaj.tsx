@@ -4,13 +4,13 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Icon, Sheet, useToast } from "../components/ui";
 import { Dock } from "../components/Cutout";
-import { Plate } from "../components/Plate";
+import { Plate, sideScale } from "../components/Plate";
 import { LANGUAGE_NAMES, isCookDay, ist, mealsOfDay, nextDay, type CookHomeFacts, type CookMealRow } from "../lib/engines";
 import { asHome, changedSinceSeen, cookTap, useCookFacts, useRefreshCook } from "./data";
 import { RanOutSheet } from "./MealScreen";
 import { HouseIcon } from "./CookSide";
 import { PendingHomes } from "./MereGhar";
-import { Arrow, MealCard, MealPlates, SuppliesLine, plateIngs } from "./parts";
+import { Arrow, MealCard, MealPlates, SuppliesLine } from "./parts";
 import { useWords } from "./words";
 
 type Job = { home: CookHomeFacts; meal: CookMealRow; to: string };
@@ -105,7 +105,7 @@ export function Aaj() {
       ) : allCooked && lastCooked ? (
         <div className="aaj-stage done">
           <span className="aaj-plate">
-            <Plate name={lastCooked.meal.dishes[0]!.name} id={lastCooked.meal.dishes[0]!.dish_id} ings={plateIngs(lastCooked.meal.dishes[0]!)} size={220} />
+            <Plate name={lastCooked.meal.dishes[0]!.name} id={lastCooked.meal.dishes[0]!.dish_id} size={220} />
           </span>
           <span className="st ok">{w.t("cooked")}</span>
         </div>
@@ -209,14 +209,14 @@ function Hero({ job, after, showHome }: { job: Job; after?: Job; showHome: boole
       <Link className="aaj-plate" to={job.to} aria-label={decided ? meal.dishes.map((d) => w.dish(d)).join(", ") : w.t("not_decided")}>
         <span className="bob" style={{ "--d": "6.2s" } as CSSProperties}>
           {first ? (
-            <Plate name={first.name} id={first.dish_id} ings={plateIngs(first)} size={250} />
+            <Plate name={first.name} id={first.dish_id} size={230} />
           ) : (
             <span className="plate-empty stone" style={{ width: 210, height: 210 }} />
           )}
         </span>
         {meal.dishes.slice(1, 3).map((d, i) => (
           <span key={d.position} className={`aaj-side s${i}`}>
-            <Plate name={d.name} id={d.dish_id} ings={plateIngs(d)} size={92} />
+            <Plate name={d.name} id={d.dish_id} size={Math.round(230 * sideScale(d))} />
           </span>
         ))}
       </Link>
@@ -233,7 +233,7 @@ function Hero({ job, after, showHome }: { job: Job; after?: Job; showHome: boole
       {after && (
         <Link className="aaj-next" to={after.to} aria-label={`${w.meal(after.meal.meal)}: ${nextDish ? w.dish(nextDish) : w.t("not_decided")}`}>
           <span className="aaj-next-plate">
-            {nextDish ? <Plate name={nextDish.name} id={nextDish.dish_id} ings={plateIngs(nextDish)} size={140} /> : <span className="plate-empty stone" style={{ width: 130, height: 130 }} />}
+            {nextDish ? <Plate name={nextDish.name} id={nextDish.dish_id} size={120} /> : <span className="plate-empty stone" style={{ width: 120, height: 120 }} />}
           </span>
           <span className="day-k">{after.home.household.id !== home.household.id ? `${after.home.household.name} · ${w.meal(after.meal.meal)}` : w.meal(after.meal.meal)}</span>
           <b>{nextDish ? w.dish(nextDish) : w.t("not_decided")}</b>

@@ -2,10 +2,9 @@
 // and the ingredient stack row. Styles in cutout.css.
 import type { CSSProperties, ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { Ing, Plate } from "./Plate";
+import { Ing, Plate, sideScale } from "./Plate";
 
 type DishLike = { name: string; dish_id?: string | null; ingredients?: { item_id: string | null; name: string }[] };
-export const ingsOf = (d: DishLike) => (d.ingredients ?? []).map((i) => i.item_id ?? i.name);
 
 /** A plate floating on the page: the dish (or an empty stoneware plate), its name, a status line. */
 export function FloatPlate({
@@ -21,6 +20,7 @@ export function FloatPlate({
   i = 0,
   ariaLabel,
   style,
+  art,
 }: {
   dish: DishLike | null;
   size: number;
@@ -35,11 +35,13 @@ export function FloatPlate({
   i?: number;
   ariaLabel?: string;
   style?: CSSProperties;
+  /** Drawn in place of the single plate (a whole meal, say). */
+  art?: ReactNode;
 }) {
   const body = (
     <>
       <span className="bob" style={{ "--d": `${5.2 + (i % 3) * 0.9}s`, "--dl": `-${i * 1.3}s` } as CSSProperties}>
-        <span>{dish ? <Plate name={dish.name} id={dish.dish_id} ings={ingsOf(dish)} size={size} /> : <span className="plate-empty stone" style={{ width: size, height: size }} />}</span>
+        <span>{art ?? (dish ? <Plate name={dish.name} id={dish.dish_id} size={size} /> : <span className="plate-empty stone" style={{ width: size, height: size }} />)}</span>
       </span>
       {day && <span className="day-k">{day}</span>}
       {label && <b>{label}</b>}
@@ -61,6 +63,26 @@ export function FloatPlate({
   return (
     <span className="float-plate" style={style}>
       {body}
+    </span>
+  );
+}
+
+/** A whole meal: the main dish on its plate, with the roti or rice on a smaller one tucked beside it. */
+export function MealPlate({ dishes, size }: { dishes: DishLike[]; size: number }) {
+  const [main, ...rest] = dishes;
+  const sides = rest.slice(0, 2);
+  const big = Math.round(size * (sides.length ? 0.84 : 0.94));
+  return (
+    <span className="meal-plate" style={{ width: size, height: size }} aria-hidden="true">
+      <span style={sides.length ? { left: 0, top: 0 } : { left: (size - big) / 2, top: (size - big) / 2 }}>{main && <Plate name={main.name} id={main.dish_id} size={big} />}</span>
+      {sides.map((d, i) => {
+        const s = Math.round(big * sideScale(d));
+        return (
+          <span key={i} style={i === 0 ? { right: 0, bottom: 0 } : { left: 0, bottom: 0 }}>
+            <Plate name={d.name} id={d.dish_id} size={s} />
+          </span>
+        );
+      })}
     </span>
   );
 }

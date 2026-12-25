@@ -261,23 +261,8 @@ a.card { text-decoration: none; color: inherit; }
 .plates .plate + .plate { margin-left: -18px; }
 .plate-empty { flex: none; border-radius: 50%; border: 2px dashed var(--dash); box-sizing: border-box; background: rgba(255, 255, 255, 0.5); }
 .ing-img { flex: none; object-fit: contain; filter: drop-shadow(0 4px 5px rgba(70, 48, 24, 0.22)); }
-.ing-dish {
-  position: relative; flex: none; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 900;
-  background: radial-gradient(rgba(70, 30, 8, 0.2) 0.6px, transparent 1.1px) 0 0/9px 11px, radial-gradient(circle at 45% 40%, #c8693f 0 55%, #b5532f 75%, #93401f 100%);
-  box-shadow: inset 0 3px 6px rgba(70, 28, 6, 0.3), 0 4px 8px -2px rgba(70, 48, 24, 0.25);
-}
-.dish-hero { position: relative; margin: 0 -20px; }
-.dish-hero.photo { margin: 0; border-radius: 28px; overflow: hidden; aspect-ratio: 4 / 3; box-shadow: var(--lift); background: var(--bg-deep); }
-.dish-hero.photo img { width: 100%; height: 100%; object-fit: cover; display: block; animation: hero-in 0.9s var(--ease) both; }
-@keyframes hero-in { from { transform: scale(1.06); opacity: 0.4; } }
-.dish-hero.drawn { height: 280px; display: grid; place-items: center; }
-.dish-hero .float { animation: bob 6s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate; filter: drop-shadow(0 26px 30px rgba(70, 48, 24, 0.28)); }
-.dish-hero .float .plate { filter: none; }
-.dish-hero .bit { position: absolute; translate: -50% -50%; filter: drop-shadow(0 10px 10px rgba(70, 48, 24, 0.25)); animation: bob 5s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate; }
 @keyframes bob { from { translate: 0 -6px; rotate: -1.5deg; } to { translate: 0 7px; rotate: 1.5deg; } }
-.dish-hero .bit { translate: -50% -50%; animation-name: bob-bit; }
-@keyframes bob-bit { from { transform: translateY(-5px); } to { transform: translateY(6px); } }
-@media (prefers-reduced-motion: reduce) { .dish-hero .float, .dish-hero .bit, .float-plates .fp { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .float-plates .fp { animation: none !important; } }
 
 /* ---------- Today ---------- */
 .greeting { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -402,12 +387,10 @@ a.item { text-decoration: none; color: inherit; }
 .kline { align-items: flex-start; }
 .kline .name { font-weight: 700; }
 .ingr { align-items: center; }
-/* An ingredient with no photo: an empty stoneware dish, its well shaded, no letter. */
-.ing-dish::after { content: ""; position: absolute; inset: 24%; border-radius: 50%; background: rgba(110, 44, 16, 0.28); box-shadow: inset 0 2px 4px rgba(60, 22, 6, 0.35); }
 .ingr .name { font-weight: 700; }
 .ingr .amt { font-size: 14px; font-weight: 700; color: var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ingr.out .name, .ingr.out .amt { text-decoration: line-through; color: var(--faint); }
-.ingr.out .ing-img, .ingr.out .ing-dish { opacity: 0.35; filter: grayscale(1); }
+.ingr.out .ing-img { opacity: 0.35; filter: grayscale(1); }
 .stat, .kv { justify-content: space-between; }
 .stat b { font-weight: 800; }
 .hist { align-items: center; }
@@ -625,8 +608,6 @@ h2.display { font-size: clamp(44px, 13vw, 56px); line-height: 0.94; letter-spaci
 /* ---------- One dish ---------- */
 .dish-page { gap: 14px; }
 .dish-page > .top { position: absolute; z-index: 3; top: calc(16px + env(safe-area-inset-top)); left: max(20px, env(safe-area-inset-left)); }
-.dish-page .dish-hero.photo { margin: -4px -8px 0; aspect-ratio: 5 / 4; }
-.dish-page .dish-hero.drawn { margin-top: 8px; }
 .dish-title { display: flex; flex-direction: column; gap: 6px; padding: 4px 2px 0; }
 .dish-title .kicker { font-size: 13.5px; font-weight: 700; color: var(--muted); }
 .dish-title h2 { font-size: 40px; line-height: 0.98; letter-spacing: -0.035em; }
@@ -671,14 +652,6 @@ h2.display { font-size: clamp(44px, 13vw, 56px); line-height: 0.94; letter-spaci
 .diet-grid .dish-tile .plate { width: 84px !important; height: 84px !important; }
 .diet-grid .dish-tile .n { font-size: 16px; font-weight: 800; }
 .dish-tile .sub { font-size: 12.5px; font-weight: 600; color: var(--muted); text-align: center; line-height: 1.25; }
-/* A table photo set into a stoneware rim, for dishes with no top-down plate photo yet. */
-.plate-photo {
-  position: relative; display: block;
-  background: radial-gradient(rgba(70, 30, 8, 0.22) 0.6px, transparent 1.1px) 0 0/9px 11px, radial-gradient(rgba(70, 30, 8, 0.16) 0.5px, transparent 1px) 4px 6px/13px 12px,
-    radial-gradient(circle at 45% 40%, #c8693f 0 55%, #b5532f 72%, #cb7149 86%, #93401f 100%);
-}
-.plate-photo img { position: absolute; inset: 13%; width: 74%; height: 74%; border-radius: 50%; object-fit: cover; box-shadow: inset 0 0 0 1px rgba(70, 28, 6, 0.2), 0 0 0 2px rgba(147, 64, 31, 0.55); }
-.plate-photo::after { content: ""; position: absolute; inset: 13%; border-radius: 50%; box-shadow: inset 0 4px 10px rgba(40, 16, 4, 0.35); pointer-events: none; }
 .story .welcome-art.small { margin-top: -8px; margin-bottom: -24px; }
 
 /* A white button inside a white card turns cream, so it never disappears. */

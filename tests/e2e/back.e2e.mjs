@@ -69,19 +69,25 @@ await btn("Send link later").click();
 await page.getByText("You're set.").waitFor();
 await page.waitForTimeout(1500); // Sorted fills in its suggestions
 await save();
-await page.locator(".next-meal").waitFor();
+await page.locator(".today").waitFor();
 for (let k = 0; k < 4; k++) await page.getByRole("button", { name: "Later", exact: true }).click({ timeout: 1500 }).catch(() => {});
 
 await phoneBack();
 await ok(!at().includes("setup"), "the phone's back after setup doesn't reopen setup");
 await page.goto(APP);
+await link(/^More/).click();
+await link("Money").click();
 await btn("+ Add").click();
 await settle();
 await phoneBack();
-await ok(at() === "/" && !(await popups()), "the phone's back closes a pop-up and stays on the page");
+await ok(at() === "/money" && !(await popups()), "the phone's back closes a pop-up and stays on the page");
+await phoneBack();
+await phoneBack();
+await ok(at() === "/", "two more backs: More, then Today");
 
 // Week: what starts here ends here.
-await link("Week").click();
+await link(/^More/).click();
+await link("This week").click();
 await page.locator(".dish-link").first().waitFor();
 const covered = await page.evaluate(() =>
   [...document.querySelectorAll(".dish-link")].flatMap((a) => {
@@ -108,12 +114,14 @@ await page.screenshot({ path: `${OUT}/week-saved.png` });
 
 // The shopping list, from Today and back.
 await page.goto(APP);
-await page.locator(".next-meal").waitFor();
-for (let k = 0; k < 4 && !(await link("See list").isVisible()); k++) await btn(/Next/).click();
-await link("See list").click();
+await page.locator(".today").waitFor();
+await link(/^More/).click();
+await link("Shopping list").click();
 await settle();
 await appBack();
-await ok(at() === "/", "‹ on the shopping list returns to Today");
+await ok(at() === "/more", "‹ on the shopping list returns to More");
+await appBack();
+await ok(at() === "/", "and ‹ there returns to Today");
 
 await browser.close();
 if (errors.length) throw new Error(`Page errors: ${errors.join("; ")}`);

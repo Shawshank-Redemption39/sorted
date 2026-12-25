@@ -36,23 +36,23 @@
 .aaj-head .hl-big { max-width: 11ch; }
 .cook-check .aaj-head .hl-big, .cook-mealpage .aaj-head .hl-big, .cook-told .aaj-head .hl-big { max-width: none; }
 
-.aaj-stage { position: relative; min-height: 470px; margin: 0 -20px; padding: 0 20px; }
+.aaj-stage { position: relative; min-height: 460px; margin: 0 -20px; padding: 0 20px; }
 .aaj-stage.done, .aaj-stage.rest { min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; padding-top: 8px; }
-.aaj-plate { position: relative; display: flex; justify-content: center; text-decoration: none; padding-top: 12px; }
+.aaj-plate { position: relative; display: flex; justify-content: center; text-decoration: none; padding: 12px 0 34px; }
 .aaj-plate .plate, .aaj-plate .plate-empty, .aaj-next .plate, .meal-plate .plate, .meal-plate .plate-empty, .meal-side .plate {
   filter: drop-shadow(0 26px 30px rgba(70, 48, 24, 0.26)) drop-shadow(0 6px 10px rgba(70, 48, 24, 0.1));
 }
 .aaj-plate .bob, .meal-plate, .aaj-next-plate, .told-art .ta { animation: cook-bob var(--d, 6s) cubic-bezier(0.45, 0, 0.55, 1) infinite alternate; }
 .aaj-plate .bob { display: block; rotate: -4deg; }
 .aaj-plate:active .bob { scale: 0.97; }
-.aaj-side { position: absolute; top: 160px; }
-.aaj-side.s0 { left: calc(50% + 70px); }
-.aaj-side.s1 { left: calc(50% - 160px); top: 190px; }
+.aaj-side { position: absolute; top: 112px; }
+.aaj-side.s0 { left: calc(50% + 24px); }
+.aaj-side.s1 { left: calc(50% - 180px); top: 126px; }
 .aaj-name { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: 64%; margin-top: 18px; }
 .aaj-name b { font-size: 26px; line-height: 1.08; font-weight: 900; letter-spacing: -0.025em; color: var(--ink); }
 .aaj-name b.muted { color: var(--muted); }
 .aaj-when { font-size: 16px; font-weight: 700; color: var(--muted); line-height: 1.35; }
-.aaj-next { position: absolute; right: 0; top: 296px; width: 220px; display: flex; flex-direction: column; align-items: flex-end; text-align: right; text-decoration: none; color: var(--ink); padding-right: 20px; }
+.aaj-next { position: absolute; right: 0; top: 284px; width: 220px; display: flex; flex-direction: column; align-items: flex-end; text-align: right; text-decoration: none; color: var(--ink); padding-right: 20px; }
 .aaj-next-plate { display: block; margin-right: -64px; --d: 5.4s; animation-delay: -2s; }
 .aaj-next-plate > * { rotate: 10deg; }
 .aaj-next .day-k { white-space: nowrap; margin-top: 10px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
@@ -63,10 +63,10 @@
 .cook-meal { display: flex; align-items: center; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); text-decoration: none; color: inherit; min-height: 48px; }
 .cook-meals > .cook-meal:first-child { border-top: 0; padding-top: 4px; }
 a.cook-meal:active .cm-plates { transform: scale(0.96); }
-.cm-plates { position: relative; flex: none; display: block; transition: transform 0.15s; }
+.cm-plates { margin: 10px 0; position: relative; flex: none; display: block; transition: transform 0.15s; }
 .cm-plates .plate, .cm-plates .plate-empty { filter: drop-shadow(0 12px 14px rgba(70, 48, 24, 0.24)); }
-.cm-side { position: absolute; right: 0; bottom: -4px; }
-.cm-side.s1 { bottom: auto; top: -4px; }
+.cm-side { position: absolute; right: 0; bottom: -8px; }
+.cm-side.s1 { bottom: auto; top: -12px; }
 .cm-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
 .cm-k { font-size: 12px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
 .cm-text b { font-size: 19px; line-height: 1.2; font-weight: 800; letter-spacing: -0.015em; }
@@ -105,7 +105,7 @@ a.cook-meal:active .cm-plates { transform: scale(0.96); }
 /* ---------- Bata diya. Shukriya! (and Chhutti bata di) ---------- */
 .told-art { position: relative; height: 380px; margin: 0 -20px; }
 .told-art .ta { position: absolute; }
-.told-art .ta .ing-img, .told-art .ta .ing-dish { filter: drop-shadow(0 24px 26px rgba(70, 48, 24, 0.26)) drop-shadow(0 6px 8px rgba(70, 48, 24, 0.1)); }
+.told-art .ta .ing-img { filter: drop-shadow(0 24px 26px rgba(70, 48, 24, 0.26)) drop-shadow(0 6px 8px rgba(70, 48, 24, 0.1)); }
 .told-art .t0 { right: 28px; top: 34px; --d: 6.4s; rotate: -10deg; }
 .told-art .t1 { left: 34px; top: 196px; --d: 5.4s; animation-delay: -2s; rotate: 14deg; }
 .told-art .t2 { left: 56px; top: 40px; --d: 5.8s; animation-delay: -3.5s; rotate: -6deg; }
@@ -116,15 +116,15 @@ a.cook-meal:active .cm-plates { transform: scale(0.96); }
 .told-art .tick svg { width: 70px; height: 70px; }
 
 /* ---------- One meal: the big plate (with steam when it's cooking) ---------- */
-.meal-stage { position: relative; display: flex; justify-content: center; padding-top: 74px; margin: -40px -20px 0; overflow-x: clip; }
+.meal-stage { position: relative; display: flex; justify-content: center; padding: 74px 0 40px; margin: -40px -20px 0; overflow-x: clip; }
 .cook-mealpage:not(.asking) .meal-stage { padding-top: 14px; margin-top: -10px; }
 .meal-plate { display: block; --d: 6.4s; }
 .meal-plate > * { rotate: 3deg; }
-.meal-side { position: absolute; top: 210px; }
-.meal-side.s0 { left: calc(50% + 74px); }
-.meal-side.s1 { left: calc(50% - 178px); top: 230px; }
-.cook-mealpage:not(.asking) .meal-side { top: 150px; }
-.cook-mealpage:not(.asking) .meal-side.s1 { top: 170px; }
+.meal-side { position: absolute; top: 176px; }
+.meal-side.s0 { left: calc(50% + 24px); }
+.meal-side.s1 { left: calc(50% - 180px); top: 190px; }
+.cook-mealpage:not(.asking) .meal-side { top: 116px; }
+.cook-mealpage:not(.asking) .meal-side.s1 { top: 130px; }
 .steam { position: absolute; left: 50%; top: 0; translate: -50% 0; }
 .steam path { fill: none; stroke: rgba(101, 95, 86, 0.28); stroke-width: 5; stroke-linecap: round; animation: steam 3.4s ease-in-out infinite; }
 .steam path:nth-child(2) { animation-delay: -1.1s; }

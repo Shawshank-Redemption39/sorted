@@ -116,7 +116,7 @@ function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
     <div className="page no-nav dish-page">
       <Top back />
       <div className="dish-float" aria-hidden="true">
-        <PlatePic name={d.name} id={d.dish_id} ings={base.map((i) => i.item_id ?? i.name)} size={250} />
+        <PlatePic name={d.name} id={d.dish_id} size={250} />
       </div>
 
       <div className="dish-title">

@@ -415,7 +415,7 @@ if (last?.buttons?.length && /sahi|theek|thik|haan/i.test(last.buttons.join(" ")
 }
 
 await setClock(IST(22, "10:40"));
-await caption("Day 2 · Tuesday, 10:40 AM", "Priya gets it in the app", ["What Rekha asked for shows at the top of Today.", "One tap to approve. Nothing goes in the cart without a yes from home."]);
+await caption("Day 2 · Tuesday, 10:40 AM", "Priya gets it in the app", ["What Rekha asked for waits behind the round button on Today, with a count.", "One tap to approve. Nothing goes in the cart without a yes from home."]);
 await go("/");
 await wait(3000);
 await still("day2-family-asks");

@@ -95,7 +95,7 @@ function Meals({ f, day }: { f: HomeFacts; day: DayCards }) {
                 const amt = amountOf(m, d, people);
                 return (
                   <div key={d.position} className="row tdish">
-                    <Plate name={d.name} id={d.dish_id} ings={d.ingredients.map((i) => i.item_id ?? i.name)} size={64} />
+                    <Plate name={d.name} id={d.dish_id} size={64} />
                     <div className="grow stack tight">
                       <span className="name">{capital(d.name)}</span>
                       {amt && <span className="small muted">About {amt}</span>}

@@ -16,7 +16,6 @@ import { askWords, capital, cookOf, isNotAgain, myAsk, useRun } from "./common";
 export function AddDish({ f }: { f: HomeFacts }) {
   const [adding, setAdding] = useState(false);
   const [done, setDone] = useState<string | null>(null);
-  const ingsOf = useDishIngs(f);
   const today = ist(new Date()).date;
   const open = (f.suggestions ?? []).filter((s) => s.status === "open");
   return (
@@ -35,7 +34,7 @@ export function AddDish({ f }: { f: HomeFacts }) {
       </div>
       {open.length > 0 && <div className="section-title">Suggested earlier</div>}
       {open.map((s) => (
-        <SuggestionCard key={s.id} f={f} s={s} today={today} ings={ingsOf(s)} />
+        <SuggestionCard key={s.id} f={f} s={s} today={today} />
       ))}
       {adding && (
         <AddDishSheet
@@ -76,17 +75,7 @@ export function ThankCook({ f }: { f: HomeFacts }) {
   );
 }
 
-/** A suggested dish's ingredients, from the catalog or the home's own dishes, so its plate shows food. */
-function useDishIngs(f: HomeFacts) {
-  const catalog = useCatalog();
-  const own = useHomeDishes(f.household.id);
-  return (s: Pick<Suggestion, "dish_id" | "home_dish_id">) => {
-    const d = s.home_dish_id ? own.data?.find((x) => x.home_dish_id === s.home_dish_id) : catalog.data?.dishes.find((x) => x.dish_id === s.dish_id);
-    return (d?.ingredients ?? []).map((i) => i.item_id ?? i.name);
-  };
-}
-
-function SuggestionCard({ f, s, today, ings }: { f: HomeFacts; s: Suggestion; today: string; ings: string[] }) {
+function SuggestionCard({ f, s, today }: { f: HomeFacts; s: Suggestion; today: string }) {
   const { run, error, busy } = useRun();
   const [text, setText] = useState("");
   const [dropping, setDropping] = useState(false);
@@ -95,7 +84,7 @@ function SuggestionCard({ f, s, today, ings }: { f: HomeFacts; s: Suggestion; to
     <div className="card float sugg">
       <div className="row sugg-top">
         <span className="sugg-plate">
-          <Plate name={s.name} id={s.dish_id} ings={ings} size={88} />
+          <Plate name={s.name} id={s.dish_id} size={88} />
         </span>
         <div className="grow stack tight">
         <h3>{s.name}</h3>
@@ -212,7 +201,7 @@ function AddDishSheet({ f, onClose }: { f: HomeFacts; onClose: (added?: string) 
         {q.trim() && !shown.length && <p className="muted small">Nothing matches "{q.trim()}". Try another word.</p>}
         {shown.map((d) => (
           <button key={d.key} className="dish" disabled={busy || locked || has(d)} onClick={() => add(d)}>
-            <Plate name={d.name} id={d.dish_id} ings={d.ingredients.map((i) => i.item_id ?? i.name)} size={60} />
+            <Plate name={d.name} id={d.dish_id} size={60} />
             <span className="grow stack tight">
               <span className="name">
                 {d.name}

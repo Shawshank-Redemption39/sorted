@@ -23,16 +23,13 @@ const shot = async (name) => {
   await page.screenshot({ path: `${OUT}/${String(++n).padStart(2, "0")}-${name}.png`, fullPage: true });
 };
 const click = (text) => page.getByRole("button", { name: text, exact: false }).first().click();
-// No tab bar any more: Week and Groceries are round buttons at the top of Today, and Kitchen and
-// Money sit behind the profile circle there. Each starts from Today.
-const TOP = { Week: "This week", Groceries: /^Groceries/, Profile: "Profile and home" };
-const PROFILE_ROW = { Kitchen: /^Kitchen/, Money: /'s pay/ };
+// Today has one round button to everything else: More. Each starts from there.
+const ROW = { Week: "This week", Groceries: "Groceries", Kitchen: "Kitchen", Money: "Money", Profile: "Profile and home" };
 const tab = async (name) => {
   await page.goto(APP + "/");
-  if (TOP[name]) return page.getByRole("link", { name: TOP[name] }).click();
-  await page.getByRole("link", { name: TOP.Profile }).click();
-  await page.waitForURL(/settings/);
-  await page.getByRole("link", { name: PROFILE_ROW[name] }).first().click();
+  await page.getByRole("link", { name: /^More/ }).click();
+  await page.waitForURL(/more/);
+  await page.getByRole("link", { name: ROW[name], exact: true }).click();
 };
 
 // Set up a home with Rekha.
@@ -121,9 +118,9 @@ await shot("dish-saved");
 // Week holds what the Table tab used to: add chole to the plan; a guest and a thank-you.
 await tab("Week");
 await page.waitForURL(/week/);
-await page.goto(APP + "/");
-if (await page.locator(".home-top").getByRole("link", { name: "Table" }).count()) throw new Error("the Table tab is still there");
-await page.getByRole("link", { name: "This week" }).click();
+await page.goto(APP + "/more");
+if (await page.getByRole("link", { name: "Table" }).count()) throw new Error("the Table tab is still there");
+await page.getByRole("link", { name: "This week", exact: true }).click();
 await page.waitForURL(/week/);
 await click("Add a dish");
 await page.fill(".sheet input", "chole");

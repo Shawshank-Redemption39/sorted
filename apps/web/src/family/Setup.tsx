@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Chip, ErrorNote, Sheet, Stepper, Top } from "../components/ui";
-import { Plate, tablePhoto } from "../components/Plate";
-import { Dock, ingsOf } from "../components/Cutout";
+import { Plate, wellKnown } from "../components/Plate";
+import { Dock } from "../components/Cutout";
 import { Arrow } from "./Welcome";
 import "./start.css";
 import { rpc, useCatalog, useFacts, useRefreshFacts } from "../lib/data";
@@ -351,7 +351,7 @@ function StepTaste({ facts }: { facts: HomeFacts }) {
         {DIETS.map(([d, l], i) => (
           <button key={d} type="button" role="radio" aria-checked={diet === d} className={`pp${diet === d ? " on" : ""}`} onClick={() => setDiet(d)}>
             <span className="pp-pv" style={{ animationDelay: `${-i * 1.3}s` }}>
-              <Plate name={DIET_DISH[d][0]} id={DIET_DISH[d][1]} ings={DIET_INGS[d]} size={128} />
+              <Plate name={DIET_DISH[d][0]} id={DIET_DISH[d][1]} size={128} />
               <span className="pp-tick" aria-hidden="true">✓</span>
             </span>
             <b>{l}</b>
@@ -377,7 +377,6 @@ function StepTaste({ facts }: { facts: HomeFacts }) {
 
 /** A dish that shows each way of eating, on its plate. */
 const DIET_DISH: Record<HomeDiet, [string, string]> = { veg: ["Palak paneer", "palak_paneer"], jain: ["Dal tadka", "dal_tadka"], egg: ["Egg curry", "egg_curry"], nonveg: ["Chicken biryani", "chicken_biryani"] };
-const DIET_INGS: Record<HomeDiet, string[]> = { veg: ["spinach", "paneer"], jain: ["toor_dal", "ghee"], egg: ["egg", "onion"], nonveg: ["chicken", "rice"] };
 const DIET_SUB: Record<HomeDiet, string> = { veg: "No egg, meat or fish", jain: "No roots, onion or garlic", egg: "Veg, and eggs too", nonveg: "Chicken, mutton, fish" };
 
 /** Dishes ticked on step 3 but not saved yet, so going back a step or a reload doesn't lose them. */
@@ -419,7 +418,7 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
         (d) => d.dish_id && d.diet && (d.meals.includes("lunch") || d.meals.includes("dinner")) && !(d.tags ?? []).includes("side") && fitsDiet({ diet: d.diet, jain_safe: Boolean(d.jain_safe), has_onion_garlic: Boolean(d.has_onion_garlic) }, home),
       )
         // Everyday favourites (the ones with photos) first, then the rest A to Z.
-        .sort((a, b) => Number(Boolean(tablePhoto(b.name, b.dish_id))) - Number(Boolean(tablePhoto(a.name, a.dish_id)))),
+        .sort((a, b) => Number(wellKnown(b.dish_id)) - Number(wellKnown(a.dish_id))),
     [catalog.data, home.diet, home.no_onion_garlic],
   );
   // While searching, dishes already picked stay in the list, so a tick is never hidden.
@@ -466,7 +465,7 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
           return (
             <button key={d.key} className={`pp${on ? " on" : ""}`} aria-pressed={on} onClick={() => toggle(d.dish_id!)}>
               <span className="pp-pv">
-                <Plate name={d.name} id={d.dish_id} ings={ingsOf(d)} size={92} />
+                <Plate name={d.name} id={d.dish_id} size={92} />
                 <span className="pp-tick" aria-hidden="true">✓</span>
               </span>
               <b>{d.name}</b>

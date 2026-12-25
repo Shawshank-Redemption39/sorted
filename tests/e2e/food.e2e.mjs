@@ -138,7 +138,7 @@ await page.getByText("Cost of meals cooked this week").waitFor();
 await shot("money-food-week");
 
 await page.goto(`${APP}/`);
-await page.locator(".next-meal").waitFor();
+await page.locator(".today").waitFor();
 await shot("today");
 
 await browser.close();

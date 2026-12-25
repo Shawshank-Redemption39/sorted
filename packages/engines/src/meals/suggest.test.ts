@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitsDiet, suggestMeal, type SuggestDish } from "./suggest.ts";
+import { asMeal, fitsDiet, mealIdeas, suggestMeal, type SuggestDish } from "./suggest.ts";
 
 const d = (dish_id: string, tags: string[] = [], extra: Partial<SuggestDish> = {}): SuggestDish => ({
   dish_id, meals: ["lunch", "dinner"], tags, diet: "veg", jain_safe: false, has_onion_garlic: true, ...extra,
@@ -57,5 +57,27 @@ describe("suggesting a meal", () => {
   it("the same day gives the same suggestion", () => {
     const a = suggestMeal({ home, dishes: DISHES, meal: "dinner", date: "2027-02-02", recent: [] });
     expect(suggestMeal({ home, dishes: DISHES, meal: "dinner", date: "2027-02-02", recent: [] })).toEqual(a);
+  });
+});
+
+describe("a few meals to choose from", () => {
+  const x = { home, dishes: DISHES, meal: "dinner" as const, date: "2027-02-02", recent: [] };
+  it("different mains, the home's own first, one new in three, each a whole meal", () => {
+    const ideas = mealIdeas(x, 4);
+    const mains = ideas.map((i) => i[0]!);
+    expect(new Set(mains).size).toBe(4);
+    expect(home.regulars).toContain(mains[0]);
+    expect(home.regulars).toContain(mains[1]);
+    expect(home.regulars).not.toContain(mains[2]);
+    for (const i of ideas) expect(i.length).toBe(i[0] === "veg_pulao" ? 1 : 2);
+  });
+  it("rajma comes with rice, dal with roti", () => {
+    expect(asMeal(DISHES[0]!, x)).toEqual(["rajma", "plain_rice"]);
+    expect(asMeal(DISHES[1]!, x)).toEqual(["dal_tadka", "roti"]);
+  });
+  it("the same all day, and never what was just eaten or a side", () => {
+    expect(mealIdeas(x, 6)).toEqual(mealIdeas(x, 6));
+    const mains = mealIdeas({ ...x, recent: ["rajma"], avoid: ["dal_tadka"] }, 9).map((i) => i[0]);
+    for (const no of ["rajma", "dal_tadka", "roti", "plain_rice", "raita", "butter_chicken"]) expect(mains).not.toContain(no);
   });
 });

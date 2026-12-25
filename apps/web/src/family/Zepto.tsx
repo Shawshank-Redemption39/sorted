@@ -169,6 +169,24 @@ export function Zepto() {
   const [orderMore, setOrderMore] = useState(false);
   const home = () => goBack(nav, "/");
   const cart = () => setView({ at: "cart" });
+  // Came from "Order 3 things": the bill is the next thing to see, so it is asked for at once. The cart
+  // is one step back from it, for a different brand or one thing less.
+  const straight = params.has("bill");
+  const [billing, setBilling] = useState(straight);
+  const asking = useRef(false);
+  const canBill = Boolean(z?.connected && !z.needs_signin && z.has_address && z.lines.length);
+  const ready = Boolean(f && z);
+  useEffect(() => {
+    if (!straight || !ready || !householdId || asking.current) return;
+    asking.current = true;
+    setParams({}, { replace: true });
+    if (!canBill) return setBilling(false);
+    void zeptoTap<{ quote: ZeptoQuoteFacts }>(householdId, "quote").then((r) => {
+      if (r.ok) setView({ at: "pay", quote: r.quote });
+      else flash(r.error);
+      setBilling(false);
+    });
+  }, [straight, ready, canBill, householdId, setParams]);
   // Swap, the bill and the address open inside this page: the phone's back returns to the cart.
   useBackCloses(cart, view.at !== "cart" && Boolean(z?.lines.length || view.at === "address"));
   if (!f || !z)
@@ -192,6 +210,15 @@ export function Zepto() {
           ) : (
             <Spinner />
           )}
+        </div>
+      </div>
+    );
+  if (billing)
+    return (
+      <div className="page zp-purple">
+        <div className="zp">
+          <ZTop onBack={() => setBilling(false)} label="Back" />
+          <Hero label="Getting the bill…" sub="Zepto adds its fees, then you see one total." />
         </div>
       </div>
     );
@@ -1201,7 +1228,6 @@ function Pay({ f, z, quote, onBack }: { f: HomeFacts; z: ZeptoFacts; quote: Zept
   const othersPaise = others.reduce((s, o) => s + (o.pricePaise ?? 0) * o.quantity, 0);
   const extra = q.total_paise - items - fees.reduce((s, b) => s + b.paise, 0) - othersPaise;
   const until = clockIst(new Date(Date.parse(q.at) + QUOTE_MINUTES * 60_000));
-  const feesPaise = fees.reduce((s, b) => s + b.paise, 0);
   const count = z.lines.reduce((n, l) => n + l.quantity, 0);
   return (
     <>
@@ -1209,15 +1235,22 @@ function Pay({ f, z, quote, onBack }: { f: HomeFacts; z: ZeptoFacts; quote: Zept
       <Hero
         label="Zepto's bill"
         total={paiseText(q.total_paise)}
-        sub={`${count} item${count === 1 ? "" : "s"} · fees ${feesPaise === 0 ? "free" : paiseText(feesPaise)} · arrives in minutes`}
+        sub={`${count} item${count === 1 ? "" : "s"} · arrives in minutes`}
       />
       <div className="zbill">
-        <div className="zp-line">
-          <span>
-            {z.lines.length} item{z.lines.length === 1 ? "" : "s"}
-          </span>
-          <b>{paiseText(items)}</b>
-        </div>
+        {z.lines.map((l) => (
+          <div key={l.id} className="zp-line">
+            <span className="what">
+              {plain(l.wanted || l.product_name)}
+              {l.pack || l.quantity > 1 ? <small>{`${l.pack ?? ""}${l.quantity > 1 ? ` × ${l.quantity}` : ""}`}</small> : null}
+            </span>
+            <b>{paiseText(lineTotal([l]))}</b>
+          </div>
+        ))}
+        <button className="zp-link edit" onClick={onBack}>
+          Edit cart
+        </button>
+        <div className="zp-rule" />
         {fees.map((b) => (
           <div key={b.label} className="zp-line">
             <span>{b.label}</span>
@@ -1260,16 +1293,10 @@ function Pay({ f, z, quote, onBack }: { f: HomeFacts; z: ZeptoFacts; quote: Zept
           <span>To pay</span>
           <b>{paiseText(q.total_paise)}</b>
         </div>
-        <span className="zp-sub">{left > 0 ? `Price held until ${until}` : "This price is more than 10 minutes old"} · arrives in minutes once you pay</span>
-      </div>
-      <div className="zpay-with">
-        <span className="zp-radio on" aria-hidden="true" />
-        <span>
-          <b>Pay with a UPI app or QR</b>: GPay, PhonePe or any UPI app. Through Sorted, Zepto takes UPI only. For card, Zepto Cash or cash on delivery, order from the Zepto app.
-        </span>
+        <span className="zp-sub">{left > 0 ? `Price held until ${until}` : "This price is more than 10 minutes old"}</span>
       </div>
       <ErrorNote error={error} />
-      <p className="zp-cap">Money goes from you straight to Zepto.</p>
+      <p className="zp-cap">You pay Zepto directly with any UPI app: GPay, PhonePe and so on.</p>
       <Dock>
         {left > 0 ? (
           <>
@@ -1312,9 +1339,10 @@ function PayNow({ f, order, onBack }: { f: HomeFacts; order: ZeptoOrderFacts; on
     <>
       <ZTop onBack={onBack} />
       <Hero
+        size={84}
         label="Waiting for your payment"
         total={paiseText(order.total_paise)}
-        sub={`Ordered by ${order.placed_by ?? "someone at home"} · ${order.items.length} item${order.items.length === 1 ? "" : "s"} · this screen changes by itself when Zepto has the money`}
+        sub="This screen changes by itself once Zepto has the money."
       />
       {order.pay_link ? (
         qr && (
@@ -1396,8 +1424,8 @@ function Paid({ f, order, onMore }: { f: HomeFacts; order: ZeptoOrderFacts; onMo
         </button>
       </p>
       <Dock>
-        <Link className="btn white" to="/groceries">
-          Back to Groceries
+        <Link className="btn white" to="/" replace>
+          Done
         </Link>
         <button className="btn ghost" onClick={() => setHelp(true)}>
           Something missing or damaged?

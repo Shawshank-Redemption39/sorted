@@ -58,9 +58,9 @@ export function WelcomeArt({ small }: { small?: boolean }) {
   const z = (n: number) => Math.round(n * k);
   return (
     <div className={`welcome-art start-art${small ? " small" : ""}`} aria-hidden="true">
-      <span className="wa-p p1"><Plate name="Dal tadka" id="dal_tadka" ings={["toor_dal", "tomato", "ghee"]} size={z(232)} /></span>
-      <span className="wa-p p2"><Plate name="Aloo paratha" id="aloo_paratha" ings={["atta", "potato", "butter"]} size={z(140)} /></span>
-      <span className="wa-p p3"><Plate name="Rajma" id="rajma" ings={["rajma", "rice", "onion"]} size={z(156)} /></span>
+      <span className="wa-p p1"><Plate name="Dal tadka" id="dal_tadka" size={z(232)} /></span>
+      <span className="wa-p p2"><Plate name="Aloo paratha" id="aloo_paratha" size={z(140)} /></span>
+      <span className="wa-p p3"><Plate name="Rajma" id="rajma" size={z(156)} /></span>
       <span className="wa-i i1"><Ing name="tomato" size={z(70)} /></span>
       <span className="wa-i i2"><Ing name="green_chilli" size={z(58)} /></span>
       <span className="wa-i i3"><Ing name="onion" size={z(64)} /></span>
@@ -98,7 +98,7 @@ export function CreateHome() {
   return (
     <div className="page no-nav start floaty">
       <span className="start-float" aria-hidden="true">
-        <Plate name="Aloo paratha" id="aloo_paratha" ings={["atta", "potato"]} size={230} />
+        <Plate name="Aloo paratha" id="aloo_paratha" size={230} />
       </span>
       <Top back="/" />
       <div className="start-head">
@@ -173,7 +173,7 @@ export function JoinHome() {
   return (
     <div className="page no-nav start floaty">
       <span className="start-float" aria-hidden="true">
-        <Plate name="Chole" id="chole" ings={["onion", "tomato"]} size={230} />
+        <Plate name="Chole" id="chole" size={230} />
       </span>
       <Top back="/" />
       <div className="start-head">

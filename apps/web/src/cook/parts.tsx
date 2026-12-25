@@ -2,7 +2,7 @@
 // the cook taps (hai, khatam, kam hai).
 import { Link } from "react-router-dom";
 import type { CookDish, CookHomeFacts, CookMealRow, Ingredient } from "../lib/engines";
-import { Ing, Plate } from "../components/Plate";
+import { Ing, Plate, sideScale } from "../components/Plate";
 import { useCatalog } from "../lib/data";
 import { changedSinceSeen } from "./data";
 import { useWords } from "./words";
@@ -32,12 +32,9 @@ function namesOf(meal: CookMealRow, itemId: string | null): string[] {
   return [];
 }
 
-/** A dish as the shared plate pieces want it: its main ingredients put on a plain plate when there's no photo. */
-export const plateIngs = (d: CookDish) => d.ingredients.map((i) => i.item_id ?? i.name);
-
 /** The meal's plates: the first dish big, the others smaller at its side. An empty plate if not decided. */
-export function MealPlates({ dishes, size = 92 }: { dishes: CookDish[]; size?: number }) {
-  const box = { width: size + Math.round(size * 0.3), height: size };
+export function MealPlates({ dishes, size = 84 }: { dishes: CookDish[]; size?: number }) {
+  const box = { width: size + Math.round(size * 0.55), height: size };
   if (!dishes.length)
     return (
       <span className="cm-plates" style={box} aria-hidden="true">
@@ -47,10 +44,10 @@ export function MealPlates({ dishes, size = 92 }: { dishes: CookDish[]; size?: n
   const [first, ...rest] = dishes;
   return (
     <span className="cm-plates" style={box} aria-hidden="true">
-      <Plate name={first!.name} id={first!.dish_id} ings={plateIngs(first!)} size={size} />
+      <Plate name={first!.name} id={first!.dish_id} size={size} />
       {rest.slice(0, 2).map((d, i) => (
         <span key={d.position} className={`cm-side s${i}`}>
-          <Plate name={d.name} id={d.dish_id} ings={plateIngs(d)} size={Math.round(size * 0.5)} />
+          <Plate name={d.name} id={d.dish_id} size={Math.round(size * sideScale(d))} />
         </span>
       ))}
     </span>
