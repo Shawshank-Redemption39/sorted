@@ -157,7 +157,7 @@ const shortDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("
 
 /** Away for a few days: who, the first day away, and the day they are back. One tap marks every
  *  meal in between, so nobody takes a name off day after day. */
-export function AwayForm({ f, from: first, onBack, onSaved }: { f: HomeFacts; from: string; onBack: () => void; onSaved: () => void }) {
+export function AwayForm({ f, from: first, onBack, onSaved }: { f: HomeFacts; from: string; onBack?: () => void; onSaved: () => void }) {
   const { run, error, busy } = useRun();
   const today = ist(new Date()).date;
   const members = f.members ?? [];
@@ -180,9 +180,11 @@ export function AwayForm({ f, from: first, onBack, onSaved }: { f: HomeFacts; fr
   };
   return (
     <div className="card">
-      <button className="link" style={{ textAlign: "left" }} onClick={onBack}>
-        ‹ Just this meal
-      </button>
+      {onBack && (
+        <button className="link" style={{ textAlign: "left" }} onClick={onBack}>
+          ‹ Just this meal
+        </button>
+      )}
       <span className="label">Who is away?</span>
       <div className="chips">
         {members.map((m) => (

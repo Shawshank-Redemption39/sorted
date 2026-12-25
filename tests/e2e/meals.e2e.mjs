@@ -286,6 +286,19 @@ await btn(sheet(priya), "Not going after all").click();
 await sees(priya.getByText("You are back in every meal"), "Not going after all undoes it");
 ok((await priya.getByRole("button", { name: /You are away till/ }).count()) === 0 && (await outs()) === 0, "no day says away, and nobody is out of any meal");
 
+// The same form, one tap from Meals: no meal has to be opened first.
+await btn(priya, "Away for a few days?").click();
+await sees(sheet(priya).getByRole("group", { name: "First day away" }), "Away for a few days? on Meals opens the form");
+ok((await btn(sheet(priya), /Just this meal/).count()) === 0, "with no way back to a meal nobody opened");
+await sheet(priya).getByRole("group", { name: "First day away" }).locator(".day").nth(1).click();
+await shot(priya, "away-from-meals");
+await btn(sheet(priya), "Mark away").click();
+await sees(priya.getByText(/You are marked away till/), "marked away from there");
+ok((await outs()) > 0 && (await sheet(priya).count()) === 0, "saved, and back on Meals");
+await awayLine.click();
+await btn(sheet(priya), "Not going after all").click();
+await sees(priya.getByText("You are back in every meal"), "and undone from the day");
+
 // Anyone adds a dish to a planned meal: straight in, on top of what is there.
 const food = async () => (await db.query("select d.name from public.meal_dishes d join public.meals m on m.id = d.meal_id where m.household_id = $1 and m.date = $2 and m.meal = 'dinner' order by d.position", [home.id, tomorrow.d])).rows.map((r) => r.name);
 const addDish = async (typed, button) => {

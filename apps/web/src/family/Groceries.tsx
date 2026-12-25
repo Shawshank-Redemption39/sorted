@@ -18,7 +18,7 @@ import { Address, AllSet, Connect, INVITE, paidLately, useDisconnect } from "./Z
 import { Aisle, AislePhoto } from "./groceries/Aisle";
 import { Choose } from "./groceries/Choose";
 import { FindPage } from "./groceries/FindPage";
-import { Cross, Down, Find, Line, Photo, SheetHead, Tile, type ThingProps } from "./groceries/parts";
+import { Down, Find, Line, OffList, Photo, SheetHead, Tile, type ThingProps } from "./groceries/parts";
 import { AISLES, useShop, type Shop, type Thing } from "./groceries/useShop";
 import "./groceries.css";
 
@@ -187,6 +187,8 @@ const watch = (f: () => void) => {
 };
 const useOnline = () => useSyncExternalStore(watch, online);
 
+const dropFromList = (shop: Shop, t: Thing) => void shop.takeOff(t, "remove_from_list", `${t.name} taken off the list`);
+
 const FEW = 6; // rows of a long list shown before "See all"
 
 /** What the cook asked for, then the rest of the list, in the one tinted block of the page. */
@@ -212,7 +214,7 @@ function List({ shop, props, online }: { shop: Shop; props: (t: Thing) => ThingP
           </span>
           <Down />
         </button>
-        {seen.filter((s) => !s.n).map((s) => <Line key={s.t.row!.id} {...props(s.t)} />)}
+        {seen.filter((s) => !s.n).map((s) => <Line key={s.t.row!.id} {...props(s.t)} onNo={() => dropFromList(shop, s.t)} />)}
       </>
     );
 
@@ -243,13 +245,13 @@ function List({ shop, props, online }: { shop: Shop; props: (t: Thing) => ThingP
         <div className="g-wall">
           {asks.map((t) => {
             const p = props(t);
-            const no = () => void shop.takeOff(t, "remove_from_list", `${t.name} taken off the list`);
+            const no = () => dropFromList(shop, t);
             return linked ? <Tile key={t.row!.id} {...p} onNo={no} /> : <Tile key={t.row!.id} {...p} on={shop.isYes(t)} onTap={() => (shop.isYes(t) ? no() : void shop.approve([t]))} onNo={shop.isYes(t) ? undefined : no} />;
           })}
         </div>
       )}
       {asks.length > 0 && list.length > 0 && <p className="g-who">Also on your list</p>}
-      {shown.map((t) => (linked ? <Line key={t.row!.id} {...props(t)} /> : <ToBuy key={t.row!.id} shop={shop} t={t} />))}
+      {shown.map((t) => (linked ? <Line key={t.row!.id} {...props(t)} onNo={() => dropFromList(shop, t)} /> : <ToBuy key={t.row!.id} shop={shop} t={t} />))}
       {shown.length < list.length && (
         <button className="tab-link" onClick={() => setAll(true)}>
           See all {list.length}
@@ -276,9 +278,7 @@ function ToBuy({ shop, t }: { shop: Shop; t: Thing }) {
       <button className="tab-link" onClick={() => void shop.takeOff(t, "mark_bought", `${t.name} bought`)}>
         Bought
       </button>
-      <button className="g-ib quiet" onClick={() => void shop.takeOff(t, "remove_from_list", `${t.name} taken off the list`)} aria-label={`Take ${t.name} off the list`}>
-        <Cross />
-      </button>
+      <OffList name={t.name} onClick={() => dropFromList(shop, t)} />
     </div>
   );
 }
