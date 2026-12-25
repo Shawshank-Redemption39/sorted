@@ -327,6 +327,7 @@ h1 { font-size: 24px; letter-spacing: -0.5px; }
 .script { background: var(--card); border-left: 0; box-shadow: inset 0 0 0 1.5px var(--haldi); border-radius: 16px; }
 .pay-due { border: 0; box-shadow: inset 0 0 0 2px var(--haldi), var(--shadow); }
 .tag.needed { background: var(--haldi-light); color: #7a5300; }
+.tag.not_sure { background: transparent; color: var(--muted, #6b5d55); box-shadow: inset 0 0 0 1.5px var(--line); }
 .toggle2, .toggle3 { border: 0; box-shadow: inset 0 0 0 1.5px var(--line); }
 .toggle3 button.on { background: var(--teal); }
 
