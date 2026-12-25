@@ -7,12 +7,16 @@ import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 const require = createRequire(import.meta.url);
-const { chromium } = require("playwright");
+const playwright = require("playwright");
 const pg = require("pg");
+import { look } from "./look.mjs";
 
 export const APP = (process.env.APP_URL ?? "http://localhost:5173").replace(/\/$/, "");
 export const API = (process.env.API_URL ?? "http://localhost:54321").replace(/\/$/, "");
 export const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: "en-IN", timezoneId: "Asia/Kolkata" };
+
+/** The iPhone sizes every screen is looked at on: the small SE, an SE, and the one the script runs on. */
+const LOOK_SIZES = [{ width: 320, height: 568 }, { width: 375, height: 667 }];
 
 /** A cook's number nobody else has: "98" and eight digits that change with every run. */
 let numbers = 0;
@@ -28,10 +32,12 @@ export async function walk(name, { launch = {}, phone = PHONE } = {}) {
   mkdirSync(OUT, { recursive: true });
   const db = new pg.Client({ host: "localhost", port: Number(process.env.SORTED_PG_PORT ?? 54329), user: "postgres", database: process.env.SORTED_DB ?? "sorted_dev" });
   await db.connect();
-  const browser = await chromium.launch(launch);
+  // BROWSER=webkit runs in Safari's engine.
+  const browser = await playwright[process.env.BROWSER ?? "chromium"].launch(launch);
   const errors = [];
   const pages = [];
   const bugs = [];
+  const odd = [];
   let n = 0;
   const w = {
     OUT,
@@ -51,6 +57,24 @@ export async function walk(name, { launch = {}, phone = PHONE } = {}) {
     shot: async (page, what, full = false) => {
       await page.waitForTimeout(600);
       await page.screenshot({ path: `${OUT}/${String(++n).padStart(2, "0")}-${what}.png`, fullPage: full });
+      await w.look(page, what);
+    },
+    /** Does anything overlap, get cut off or can't be tapped (look.mjs)? At this size and on small iPhones. Said at the end. */
+    look: async (page, what, sizes = LOOK_SIZES) => {
+      const mine = page.viewportSize();
+      const at = async (size) => {
+        for (const wrong of await look(page)) {
+          odd.push(`${what} (${size.width}x${size.height}): ${wrong}`);
+          console.error(`LOOKS WRONG: ${odd.at(-1)}`);
+        }
+      };
+      await at(mine);
+      for (const size of sizes) {
+        await page.setViewportSize(size);
+        await page.waitForTimeout(150);
+        await at(size);
+      }
+      await page.setViewportSize(mine);
     },
     ok: (cond, what) => {
       if (!cond) throw new Error(`Not as expected: ${what}`);
@@ -73,6 +97,10 @@ export async function walk(name, { launch = {}, phone = PHONE } = {}) {
       await browser.close();
       await db.end();
       w.ok(errors.length === 0, `no page errors${errors.length ? `: ${errors.join(" | ")}` : ""}`);
+      if (odd.length) {
+        console.error(`\nThese look wrong on the screen:\n${odd.map((b) => `- ${b}`).join("\n")}`);
+        process.exit(1);
+      }
       if (bugs.length) {
         console.error(`\nEverything else is good, but the app gets this wrong:\n${bugs.map((b) => `- ${b}`).join("\n")}`);
         process.exit(1);

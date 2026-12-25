@@ -125,6 +125,8 @@ function NextMeal({ f, next, onOpen }: { f: HomeFacts; next: HomeMeal | undefine
   const at = { date: m.date, meal: m.meal };
   const canChange = !c.locked && c.state !== "cooked" && next.word !== "Not picked"; // a meal whose time has gone by is not offered
   const asked = canChange ? myAsk(f, m.date, m.meal) : undefined;
+  // "Nothing picked yet" is already the title.
+  const line = asked ? askedLine(asked) : c.state === "not_picked" && title === "Nothing picked yet" && c.line === "Not picked yet" ? null : nextLine(f, next);
   return (
     <section className="tray next-meal">
       <div className="nm-words">
@@ -133,7 +135,7 @@ function NextMeal({ f, next, onOpen }: { f: HomeFacts; next: HomeMeal | undefine
           {has && `, for ${peopleFor(f, m)}`}
         </span>
         <h2 className={title.length > 60 ? "longer" : title.length > 34 ? "long" : undefined}>{title}</h2>
-        <span className="muted">{asked ? askedLine(asked) : nextLine(f, next)}</span>
+        {line && <span className="muted">{line}</span>}
       </div>
       <Thali names={has ? m.dishes.map((d) => d.name) : []} />
       {has && <button className="nm-open" aria-label={`See ${whenWords(m.date, m.meal, today).toLowerCase()}`} onClick={() => onOpen({ sheet: "meal", ...at })} />}
