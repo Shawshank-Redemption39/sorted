@@ -39,6 +39,36 @@ await sees(priya.locator(".folks").getByRole("button", { name: "Rohan" }), "Roha
 await rohan.waitForURL(/\/tour$/, { timeout: 30_000 });
 ok(true, "and Rohan's phone goes in by itself, to how Sorted works first");
 
+// Someone types the home's code and Priya's name on another phone: it waits, and Rohan, who is no admin, can answer.
+const again = await w.phone();
+const asPriya = async () => {
+  await again.goto(`${APP}/join?code=${home.code}`);
+  await again.locator("#name").fill("priya");
+  await btn(again, "Ask to join").click();
+  await sees(again.getByText("Waiting to be let back in"), "a known name on a new phone waits");
+};
+await btn(again, "Skip").click({ timeout: 2000 }).catch(() => {});
+await asPriya();
+await shot(again, "waiting-to-come-back");
+await rohan.goto(`${APP}/house`);
+await sees(strip(rohan).getByText("Priya is on a new phone"), "Rohan is asked about it");
+await shot(rohan, "a-new-phone-at-the-door");
+await btn(strip(rohan), "No").click();
+await sees(sheet(rohan).getByText(/Check with Priya first/), "No says what it is about first");
+await shot(rohan, "a-new-phone-no");
+await btn(sheet(rohan), "Not Priya").click();
+await sees(rohan.getByText("That phone was not let in"), "No is said back");
+await again.getByRole("link", { name: "Set up my home" }).or(btn(again, "Skip")).first().waitFor({ timeout: 30_000 });
+ok(true, "and that phone is back outside");
+await asPriya();
+await strip(priya).getByText("Is this you on a new phone?").waitFor({ timeout: 40_000 });
+await shot(priya, "is-this-you");
+await btn(strip(priya), "Let in").click();
+await sees(priya.getByText("Your other phone is in"), "Priya lets her own new phone in");
+await again.locator(".next-meal").waitFor({ timeout: 30_000 });
+await shot(again, "back-in");
+ok(true, "and it opens on Meals by itself, as Priya");
+
 // Money: real payments and who paid. Priya types one in.
 await sees(priya.getByText(/Zepto orders and Rekha's salary add themselves/), "an empty month says what adds itself");
 ok((await total()) === "₹0", "the month starts at nothing");

@@ -90,7 +90,7 @@ Going live for the pilot (Supabase, Meta's test number, the web app): see `supab
 
 ## Pilot-only shortcuts
 
-- Family sign-in is a username plus the house code, approved once by the home's admin. Phone sign-in comes before launch.
+- Family sign-in is a username plus the house code, approved once by the home's admin. A known name on a new phone waits until anyone at home lets it in, except in a home of one person, which it opens at once. Phone sign-in comes before launch.
 - WhatsApp runs on Meta's free test number, which can message up to 5 numbers. The cook's number must be added there once.
 - One cook per home.
 - The cook's translations (Hindi, Kannada, Telugu, Nepali, Bhojpuri) are a first pass and need a native speaker's check.

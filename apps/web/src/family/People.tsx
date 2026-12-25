@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { ErrorNote, RowLink } from "../components/ui";
 import { flash } from "../components/Flash";
-import { usePeople, type PersonRow } from "../lib/data";
+import { atMyDoor, usePeople, type PersonRow } from "../lib/data";
 import { formatHouseCode, type HomeFacts } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
@@ -27,7 +27,7 @@ export function useHomePeople(f: HomeFacts) {
     list,
     isAdmin,
     superId,
-    waiting: isAdmin ? list.filter((p) => p.status === "waiting") : [],
+    waiting: list.filter((p) => atMyDoor(p, isAdmin)),
     others: others.length,
     mustHandOver: isAdmin && others.length > 0 && !others.some((p) => p.role === "admin"),
     canRemove: (p: PersonRow) => p.id !== superId && p.id !== active?.id && (superId === active?.id || (isAdmin && p.role !== "admin")),
@@ -76,22 +76,36 @@ export function PersonSheet({ f, id, onPaid, onLeave, onClose }: { f: HomeFacts;
   );
 }
 
-/** Someone tapped the home's link. Only admins get here. */
+/** What someone at the door is asking: to join, or to come back in on a new phone. */
+export function doorWords(p: PersonRow, me: string | undefined) {
+  const name = capital(p.username);
+  if (!p.return_of) return { title: `${name} wants to join`, sub: "Asked with your home's link", done: `${name} is in` };
+  if (p.return_of === me) return { title: "Is this you on a new phone?", sub: "Let in only if it is", done: "Your other phone is in" };
+  return { title: `${name} is on a new phone`, sub: `Check with ${name} first`, done: `${name} is back in` };
+}
+
+/** Someone tapped the home's link, or a known person is on a new phone. */
 export function JoinSheet({ f, id, onClose }: { f: HomeFacts; id: string; onClose: () => void }) {
   const h = useHomePeople(f);
   const p = h.waiting.find((x) => x.id === id);
   if (!p) return <span>Already answered.</span>;
   const name = capital(p.username);
+  const mine = p.return_of === f.me?.id;
+  const words = doorWords(p, f.me?.id);
   return (
     <>
-      <h3>{name} wants to join</h3>
-      <span className="muted">{name} used your home's link. Once in, they can see the food, groceries and payments.</span>
+      <h3>{words.title}</h3>
+      <span className="muted">
+        {!p.return_of
+          ? `${name} used your home's link. Once in, they can see the food, groceries and payments.`
+          : `Another phone typed your home's code and ${mine ? "your name" : `the name ${name}`}. Once in, it can do everything ${mine ? "you" : name} can.${mine ? "" : ` Check with ${name} first.`}`}
+      </span>
       <ErrorNote error={h.error} />
-      <button className="btn" disabled={h.busy} onClick={async () => (await h.change("approve_member", id, `${name} is in`)) && onClose()}>
-        Let them in
+      <button className="btn" disabled={h.busy} onClick={async () => (await h.change("approve_member", id, words.done)) && onClose()}>
+        {mine ? "Yes, let it in" : "Let them in"}
       </button>
-      <button className="btn secondary" disabled={h.busy} onClick={async () => (await h.change("remove_member", id, `${name} was not let in`)) && onClose()}>
-        Not someone we know
+      <button className="btn secondary" disabled={h.busy} onClick={async () => (await h.change("remove_member", id, p.return_of ? "That phone was not let in" : `${name} was not let in`)) && onClose()}>
+        {!p.return_of ? "Not someone we know" : mine ? "Not me" : `Not ${name}`}
       </button>
     </>
   );

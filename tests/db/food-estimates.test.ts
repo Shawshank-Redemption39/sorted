@@ -58,7 +58,8 @@ describe("food estimates", () => {
     expect(await as(db, anil, "select food_budget_week_inr from public.households where id = $1", [sharma])).toEqual([]);
     expect(await as(db, rekha, "select food_budget_week_inr from public.households where id = $1", [sharma])).toEqual([]);
     const f = (await as(db, rekha, "select public.cook_facts() as f"))[0].f as CookFacts;
-    expect(JSON.stringify(f)).not.toMatch(/budget|3000|kcal/);
+    // 3000 on its own: a random home id can have those digits inside it.
+    expect(JSON.stringify(f)).not.toMatch(/budget|(?<![\w-])3000(?![\w-])|kcal/);
   });
 
   it("signed-out visitors can't set it", async () => {

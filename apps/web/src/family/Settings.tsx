@@ -43,7 +43,7 @@ export function Settings() {
             <>
               <h3>Sign out on this phone?</h3>
               <span className="muted">
-                Your home stays as it is. To come back, use the name {active?.username} and the house code <span style={{ whiteSpace: "nowrap" }}>{formatHouseCode(f.household.house_code)}</span>.
+                Your home stays as it is. To come back, use the name {active?.username} and the house code <span style={{ whiteSpace: "nowrap" }}>{formatHouseCode(f.household.house_code)}</span>.{(f.members?.length ?? 1) > 1 ? " Someone at home then lets you in." : ""}
               </span>
               <button className="btn" onClick={signOut}>
                 Sign out
