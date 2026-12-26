@@ -760,7 +760,8 @@ export function otherCounts(f: HomeFacts, now: Date): string[] {
     const whole = (d: (typeof days)[number] | undefined) => !!d && d.meals.every((x) => x.n === n);
     let j = i;
     while (whole(days[i]) && whole(days[j + 1]) && (f.schedule ? nextCookingDay(days[j]!.date, f.schedule) : addDays(days[j]!.date, 1)) === days[j + 1]!.date) j++;
-    if (j > i) lines.push(w.otherCountDays(days[i]!.date, days[j]!.date, n, usual));
+    const bare = days[i]!.meals.length > 1 && whole(days[i]) && days[i]!.meals.every((x) => !x.m.dishes.length); // one line for the day
+    if (j > i || bare) lines.push(w.otherCountDays(days[i]!.date, days[j]!.date, n, usual));
     else for (const x of days[i]!.meals) if (x.n !== usual) lines.push(w.otherCount(days[i]!.date, x.m.meal, x.n, usual, x.m.dishes.length ? dishNames(f, x.m) : ""));
     i = j;
   }

@@ -2,7 +2,7 @@
 // dish's page (every ingredient, its amounts, a plate's calories and cost, leaving something out for
 // one meal), checking what's at home, calories in each meal, and the week's food against a budget.
 // Needs: pnpm dev:stack and the web app (see README.md). Pictures: build/e2e-shots/food/.
-import { APP, btn, homeName, homeOf, laterToAll, setUpHome, sheet, walk } from "./lib.mjs";
+import { APP, btn, coming, homeName, homeOf, laterToAll, openDate, setUpHome, sheet, walk } from "./lib.mjs";
 
 const w = await walk("food");
 const { db, ok, sees, shot } = w;
@@ -81,8 +81,8 @@ await page.goto(APP);
 await db.query("update public.meals set suggested = false, approved_by = $3, approved_at = now() where household_id = $1 and date = $2", [home.id, after.d, home.me]);
 await page.waitForTimeout(10_500); // what is on the phone counts as fresh for 10 seconds
 await page.goto(APP);
-await page.locator(`#day-${after.d}`).click();
-await sheet(page).locator(".meal-line").last().click();
+await openDate(page, after.d);
+await coming(page).locator(".meal-line").last().click();
 await sees(sheet(page).getByText(/^About \d+ calories, \d+ g protein/), "each planned meal shows calories a plate");
 await shot(page, "meal-calories");
 await page.keyboard.press("Escape");

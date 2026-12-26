@@ -1,13 +1,13 @@
-// Meals: the next meal big on top, a card for each other day under it, and in the strip above the tabs
-// only what waits for an answer. In two homes:
-//   Veer's, dinner only, at 5 PM: what each card says and where it leads, what the cook asked for, and
+// Meals: the next meal big on top, the meals after it, the calendar, and in the strip above the tabs only
+// what waits for an answer. In two homes:
+//   Veer's, dinner only, at 5 PM: what each day says and where it leads, what the cook asked for, and
 //   nothing left over once all is answered.
 //   Priya's, lunch and dinner, at 10 PM: what a meal says while its okra goes from needed to in the cart,
 //   ordered and bought; who approved it; "Was it cooked?" and its Undo; how it was; who's eating, guests
 //   and a few days away; adding a dish, and asking the person who approved the meal.
 // The phone's clock is moved, so it can run at any hour. Needs: pnpm db:local, pnpm dev:stack, the web app
 // on :5173. Pictures: build/e2e-shots/meals/.
-import { APP, ask, asks, btn, clockAt, homeName, homeOf, laterToAll, setUpHome, sheet, strip, walk } from "./lib.mjs";
+import { APP, ask, asks, btn, clockAt, coming, homeName, homeOf, laterToAll, openDate, setUpHome, sheet, strip, walk } from "./lib.mjs";
 
 const w = await walk("meals");
 const { ok, sees, shot, bug, db } = w;
@@ -28,11 +28,14 @@ const kicker = async (p) => (await p.locator(".nm-words > span").first().innerTe
   const home = await homeOf(w, HOME);
   const [today, next, after] = [await home.day(0), await home.day(1), await home.day(2)];
 
-  // A brand-new home's first plan is two days: both cards say Approve, and nothing asks about them a second time.
+  // A brand-new home's first plan is two days: the first to approve is offered, and nothing asks a second time.
   await open(veer);
-  const card = (d) => veer.locator(`#day-${d}`);
-  const word = async (d) => (await card(d).locator(".do").allInnerTexts()).join();
-  ok((await word(next.d)) === "Approve" && (await word(after.d)) === "Approve", `a new home's first two days, ${next.name} and ${after.name}, say Approve`);
+  const approveLink = async () => (await coming(veer).getByRole("link", { name: /^Approve/ }).allInnerTexts()).join();
+  ok((await approveLink()) === `Approve ${next.name}`, `a new home's first day, ${next.name}, is there to approve`);
+  await openDate(veer, after.d);
+  ok((await approveLink()) === "Approve", `and so is ${after.name}, when it is opened`);
+  await veer.locator(`#day-${after.d}`).click();
+  await sees(coming(veer).getByText("Coming up"), "a second tap on the date goes back to what is coming up");
   ok((await strip(veer).count()) === 0, "and no strip repeats it");
   await shot(veer, "new-home-two-days");
 
@@ -42,21 +45,26 @@ const kicker = async (p) => (await p.locator(".nm-words > span").first().innerTe
   ok((await kicker(veer)) === "Tonight", "tonight's dinner is on top, even with nothing picked");
   ok((await veer.locator(".next-meal").getByRole("link", { name: "Pick dinner" }).count()) === 1, "with one way to pick it");
   ok((await strip(veer).count()) === 0, "and no strip saying the same");
-  ok((await veer.locator(".day-card .do", { hasText: "Approve" }).count()) === 2, "only the days to settle by now say Approve");
-  ok((await veer.locator(".day-card").count()) === 10, "a card for each of the next ten days");
-  ok((await veer.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), "the cards slide, the page doesn't");
+  ok((await coming(veer).locator(".meal-line").count()) === 2, "the two meals after it are under it");
+  ok((await veer.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), "the page doesn't slide sideways");
   await shot(veer, "first-open");
-  await veer.locator(".day-row").evaluate((e) => (e.scrollLeft = e.scrollWidth));
-  await veer.waitForTimeout(400);
-  await shot(veer, "last-days");
-  const last = veer.locator(".day-card").last();
-  ok((await last.innerText()).includes("Pick"), "a far day with nothing picked says Pick");
-  await last.click();
+  await veer.locator(".mcal-month").click();
+  ok((await veer.locator(".mcal button.mcal-d").count()) === 35, "the month opens to five weeks");
+  const far = (await home.day(34)).d;
+  await openDate(veer, far);
+  await shot(veer, "last-days", true);
+  await coming(veer).getByText("Pick dinner").click();
   await veer.waitForURL(/\/pick\/.*flow=1/);
   await btn(veer, "Back").click();
   await veer.locator(".next-meal").waitFor();
   await veer.waitForTimeout(400);
-  ok((await veer.locator(".day-row").evaluate((e) => e.scrollLeft)) > 500, "and coming back finds the cards where they were");
+  ok((await veer.locator(`#day-${far}`).getAttribute("aria-pressed")) === "true", "and coming back finds the calendar where it was");
+  await home.plan(far, "dinner", ["rajma"]);
+  await veer.waitForTimeout(10_500);
+  await veer.reload();
+  await veer.locator(".next-meal").waitFor();
+  await openDate(veer, far);
+  await sees(coming(veer).getByText("Rajma"), "food picked for the last of the five weeks shows there");
 
   // Tonight picked, not approved: its own sheet has the Approve.
   await home.plan(today.d, "dinner", ["rajma"]);
@@ -74,11 +82,11 @@ const kicker = async (p) => (await p.locator(".nm-words > span").first().innerTe
   let all = await asks(veer);
   ok(all.length === 1 && all[0] === "Check today's ingredients", "the strip asks one thing: check tonight's ingredients");
   await shot(veer, "today-approved-check-it");
-  await card(next.d).click();
+  await coming(veer).getByRole("link", { name: `Approve ${next.name}` }).click();
   await veer.getByText(`Approve ${next.name}?`).waitFor();
   await home.as("select public.confirm_day($1, $2)", [home.id, next.d]);
   await open(veer);
-  ok((await word(next.d)) === "", `with ${next.name} approved, its card asks for nothing`);
+  ok(!(await approveLink()).includes(next.name), `with ${next.name} approved, nothing asks about it`);
   await shot(veer, "next-day-approved");
 
   // Everything answered: no strip at all.
@@ -86,9 +94,9 @@ const kicker = async (p) => (await p.locator(".nm-words > span").first().innerTe
   await open(veer);
   ok((await strip(veer).count()) === 0, "nothing needs anyone: no strip");
   await shot(veer, "nothing-to-do");
-  await card(next.d).click();
+  await coming(veer).locator(".meal-line").first().click();
   const opened = (await veer.locator(".meal-sheet .muted").innerText()).trim();
-  ok(opened === `${next.name} dinner`, `a tap on a day's meal opens that meal (${opened})`);
+  ok(opened === `${next.name} dinner`, `a tap on a coming meal opens that meal (${opened})`);
   await veer.keyboard.press("Escape");
 
   // The cook asks for something: the strip says it, and Groceries has the yes and the no.
@@ -125,12 +133,13 @@ const kicker = async (p) => (await p.locator(".nm-words > span").first().innerTe
   await home.as("select public.set_cook_leave($1, $2, true)", [home.id, (await home.day(4)).d]);
   await open(veer);
   const offDay = veer.locator(`#day-${(await home.day(4)).d}`);
-  await sees(offDay.getByText("Rekha is on leave"), "a day off says so");
+  await sees(offDay.getByText("Off", { exact: true }), "a day off says so in the calendar");
+  await openDate(veer, (await home.day(4)).d);
   await shot(veer, "a-day-off");
-  await offDay.click();
+  await coming(veer).getByText("Rekha is on leave").click();
   await btn(sheet(veer), "Eating out").click();
   await sheet(veer).waitFor({ state: "detached" });
-  await sees(offDay.getByText("Eating out"), "and what the home does instead");
+  await sees(coming(veer).getByText("Eating out"), "and what the home does instead");
   await veer.context().close();
 }
 
@@ -155,24 +164,19 @@ await at("dinner", "started_at = ($2::date + time '19:10') at time zone 'Asia/Ko
 await db.query("update public.meals set suggested = false, approved_by = $2, approved_at = now(), checked_at = now(), checked_by = 'cook' where household_id = $1 and date = $3", [home.id, home.me, tomorrow.d]);
 await db.query("insert into public.shopping_items (household_id, name, for_date, for_meals, source, status) values ($1, 'Okra', $2, '{dinner}', 'family', 'out')", [home.id, tomorrow.d]);
 
-/** One meal on its day, opened from the day's card: straight there when the card has one meal, else through the day. */
+/** One meal of a day, opened through the calendar. */
 const line = (date, n) => ({
   click: async () => {
     if (await sheet(priya).count()) await priya.keyboard.press("Escape");
     await sheet(priya).waitFor({ state: "detached" });
-    await priya.locator(`#day-${date}`).click();
-    await sheet(priya).waitFor();
-    if (!(await sheet(priya).locator(".meal-sheet").count())) await sheet(priya).locator(".meal-line").nth(n).click();
+    await openDate(priya, date);
+    await coming(priya).locator(".meal-line").nth(n).click();
   },
 });
-/** What a day's own sheet says. */
+/** What a day says when it is opened. */
 const day = async (date) => {
-  await priya.locator(`#day-${date}`).click();
-  await sheet(priya).waitFor();
-  const text = await sheet(priya).innerText();
-  await priya.keyboard.press("Escape");
-  await sheet(priya).waitFor({ state: "detached" });
-  return text;
+  await openDate(priya, date);
+  return coming(priya).innerText();
 };
 const read = async (which) => {
   await which.click();
@@ -184,19 +188,15 @@ const read = async (which) => {
 };
 await open(priya);
 ok((await kicker(priya)).startsWith(`${tomorrow.name} lunch`), "late in the evening, tomorrow's lunch is next");
-// Tomorrow's lunch is on top, so tomorrow's line has dinner alone.
-const dinnerLine = line(tomorrow.d, 0);
+const dinnerLine = line(tomorrow.d, 1);
+ok(/^Coming up/.test(await coming(priya).innerText()) && (await coming(priya).innerText()).includes(`${tomorrow.name} dinner`), "and the dinner after it comes up next");
 await shot(priya, "late-evening", true);
 let words = await read(dinnerLine);
 ok(/Okra is needed/.test(words), "and opened, it says Okra is needed");
 ok(/Approved by you/.test(words), "and who approved it");
-ok((await priya.locator(`#day-${after.d} .do`).innerText()) === "Approve", "a day not approved says Approve");
-ok(/^Today/.test(await priya.locator(".day-card").first().innerText()), "what was eaten today is the first card");
-ok(/, cooked/.test(await day(today.d)), "and in it, lunch reads cooked");
-await priya.locator(`#day-${today.d}`).click();
-await sheet(priya).waitFor();
+ok(/Approve/.test(await day(after.d)), "a day not approved says Approve");
+ok(/, cooked/.test(await day(today.d)), "today opens too, and in it lunch reads cooked");
 await shot(priya, "a-day");
-await priya.keyboard.press("Escape");
 ok(/Cooked · Rekha said done at 1:40 PM/.test(await read(line(today.d, 0))), "and opened: the cook said done, and when");
 ok((await asks(priya)).filter((t) => t === "Was dinner cooked?").length === 1, "after mealtime the strip asks once: Was dinner cooked?");
 
@@ -255,7 +255,7 @@ await rate("Roti", "Not again");
 const rated = (await db.query("select d.dish_id, f.rating from public.dish_feedback f join public.meal_dishes d on d.meal_id = f.meal_id and d.position = f.position join public.meals m on m.id = f.meal_id where m.household_id = $1 order by d.position", [home.id])).rows;
 ok(JSON.stringify(rated) === JSON.stringify([{ dish_id: "aloo_gobi", rating: "loved" }, { dish_id: "roti", rating: "not_again" }]), "both are saved");
 
-// Who's eating opens on the meal tapped, every time. (The day after is approved first: until then its card leads to Approve.)
+// Who's eating opens on the meal tapped, every time. (The day after is approved first.)
 await db.query("update public.meals set suggested = false, approved_by = $2, approved_at = now(), checked_at = now(), checked_by = 'cook' where household_id = $1 and date = $3", [home.id, home.me, after.d]);
 await priya.waitForTimeout(10_500); // what is on the phone counts as fresh for 10 seconds
 await open(priya);
@@ -264,7 +264,7 @@ const who = async (which) => {
   await btn(sheet(priya), "Who's eating").click();
   await sheet(priya).getByText(/^Who's eating/).waitFor();
 };
-for (const [date, n, title] of [[tomorrow.d, 0, `${tomorrow.name} dinner`], [after.d, 0, `${after.name} lunch`], [tomorrow.d, 0, `${tomorrow.name} dinner`]]) {
+for (const [date, n, title] of [[tomorrow.d, 1, `${tomorrow.name} dinner`], [after.d, 0, `${after.name} lunch`], [tomorrow.d, 1, `${tomorrow.name} dinner`]]) {
   await who(line(date, n));
   const got = await sheet(priya).locator("h3").innerText();
   ok(new RegExp(`^Who's eating ${title}\\?$`, "i").test(got), `Who's eating opens on the meal tapped: ${got}`);
@@ -312,9 +312,10 @@ await btn(sheet(priya), "Not going after all").click();
 await sees(priya.getByText("You are back in every meal"), "Not going after all undoes it");
 ok((await awayLine.count()) === 0 && (await outs()) === 0, "nothing says away, and nobody is out of any meal");
 
-// The same form, one tap from Meals: no meal has to be opened first.
-await btn(priya, "Away for a few days?").click();
-await sees(sheet(priya).getByRole("group", { name: "First day away" }), "Away for a few days? on Meals opens the form");
+// The same form, from Add on Meals: no meal has to be opened first.
+await btn(priya, "Add").click();
+await sheet(priya).getByText("Away for a few days").click();
+await sees(sheet(priya).getByRole("group", { name: "First day away" }), "Away for a few days, under Add, opens the form");
 ok((await btn(sheet(priya), /Just this meal/).count()) === 0, "with no way back to a meal nobody opened");
 await sheet(priya).getByRole("group", { name: "First day away" }).locator(".day").nth(1).click();
 await shot(priya, "away-from-meals");

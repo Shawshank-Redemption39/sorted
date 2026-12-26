@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AwayForm, CALENDAR_DAYS } from "./Eating";
 import { Chip, Icon, RowLink, Sheet } from "../components/ui";
-import { addDays, askCookedAt, dayLabel, mealCard, mealsOfDay, mealWord, peopleFor, shortDay, weekStart, type HomeFacts, type Meal } from "../lib/engines";
+import { addDays, askCookedAt, dayLabel, isCookDay, mealCard, mealsOfDay, mealWord, peopleFor, shortDay, weekStart, type HomeFacts, type Meal } from "../lib/engines";
 
 /** Where the calendar was left, so coming back from a dish finds it there. */
 export const restingDay: { date: string | null; open: boolean } = { date: null, open: false };
@@ -68,19 +68,19 @@ function Day({ f, d, on, today, out, onDay }: { f: HomeFacts; d: string; on: boo
   const meals = mealsOfDay(f, d);
   const people = otherPeople(f, d);
   const planned = meals.filter(isPlanned).length;
+  // The cook is off and nothing is planned: nobody need pick anything, so it says Off.
+  const off = planned === 0 && f.schedule !== null && !isCookDay(d, f.schedule);
   return (
     <button
       id={`day-${d}`}
       className={`mcal-d${on ? " on" : ""}${d === today ? " today" : ""}`}
       aria-pressed={on}
-      aria-label={`${dayLabel(d, today)} ${n} ${monthOf(d)}, ${planned} of ${meals.length} planned${people ? `, for ${people}` : ""}`}
+      aria-label={`${dayLabel(d, today)} ${n} ${monthOf(d)}, ${off ? "cook off" : `${planned} of ${meals.length} planned`}${people ? `, for ${people}` : ""}`}
       onClick={() => onDay(d)}
     >
       <b>{n}</b>
       <span className="mcal-dots">
-        {meals.map((m) => (
-          <i key={m.meal} className={isPlanned(m) ? "full" : undefined} />
-        ))}
+        {off ? "Off" : meals.map((m) => <i key={m.meal} className={isPlanned(m) ? "full" : undefined} />)}
       </span>
       {people !== null && <span className="mcal-people">{people}</span>}
     </button>

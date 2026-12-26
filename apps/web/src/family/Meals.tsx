@@ -192,14 +192,18 @@ function ComingMeals({ f, date, hero, now, onOpen }: { f: HomeFacts; date: strin
   const meals = date ? mealsOfDay(f, date) : comingUp(f, hero, today);
   if (!meals.length) return null;
   const isHero = (m: MealRow) => hero?.date === m.date && hero.meal === m.meal;
-  const waits = meals.find((m) => !isHero(m) && waitsForApproval(f, m, now));
+  // Any day to settle by now is offered here, also one that comes after the meals listed (a new home starts with two).
+  const look = date ? meals : Array.from({ length: 14 }, (_, i) => mealsOfDay(f, addDays(today, i))).flat();
+  const heroSays = !!hero && waitsForApproval(f, hero, now); // its own Approve is for the whole day
+  const waits = look.find((m) => !isHero(m) && !(heroSays && m.date === hero?.date) && waitsForApproval(f, m, now));
   return (
-    <section className="coming">
+    // As tall for a date with one meal as for the coming two, so a tap on a date doesn't move the calendar.
+    <section className="coming" style={{ minHeight: 58 + 64 * Math.max(2, meals.length) }}>
       <div className="coming-top">
         <h2>{date ? fullDayWords(date, today) : "Coming up"}</h2>
         {waits && (
           <Link className="tab-link" to={`/tomorrow/${waits.date}`}>
-            Approve
+            Approve{date ? "" : ` ${waits.date === today ? "today" : dayName(waits.date)}`}
           </Link>
         )}
       </div>

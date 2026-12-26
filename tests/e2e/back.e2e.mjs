@@ -2,7 +2,7 @@
 // walks into it again, a pop-up closes and leaves its page alone, and everything started in Meals ends in
 // Meals, on the same place in the list. Dish names open themselves and nothing covers them.
 // Needs: pnpm db:local, pnpm dev:stack, the web app on :5173. Pictures: build/e2e-shots/back/.
-import { APP, PHONE, btn, homeName, homeOf, laterToAll, sheet, tab, walk } from "./lib.mjs";
+import { APP, PHONE, btn, coming, homeName, homeOf, laterToAll, openDate, sheet, tab, walk } from "./lib.mjs";
 
 const w = await walk("back", { phone: { ...PHONE, isMobile: true, hasTouch: true } });
 const { ok } = w;
@@ -78,15 +78,15 @@ await home.plan(tomorrow, "lunch", ["rajma", "plain_rice"]);
 await home.plan(tomorrow, "dinner", ["dal_tadka", "roti"]);
 const approved = (yes) => w.db.query("update public.meals set suggested = false, approved_by = $3, approved_at = case when $3::uuid is null then null else now() end where household_id = $1 and date = $2", [home.id, tomorrow, yes ? home.me : null]);
 await approved(true);
-const openTomorrow = () => page.locator(`#day-${tomorrow}`);
-const openDay = async () => {
-  await page.locator(`#day-${tomorrow}`).click();
-  await sheet(page).waitFor();
+/** The page of tomorrow's food, from its Approve in Meals. */
+const openTomorrow = async () => {
+  await openDate(page, tomorrow);
+  await coming(page).getByRole("link", { name: "Approve" }).click();
 };
-/** Tomorrow's lunch or dinner, through the day's card. */
+/** Tomorrow's lunch or dinner, through the calendar. */
 const openMeal = async () => {
-  await openDay();
-  if (await sheet(page).locator(".meal-line").count()) await sheet(page).locator("button.meal-line").first().click();
+  await openDate(page, tomorrow);
+  await coming(page).locator("button.meal-line").first().click();
   await sheet(page).locator(".meal-sheet").waitFor();
 };
 await page.waitForTimeout(10_500); // what is on the phone counts as fresh for 10 seconds
@@ -129,11 +129,11 @@ ok(at() === "/", "‹ on Pick, opened from a meal, returns to Meals");
 await approved(false);
 await page.waitForTimeout(10_500);
 await page.goto(APP);
-await openTomorrow().click();
+await openTomorrow();
 await page.getByText(/^Approve .+\?$/).waitFor();
 await appBack();
 ok(at() === "/", "‹ on Approve returns to Meals");
-await openTomorrow().click();
+await openTomorrow();
 await page.getByRole("link", { name: "Change", exact: true }).first().click();
 await page.locator(".card-dish").nth(3).click();
 await save(); // picking never approves: it leads to "Approve {Day}?"
@@ -142,8 +142,9 @@ await page.getByText("Going in your cart").waitFor();
 await btn(page, /^Done/).click();
 await settle();
 ok(at() === "/" && (await says("added for ")), "picking, approving and what it needs, all from Meals, ends in Meals and says what was added");
-const far = page.locator(".day-card").last();
-await far.click();
+const far = (await home.day(20)).d;
+await openDate(page, far);
+await coming(page).getByText("Pick lunch").click();
 await page.locator(".card-dish").nth(1).click();
 await btn(page, /^Next/).click();
 await page.waitForURL(/dinner/);
@@ -151,7 +152,8 @@ await page.locator(".card-dish").nth(2).click();
 await save();
 await settle();
 await page.goto(APP);
-ok((await far.locator(".dc-names").innerText()).trim() !== "Pick", "a day far ahead, picked from its card, says what it is");
+await openDate(page, far);
+ok(!/Pick/.test(await coming(page).innerText()), "a day far ahead, picked from the calendar, says what it is");
 await page.screenshot({ path: `${w.OUT}/far-day-saved.png` });
 
 // Taste and diet: under your initial, two steps, and back to it.
