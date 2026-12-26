@@ -601,9 +601,9 @@ function dishQueue(meals: MealRow[]): DishAsked[] {
   return meals.flatMap((m) => dishesToConfirm(m.dishes).filter((d) => !d.confirmed_at).map((d) => ({ meal_id: m.id, position: d.position, name: d.name })));
 }
 
-/** The dish still on the plan as it was queued; null once it was changed, cooked or taken off. */
 /** A day she said she is not coming: its dishes are not hers to confirm. */
 const isOff = (f: HomeFacts, date: IsoDate) => !!f.schedule?.leave_dates.includes(date);
+/** The dish still on the plan as it was queued; null once it was changed, cooked or taken off. */
 const dishAt = (f: HomeFacts, x: DishAsked) => {
   const meal = f.meals.find((m) => m.id === x.meal_id);
   const dish = meal?.dishes.find((d) => d.position === x.position);
@@ -1034,10 +1034,10 @@ function decideForHomes(input: CookInput, repeated = false): CookDecision {
   return { ...d, replies: [{ ...head, body: `${tag}${w.planIs}\n${lines.join("\n")}\n\n${capital(said)}` }, ...rest] };
 }
 
-/** Everything else, for the homes she has said Haan for. */
 /** The questions a plain "theek hai ji" answers. */
-const YES_TAKES = new Set<OpenQuestion["type"]>(["confirm_dish", "confirm_missing", "confirm_leave", "confirm_note"]);
+const YES_TAKES = new Set<OpenQuestion["type"]>(["check", "confirm_dish", "confirm_missing", "confirm_leave", "confirm_note"]);
 
+/** Everything else, for the homes she has said Haan for. */
 function decideNote(input: CookInput, repeated = false): CookDecision {
   if (input.open?.type === "say_again" && !repeated) {
     const back = input.open.back;

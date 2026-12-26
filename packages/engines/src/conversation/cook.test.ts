@@ -98,7 +98,7 @@ describe("the home's name always gives today and the next day", () => {
     expect(two.actions[0]).toEqual({ type: "cooked", household_id: "H1", meal_ids: [f.meals[1]!.id] });
     expect(two.replies[0]!.body).toBe("*Sharma ghar*: shukriya ji!\n\nKal ka saamaan hai ji?");
     expect(two.replies[0]!.buttons).toEqual(["Haan ji", "Kuch kam hai", "Kuch aur banaya"]);
-    expect(say("Haan ji", f, at(16, "21:48"), two.question as OpenQuestion).actions[0]).toMatchObject({ type: "check_answer", date: D(17), missing: [] });
+    for (const t of ["Haan ji", "theek hai ji", "ok ji"]) expect(say(t, f, at(16, "21:48"), two.question as OpenQuestion).actions[0], t).toMatchObject({ type: "check_answer", date: D(17), missing: [] });
   });
 
   it("'Abhi nahi' marks nothing, gives the amounts, and goes on to the ingredients", () => {
