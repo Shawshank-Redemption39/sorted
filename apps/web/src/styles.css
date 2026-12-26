@@ -458,7 +458,8 @@ textarea.input { resize: none; line-height: 1.45; }
 .spice { padding: 0 6px; min-width: 0; white-space: nowrap; }
 .spice { font-size: 13.5px; gap: 5px; padding: 0 4px; }
 .chillies { gap: 0; }
-@media (max-width: 370px) { .spice { font-size: 12.5px; gap: 2px; padding: 0 2px; } .chillies svg { width: 9px; } }
+@media (max-width: 370px) { .spice { font-size: 13px; padding: 0 2px; } .chillies svg { width: 9px; } }
+@media (max-width: 350px) { .chillies { display: none; } }
 
 /* Small phones (320 to 350 wide): five labels must still fit inside their pills. */
 @media (max-width: 350px) {
