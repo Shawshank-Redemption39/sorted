@@ -161,7 +161,7 @@ export interface Ranked extends ZeptoProduct {
 }
 
 // Brackets that say which one, not another name for it: "Urad dal (white)".
-const NOT_A_NAME = new Set(["white", "black", "green", "red", "yellow", "fresh"]);
+export const NOT_A_NAME = new Set(["white", "black", "green", "red", "yellow", "fresh"]);
 const one = (w: string) => w.replace(/s$/, "");
 
 /**
@@ -188,25 +188,36 @@ function namedAs(w: Wanted): ((product: string[]) => boolean)[] {
 /** Fewer ratings count for less: 5★ from 3 people is not better than 4.4★ from 2,000. No stars counts as ordinary. */
 const PRIOR = { stars: 4, people: 20 };
 export function ratingScore(p: Pick<ZeptoProduct, "rating" | "ratingCount">): number | null {
-  if (typeof p.rating !== "number" || !Number.isFinite(p.rating) || p.rating <= 0) return null;
+  if (typeof p.rating !== "number" || !Number.isFinite(p.rating) || p.rating <= 0 || p.ratingCount === 0) return null; // rated by nobody is no rating
   const n = p.ratingCount ?? PRIOR.people;
   return Math.round(((p.rating * n + PRIOR.stars * PRIOR.people) / (n + PRIOR.people)) * 100) / 100;
+}
+
+/** "940", "2.1k", "10 lakh". */
+export function countText(n: number): string {
+  const short = (x: number) => x.toFixed(x >= 9.95 ? 0 : 1).replace(/\.0$/, "");
+  return n >= 99_500 ? `${short(n / 100_000)} lakh` : n >= 1000 ? `${short(n / 1000)}k` : String(n);
 }
 
 /** "4.4★ from 2.1k ratings", or "4.4★" when Zepto gives no count. */
 export function ratingText(p: Pick<ZeptoProduct, "rating" | "ratingCount">): string | null {
   if (ratingScore(p) === null) return null;
   const n = p.ratingCount;
-  const count = !n ? "" : n >= 1000 ? ` from ${(n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, "")}k ratings` : ` from ${n} rating${n === 1 ? "" : "s"}`;
+  const count = !n ? "" : ` from ${countText(n)} rating${n === 1 ? "" : "s"}`;
   return `${p.rating!.toFixed(1)}★${count}`;
 }
 
 /**
  * Zepto's whole search list for one thing, best first. The family sees all of it to pick a brand;
- * Sorted puts the first one that fits in the cart. Order: what this home bought before, then among
- * sensible packs (covers what is needed, at most four times as much) the best rated, then the usual
- * pack (the smallest that covers it), then the cheapest.
+ * Sorted puts the first one that fits in the cart. Order: what this home bought before, then the
+ * usual pack (the smallest that covers it), then the cheapest. Stars decide only between packs that
+ * are nearly the same buy: the usual size or up to half as much again, for at most 30% more than the
+ * cheapest of them. A better star never buys four litres of milk, or ghee at four times the price.
  */
+const NEAR_SIZE = Math.log2(1.5);
+const NEAR_PRICE = 1.3;
+/** Fewer people than this say too little to call anything top rated. */
+const ENOUGH_RATINGS = 20;
 export function rankProducts(w: Wanted, products: ZeptoProduct[], boughtBefore: ReadonlySet<string> = new Set()): Ranked[] {
   const t = tuning(w);
   const own = new Set(words(clean(w.name)));
@@ -235,17 +246,23 @@ export function rankProducts(w: Wanted, products: ZeptoProduct[], boughtBefore: 
     const before = boughtBefore.has(p.variantId);
     const fits = named && !bad && p.inStock;
     const why = !p.inStock ? "Out of stock" : bad ? `Looks like ${bad}` : !named ? "A different thing" : before ? "Bought before" : off === 0 ? "Usual pack" : off < 3 ? "Closest pack" : "";
-    // Covers what is needed, and at most four times as much: among these the stars decide.
-    return { p: { ...p, fits, why } as Ranked, key: [fits ? 0 : 1, before ? 0 : 1, off <= 2 ? 0 : 1, -(ratingScore(p) ?? PRIOR.stars), Math.round(off * 4), p.pricePaise] };
+    return { p: { ...p, fits, why } as Ranked, off, key: [fits ? 0 : 1, before ? 0 : 1] };
   });
+  const sized = scored.filter((s) => s.p.fits && s.off <= NEAR_SIZE);
+  const dearest = Math.min(...sized.map((s) => s.p.pricePaise)) * NEAR_PRICE;
+  for (const s of scored) {
+    const near = sized.includes(s) && s.p.pricePaise <= dearest;
+    s.key.push(near ? 0 : 1, near ? -Math.round((ratingScore(s.p) ?? PRIOR.stars) * 10) : 0, Math.round(s.off * 4), s.p.pricePaise);
+  }
   scored.sort((a, b) => {
     for (let i = 0; i < a.key.length; i++) if (a.key[i] !== b.key[i]) return a.key[i]! - b.key[i]!;
     return 0;
   });
   const out = scored.map((s) => s.p);
-  // Said only of the first one, and only when its stars are good.
+  // Said only when it is so: rated well, by enough people, and nothing else that fits is rated higher.
   const top = out[0];
-  if (top?.fits && top.why !== "Bought before" && (ratingScore(top) ?? 0) >= PRIOR.stars) top.why = "Top rated";
+  const beats = (p: Ranked) => ratingScore(p) !== null && (ratingScore(p)! > ratingScore(top!)! || (p.rating! > top!.rating! && (p.ratingCount ?? ENOUGH_RATINGS) >= ENOUGH_RATINGS));
+  if (top?.fits && top.why !== "Bought before" && ratingScore(top) !== null && top.rating! >= PRIOR.stars && (top.ratingCount ?? 0) >= ENOUGH_RATINGS && !out.some((p) => p !== top && p.fits && beats(p))) top.why = "Top rated";
   return out;
 }
 
@@ -326,7 +343,8 @@ export function quoteGood(q: Quote | null | undefined, lines: CartLine[], now: D
 
 export function paiseText(paise: number): string {
   const r = paise / 100;
-  return `₹${(Number.isInteger(r) ? r : Number(r.toFixed(2))).toLocaleString("en-IN")}`;
+  // "₹119.50", never "₹119.5".
+  return `₹${r.toLocaleString("en-IN", Number.isInteger(r) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 const things = (n: number) => `${n} item${n === 1 ? "" : "s"}`;

@@ -22,6 +22,7 @@ import { asQuery, fetchAhead, forgetShelves, heldProducts, shelfQuery, useRefres
 import { FamilyNav } from "./common";
 import { useFoodBudget } from "../lib/food";
 import { DeliveryHelp, type Extra } from "./DeliveryHelp";
+import { drawing } from "./groceries/drawings";
 import { ProductCard, type CardProduct } from "./ProductCard";
 import "./zepto.css";
 
@@ -61,10 +62,11 @@ export function sized(src: string, w: number): string {
   return m ? `${m[1]}tr:w-${w},ar-1-1,pr-true,f-auto,q-80/${m[2]}` : src;
 }
 
-/** A product's photo. With `onOpen`, tapping it opens the product's card. If the smaller copy fails, the full photo is tried. */
-export function Thumb({ src, n = 0, lg, onOpen, label }: { src: string | null; n?: number; lg?: boolean; onOpen?: () => void; label?: string }) {
-  const [tries, setTries] = useState(0); // 0: the small copy, 1: the full photo, 2: none
-  const img = src && tries < 2 ? <img src={tries === 0 ? sized(src, lg ? 240 : 120) : src} alt="" loading="lazy" decoding="async" onError={() => setTries((t) => t + 1)} /> : <i />;
+/** A product's photo. With `onOpen`, tapping it opens the product's card. If the smaller copy fails, the full photo is tried, then a drawing (of `item`, when Sorted knows it). */
+export function Thumb({ src, item, n = 0, lg, onOpen, label }: { src: string | null; item?: string | null; n?: number; lg?: boolean; onOpen?: () => void; label?: string }) {
+  const [broken, setBroken] = useState<Record<string, true>>({});
+  const now = src ? [sized(src, lg ? 240 : 120), src].find((s) => !broken[s]) : undefined;
+  const img = now ? <img src={now} alt="" loading="lazy" decoding="async" onError={() => setBroken((b) => ({ ...b, [now]: true }))} /> : <svg viewBox="0 0 100 100" aria-hidden="true" dangerouslySetInnerHTML={{ __html: drawing(item) }} />;
   const cls = `zp-thumb t${n % 5}${lg ? " lg" : ""}`;
   if (!onOpen) return <span className={cls}>{img}</span>;
   return (
@@ -119,6 +121,9 @@ export function useDisconnect(household: string, onError: (why: string) => void)
     }
   };
 }
+
+/** When this phone last held Pay and Zepto gave no clear answer, for each home. */
+const unsureAt = new Map<string, number>();
 
 type View = { at: "cart" } | { at: "brand"; line: ZeptoLine } | { at: "pay"; quote: ZeptoQuoteFacts } | { at: "address" };
 
@@ -725,7 +730,7 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
   // Plus, minus and Remove show at once; Zepto's cart follows.
   const setQty = (l: ZeptoLine, quantity: number) => cart.set(lineProduct(l), quantity, { wanted: l.wanted });
   const remove = (l: ZeptoLine) => {
-    const row = l.list_row ? { row: { id: l.list_row, itemId: l.item_id } } : {};
+    const row = l.list_row || l.item_id ? { row: { id: l.list_row, itemId: l.item_id } } : {};
     cart.set(lineProduct(l), 0);
     toast.show({ text: `Removed ${l.product_name}.`, action: { label: "Undo", run: () => cart.set(lineProduct(l), l.quantity, { ...row, wanted: l.wanted }) } });
   };
@@ -735,7 +740,8 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
     const sent = await cart.flush();
     setBilling(false);
     if (!sent) return;
-    const r = await tap<{ quote: ZeptoQuoteFacts }>("quote");
+    // Their own order, still without an answer, is not "someone at home is paying".
+    const r = await tap<{ quote: ZeptoQuoteFacts }>("quote", {}, (_why, code) => code === "paying" && Date.now() - (unsureAt.get(f.household.id) ?? 0) < 3 * 60_000 && setError("Zepto still hasn't said whether it took your order. Look in the Zepto app, or try again in a few minutes."));
     if (r) go({ at: "pay", quote: r.quote });
   };
   const disconnect = useDisconnect(f.household.id, setError);
@@ -792,7 +798,7 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
             </>
           ) : (
             <>
-              <b>Your list is in the cart.</b> Swap any brand, add what's missing, then see Zepto's bill. Zepto brings it in minutes, so pay when someone is home.
+              <b>{uncovered.length ? "Not all of your list is in the cart yet." : "Your list is in the cart."}</b> {uncovered.length ? "Add the rest below, swap any brand" : "Swap any brand, add what's missing"}, then see Zepto's bill. Zepto brings it in minutes, so pay when someone is home.
             </>
           )}
         </div>
@@ -818,7 +824,7 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
         {cart.lines.map((l, n) => (
           <div key={l.id} className="zp-item">
             <div className="zp-rowwrap">
-            <Thumb src={l.image} n={n} label={l.product_name} onOpen={() => setCard({ name: l.product_name, brand: l.brand, pack: l.pack, pricePaise: l.price_paise, image: l.image })} />
+            <Thumb src={l.image} item={l.item_id} n={n} label={l.product_name} onOpen={() => setCard({ name: l.product_name, brand: l.brand, pack: l.pack, pricePaise: l.price_paise, image: l.image, rating: l.rating, ratingCount: l.rating_count })} />
             <button className="zp-row" disabled={busy !== null} onClick={() => go({ at: "brand", line: l })} aria-label={`${l.product_name}. Swap the brand or pack`}>
               <span className="grow">
                 <strong>{l.product_name}</strong> {l.usual && <span className="zp-badge">You buy this</span>}
@@ -858,7 +864,7 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
         {cart.adding.map((e, n) => (
           <div key={e.p.variantId} className="zp-item">
             <div className="zp-rowwrap">
-              <Thumb src={e.p.image} n={cart.lines.length + n} />
+              <Thumb src={e.p.image} item={e.row?.itemId} n={cart.lines.length + n} />
               <div className="zp-row">
                 <span className="grow">
                   <strong>{e.p.name}</strong>
@@ -933,16 +939,28 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
 
 // ---------- Choose any brand (mockup 27) ----------
 
-/** "₹47.5 per 100 g", worked out from the pack. Null when the pack can't be read. */
+/** "₹47.50 per 100 g", worked out from the pack. Null when the pack can't be read. */
 export function perUnit(p: { pack: string | null; name: string; pricePaise: number }): { text: string; value: number } | null {
   const k = parsePack(p.pack) ?? parsePack(p.name);
-  const rs = (n: number) => `₹${n >= 100 ? Math.round(n) : Math.round(n * 10) / 10}`;
+  const rs = (n: number) => paiseText(n >= 100 ? Math.round(n) * 100 : Math.round(n * 10) * 10);
   if (k?.grams) return { value: p.pricePaise / k.grams, text: `${rs(p.pricePaise / k.grams)} per 100 g` };
   if (k?.ml) return { value: p.pricePaise / k.ml, text: `${rs(p.pricePaise / k.ml)} per 100 ml` };
   if (k?.count) return { value: p.pricePaise / k.count, text: `${rs(p.pricePaise / k.count / 100)} each` };
   return null;
 }
 const brandOf = (name: string) => name.trim().split(/\s+/)[0] ?? "";
+
+/** A choice in the row of filters, as wide as the words it shows: a phone makes a plain one as wide as its longest option. */
+function PickChip({ on, shows, value, label, onPick, children }: { on: boolean; shows: string; value: string; label: string; onPick: (v: string) => void; children: ReactNode }) {
+  return (
+    <span className={`zp-chip pick${on ? " on" : ""}`}>
+      <span aria-hidden="true">{shows}</span>
+      <select value={value} aria-label={label} onChange={(e) => onPick(e.target.value)}>
+        {children}
+      </select>
+    </span>
+  );
+}
 
 function Brand({ f, z, line, onBack }: { f: HomeFacts; z: ZeptoFacts; line: ZeptoLine; onBack: () => void }) {
   const household = f.household.id;
@@ -1034,12 +1052,13 @@ function Brand({ f, z, line, onBack }: { f: HomeFacts; z: ZeptoFacts; line: Zept
       </label>
       <div className="zp-chips">
         {kinds && !typed && (
-          <select
-            className={`zp-chip${kind ? " on" : ""}`}
+          <PickChip
+            on={kind !== ""}
+            shows={kinds.kinds.find((k) => k.key === kind)?.label ?? "Kind ▾"}
             value={kind}
-            aria-label={kinds.ask}
-            onChange={(e) => {
-              setKind(e.target.value);
+            label={kinds.ask}
+            onPick={(v) => {
+              setKind(v);
               setBrand("");
               setPack("");
             }}
@@ -1050,7 +1069,7 @@ function Brand({ f, z, line, onBack }: { f: HomeFacts; z: ZeptoFacts; line: Zept
                 {k.label}
               </option>
             ))}
-          </select>
+          </PickChip>
         )}
         <button className={`zp-chip${under ? " on" : ""}`} aria-pressed={under} onClick={() => setUnder(!under)}>
           Under ₹100
@@ -1058,18 +1077,18 @@ function Brand({ f, z, line, onBack }: { f: HomeFacts; z: ZeptoFacts; line: Zept
         <button className={`zp-chip${sort === "per" ? " on" : ""}`} aria-pressed={sort === "per"} onClick={() => setSort(sort === "per" ? "best" : "per")}>
           Price per 100 g
         </button>
-        <select className={`zp-chip${brand ? " on" : ""}`} value={brand} onChange={(e) => setBrand(e.target.value)} aria-label="Brand">
+        <PickChip on={brand !== ""} shows={brand || "Brand ▾"} value={brand} onPick={setBrand} label="Brand">
           <option value="">Brand ▾</option>
           {brands.map((b) => (
             <option key={b}>{b}</option>
           ))}
-        </select>
-        <select className={`zp-chip${pack ? " on" : ""}`} value={pack} onChange={(e) => setPack(e.target.value)} aria-label="Pack size">
+        </PickChip>
+        <PickChip on={pack !== ""} shows={pack || "Pack size ▾"} value={pack} onPick={setPack} label="Pack size">
           <option value="">Pack size ▾</option>
           {packs.map((b) => (
             <option key={b}>{b}</option>
           ))}
-        </select>
+        </PickChip>
         <button className={`zp-chip${stock ? " on" : ""}`} aria-pressed={stock} onClick={() => setStock(!stock)}>
           In stock
         </button>
@@ -1080,7 +1099,7 @@ function Brand({ f, z, line, onBack }: { f: HomeFacts; z: ZeptoFacts; line: Zept
         const on = p.variantId === sel.variantId;
         return (
           <div key={p.variantId} className={`zp-pickwrap${on ? " on" : ""}${p.inStock ? "" : " out"}`}>
-          <Thumb src={p.image} n={n} lg label={p.name} onOpen={() => setCard(p)} />
+          <Thumb src={p.image} item={typed ? null : line.item_id} n={n} lg label={p.name} onOpen={() => setCard(p)} />
           <button className={`zp-pick${on ? " on" : ""}`} disabled={!p.inStock} aria-pressed={on} onClick={() => setSel(p)}>
             <span style={{ flex: 1, minWidth: 0 }}>
               <strong style={{ fontSize: 15, fontWeight: 800 }}>{p.name}</strong>
@@ -1109,7 +1128,7 @@ function Brand({ f, z, line, onBack }: { f: HomeFacts; z: ZeptoFacts; line: Zept
           <span>
             <strong style={{ fontSize: 15, fontWeight: 800 }}>Always buy this brand</strong>
             <br />
-            <span className="zp-sub">{always ? `Sorted will pick ${chosen.name} every time` : `Sorted picks what you bought before, or else the top rated`}</span>
+            <span className="zp-sub">{always ? `Sorted will pick ${chosen.name} every time` : `Sorted picks what you bought before, or else the usual pack, best rated`}</span>
           </span>
           <button className={`zp-switch${always ? " on" : ""}`} role="switch" aria-checked={always} aria-label="Always buy this brand" onClick={() => setAlways(!always)} />
         </div>
@@ -1227,7 +1246,10 @@ function Pay({ f, z, quote, onBack, onOwed }: { f: HomeFacts; z: ZeptoFacts; quo
     const r = await tap<{ order_id: string; already?: boolean }>("pay", {}, (said, c) => ((why = said), (code = c)));
     if (r?.already) return onOwed(r.order_id); // an earlier order comes first
     if (r) return; // the screen moves to the payment by itself
-    if (code === "pay_unsure") setUnsure(true);
+    if (code === "pay_unsure") {
+      setUnsure(true);
+      unsureAt.set(f.household.id, Date.now());
+    }
     if (code === "pay_unsure" || code === "paying") return setNotPaid(why); // no new bill: it would fill Zepto's cart again
     // Said until they hold Pay again: the new bill must not slip in without a word.
     const now = await again();
@@ -1385,7 +1407,8 @@ function Pay({ f, z, quote, onBack, onOwed }: { f: HomeFacts; z: ZeptoFacts; quo
           Through Sorted, Zepto takes UPI only. For card, Zepto Cash or cash on delivery, order from the Zepto app.
         </div>
       </div>
-      <ErrorNote error={error} />
+      {/* Said once: the banner above may already carry it. */}
+      <ErrorNote error={error && notPaid?.includes(error) ? null : error} />
       {/* Pay floats over the page: no scrolling down to reach it. */}
       <div className="zp-float">
         {unsure ? (

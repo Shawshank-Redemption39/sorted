@@ -8,7 +8,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ToastMsg } from "../../components/ui";
 import { lineProduct, useCartEdits, type EditProduct } from "../../lib/cartEdits";
 import { rpc, useCatalog, useKitchen, useRefreshFacts, useRefreshKitchen } from "../../lib/data";
-import { asUsualKind, kindOf, kindOfProduct, kindsFor, likelyFinished, rankProducts, usualKey, zeptoQuery, type HomeFacts, type ListRow, type Ranked, type WallItem, type Wanted, type ZeptoFacts } from "../../lib/engines";
+import { asUsualKind, kindOf, kindOfProduct, kindsFor, likelyFinished, NOT_A_NAME, rankProducts, usualKey, zeptoQuery, type HomeFacts, type ListRow, type Ranked, type WallItem, type Wanted, type ZeptoFacts } from "../../lib/engines";
 import { useKitchenSay } from "../../lib/kitchenSay";
 import { friendlyError } from "../../lib/supabase";
 import { shelfQuery, shelvesAt, useShelves, type ShopProduct } from "../../lib/zepto";
@@ -47,10 +47,10 @@ const UNDO_MS = 6500; // a little longer than the line with Undo stays (useToast
 const AISLE_QUERIES = AISLES.map((a) => a.q);
 
 const upper = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
-/** "Wheat flour (atta)" is Atta to everyone at home. Other notes in brackets are left out, and so is the kind. */
+/** "Wheat flour (atta)" is Atta to everyone at home; "Moong dal (yellow)" is not Yellow. Other notes in brackets are left out, and so is the kind. */
 export const homeName = (name: string) => {
   const word = /\((\p{L}+)\)/u.exec(name)?.[1];
-  return word ? upper(word) : name.replace(/ \(.*\)$/, "").split(",")[0]!.trim();
+  return word && !NOT_A_NAME.has(word.toLowerCase()) ? upper(word) : name.replace(/ \(.*\)$/, "").split(",")[0]!.trim();
 };
 export const keyOf = (x: { item_id: string | null; name: string }) => x.item_id ?? x.name.toLowerCase();
 /** "Toned, 500 ml": the kind when there are kinds, else just the pack. */
@@ -128,12 +128,25 @@ export function useShop(f: HomeFacts, z: ZeptoFacts, show: (t: ToastMsg) => void
   const aisles = useShelves(household, AISLE_QUERIES, "aisle", linked && (ready || shelves.failed !== null));
   const [chosen, setChosen] = useState<Record<string, EditProduct>>({}); // another pack than the one Sorted picked
 
+  /** Is this product the thing, going by its name? For what was added from an aisle or a search, which says only what it is. */
+  const known = useRef(new Map<string, boolean>());
+  const isIt = (t: Thing, p: EditProduct) => {
+    const key = `${t.key}|${t.want.name}|${p.variantId}`;
+    let yes = known.current.get(key);
+    if (yes === undefined) known.current.set(key, (yes = rankProducts(t.want, [{ ...p, mrpPaise: null, inStock: true, isAd: false }])[0]!.fits));
+    return yes;
+  };
+
   /** The line of the cart a thing is in, if it is. */
   const inCart = (t: Thing): { p: EditProduct; n: number } | null => {
     const l = cart.lines.find((x) => (t.row && x.list_row === t.row.id) || (t.item_id && x.item_id === t.item_id));
     if (l) return { p: lineProduct(l), n: l.quantity };
     const e = cart.adding.find((x) => (t.row && x.row?.id === t.row.id) || (t.item_id && x.row?.itemId === t.item_id));
-    return e ? { p: e.p, n: e.n } : null;
+    if (e) return { p: e.p, n: e.n };
+    const loose = cart.lines.find((x) => !x.list_row && !x.item_id && isIt(t, lineProduct(x)));
+    if (loose) return { p: lineProduct(loose), n: loose.quantity };
+    const coming = cart.adding.find((x) => !x.row?.id && !x.row?.itemId && isIt(t, x.p));
+    return coming ? { p: coming.p, n: coming.n } : null;
   };
 
   /** What a thing looks like now: its pack, and how many are in the cart. `shelf`: where to look when it isn't on this page. */
@@ -147,7 +160,8 @@ export function useShop(f: HomeFacts, z: ZeptoFacts, show: (t: ToastMsg) => void
   };
 
   // ---- Taps ----
-  const put = (t: Thing, p: EditProduct, n: number) => cart.set({ ...p, bought: bought.has(p.variantId) }, n, { row: { id: t.row?.id ?? null, itemId: t.item_id }, wanted: t.want.name });
+  /** Adding never takes away: as many as are in the cart already, or more. */
+  const put = (t: Thing, p: EditProduct, n: number) => cart.set({ ...p, bought: bought.has(p.variantId) }, Math.max(n, cart.qty(p.variantId)), { row: { id: t.row?.id ?? null, itemId: t.item_id }, wanted: t.want.name });
 
   /** The family's yes to what the cook asked for. */
   const [yes, setYes] = useState<ReadonlySet<string>>(new Set());
@@ -207,7 +221,7 @@ export function useShop(f: HomeFacts, z: ZeptoFacts, show: (t: ToastMsg) => void
     setChosen((c) => ({ ...c, [t.key]: p }));
     const has = inCart(t);
     if (!has || has.p.variantId === p.variantId) return;
-    cart.swap(has.p, { ...p, bought: bought.has(p.variantId) }, has.n, { row: { id: t.row?.id ?? null, itemId: t.item_id }, wanted: t.want.name });
+    cart.swap(has.p, { ...p, bought: bought.has(p.variantId) }, Math.max(has.n, cart.qty(p.variantId)), { row: { id: t.row?.id ?? null, itemId: t.item_id }, wanted: t.want.name });
   };
 
   // Finished: on the shopping list, and with Zepto in the cart too. Tapping it again takes both back.

@@ -34,7 +34,7 @@ export const SHELF: FakeProduct[] = [
   { id: "v-paneer-mm", sp: "sp-6", name: "Milky Mist Paneer", brand: "Milky Mist", pack: "200 g", price: 9900, stars: [4.3, 2100], about: "Soft, fresh paneer made from cow milk. Keep refrigerated.", life: "15 days" },
   { id: "v-paneer-tikka", sp: "sp-7", name: "Paneer Tikka Masala Ready To Eat", brand: "MTR", pack: "300 g", price: 14000 },
   { id: "v-tomato-500", sp: "sp-8", name: "Tomato Local", pack: "500 g", price: 2100, oos: true },
-  { id: "v-tomato-1kg", sp: "sp-9", name: "Tomato Hybrid", pack: "1 kg", price: 4400, aisle: "vegetables" },
+  { id: "v-tomato-1kg", sp: "sp-9", name: "Tomato Hybrid", pack: "1 kg", price: 4400, aisle: "vegetables", stars: [4.4, 1200] },
   { id: "v-ketchup", sp: "sp-10", name: "Kissan Tomato Ketchup", brand: "Kissan", pack: "450 g", price: 9000 },
   { id: "v-potato-1kg", sp: "sp-11", name: "Potato", pack: "1 kg", price: 3200, aisle: "vegetables" },
   { id: "v-gobi", sp: "sp-12", name: "Cauliflower", pack: "1 pc", price: 4500, aisle: "vegetables" },
