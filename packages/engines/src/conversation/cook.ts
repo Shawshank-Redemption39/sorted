@@ -18,8 +18,9 @@
 // thank you, never an order and never blame), and every message names the home.
 
 import type { HomeFacts, Ingredient, IsoDate, Made, Meal, MealRow, Missing } from "../../../shared/src/index.ts";
-import { addDays, atIst, dayName, hindiDay, hindiDayName, isCookDay, ist, mealWord, neededBy, whenLabel } from "../days/days.ts";
+import { addDays, atIst, dayName, hindiDay, hindiDayName, isCookDay, ist, mealWord, neededBy, nextCookingDay, whenLabel } from "../days/days.ts";
 import { askCookedAt, cookPresent, ingredientsOf, isLocked, listWords, mealsOfDay, missingForDay, nextDay, rowsForMeal } from "../meals/meals.ts";
+import { peopleFor } from "../family/week.ts";
 import { whichHome, type CookHome } from "../mapping/whichHome.ts";
 import { dishWithIngredients } from "../meals/amounts.ts";
 import type { Reading } from "../voice/ruleReader.ts";
@@ -739,6 +740,34 @@ function mealsToAskCooked(f: HomeFacts, now: Date): MealRow[] {
   return mealsOfDay(f, ist(now).date).filter((m) => m.id && m.dishes.length && !m.no_cooking && !m.cooked_at && !m.not_cooked_at && (isPast(f, m, now) || (m.with_cook_at && isLocked(m, now))));
 }
 
+/**
+ * Later days with more or fewer people than the home's usual, once today and the next cooking day are said: the
+ * day, how many and its food. The same number for days in a row (someone away) is one line. Asked for by Big Caps.
+ */
+export function otherCounts(f: HomeFacts, now: Date): string[] {
+  const w = W(f);
+  const usual = f.household.eaters;
+  const told = nextDay(f, now);
+  const today = ist(now).date;
+  const days = [...new Set([...(f.notes ?? []), ...f.meals].map((x) => x.date))]
+    .filter((d) => d > told && d > today && (!f.schedule || isCookDay(d, f.schedule)))
+    .sort()
+    .map((date) => ({ date, meals: mealsOfDay(f, date).filter((m) => !m.no_cooking).map((m) => ({ m, n: peopleFor(f, m) })) }))
+    .filter((d) => d.meals.some((x) => x.n !== usual));
+  const lines: string[] = [];
+  for (let i = 0; i < days.length; i++) {
+    const n = days[i]!.meals[0]!.n;
+    const whole = (d: (typeof days)[number] | undefined) => !!d && d.meals.every((x) => x.n === n);
+    let j = i;
+    while (whole(days[i]) && whole(days[j + 1]) && (f.schedule ? nextCookingDay(days[j]!.date, f.schedule) : addDays(days[j]!.date, 1)) === days[j + 1]!.date) j++;
+    const bare = days[i]!.meals.length > 1 && whole(days[i]) && days[i]!.meals.every((x) => !x.m.dishes.length); // one line for the day
+    if (j > i || bare) lines.push(w.otherCountDays(days[i]!.date, days[j]!.date, n, usual));
+    else for (const x of days[i]!.meals) if (x.n !== usual) lines.push(w.otherCount(days[i]!.date, x.m.meal, x.n, usual, x.m.dishes.length ? dishNames(f, x.m) : ""));
+    i = j;
+  }
+  return lines;
+}
+
 /** WhatsApp shows buttons only under a message of up to 1024 characters. */
 const BUTTONS_FIT = 1000;
 
@@ -756,7 +785,7 @@ export function visitReply(f: HomeFacts, now: Date): Piece & { question: OpenQue
     : b.question;
   const ask = cooked[0] ? w.cookedAsk(cooked[0].meal) : b.ask;
   const buttons = cooked.length ? w.cookedButtons : w.checkButtons;
-  const food = [homeTag(f), a.lines.join("\n"), b.lines.join("\n")].filter((x) => x.trim()).join("\n\n");
+  const food = [homeTag(f), a.lines.join("\n"), b.lines.join("\n"), otherCounts(f, now).join("\n")].filter((x) => x.trim()).join("\n\n");
   const id = f.household.id;
   const replies: Out[] = !ask
     ? [{ household_id: id, body: food }]

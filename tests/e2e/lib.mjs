@@ -145,6 +145,14 @@ export async function walk(name, { launch = {}, phone = PHONE } = {}) {
 export const btn = (page, name) => page.getByRole("button", { name }).first();
 export const tab = (page, name) => page.getByRole("navigation", { name: "Main" }).getByRole("link", { name }).click();
 export const strip = (page) => page.locator(".strip");
+/** Opens a date in the calendar on Meals: its meals take the place of "Coming up". */
+export async function openDate(page, date) {
+  const at = page.locator(`#day-${date}`);
+  if (!(await at.count())) await page.locator(".mcal-month").click();
+  if ((await at.getAttribute("aria-pressed")) !== "true") await at.click();
+  await page.locator(`#day-${date}[aria-pressed=true]`).waitFor();
+}
+export const coming = (page) => page.locator(".coming");
 export const sheet = (page) => page.locator(".sheet");
 
 /** The one-at-a-time prompts a new home meets on Meals ("Who else is in your home?", …): later, each of them. */

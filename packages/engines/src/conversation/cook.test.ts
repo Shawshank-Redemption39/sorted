@@ -938,6 +938,52 @@ describe("a dinner-only home", () => {
   });
 });
 
+describe("later days with more or fewer people", () => {
+  // Wednesday 16 December, 10:35 AM: today and Thursday are said in the visit message anyway.
+  const guests = (date: string, m: "lunch" | "dinner", count: number) => ({ id: `g${date}${m}`, date, meal: m, kind: "guest" as const, count, member_id: "M1", by: "Priya" });
+  const out = (date: string, m: "lunch" | "dinner") => ({ id: `o${date}${m}`, date, meal: m, kind: "out" as const, count: 1, member_id: "M2", by: "Rohan" });
+  const told = async (f: HomeFacts) => {
+    const { visitReply } = await import("./cook.ts");
+    return visitReply(f, at(16, "10:35")).replies.map((r) => r.body).join("\n");
+  };
+
+  it("says the day, how many and the food, after today and tomorrow and before the question", async () => {
+    const text = await told(sharma([...week(), meal(D(22), "dinner", ["matar_paneer", "roti"])], [], { notes: [guests(D(22), "dinner", 3)] }));
+    expect(text).toContain("*Mangalvaar 22 December dinner*: 7 log, 3 zyada. Matar paneer aur Roti.");
+    expect(text.indexOf("Kal dinner")).toBeLessThan(text.indexOf("Mangalvaar 22"));
+    expect(text.indexOf("Mangalvaar 22")).toBeLessThan(text.lastIndexOf("?"));
+  });
+
+  it("says nothing of days with the usual number, and tomorrow's guests only once", async () => {
+    const f = sharma([...week(), meal(D(22), "dinner", ["roti"])]);
+    expect(await told(f)).not.toContain("22 December");
+    const text = await told({ ...f, notes: [guests(D(17), "dinner", 2)], meals: f.meals.map((m) => (m.date === D(17) && m.meal === "dinner" ? { ...m, people: 6 } : m)) });
+    expect(text.match(/6 log/g)).toHaveLength(1);
+    expect(text).not.toContain("zyada");
+  });
+
+  it("someone away for days is one line, across the cook's day off", async () => {
+    const days = [18, 19, 21, 22].flatMap((d) => [out(D(d), "lunch"), out(D(d), "dinner")]);
+    const text = await told(sharma(week(), [], { notes: days }));
+    expect(text).toContain("*Shukravaar 18 December se Mangalvaar 22 December*: 3 log, 1 kam.");
+    expect(text.match(/1 kam/g)).toHaveLength(1);
+  });
+
+  it("one day away with nothing picked is one line, and a day the cook is off is left out", async () => {
+    const text = await told(sharma(week(), [], { notes: [out(D(20), "lunch"), out(D(21), "lunch"), out(D(21), "dinner")] }));
+    expect(text).toContain("*Somvaar 21 December*: 3 log, 1 kam.");
+    expect(text).not.toContain("20 December");
+  });
+
+  it("in English for a cook who reads English", async () => {
+    const f = sharma([...week(), meal(D(22), "dinner", ["roti"])], [], { notes: [guests(D(22), "dinner", 1), out(D(18), "lunch"), out(D(18), "dinner"), out(D(19), "lunch"), out(D(19), "dinner")] });
+    f.cook = { ...f.cook!, language: "en" };
+    const text = await told(f);
+    expect(text).toContain("*Tuesday 22 December dinner*: 5 people, 1 more. Roti.");
+    expect(text).toContain("*Friday 18 December to Saturday 19 December*: 3 people, 1 fewer.");
+  });
+});
+
 describe("English on WhatsApp", () => {
   const english = () => {
     const f = sharma(week());

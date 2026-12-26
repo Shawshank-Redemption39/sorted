@@ -7,7 +7,7 @@ import { addDays, checkDeadline, dayLabel, dayName, homeSummary, ist, isCookDay,
 import { useSession } from "../lib/session";
 import { askWords, capital, isNotAgain, myAsk } from "./common";
 import { Plate } from "../components/Plate";
-import { Eating, useWho, type Spice } from "./Eating";
+import { CALENDAR_DAYS, Eating, useWho, type Spice } from "./Eating";
 import { plateFor, rupees, useFood } from "../lib/food";
 import { useTrail } from "../lib/back";
 import { friendlyError } from "../lib/supabase";
@@ -189,7 +189,7 @@ function PickInner({ f, date, meal, drafts }: { f: HomeFacts; date: string; meal
     }
   }
 
-  const days = Array.from({ length: 11 }, (_, i) => addDays(today, i));
+  const days = Array.from({ length: CALENDAR_DAYS }, (_, i) => addDays(today, i));
   return (
     <div className="page">
       <Top back title="Pick food" />

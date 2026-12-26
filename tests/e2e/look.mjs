@@ -115,6 +115,8 @@ const inPage = () => {
   // Every button, link and box: scrolled into view, a tap on it must reach it.
   const taps = [...top.querySelectorAll("button, a[href], input, select, textarea, [role=button]")].filter((e) => shown(e) && !e.disabled && css(e).pointerEvents !== "none");
   const dockWas = document.body.style.getPropertyValue("--dock-away");
+  const gliding = document.body.classList.contains("dock-glide");
+  document.body.classList.remove("dock-glide"); // or the bar is measured on its way back, not once it is there
   for (const e of taps) {
     let r = e.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) continue;
@@ -129,6 +131,7 @@ const inPage = () => {
   }
   if (dockWas) document.body.style.setProperty("--dock-away", dockWas);
   else document.body.style.removeProperty("--dock-away");
+  document.body.classList.toggle("dock-glide", gliding);
   if (document.documentElement.scrollWidth > window.innerWidth + 1) found.add("wider than the screen, it scrolls sideways");
   return [...found];
 };

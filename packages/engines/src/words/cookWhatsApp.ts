@@ -126,6 +126,10 @@ export interface WaWords {
   todayCooked(meal: string, dishes: string): string;
   todayNotCooked(meal: string, dishes: string): string;
   inShort(title: string, dishes: string): string;
+  /** A later day with more or fewer people than usual: that meal, how many, and its food if picked. */
+  otherCount(date: IsoDate, meal: string, people: number, usual: number, dishes: string): string;
+  /** The same, for days in a row ("Rohan is away till Thursday"): no food, just how many. */
+  otherCountDays(from: IsoDate, to: IsoDate, people: number, usual: number): string;
   /** Its time has passed and nothing was ever picked. */
   todayWasUndecided(meal: string): string;
   /** Not picked yet, and it is for a later visit. */
@@ -265,6 +269,8 @@ const hinglish: WaWords = {
   todayCooked: (meal, dishes) => `*Aaj ${lowerMeal(meal)}* ban gaya hai: ${dishes}.`,
   todayNotCooked: (meal, dishes) => `*Aaj ${lowerMeal(meal)}* nahi bana: ${dishes}.`,
   inShort: (title, dishes) => `*${title}*: ${dishes}.`,
+  otherCount: (date, meal, n, usual, dishes) => `*${capitalDay(hindiDayName(date))} ${dayAndMonth(date)} ${lowerMeal(meal)}*: ${n} log, ${moreOrFewer(n, usual, "zyada", "kam")}.${dishes && ` ${dishes}.`}`,
+  otherCountDays: (from, to, n, usual) => `*${capitalDay(hindiDayName(from))} ${dayAndMonth(from)}${to === from ? "" : ` se ${hindiDayName(to)} ${dayAndMonth(to)}`}*: ${n} log, ${moreOrFewer(n, usual, "zyada", "kam")}.`,
   todayWasUndecided: (meal) => `*Aaj ${lowerMeal(meal)}* ke liye kuch tay nahi hua tha.`,
   todayLaterUndecided: (meal) => `*Aaj ${lowerMeal(meal)}* abhi tay nahi hua.`,
   nextNotCooking: (plain) => `*${plain}*: nahi banana hai.`,
@@ -293,6 +299,11 @@ const hinglish: WaWords = {
   leaveDay: (date, today) => (daysBetween(today, date) === 2 ? "parso" : daysBetween(today, date) > 6 ? `${Number(date.slice(8))} tarikh` : hindiDay(date, today)),
   fromTo: (a, b) => `${a} se ${b} tak`,
 };
+
+const capitalDay = (d: string) => d[0]!.toUpperCase() + d.slice(1);
+/** "2 January". */
+const dayAndMonth = (date: IsoDate) => `${Number(date.slice(8))} ${["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][Number(date.slice(5, 7)) - 1]}`;
+const moreOrFewer = (n: number, usual: number, more: string, fewer: string) => `${Math.abs(n - usual)} ${n > usual ? more : fewer}`;
 
 /** "today", "tomorrow", or the day's name. */
 function enDay(date: IsoDate, today: IsoDate): string {
@@ -397,6 +408,8 @@ const en: WaWords = {
   todayCooked: (meal, dishes) => `*Today's ${lowerMeal(meal)}* is cooked: ${dishes}.`,
   todayNotCooked: (meal, dishes) => `*Today's ${lowerMeal(meal)}* wasn't cooked: ${dishes}.`,
   inShort: (title, dishes) => `*${title}*: ${dishes}.`,
+  otherCount: (date, meal, n, usual, dishes) => `*${dayName(date)} ${dayAndMonth(date)} ${lowerMeal(meal)}*: ${n} people, ${moreOrFewer(n, usual, "more", "fewer")}.${dishes && ` ${dishes}.`}`,
+  otherCountDays: (from, to, n, usual) => `*${dayName(from)} ${dayAndMonth(from)}${to === from ? "" : ` to ${dayName(to)} ${dayAndMonth(to)}`}*: ${n} people, ${moreOrFewer(n, usual, "more", "fewer")}.`,
   todayWasUndecided: (meal) => `Nothing was decided for *today's ${lowerMeal(meal)}*.`,
   todayLaterUndecided: (meal) => `*Today's ${lowerMeal(meal)}* isn't decided yet.`,
   nextNotCooking: (plain) => `*${plain}*: no cooking.`,

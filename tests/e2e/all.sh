@@ -62,6 +62,7 @@ for try in 1 2; do
 done
 [ -n "$zepto_ok" ] || failed+=(zepto)
 run looks screens
+run calendar plates
 run house new-version
 if [ "$BROWSER" = chromium ]; then
   run meals back
