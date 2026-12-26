@@ -34,7 +34,7 @@ for (const [kind, name, cook, more] of [
   };
   await meals();
   await shot(page, `${kind}-meals`);
-  await page.locator(".days").evaluate((e) => (e.scrollLeft = 200));
+  await page.locator(".day-row").evaluate((e) => (e.scrollLeft = 200));
   await shot(page, `${kind}-days-slid`);
   await page.locator(".nm-open").click();
   await sheet(page).waitFor();
