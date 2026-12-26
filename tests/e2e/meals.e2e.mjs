@@ -46,7 +46,7 @@ const kicker = async (p) => (await p.locator(".nm-words > span").first().innerTe
   ok((await veer.locator(".day-card").count()) === 10, "a card for each of the next ten days");
   ok((await veer.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), "the cards slide, the page doesn't");
   await shot(veer, "first-open");
-  await veer.locator(".days").evaluate((e) => (e.scrollLeft = e.scrollWidth));
+  await veer.locator(".day-row").evaluate((e) => (e.scrollLeft = e.scrollWidth));
   await veer.waitForTimeout(400);
   await shot(veer, "last-days");
   const last = veer.locator(".day-card").last();
@@ -56,7 +56,7 @@ const kicker = async (p) => (await p.locator(".nm-words > span").first().innerTe
   await btn(veer, "Back").click();
   await veer.locator(".next-meal").waitFor();
   await veer.waitForTimeout(400);
-  ok((await veer.locator(".days").evaluate((e) => e.scrollLeft)) > 500, "and coming back finds the cards where they were");
+  ok((await veer.locator(".day-row").evaluate((e) => e.scrollLeft)) > 500, "and coming back finds the cards where they were");
 
   // Tonight picked, not approved: its own sheet has the Approve.
   await home.plan(today.d, "dinner", ["rajma"]);

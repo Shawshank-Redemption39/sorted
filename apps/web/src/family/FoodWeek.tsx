@@ -60,7 +60,7 @@ export function FoodWeekSheet({ f, onClose }: { f: HomeFacts; onClose: () => voi
   };
   const facts: [string, string][] = [
     ["Meals cooked", String(cooked)],
-    ["Still planned", stillPlanned ? `${stillPlanned}, about ${rupees(planned.rupees)}` : "0"],
+    ["Planned till Sunday", stillPlanned ? `${stillPlanned}, about ${rupees(planned.rupees)}` : "0"],
     ...(zepto ? [["Paid to Zepto", rupees(zepto / 100)] as [string, string]] : []),
     ...(favourite ? [["Most loved", favourite] as [string, string]] : []),
   ];
@@ -136,12 +136,14 @@ function Protein({ f }: { f: HomeFacts }) {
   if (!all.length) return null;
   const average = (key: "kcal" | "protein", plates: typeof all) => Math.round(plates.reduce((n, p) => n + p.reduce((s, x) => s + x[key], 0), 0) / plates.length);
   const byDay = days.filter((d) => d.plates.length).map((d) => ({ date: d.date, protein: average("protein", d.plates) }));
+  const [from, to] = [byDay[0]!.date, byDay.at(-1)!.date];
+  const till = from === to ? from === today ? "today" : dayName(from) : `${from === today ? "today" : shortDay(from)} to ${shortDay(to)}`;
   const top = Math.max(...byDay.map((d) => d.protein), 1);
   const low = byDay.length > 1 ? byDay.reduce((a, d) => (d.protein < a.protein ? d : a)) : null;
   return (
     <>
       <div>
-        <RowLink title={`About ${average("protein", all)} g protein a plate`} sub={`${average("kcal", all)} calories, across the ${all.length} ${all.length === 1 ? "meal" : "meals"} picked`} onClick={() => setBars(!bars)} />
+        <RowLink title={`About ${average("protein", all)} g protein a plate`} sub={`${average("kcal", all)} calories, across ${all.length} ${all.length === 1 ? "meal" : "meals"}, ${till}`} onClick={() => setBars(!bars)} />
       </div>
       {bars && (
         <>
@@ -156,7 +158,7 @@ function Protein({ f }: { f: HomeFacts }) {
           </div>
           {low && (
             <span>
-              {dayName(low.date)} is the lightest. {(f.household.diet ?? "veg") === "veg" ? "Dal, rajma or paneer" : "Dal, rajma, paneer or eggs"} would lift it.
+              {dayName(low.date)} is the lightest. {["egg", "nonveg"].includes(f.household.diet ?? "veg") ? "Dal, rajma, paneer or eggs" : "Dal, rajma or paneer"} would lift it.
             </span>
           )}
           <span className="small muted">Average for one plate, worked out from each dish's recipe. Sorted doesn't know who ate how much.</span>

@@ -31,16 +31,24 @@
   .next-meal .nm-words h2.longer { font-size: 18px; }
 }
 
-/* The other days: small cards that slide sideways, off the edge of the screen. */
-.days { display: flex; gap: 8px; margin: 12px -16px 0; padding: 0 8px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: 8px; }
-.days::-webkit-scrollbar { display: none; }
-.day-card { flex: none; width: 144px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px 12px; border: 0; border-radius: 18px; background: var(--card); color: var(--ink); font: inherit; text-align: left; text-decoration: none; scroll-snap-align: start; cursor: pointer; }
+/* The other days: small cards that slide sideways, off the edge of the screen. The third is always cut, so it shows there is more. */
+.day-row { display: flex; gap: 8px; margin: 12px -16px 0; padding: 0 8px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 8px; }
+@media (hover: none), (pointer: coarse) {
+  .day-row { scrollbar-width: none; }
+  .day-row::-webkit-scrollbar { display: none; }
+}
+/* A mouse can't swipe: a thin bar to drag. */
+@media (hover: hover) and (pointer: fine) {
+  .day-row { scrollbar-width: thin; scrollbar-color: #c9ab95 transparent; padding-bottom: 8px; }
+}
+.day-card { flex: none; width: max(136px, calc((100% - 8px) / 2.4)); display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px 12px; border: 0; border-radius: 18px; background: var(--card); color: var(--ink); font: inherit; text-align: left; text-decoration: none; scroll-snap-align: start; cursor: pointer; }
 .day-card .plates { gap: 0; }
 .day-card .plates svg + svg { margin-left: -14px; }
-.dc-names { display: grid; width: 100%; font-size: 14px; line-height: 1.4; color: var(--muted); }
+.dc-names { flex: 1; align-content: center; display: grid; width: 100%; font-size: 14px; line-height: 1.4; color: var(--muted); }
 .dc-names > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .days-away { display: flex; flex-direction: column; align-items: flex-start; margin-top: 8px; }
 .nm-words .tray-btn { margin-top: 10px; }
+.nm-do { position: relative; z-index: 1; }
 .day-card > b { display: flex; justify-content: space-between; align-items: baseline; width: 100%; white-space: pre; }
 .day-card > b .do { font-size: 13px; }
 .dc-names.wrap > span { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
