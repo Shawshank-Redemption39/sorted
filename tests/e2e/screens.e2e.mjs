@@ -206,7 +206,7 @@ const cook = await w.phone();
 await cook.goto(`${APP}/cook`);
 await screen(cook, "cook-login");
 await cook.goto(cookSays(number, "Login").match(/http\S+#cook-login=[0-9a-f]+/)[0]);
-await cook.getByText("Namaste ji").waitFor();
+await cook.locator("a.card.job").first().waitFor(); // her day; "Namaste ji" is on the sign-in page too
 for (const [path, name] of [["/cook", "cook-aaj"], ["/cook/kal", "cook-kal"], ["/cook/ghar", "cook-mere-ghar"], ["/cook/hisaab", "cook-hisaab"], ["/cook/settings", "cook-settings"], ["/cook/leave", "cook-leave"]]) {
   await cook.goto(APP + path);
   await screen(cook, name);
