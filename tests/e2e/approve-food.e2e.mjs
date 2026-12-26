@@ -1,5 +1,5 @@
 // Pick first, then Approve: Priya picks the first day's lunch and dinner and approves the day, what it
-// needs goes on the list, and the strip counts it. The next day is approved as Sorted suggested it.
+// needs goes on the list, and Groceries counts it. The next day is approved as Sorted suggested it.
 // Rahul joins and asks to change a meal Priya approved; Priya allows it, then keeps the next one as it is.
 // Needs: pnpm dev:stack and the web app (see README.md). Pictures: build/e2e-shots/approve-food/.
 import { APP, ask, asks, btn, clockAt, homeName, homeOf, laterToAll, setUpHome, sheet, strip, walk } from "./lib.mjs";
@@ -18,7 +18,9 @@ const main = (page) => page.locator(".bottom-bar .btn").first();
 const approved = async (d) => (await w.one("select count(*)::int as n from public.meals where household_id = $1 and date = $2 and approved_by = $3", [home.id, d, home.me])).n;
 
 // The first day: lunch, then dinner, then Approve; picking alone never approves.
-await (await ask(priya, `Pick ${first.name}'s food`)).getByRole("link").first().click();
+await priya.locator(`#day-${first.d}`).click();
+await sees(priya.getByText(`Approve ${first.name}?`), "the day's card leads to its Approve");
+await priya.getByRole("link", { name: "Pick instead" }).click();
 await priya.waitForURL(/\/pick\/.*lunch\?flow=1/);
 await priya.locator(".picked .chip").first().waitFor();
 await shot(priya, "pick-lunch");
@@ -47,16 +49,14 @@ await priya.waitForURL(`${APP}/`);
 ok((await w.one("select count(*)::int as n from public.shopping_items where household_id = $1 and bought_at is null", [home.id])).n === things - 1, "the rest is on the list");
 
 // The second day, as Sorted suggested it: no picking.
-const buy = (await asks(priya)).find((t) => /^Buy \d+ things/.test(t));
-ok(buy?.startsWith(`Buy ${things - 1} things`), `a long list is counted, not spelled out: "${buy}"`);
-await shot(priya, "strip-counts-the-list");
-await priya.goto(`${APP}/tomorrow/${second.d}`);
+ok((await priya.locator(".nav a", { hasText: "Groceries" }).innerText()).includes(String(things - 1)), "and Groceries says how many");
+await priya.locator(`#day-${second.d}`).click();
 await sees(priya.getByText("Sorted's idea").first(), "the second day says it is Sorted's idea");
 await main(priya).click();
 await sees(priya.getByText(new RegExp(`${second.name} approved\\. Rekha checks it on`)), "Rekha comes before then, so Rekha checks it: nothing more to do");
 await priya.waitForURL(`${APP}/`);
 ok((await approved(second.d)) === 2, "approved as it is, in one tap");
-ok(!(await asks(priya)).some((t) => /^(Pick|Approve) /.test(t) && !/today/.test(t)), "and neither day is asked about again");
+ok((await priya.locator(`#day-${first.d} .do, #day-${second.d} .do`).count()) === 0, "and neither day asks for anything");
 await shot(priya, "both-approved", true);
 
 // Rahul joins with the house code; Priya lets them in (see house.e2e.mjs for that part).
@@ -84,7 +84,9 @@ await shot(rahul, "rahul-asks");
 await btn(rahul, "Ask Priya").click();
 await sees(rahul.getByText(/Asked Priya\. .* changes once Priya says yes/), "the change goes to Priya");
 await rahul.goto(APP);
-await sees(rahul.locator(`#day-${second.d}`).getByText(/asked Priya for/), "Rahul's Meals shows it is waiting");
+await laterToAll(rahul);
+await rahul.locator(`#day-${second.d}`).click();
+await sees(sheet(rahul).getByText(/asked Priya for/), "the day shows Rahul it is waiting");
 await shot(rahul, "rahul-waiting", true);
 ok((await dinner()).join() === was.join(), "the approved dinner has not changed yet");
 

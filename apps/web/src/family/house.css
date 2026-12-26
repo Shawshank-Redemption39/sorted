@@ -58,6 +58,7 @@
 
 /* While a sheet is open, a "saved" line shows at the top, clear of the sheet's buttons. */
 body:has(.house .sheet-back .sheet) .toast { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }
+.track, .protein-bars { flex: none; } /* a full sheet scrolls; these keep their height */
 .protein-bars { display: flex; gap: 8px; height: 170px; align-items: flex-end; margin: 10px 0 0; text-align: center; font-size: 13px; }
 .protein-bars div { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
 .protein-bars i { display: block; margin: 4px 0 6px; border-radius: 7px 7px 3px 3px; background: var(--ink); }

@@ -76,17 +76,16 @@ await sees(page.getByText("Ginger garlic paste"), "checking the day asks about g
 ok((await page.getByText("Salt", { exact: true }).count()) === 0, "and never about salt");
 await shot(page, "check-the-day", true);
 
-// Meals shows a plate's calories in each meal, and protein across what is picked.
+// Each meal shows a plate's calories.
 await page.goto(APP);
-await page.locator(`#day-${after.d} .meal-line`).last().click();
+await db.query("update public.meals set suggested = false, approved_by = $3, approved_at = now() where household_id = $1 and date = $2", [home.id, after.d, home.me]);
+await page.waitForTimeout(10_500); // what is on the phone counts as fresh for 10 seconds
+await page.goto(APP);
+await page.locator(`#day-${after.d}`).click();
+await sheet(page).locator(".meal-line").last().click();
 await sees(sheet(page).getByText(/^About \d+ calories, \d+ g protein/), "each planned meal shows calories a plate");
 await shot(page, "meal-calories");
 await page.keyboard.press("Escape");
-await page.getByText(/^About \d+ g protein a plate/).click();
-await sees(sheet(page).locator("h3"), "and protein across the meals picked opens day by day");
-await shot(page, "protein");
-await page.keyboard.press("Escape");
-
 // This week's food against a budget: what was cooked, costed; the budget is set right there.
 await home.plan(today.d, "lunch", ["palak_paneer", "roti"]);
 await db.query("update public.meals set started_at = now(), cooked_at = now() where household_id = $1 and date = $2 and meal = 'lunch'", [home.id, today.d]);
@@ -100,6 +99,9 @@ await sees(sheet(page).getByText("Meals cooked"), "a tap opens the week");
 await sheet(page).getByRole("button", { name: "₹3,000", exact: true }).click();
 await sees(sheet(page).getByRole("img", { name: /of ₹3,000/ }), "a tap sets the weekly budget");
 await shot(page, "food-week");
+await sheet(page).getByText(/^About \d+ g protein a plate/).click();
+await sees(sheet(page).locator(".protein-bars"), "and protein across the meals picked opens day by day");
+await shot(page, "protein");
 await page.keyboard.press("Escape");
 await sees(page.getByText("of your ₹3,000 budget"), "and House shows the spend against it");
 ok((await w.one("select food_budget_week_inr as n from public.households where id = $1", [home.id])).n === 3000, "saved for the home");

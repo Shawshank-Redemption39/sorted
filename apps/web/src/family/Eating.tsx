@@ -181,7 +181,7 @@ export function AwayForm({ f, from: first, onBack, onSaved }: { f: HomeFacts; fr
   return (
     <div className="card">
       {onBack && (
-        <button className="tab-link" onClick={onBack}>
+        <button className="link" style={{ textAlign: "left" }} onClick={onBack}>
           ‹ Just this meal
         </button>
       )}
@@ -255,7 +255,7 @@ export function AwayLines({ f }: { f: HomeFacts }) {
   return (
     <>
       {here.map((a) => (
-        <button key={a.id} className="link" style={{ textAlign: "left" }} onClick={() => setOpen(a)}>
+        <button key={a.id} className="tab-link" style={{ textAlign: "left" }} onClick={() => setOpen(a)}>
           {words(a)} ›
         </button>
       ))}

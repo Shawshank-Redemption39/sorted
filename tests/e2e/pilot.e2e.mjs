@@ -2,7 +2,7 @@
 // setup, "You're set", picking a day's food and approving it, the cook's first visit on WhatsApp (played
 // with cook-says.ts), and the shopping list with its Bought.
 // Needs: pnpm db:local, pnpm dev:stack, the web app on :5173. Pictures: build/e2e-shots/pilot/.
-import { APP, ask, btn, cookSays, homeName, homeOf, laterToAll, setUpHome, sheet, strip, tab, walk } from "./lib.mjs";
+import { APP, ask, btn, cookSays, homeName, homeOf, laterToAll, setUpHome, sheet, tab, walk } from "./lib.mjs";
 
 const w = await walk("pilot");
 const { ok, sees, shot } = w;
@@ -22,7 +22,7 @@ await btn(page, "Set up my home").click();
 
 const { number } = await setUpHome(page, { home: HOME, story: "seen", at: (name) => shot(page, name, /^step/.test(name)) });
 const t0 = Date.now();
-await strip(page).waitFor();
+await page.locator(".day-card").first().waitFor();
 ok(true, `Meals opens after setup, with something to do (${Date.now() - t0} ms)`);
 ok((await page.locator(".nav a").allInnerTexts()).map((t) => t.replace(/\s*\d+$/, "").trim()).join() === "Meals,Groceries,House", "three tabs: Meals, Groceries, House");
 await laterToAll(page);
@@ -54,7 +54,7 @@ await page.waitForURL(`${APP}/**`);
 await page.waitForTimeout(800);
 await page.goto(APP);
 await page.locator(".next-meal").waitFor();
-await sees(page.getByText("Matar paneer, roti"), "what was picked shows on its day in Meals");
+await sees(page.locator(".next-meal, .day-card").getByText(/^Matar paneer/), "what was picked shows on its day in Meals");
 await shot(page, "meals-picked", true);
 
 // The cook arrives and talks to Sorted.

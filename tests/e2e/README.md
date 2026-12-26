@@ -33,7 +33,8 @@ may overlap, be cut off, show through a bar or be out of reach of a tap.
 | Script | What it walks through |
 | --- | --- |
 | `pilot` | A new family's first day: the opening story, setup, inviting the cook, then the cook's visit on WhatsApp and what was asked for arriving in Groceries and on the list |
-| `meals` | The Meals tab: the next meal, the strip above the tabs and its order, each day's lines, okra from "to buy" to "bought", was it cooked, rating dishes, who's eating, being away, adding a dish |
+| `meals` | The Meals tab: the next meal, the other days' cards and where each leads, the strip above the tabs, okra from needed to bought, was it cooked, rating dishes, who's eating, being away, adding a dish |
+| `meals-days` | The Meals tab in every state: one meal a day and two, morning to night, nothing picked, long names, the cook off, away |
 | `approve-food` | Picking a day and approving it, what it needs, approving Sorted's idea as it is, and someone else asking to change an approved meal |
 | `food` | Finding dishes, staples, a dish's ingredients and amounts, leaving something out, checking a day, calories and protein, and the week's food budget |
 | `new-version` | A new version published while the app is open: it comes by itself, and never while something is open or being typed |

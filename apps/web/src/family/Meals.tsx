@@ -203,7 +203,9 @@ function DayCard({ f, date, next, now, onOpen }: { f: HomeFacts; date: string; n
       ? [offLine(f, date), ...(first.no_cooking ? [offWords(first.no_cooking)] : [])]
       : nothing
         ? []
-        : [...new Set(after.map((m) => (m.no_cooking ? noCookingLine(m.no_cooking) : m.dishes.length ? short(m.dishes[0]!.name) : `Pick ${m.meal}`)))];
+        : after.every((m) => m.no_cooking && m.no_cooking === first.no_cooking)
+          ? [noCookingLine(first.no_cooking!)]
+          : after.map((m) => (m.no_cooking ? noCookingLine(m.no_cooking) : m.dishes.length ? short(m.dishes[0]!.name) : `Pick ${m.meal}`));
   // A card with one meal, in a home that has two, has room for what goes with it.
   const one = picked.length === 1 && after.length === 1 && all.length > 1 ? picked[0]!.dishes : [];
   if (one.length > 1) lines.push(capital(one[1]!.name === "Steamed rice" ? "Rice" : short(one[1]!.name)));
@@ -216,8 +218,8 @@ function DayCard({ f, date, next, now, onOpen }: { f: HomeFacts; date: string; n
       </b>
       <Plates names={picked.map((m) => m.dishes[0]!.name)} size={44} />
       <span className={`dc-names${lines.length === 1 ? " wrap" : ""}`}>
-        {lines.map((l) => (
-          <span key={l} className={l.startsWith("Pick ") ? "do" : undefined}>{l}</span>
+        {lines.map((l, i) => (
+          <span key={i} className={l.startsWith("Pick ") ? "do" : undefined}>{l}</span>
         ))}
         {!off && nothing && <span className="do">Pick</span>}
       </span>
