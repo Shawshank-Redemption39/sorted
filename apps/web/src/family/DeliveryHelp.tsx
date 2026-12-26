@@ -68,7 +68,7 @@ export function DeliveryHelp({ f, z, quote, items: goods, busy, adding, room, re
       const name = homeName(x.n.name);
       return (
         <div key={x.p.variantId} className="zp-line" style={{ alignItems: "center" }}>
-          <Thumb src={x.p.image} n={i + 3} />
+          <Thumb src={x.p.image} item={x.n.item_id} n={i + 3} />
           <span style={{ flex: 1, minWidth: 0 }}>
             <b style={{ fontSize: 14.5 }}>{name}</b>
             <br />

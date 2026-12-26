@@ -87,6 +87,7 @@ button.g-open { cursor: pointer; }
 .g-dk { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .g-dk > span:last-child { min-width: 0; }
 .g-dk small { display: block; }
+@media (max-width: 379px) { .g-dk .g-stack { display: none; } } /* the price needs the room on a small phone */
 .g-dk .g-ph { width: 34px; height: 34px; border-color: var(--ink); }
 .strip-kicker a { position: relative; color: inherit; text-underline-offset: 3px; }
 .strip-kicker a::after { content: ""; position: absolute; inset: -12px -10px; }
