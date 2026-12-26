@@ -326,6 +326,7 @@ function cartStrip(shop: Shop, onPrices: () => void) {
   const waiting = z.order?.status === "awaiting_payment" ? z.order : null;
   if (z.connected && z.needs_signin) return <Strip title="Zepto needs you to sign in again" act={pill("/groceries?connect=1", "Sign in")} />;
   if (linked && cart.count) {
+    const kinds = cart.lines.length + cart.adding.length; // different things, as the cart and the bill count them
     const pics = [...cart.lines.map((l) => ({ image: l.image, item: l.item_id })), ...cart.adding.map((e) => ({ image: e.p.image, item: e.row?.itemId ?? null }))];
     const auto = cart.lines.filter((l) => l.added_by === "Sorted").length;
     return (
@@ -335,7 +336,7 @@ function cartStrip(shop: Shop, onPrices: () => void) {
           <span className="g-dk">
             <Stack things={pics.slice(-3).map((p) => ({ image: p.image, t: { item_id: p.item, shelf: null } as Thing }))} />
             <span>
-              {things(cart.count)}, {paiseText(cart.total)}
+              {things(kinds)}, {paiseText(cart.total)}
               <small>{auto ? `Sorted added ${auto} of them` : "Not ordered yet"}</small>
             </span>
           </span>

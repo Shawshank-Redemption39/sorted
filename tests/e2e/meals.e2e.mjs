@@ -1,7 +1,7 @@
-// Meals: the next meal big on top, the days ahead under it, and the one thing that needs you in the strip
-// above the tabs. In two homes:
-//   Veer's, dinner only, at 5 PM: what the strip asks first (today, then the next cooking day, never
-//   further), what the cook asked for, and nothing left over once all is answered.
+// Meals: the next meal big on top, a card for each other day under it, and in the strip above the tabs
+// only what waits for an answer. In two homes:
+//   Veer's, dinner only, at 5 PM: what each card says and where it leads, what the cook asked for, and
+//   nothing left over once all is answered.
 //   Priya's, lunch and dinner, at 10 PM: what a meal says while its okra goes from needed to in the cart,
 //   ordered and bought; who approved it; "Was it cooked?" and its Undo; how it was; who's eating, guests
 //   and a few days away; adding a dish, and asking the person who approved the meal.
@@ -28,42 +28,57 @@ const kicker = async (p) => (await p.locator(".nm-words > span").first().innerTe
   const home = await homeOf(w, HOME);
   const [today, next, after] = [await home.day(0), await home.day(1), await home.day(2)];
 
-  // A brand-new home's first plan is two days: it is asked about both, and before today ("Plan Fri and Sat" was just said).
+  // A brand-new home's first plan is two days: both cards say Approve, and nothing asks about them a second time.
   await open(veer);
-  let all = await asks(veer);
-  ok(all.some((t) => t.includes(next.name)) && all.some((t) => t.includes(after.name)), `a new home is asked about its first two days, ${next.name} and ${after.name}`);
-  bug(all[0].includes(next.name) && all[1].includes(after.name), `a new home's first two days are asked before anything about today (it asks: ${all.join(" | ")})`);
+  const card = (d) => veer.locator(`#day-${d}`);
+  const word = async (d) => (await card(d).locator(".do").allInnerTexts()).join();
+  ok((await word(next.d)) === "Approve" && (await word(after.d)) === "Approve", `a new home's first two days, ${next.name} and ${after.name}, say Approve`);
+  ok((await strip(veer).count()) === 0, "and no strip repeats it");
   await shot(veer, "new-home-two-days");
 
   // From here on this home has been planning for a while.
   await db.query("update public.households set created_at = now() - interval '30 days' where id = $1", [home.id]);
   await open(veer);
   ok((await kicker(veer)) === "Tonight", "tonight's dinner is on top, even with nothing picked");
-  all = await asks(veer);
-  ok(all[0] === "Pick today's food", "the strip asks for today first");
-  ok(all.length === 2 && all[1].includes(next.name), `then for ${next.name}, and for nothing further`);
-  ok((await veer.locator(".day-row").count()) === 5, "under it: the five days after today (today's only meal is on top)");
+  ok((await veer.locator(".next-meal").getByRole("link", { name: "Pick dinner" }).count()) === 1, "with one way to pick it");
+  ok((await strip(veer).count()) === 0, "and no strip saying the same");
+  ok((await veer.locator(".day-card .do", { hasText: "Approve" }).count()) === 2, "only the days to settle by now say Approve");
+  ok((await veer.locator(".day-card").count()) === 10, "a card for each of the next ten days");
+  ok((await veer.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), "the cards slide, the page doesn't");
   await shot(veer, "first-open");
-  await btn(veer, "Next week").click();
-  ok((await veer.locator(".day-row").count()) === 10, "Next week shows the days after them");
-  await btn(veer, "Show less").click();
-  ok((await veer.locator(".day-row").count()) === 5, "and Show less puts them away");
+  await veer.locator(".day-row").evaluate((e) => (e.scrollLeft = e.scrollWidth));
+  await veer.waitForTimeout(400);
+  await shot(veer, "last-days");
+  const last = veer.locator(".day-card").last();
+  ok((await last.innerText()).includes("Pick"), "a far day with nothing picked says Pick");
+  await last.click();
+  await veer.waitForURL(/\/pick\/.*flow=1/);
+  await btn(veer, "Back").click();
+  await veer.locator(".next-meal").waitFor();
+  await veer.waitForTimeout(400);
+  ok((await veer.locator(".day-row").evaluate((e) => e.scrollLeft)) > 500, "and coming back finds the cards where they were");
 
-  // Tonight picked and approved: its ingredients are still the family's to check, before the next day's food.
+  // Tonight picked, not approved: its own sheet has the Approve.
   await home.plan(today.d, "dinner", ["rajma"]);
+  await open(veer);
+  await shot(veer, "tonight-picked");
+  await veer.locator(".nm-open").click();
+  await sees(sheet(veer).getByRole("link", { name: "Approve today" }), "tonight's food can be approved from tonight's meal");
+  await shot(veer, "tonight-to-approve");
+  await veer.keyboard.press("Escape");
+
+  // Approved: its ingredients are still the family's to check.
   await home.as("select public.confirm_day($1, $2)", [home.id, today.d]);
   await open(veer);
   ok((await veer.locator(".nm-words h2").innerText()) === "Rajma", "tonight's dish is on top");
-  all = await asks(veer);
-  ok(all[0] === "Check today's ingredients", "today still comes first: check tonight's ingredients");
+  let all = await asks(veer);
+  ok(all.length === 1 && all[0] === "Check today's ingredients", "the strip asks one thing: check tonight's ingredients");
   await shot(veer, "today-approved-check-it");
-  await strip(veer).getByRole("button", { name: "Show the next thing" }).click();
-  await sees(strip(veer).getByText(`${next.name}'s food`), `Next shows the second thing: ${next.name}'s food`);
+  await card(next.d).click();
+  await veer.getByText(`Approve ${next.name}?`).waitFor();
   await home.as("select public.confirm_day($1, $2)", [home.id, next.d]);
   await open(veer);
-  all = await asks(veer);
-  ok(!all.some((t) => t.includes(after.name) || t.startsWith("Pick")), `with ${next.name} approved, the strip says nothing about ${after.name}`);
-  ok((await veer.locator(`#day-${after.d}`).getByRole("link", { name: `Approve ${after.name}` }).count()) === 1, `${after.name} waits quietly on its own line, with its Approve`);
+  ok((await word(next.d)) === "", `with ${next.name} approved, its card asks for nothing`);
   await shot(veer, "next-day-approved");
 
   // Everything answered: no strip at all.
@@ -71,7 +86,7 @@ const kicker = async (p) => (await p.locator(".nm-words > span").first().innerTe
   await open(veer);
   ok((await strip(veer).count()) === 0, "nothing needs anyone: no strip");
   await shot(veer, "nothing-to-do");
-  await veer.locator(`#day-${next.d} .meal-line`).click();
+  await card(next.d).click();
   const opened = (await veer.locator(".meal-sheet .muted").innerText()).trim();
   ok(opened === `${next.name} dinner`, `a tap on a day's meal opens that meal (${opened})`);
   await veer.keyboard.press("Escape");
@@ -93,7 +108,7 @@ const kicker = async (p) => (await p.locator(".nm-words > span").first().innerTe
   await open(veer);
   all = await asks(veer);
   ok(!all.some((t) => t.includes("asked for")), "approving it clears it from the strip");
-  ok(all[0] === "Buy Paneer", "and what is left is to buy it");
+  ok(!all.some((t) => t.startsWith("Buy")), "and buying is left to Groceries");
   await asked("Curd");
   await veer.goto(`${APP}/groceries`);
   await btn(veer, "Say no to Curd").click();
@@ -104,14 +119,15 @@ const kicker = async (p) => (await p.locator(".nm-words > span").first().innerTe
 
   // Nothing from the old Today and Week is left on the page.
   const page = await veer.locator("body").innerText();
-  for (const gone of ["Updates", "Share menu on WhatsApp", "Alert me on this phone", "at a glance", "Minimise", "Looks good", "Suggestions from home"]) ok(!page.includes(gone), `no "${gone}" on Meals`);
+  for (const gone of ["Updates", "Share menu on WhatsApp", "Alert me on this phone", "at a glance", "Minimise", "Looks good", "Suggestions from home", "This week", "Your food", "Next week", "Taste and diet", "Send the menu"]) ok(!page.includes(gone), `no "${gone}" on Meals`);
 
   // The cook is off one day: the home says once what it does instead.
   await home.as("select public.set_cook_leave($1, $2, true)", [home.id, (await home.day(4)).d]);
   await open(veer);
   const offDay = veer.locator(`#day-${(await home.day(4)).d}`);
   await sees(offDay.getByText("Rekha is on leave"), "a day off says so");
-  await offDay.getByRole("button", { name: "Plan it" }).click();
+  await shot(veer, "a-day-off");
+  await offDay.click();
   await btn(sheet(veer), "Eating out").click();
   await sheet(veer).waitFor({ state: "detached" });
   await sees(offDay.getByText("Eating out"), "and what the home does instead");
@@ -139,8 +155,25 @@ await at("dinner", "started_at = ($2::date + time '19:10') at time zone 'Asia/Ko
 await db.query("update public.meals set suggested = false, approved_by = $2, approved_at = now(), checked_at = now(), checked_by = 'cook' where household_id = $1 and date = $3", [home.id, home.me, tomorrow.d]);
 await db.query("insert into public.shopping_items (household_id, name, for_date, for_meals, source, status) values ($1, 'Okra', $2, '{dinner}', 'family', 'out')", [home.id, tomorrow.d]);
 
-/** Opens a meal from its day and says what it reads. */
-const line = (date, n) => priya.locator(`#day-${date} .meal-line`).nth(n);
+/** One meal on its day, opened from the day's card: straight there when the card has one meal, else through the day. */
+const line = (date, n) => ({
+  click: async () => {
+    if (await sheet(priya).count()) await priya.keyboard.press("Escape");
+    await sheet(priya).waitFor({ state: "detached" });
+    await priya.locator(`#day-${date}`).click();
+    await sheet(priya).waitFor();
+    if (!(await sheet(priya).locator(".meal-sheet").count())) await sheet(priya).locator(".meal-line").nth(n).click();
+  },
+});
+/** What a day's own sheet says. */
+const day = async (date) => {
+  await priya.locator(`#day-${date}`).click();
+  await sheet(priya).waitFor();
+  const text = await sheet(priya).innerText();
+  await priya.keyboard.press("Escape");
+  await sheet(priya).waitFor({ state: "detached" });
+  return text;
+};
 const read = async (which) => {
   await which.click();
   await sheet(priya).locator(".meal-sheet").waitFor();
@@ -153,20 +186,23 @@ await open(priya);
 ok((await kicker(priya)).startsWith(`${tomorrow.name} lunch`), "late in the evening, tomorrow's lunch is next");
 // Tomorrow's lunch is on top, so tomorrow's line has dinner alone.
 const dinnerLine = line(tomorrow.d, 0);
-ok(/Okra to buy/.test(await dinnerLine.innerText()), "before the cart: tomorrow's dinner says Okra to buy");
-await shot(priya, "okra-to-buy", true);
+await shot(priya, "late-evening", true);
 let words = await read(dinnerLine);
 ok(/Okra is needed/.test(words), "and opened, it says Okra is needed");
 ok(/Approved by you/.test(words), "and who approved it");
-ok((await priya.locator(`#day-${after.d}`).getByRole("link", { name: `Approve ${after.name}` }).count()) === 1, "a day not approved has its Approve");
-ok(/, cooked/.test(await line(today.d, 0).innerText()), "today's lunch reads cooked");
+ok((await priya.locator(`#day-${after.d} .do`).innerText()) === "Approve", "a day not approved says Approve");
+ok(/^Today/.test(await priya.locator(".day-card").first().innerText()), "what was eaten today is the first card");
+ok(/, cooked/.test(await day(today.d)), "and in it, lunch reads cooked");
+await priya.locator(`#day-${today.d}`).click();
+await sheet(priya).waitFor();
+await shot(priya, "a-day");
+await priya.keyboard.press("Escape");
 ok(/Cooked · Rekha said done at 1:40 PM/.test(await read(line(today.d, 0))), "and opened: the cook said done, and when");
 ok((await asks(priya)).filter((t) => t === "Was dinner cooked?").length === 1, "after mealtime the strip asks once: Was dinner cooked?");
 
 // Okra goes in the Zepto cart, is ordered, then paid.
 await db.query("select public.zepto_srv_line_put($1, null, $2, 'Priya')", [home.id, JSON.stringify({ variant_id: "v-okra-e2e", store_product_id: "sp-okra", product_name: "Fresh Okra (Bhindi) 250 g", price_paise: 2900, quantity: 1 })]);
 await open(priya);
-ok(!/to buy/.test(await dinnerLine.innerText()), "in the cart: no longer to buy");
 words = await read(dinnerLine);
 ok(/Okra is in your Zepto cart/.test(words) && !/is needed/.test(words), "and it says it is in the Zepto cart");
 const order = (await w.one("select public.zepto_srv_order_placed($1, $2, 'Z-E2E', 'awaiting_payment', 'CREATED', 2900, '[]', null) as id", [home.id, home.me])).id;
@@ -219,21 +255,10 @@ await rate("Roti", "Not again");
 const rated = (await db.query("select d.dish_id, f.rating from public.dish_feedback f join public.meal_dishes d on d.meal_id = f.meal_id and d.position = f.position join public.meals m on m.id = f.meal_id where m.household_id = $1 order by d.position", [home.id])).rows;
 ok(JSON.stringify(rated) === JSON.stringify([{ dish_id: "aloo_gobi", rating: "loved" }, { dish_id: "roti", rating: "not_again" }]), "both are saved");
 
-// The buttons under the next meal never sit on the plate.
-if (await priya.locator(".nm-acts .tray-btn").count())
-  ok(
-    await priya.evaluate(() => {
-      const t = document.querySelector(".next-meal .thali").getBoundingClientRect();
-      const [x, y] = [t.x + t.width / 2, t.y + t.height / 2];
-      return [...document.querySelectorAll(".nm-acts .tray-btn")].every((b) => {
-        const r = b.getBoundingClientRect();
-        return Math.hypot(x - Math.max(r.left, Math.min(x, r.right)), y - Math.max(r.top, Math.min(y, r.bottom))) >= t.width / 2;
-      });
-    }),
-    "the buttons under the next meal are clear of the plate",
-  );
-
-// Who's eating opens on the meal tapped, every time.
+// Who's eating opens on the meal tapped, every time. (The day after is approved first: until then its card leads to Approve.)
+await db.query("update public.meals set suggested = false, approved_by = $2, approved_at = now(), checked_at = now(), checked_by = 'cook' where household_id = $1 and date = $3", [home.id, home.me, after.d]);
+await priya.waitForTimeout(10_500); // what is on the phone counts as fresh for 10 seconds
+await open(priya);
 const who = async (which) => {
   await which.click();
   await btn(sheet(priya), "Who's eating").click();
@@ -254,7 +279,7 @@ await sees(btn(sheet(priya), "Done, cook for 5"), "two guests and you out: cook 
 await shot(priya, "whos-eating");
 await btn(sheet(priya), "Done, cook for 5").click();
 await priya.waitForTimeout(800);
-ok(/2 guests/.test(await dinnerLine.innerText()), "the guests show on the day");
+ok(/2 guests/.test(await read(dinnerLine)), "the guests show on the meal");
 ok((await w.one("select private.people_for($1, $2, 'dinner') as n", [home.id, tomorrow.d])).n === 5, "and the cook is told 5");
 await who(dinnerLine);
 await btn(sheet(priya), "Fewer").click();
@@ -265,7 +290,7 @@ await sees(sheet(priya).getByText("Late, food kept aside"), "or late, with food 
 await btn(sheet(priya), "On time").click();
 await btn(sheet(priya), "Done, cook for 4").click();
 
-// Away for a few days: one go marks every meal, each day says so, and "Not going after all" undoes it.
+// Away for a few days: one go marks every meal, Meals says so, and "Not going after all" undoes it.
 await who(dinnerLine);
 await btn(sheet(priya), "Someone's away for a few days").click();
 await sheet(priya).getByRole("group", { name: "Back on" }).locator(".day").nth(2).click();
@@ -277,14 +302,15 @@ await sees(priya.getByText(/You are marked away till/), "Mark away says it is do
 const outs = async () => (await w.one("select count(*)::int as n from public.meal_notes where household_id = $1 and kind = 'out'", [home.id])).n;
 ok((await outs()) === 6, "saved: out of lunch and dinner for three days");
 ok((await sheet(priya).count()) === 0, "the sheet closes back to Meals");
-const awayLine = priya.locator(`#day-${tomorrow.d}`).getByRole("button", { name: /You are away till/ });
-await sees(awayLine, "each day says who is away");
-ok((await priya.getByRole("button", { name: /You are away till/ }).count()) === 3, "on all three days");
+const awayLine = priya.getByRole("button", { name: /You are away (from \w+ )?till/ });
+await sees(awayLine, "Meals says who is away");
+ok((await awayLine.count()) === 1, "once for the whole trip");
+ok(new RegExp(`You are away from ${tomorrow.name} till`).test(await awayLine.innerText()), "and from when, as it hasn't begun");
 await shot(priya, "away-on-the-day", true);
 await awayLine.click();
 await btn(sheet(priya), "Not going after all").click();
 await sees(priya.getByText("You are back in every meal"), "Not going after all undoes it");
-ok((await priya.getByRole("button", { name: /You are away till/ }).count()) === 0 && (await outs()) === 0, "no day says away, and nobody is out of any meal");
+ok((await awayLine.count()) === 0 && (await outs()) === 0, "nothing says away, and nobody is out of any meal");
 
 // The same form, one tap from Meals: no meal has to be opened first.
 await btn(priya, "Away for a few days?").click();
@@ -297,7 +323,7 @@ await sees(priya.getByText(/You are marked away till/), "marked away from there"
 ok((await outs()) > 0 && (await sheet(priya).count()) === 0, "saved, and back on Meals");
 await awayLine.click();
 await btn(sheet(priya), "Not going after all").click();
-await sees(priya.getByText("You are back in every meal"), "and undone from the day");
+await sees(priya.getByText("You are back in every meal"), "and undone");
 
 // Anyone adds a dish to a planned meal: straight in, on top of what is there.
 const food = async () => (await db.query("select d.name from public.meal_dishes d join public.meals m on m.id = d.meal_id where m.household_id = $1 and m.date = $2 and m.meal = 'dinner' order by d.position", [home.id, tomorrow.d])).rows.map((r) => r.name);
@@ -331,7 +357,7 @@ const more = await addDish("aloo gobi", "Ask Rohan to change it");
 await sees(priya.getByText(/Rohan approved this meal/), "Pick says it goes to Rohan to OK");
 await btn(priya, "Ask Rohan").click();
 await sees(priya.getByText(/Asked Rohan\. .* changes once Rohan says yes/), "and that Rohan was asked");
-await sees(dinnerLine.getByText(/asked Rohan for/), "the day shows what was asked");
+ok(/Asked Rohan for .*waiting/.test(await read(dinnerLine)), "the meal shows what was asked");
 await shot(priya, "asked-the-approver", true);
 ok((await food()).join() === now.join(), "the approved dinner did not change");
 const waiting = (await db.query("select names from public.meal_change_requests where household_id = $1 and status = 'open'", [home.id])).rows;

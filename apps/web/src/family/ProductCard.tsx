@@ -4,7 +4,7 @@
 // "choose a brand". It only shows; adding goes through the same buttons the shelf uses.
 import { useState, type ReactNode } from "react";
 import { Sheet } from "../components/ui";
-import { paiseText } from "../lib/engines";
+import { countText, paiseText } from "../lib/engines";
 import { perUnit, sized } from "./Zepto";
 
 export interface CardProduct {
@@ -21,8 +21,6 @@ export interface CardProduct {
   ratingCount?: number | null;
 }
 
-const countText = (n: number) => (n >= 1000 ? `${Math.round(n / 100) / 10}k` : String(n));
-
 export function ProductCard({ p, onClose, action, note }: { p: CardProduct; onClose: () => void; action?: ReactNode; note?: ReactNode }) {
   const pics = [...new Set([p.image, ...(p.images ?? [])].filter((x): x is string => Boolean(x)))];
   const [at, setAt] = useState(0);
@@ -30,7 +28,7 @@ export function ProductCard({ p, onClose, action, note }: { p: CardProduct; onCl
   const pic = pics[at];
   const per = perUnit(p);
   const off = p.mrpPaise && p.mrpPaise > p.pricePaise ? Math.round(((p.mrpPaise - p.pricePaise) / p.mrpPaise) * 100) : 0;
-  const rating = typeof p.rating === "number" && p.rating > 0 ? p.rating : null;
+  const rating = typeof p.rating === "number" && p.rating > 0 && p.ratingCount !== 0 ? p.rating : null;
   return (
     <Sheet onClose={onClose}>
       <div className="zp-scope zp-pcard" aria-label={p.name}>
@@ -46,7 +44,7 @@ export function ProductCard({ p, onClose, action, note }: { p: CardProduct; onCl
           <div className="zp-pics" role="tablist" aria-label="More photos">
             {pics.map((u, n) => (
               <button key={u} role="tab" aria-selected={n === at} aria-label={`Photo ${n + 1} of ${pics.length}`} className={n === at ? "on" : ""} onClick={() => setAt(n)}>
-                <img src={sized(u, 120)} alt="" loading="lazy" onError={(e) => ((e.currentTarget as HTMLImageElement).src = u)} />
+                <img src={sized(u, 120)} alt="" loading="lazy" onError={({ currentTarget: i }) => (i.src === u ? (i.style.visibility = "hidden") : (i.src = u))} />
               </button>
             ))}
           </div>

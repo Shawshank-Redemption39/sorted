@@ -8,7 +8,7 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { ZeptoFacts, ZeptoLine, ZeptoProduct } from "./engines";
 import { zeptoTap } from "./zepto";
 
-export type EditProduct = Pick<ZeptoProduct, "variantId" | "storeProductId" | "name" | "brand" | "pack" | "pricePaise" | "image"> & Partial<ZeptoProduct> & { bought?: boolean };
+export type EditProduct = Pick<ZeptoProduct, "variantId" | "storeProductId" | "name" | "brand" | "pack" | "pricePaise" | "image"> & Partial<ZeptoProduct> & { bought?: boolean; why?: string };
 /** The list row a product is bought for, or just what it is ("onion") when it isn't on the list yet. */
 export type ForRow = { id: string | null; itemId: string | null };
 export interface Edit {
@@ -22,8 +22,8 @@ export interface Edit {
 type More = Pick<Edit, "row" | "wanted" | "swap">;
 type Edits = Record<string, Edit>;
 
-/** A line already in the cart, as a product, so the same buttons work on it. */
-export const lineProduct = (l: ZeptoLine): EditProduct => ({ variantId: l.variant_id, storeProductId: l.store_product_id, name: l.product_name, brand: l.brand, pack: l.pack, pricePaise: l.price_paise, image: l.image });
+/** A line already in the cart, as a product, so the same buttons work on it. Its stars and "you buy this" go along, for Undo. */
+export const lineProduct = (l: ZeptoLine): EditProduct => ({ variantId: l.variant_id, storeProductId: l.store_product_id, name: l.product_name, brand: l.brand, pack: l.pack, pricePaise: l.price_paise, image: l.image, ...(l.rating != null ? { rating: l.rating, ratingCount: l.rating_count ?? null } : {}), ...(l.usual ? { why: "Bought before" } : l.why ? { why: l.why } : {}) });
 
 const WAIT = 300; // taps closer together than this go to Zepto as one
 const MOST = 40; // as many as the server takes in one go

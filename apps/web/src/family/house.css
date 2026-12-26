@@ -6,7 +6,8 @@
 
 .folks { display: flex; margin: 0 -18px; padding: 4px 10px 0; overflow-x: auto; scrollbar-width: none; }
 .folks::-webkit-scrollbar { display: none; }
-.folks button { flex: none; width: 74px; padding: 4px 2px; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; line-height: 1.35; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.folks button { flex: none; width: 74px; padding: 4px 2px; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; line-height: 1.35; text-align: center; cursor: pointer; }
+.folks .nm { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .folks .face { margin: 0 auto 6px; }
 .face { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--peach); color: var(--teal-dark); font-size: 18px; font-weight: 700; }
 .face.new { background: none; border: 1.5px dashed var(--teal); }
@@ -16,7 +17,9 @@
 .payers { margin-top: 10px; }
 .payer { display: block; width: 100%; padding: 11px 0 9px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .payer b { font-size: 16px; font-weight: 600; }
-.payer .who { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.payer .who { display: flex; gap: 6px; align-items: baseline; white-space: nowrap; }
+.payer .who b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.payer .who .num { flex: none; }
 .track { display: block; height: 14px; margin-top: 7px; border-radius: 5px; background: var(--line); overflow: hidden; }
 .track i { display: block; height: 100%; border-radius: 5px; background: var(--ink); transition: width 0.35s; }
 
@@ -57,4 +60,9 @@
 .cal .off:disabled { box-shadow: inset 0 0 0 1.5px var(--line); }
 
 /* While a sheet is open, a "saved" line shows at the top, clear of the sheet's buttons. */
-body:has(.house .sheet-back .sheet) .toast { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }
+body:has(.sheet-back .sheet) .toast { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }
+.track, .protein-bars { flex: none; } /* a full sheet scrolls; these keep their height */
+.protein-bars { display: flex; gap: 8px; height: 170px; align-items: flex-end; margin: 10px 0 0; text-align: center; font-size: 13px; }
+.protein-bars div { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+.protein-bars i { display: block; margin: 4px 0 6px; border-radius: 7px 7px 3px 3px; background: var(--ink); }
+.protein-bars .low i { background: var(--haldi); }

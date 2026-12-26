@@ -36,7 +36,7 @@ export function House() {
             <span className="face" aria-hidden="true">
               {initial(m.name)}
             </span>
-            {m.id === f.me?.id ? "You" : capital(m.name)}
+            <span className="nm">{m.id === f.me?.id ? "You" : capital(m.name)}</span>
           </button>
         ))}
         <button onClick={show("invite")}>

@@ -34,6 +34,8 @@ for (const [kind, name, cook, more] of [
   };
   await meals();
   await shot(page, `${kind}-meals`);
+  await page.locator(".day-row").evaluate((e) => (e.scrollLeft = 200));
+  await shot(page, `${kind}-days-slid`);
   await page.locator(".nm-open").click();
   await sheet(page).waitFor();
   await shot(page, `${kind}-a-meal`);
@@ -46,23 +48,12 @@ for (const [kind, name, cook, more] of [
       await page.waitForTimeout(10_500); // what is on the phone counts as fresh for 10 seconds
       await meals();
       await shot(page, `plate-${plate[0]}`);
-      // On the stove: the longest line beside the plate, and other buttons under it.
+      // On the stove: it can no longer be changed.
       await db.query("update public.meals set started_at = now() where household_id = $1 and date = $2 and meal = 'dinner'", [home.id, today.d]);
       await page.waitForTimeout(10_500);
       await meals();
       await shot(page, `cooking-${plate[0]}`);
       await db.query("update public.meals set started_at = null where household_id = $1 and date = $2 and meal = 'dinner'", [home.id, today.d]);
-      // The same for someone who said they're out: there is nothing to press.
-      if (plate[0] === "aloo_paratha") {
-        await home.as("select public.set_meal_note($1, $2, 'dinner', 'out', 1)", [home.id, today.d]);
-        await db.query("update public.meals set started_at = now() where household_id = $1 and date = $2 and meal = 'dinner'", [home.id, today.d]);
-        await page.waitForTimeout(10_500);
-        await meals();
-        if (await page.locator(".nm-acts button").count()) throw new Error("Not as expected: there is a button for someone who is out");
-        await shot(page, "cooking-nothing-to-press");
-        await db.query("update public.meals set started_at = null where household_id = $1 and date = $2 and meal = 'dinner'", [home.id, today.d]);
-        await home.as("select public.set_meal_note($1, $2, 'dinner', 'out', 0)", [home.id, today.d]);
-      }
     }
   const dish = await w.one("select id from public.meals where household_id = $1 and date = $2 and meal = 'lunch'", [home.id, next.d]);
   for (const [path, what] of [["/groceries", "groceries"], ["/list", "list"], ["/at-home", "at-home"], ["/house", "house"], ["/money", "salary"], ["/settings", "you"], [`/pick/${next.d}/lunch`, "pick"], [`/tomorrow/${next.d}`, "approve"], [`/check/${today.d}`, "check"], [`/dish/${dish.id}/0`, "dish"]]) {

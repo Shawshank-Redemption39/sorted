@@ -297,7 +297,7 @@ for (const thing of ["Wheat flour", "Onion"]) {
 await wait(1200);
 await still("day1-tuesday-needs-ticked");
 await tap(primary);
-await reach("This week");
+await reach("Away for a few days?");
 
 await caption("Day 1 · Monday, 6:33 PM", "Wednesday: Rekha will check it", ["Same thing for Wednesday. This time you don't check the kitchen.", "Rekha checks what these dishes need tomorrow at 10:30 AM, and tells Sorted what's missing."], "Day 2 of 2");
 await pickDay("Wednesday", "day1-wednesday");
@@ -421,7 +421,7 @@ await caption("Day 2 · Tuesday, 7:10 PM", "From now on: one day at a time", ["T
 await go("/");
 await wait(3000);
 await still("day2-home-thursday");
-await tap(app.getByRole("link", { name: "Approve Thursday" }));
+await tap(app.locator(".day-card", { hasText: "Thu" }));
 await reach("Approve Thursday?");
 await still("day2-thursday-approve");
 await wait(2500);

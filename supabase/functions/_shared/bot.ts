@@ -36,7 +36,7 @@ export function loginUrl(appUrl: string | undefined, token: string): string {
 }
 
 export interface CookRow {
-  cook: { id: string } | null;
+  cook: { id: string; stopped?: boolean } | null;
   open_question: OpenQuestion | null;
   last_home: { household_id: string; at: string } | null;
   household_ids: string[];
@@ -228,6 +228,9 @@ export async function carryOut(deps: Pick<BotDeps, "rpc" | "appUrl">, cookId: st
         break;
       case "language":
         if (cookId) await deps.rpc("bot_set_language", { p_cook: cookId, p_language: a.language });
+        break;
+      case "asking_ok":
+        if (cookId) await deps.rpc("bot_asking_ok", { p_cook: cookId });
         break;
       case "no_asking":
         if (cookId) await deps.rpc("bot_no_asking", { p_cook: cookId });

@@ -17,6 +17,8 @@ export const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor:
 
 /** The iPhone sizes every screen is looked at on: the small SE, an SE, and the one the script runs on. */
 const LOOK_SIZES = [{ width: 320, height: 568 }, { width: 375, height: 667 }];
+/** Set LOOK_SIZES="360x640,1280x800" to look at other sizes instead; each one's picture is then kept too. */
+const MORE_SIZES = (process.env.LOOK_SIZES ?? "").split(",").filter(Boolean).map((s) => s.split("x").map(Number)).map(([width, height]) => ({ width, height }));
 
 /** A cook's number nobody else has: "98" and eight digits that change with every run. */
 let numbers = 0;
@@ -73,7 +75,7 @@ export async function walk(name, { launch = {}, phone = PHONE } = {}) {
       await w.look(page, what);
     },
     /** Does anything overlap, get cut off or can't be tapped (look.mjs)? At this size and on small iPhones. Said at the end. */
-    look: async (page, what, sizes = LOOK_SIZES) => {
+    look: async (page, what, sizes = MORE_SIZES.length ? MORE_SIZES : LOOK_SIZES) => {
       const mine = page.viewportSize();
       const at = async (size) => {
         for (const wrong of await look(page)) {
@@ -85,6 +87,7 @@ export async function walk(name, { launch = {}, phone = PHONE } = {}) {
       for (const size of sizes) {
         await page.setViewportSize(size);
         await page.waitForTimeout(150);
+        if (MORE_SIZES.length) await page.screenshot({ path: `${OUT}/${String(n).padStart(2, "0")}-${what}-${size.width}x${size.height}.png`, scale: "css" });
         await at(size);
       }
       await page.setViewportSize(mine);

@@ -166,7 +166,7 @@ export function TomorrowNeeds() {
   const yoursToCheck = !cookCanCheck(f, date, new Date());
   const done = async () => {
     const items = keep.map((r) => ({ item_id: r.i.item_id, name: r.i.name, for_meals: r.meals }));
-    const added = `${keep.length} added to your list for ${date === addOne(ist(new Date()).date) ? "tomorrow" : "that day"}`;
+    const added = `${keep.length} added for ${date === addOne(ist(new Date()).date) ? "tomorrow" : "that day"}`;
     // With no visit before the day, this list is the day's check: the meals count as checked by the family.
     if (yoursToCheck) {
       if (!(await run("family_check", { p_household: f.household.id, p_date: date, p_missing: items.map((x) => ({ ...x, status: "out" })), p_needed_by: by }))) return;

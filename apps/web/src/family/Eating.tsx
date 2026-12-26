@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Chip, ErrorNote, Icon, Sheet, Stepper } from "../components/ui";
 import { flash } from "../components/Flash";
 import { rpc, useRefreshFacts } from "../lib/data";
-import { addDays, awayOn, awayWords, dayName, ist, notesFor, shortDay, type Away, type HomeFacts, type Meal } from "../lib/engines";
+import { addDays, awayStretches, awayWords, dayName, ist, notesFor, shortDay, type Away, type HomeFacts, type Meal } from "../lib/engines";
 import { friendlyError } from "../lib/supabase";
 import { capital, cookOf, useRun } from "./common";
 
@@ -233,14 +233,17 @@ export function AwayForm({ f, from: first, onBack, onSaved }: { f: HomeFacts; fr
   );
 }
 
-/** On a day inside someone's stretch: "Rohan is away till Sunday". A tap offers to bring them back. */
-export function AwayLines({ f, date }: { f: HomeFacts; date: string }) {
+/** Who is away, now or soon: "Rohan is away till Sunday". A tap offers to bring them back. */
+export function AwayLines({ f }: { f: HomeFacts }) {
   const { run, error, busy } = useRun();
   const today = ist(new Date()).date;
   const [open, setOpen] = useState<Away | null>(null);
-  const here = awayOn(f, today, date);
+  const here = awayStretches(f, today);
   if (!here.length) return null;
-  const words = (a: Away) => awayWords(a, f.me?.id, today, dayName, shortDate);
+  const words = (a: Away) => {
+    const till = awayWords(a, f.me?.id, today, dayName, shortDate);
+    return a.from > today ? till.replace(" away till ", ` away from ${dayName(a.from)}${a.from >= addDays(today, 7) ? `, ${shortDate(a.from)}` : ""} till `) : till;
+  };
   const end = async (a: Away) => {
     // This trip only, from today on: they eat at home again. A later trip stays as it is.
     const mine = a.member_id === f.me?.id;
@@ -252,7 +255,7 @@ export function AwayLines({ f, date }: { f: HomeFacts; date: string }) {
   return (
     <>
       {here.map((a) => (
-        <button key={a.id} className="link" style={{ textAlign: "left" }} onClick={() => setOpen(a)}>
+        <button key={a.id} className="tab-link" style={{ textAlign: "left" }} onClick={() => setOpen(a)}>
           {words(a)} ›
         </button>
       ))}

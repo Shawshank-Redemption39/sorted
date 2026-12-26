@@ -75,8 +75,8 @@ function HomePayCard({ home, thisMonth, onTick }: { home: CookHomeFacts; thisMon
   return (
     <div className="card">
       <div className="row between">
-        <div className="job-home">{home.household.name}</div>
-        {pay.monthly_inr !== null && <div className="amount">{rupees(pay.monthly_inr)}</div>}
+        <div className="job-home grow">{home.household.name}</div>
+        {pay.monthly_inr !== null && <div className="amount" style={{ flex: "none" }}>{rupees(pay.monthly_inr)}</div>}
       </div>
       {pay.monthly_inr === null && <div className="line">{w.t("pay_not_set")}</div>}
       <KindWordsLine home={home} />

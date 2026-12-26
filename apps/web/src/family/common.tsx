@@ -1,5 +1,6 @@
 // Small pieces the family's tabs share: the nav with the list count, and running a database
 // function with an error line and a toast.
+import { flash } from "../components/Flash";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { BottomNav, Chip, Icon, useToast } from "../components/ui";
@@ -36,7 +37,10 @@ export function useRun() {
     try {
       await rpc(fn, args);
       await refresh();
-      if (done) toast.show({ text: done });
+      if (done) {
+        flash(null); // an earlier line may no longer be true
+        toast.show({ text: done });
+      }
       return true;
     } catch (e) {
       // Refused: the home may have let this person go. Its facts say so, and the session moves on.
@@ -75,9 +79,8 @@ export function DishLinks({ m }: { m: MealRow }) {
   if (!m.dishes.length) return null;
   return (
     <span className="dishes">
-      {m.dishes.map((d, i) => (
+      {m.dishes.map((d) => (
         <span key={d.position}>
-          {i > 0 && ", "}
           {m.id ? (
             <Link className="dish-link" to={`/dish/${m.id}/${d.position}`}>
               {d.name}

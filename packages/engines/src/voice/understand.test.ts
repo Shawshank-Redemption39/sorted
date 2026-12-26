@@ -196,3 +196,31 @@ mere paise abhi tak nahi mile aur jeera bhi khatam hai => tell, jeera out
 describe("a cook who is chatting: the useful part is found, the talk is left out", () => {
   it.each(CHATTY)("%s", (note, parts) => expect(read(note)).toBe(parts));
 });
+
+const ONCE_WRONG = `
+moong dal nahi hai => moong_dal out
+peeli moong dal khatam => moong_dal out
+hari moong dal nahi hai => chilka_moong out
+urad dal khatam => urad_dal out
+padh nahi sakti => prefers
+i can't read => prefers
+mujhe english nahi aati => prefers
+hindi nahi aati => tell
+i can't see it => tell
+kal nahi aa sakti => leave +1
+can't come today => leave +0
+kitne paise milenge => question
+mandir ja rahi hoon => tell
+link nahi khul raha => tell
+bhabhi nahi hai => tell
+paneer nahi milega => paneer out
+not coming friday and saturday => leave day5 day6
+friday aur saturday nahi aaungi => leave day5 day6
+`.trim().split("\n").map((l) => l.split(" => ") as [string, string]);
+
+describe("notes a tester found read wrongly", () => {
+  it.each(ONCE_WRONG)("%s", (note, parts) => expect(read(note)).toBe(parts));
+  it("whatever order the items come in", () => {
+    expect(understand("moong dal nahi hai", [...items].reverse())).toMatchObject([{ k: "item", item_id: "moong_dal" }]);
+  });
+});

@@ -1,15 +1,15 @@
-// Meals: what the home eats next, big, and the days after it under it. (Wireframe approved 25 Dec;
-// it took the place of the old Today and Week pages.)
+// Meals: what the home eats next, big, and the other days in a small row under it. Nothing else.
+// (Asked for by Big Caps on 26 Dec; it took the place of the day-by-day list.)
 //
-//   - the next meal on the thali, with Change and Who's eating
-//   - the days ahead, a line a meal; a line says something extra only when somebody must act
-//   - what the week's food adds up to
-//   - in the strip above the tabs, the one thing waiting for you; no strip when nothing is
-import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+//   - the next meal on the thali; a tap opens it, to change it or say who's eating
+//   - a card a day that slides sideways; its last word says what a tap does when somebody must act
+//   - being away for a few days
+//   - in the strip above the tabs, only what waits for an answer. Picking, approving and buying are
+//     never asked there: the cards and Groceries say so themselves.
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { ChangeAsks } from "./ApproveFood";
 import { AwayForm, AwayLines, useWho } from "./Eating";
-import { ShareMenu } from "./Extras";
 import { FirstPrompts } from "./FirstPrompts";
 import { FamilyNav, DishLinks, SettingsGear, askWords, capital, cookOf, isNotAgain, myAsk, useRun } from "./common";
 import { useNeedStrip, type Need } from "./needStrip";
@@ -18,7 +18,7 @@ import { Plates, Thali } from "../components/Plate";
 import { flash } from "../components/Flash";
 import { rpc, useFacts } from "../lib/data";
 import {
-  addDays, awayOn, cookConfirmed, cookNotes, cookUnsure, dayLabel, dayName, firstPlanDays, homePlan, isCookDay, ist, mealCard, mealsOfDay, mealWord, needsApproval, noCookingWords, notesFor, notesLine, peopleFor, planDays, shortDay, swappedToday,
+  addDays, askCookedAt, cookConfirmed, cookNotes, cookUnsure, dayLabel, dayName, firstPlanDays, homePlan, isCookDay, ist, mealCard, mealsOfDay, mealWord, needsApproval, notesFor, notesLine, peopleFor, planDays, shortDay, swappedToday,
   type ChangeRequest, type HomeAsk, type HomeFacts, type HomeMeal, type Meal, type MealCard, type MealRow, type NoCooking, type Suggestion,
 } from "../lib/engines";
 import { plateFor, useFood } from "../lib/food";
@@ -26,9 +26,8 @@ import { useSession } from "../lib/session";
 import { useSuggestDays } from "../lib/suggest";
 import "./meals.css";
 
-/** Sorted reads meals up to 10 days ahead. The list opens on the first six; "Next week" shows the rest. */
+/** Sorted reads meals up to 10 days ahead. */
 const AHEAD = 10;
-const FIRST = 5;
 
 export function Meals() {
   const { householdId, refresh } = useSession();
@@ -41,9 +40,6 @@ export function Meals() {
     const t = setTimeout(() => rpc("mark_events_seen", { p_household: householdId }).then(refresh, () => {}), 4000);
     return () => clearTimeout(t);
   }, [householdId, refresh]);
-  // Kept in the address, so coming back from a dish finds the list as it was.
-  const [params, setParams] = useSearchParams();
-  const more = params.has("more");
   const [open, setOpen] = useState<Opened | null>(null);
   const [away, setAway] = useState(false);
   if (!f) return <div className="page tab" />;
@@ -53,9 +49,7 @@ export function Meals() {
   // strip asks about the next day only.
   const plan = homePlan(f, now, firstPlanDays(f, now));
   const next = plan.meals[plan.hero];
-  const isNext = (m: MealRow) => next !== undefined && m.date === next.card.meal.date && m.meal === next.card.meal.meal;
-  const days = Array.from({ length: (more ? AHEAD : FIRST) + 1 }, (_, i) => addDays(today, i));
-  const asked = new Set(plan.asks.map((a) => a.date));
+  const days = Array.from({ length: AHEAD + 1 }, (_, i) => addDays(today, i));
   const suggestions = (f.suggestions ?? []).filter((s) => s.status === "open");
 
   return (
@@ -65,20 +59,15 @@ export function Meals() {
         <SettingsGear />
       </div>
 
-      <NextMeal f={f} next={next} onOpen={setOpen} />
+      <NextMeal f={f} next={next} now={now} onOpen={setOpen} />
 
-      <div className="tab-sec">
-        <h2>This week</h2>
+      <Days f={f} days={days} next={next?.card.meal} now={now} onOpen={setOpen} />
+      <div className="days-away">
+        <AwayLines f={f} />
         <button className="tab-link" onClick={() => setAway(true)}>
           Away for a few days?
         </button>
       </div>
-      {days.map((d) => (
-        <Day key={d} f={f} date={d} today={today} now={now} hide={isNext} asked={asked.has(d)} onOpen={setOpen} />
-      ))}
-      <button className="tab-link" aria-expanded={more} onClick={() => setParams(more ? {} : { more: "1" }, { replace: true })}>
-        {more ? "Show less" : "Next week"}
-      </button>
 
       {suggestions.length > 0 && (
         <div className="tab-sec">
@@ -89,9 +78,8 @@ export function Meals() {
         <SuggestionCard key={s.id} f={f} s={s} today={today} />
       ))}
 
-      <YourFood f={f} days={days} />
-
-      {open?.sheet === "meal" && <MealSheet f={f} at={open} now={now} onWho={() => setOpen({ ...open, sheet: "who" })} onClose={() => setOpen(null)} />}
+      {open?.sheet === "day" && <DaySheet f={f} date={open.date} now={now} onOpen={setOpen} onClose={() => setOpen(null)} />}
+      {open?.sheet === "meal" && <MealSheet f={f} at={open} next={next} now={now} onOpen={setOpen} onWho={() => setOpen({ ...open, sheet: "who" })} onClose={() => setOpen(null)} />}
       {open?.sheet === "who" && <WhoSheet f={f} at={open} onClose={() => setOpen(null)} />}
       {open?.sheet === "off" && <OffSheet f={f} date={open.date} onClose={() => setOpen(null)} />}
       {away && (
@@ -107,16 +95,20 @@ export function Meals() {
   );
 }
 
-type Opened = { sheet: "meal" | "who" | "off"; date: string; meal: Meal };
+type Opened = { sheet: "day" | "meal" | "who" | "off"; date: string; meal: Meal };
 
 /** "Dal tadka, rice": the first dish as written, the others joined to it. */
 const mealName = (m: MealRow) => m.dishes.map(({ name }) => (name === "Steamed rice" ? "Rice" : name)).map((n, i) => (i ? n[0]!.toLowerCase() + n.slice(1) : n)).join(", ");
-const whenWords = (date: string, meal: Meal, today: string) => (date === today ? (meal === "dinner" ? "Tonight" : `Today's ${meal}`) : `${dayLabel(date, today)} ${meal}`);
+/** "Tuesday", and "Tuesday 5 Jan" from a week ahead, when there is a nearer Tuesday too. */
+const dayWords = (date: string, today: string) =>
+  dayLabel(date, today) + (date >= addDays(today, 7) ? ` ${new Date(`${date}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" })}` : "");
+const whenWords = (date: string, meal: Meal, today: string) => (date === today ? (meal === "dinner" ? "Tonight" : `Today's ${meal}`) : `${dayWords(date, today)} ${meal}`);
+const hasFood = (m: MealRow) => m.dishes.length > 0 && !m.no_cooking;
 
 // ---------- The next meal ----------
 
-function NextMeal({ f, next, onOpen }: { f: HomeFacts; next: HomeMeal | undefined; onOpen: (o: Opened) => void }) {
-  const today = ist(new Date()).date;
+function NextMeal({ f, next, now, onOpen }: { f: HomeFacts; next: HomeMeal | undefined; now: Date; onOpen: (o: Opened) => void }) {
+  const today = ist(now).date;
   if (!next) {
     return (
       <section className="tray next-meal">
@@ -132,46 +124,35 @@ function NextMeal({ f, next, onOpen }: { f: HomeFacts; next: HomeMeal | undefine
   }
   const c = next.card;
   const m = c.meal;
-  const has = c.state !== "no_cooking" && m.dishes.length > 0;
-  const title = has ? mealName(m) : c.state === "no_cooking" || (c.state === "not_picked" && next.tone === "off") ? "No cooking" : "Nothing picked yet";
+  const has = hasFood(m);
+  const title = has ? mealName(m) : m.no_cooking ? noCookingLine(m.no_cooking) : next.word === "Cook off" ? "No cooking" : "Nothing picked yet";
   const at = { date: m.date, meal: m.meal };
-  const canChange = !c.locked && c.state !== "cooked" && next.word !== "Not picked"; // a meal whose time has gone by is not offered
-  const asked = canChange ? myAsk(f, m.date, m.meal) : undefined;
-  // "Nothing picked yet" is already the title.
-  const line = asked ? askedLine(asked) : c.state === "not_picked" && title === "Nothing picked yet" && c.line === "Not picked yet" ? null : nextLine(f, next);
+  const canPick = !has && !c.locked && c.state !== "cooked" && next.word !== "Not picked"; // a meal whose time has gone by is not offered
+  const when = whenWords(m.date, m.meal, today);
+  // The day's own card says Approve; without one that does, it is said here.
+  const waits = waitsForApproval(f, m, now) && !cardMeals(f, m.date, m, now).some((x) => waitsForApproval(f, x, now));
   return (
     <section className="tray next-meal">
       <div className="nm-top">
         <div className="nm-words">
-          <span>
-            {whenWords(m.date, m.meal, today)}
-            {has && `, for ${peopleFor(f, m)}`}
-          </span>
-          <h2 className={title.length > 60 ? "longer" : title.length > 34 ? "long" : undefined}>{title}</h2>
-          {line && <span className="muted">{line}</span>}
-        </div>
-        <Thali names={has ? m.dishes.map((d) => d.name) : []} />
-        {has && <button className="nm-open" aria-label={`See ${whenWords(m.date, m.meal, today).toLowerCase()}`} onClick={() => onOpen({ sheet: "meal", ...at })} />}
-      </div>
-      {canChange && (
-        <div className="nm-acts">
-          {!asked && (
+          <span>{when}</span>
+          {canPick && title === "Nothing picked yet" ? (
             <Link className="tray-btn" to={`/pick/${m.date}/${m.meal}`}>
-              {m.dishes.length || m.no_cooking ? "Change" : `Pick ${m.meal}`}
+              Pick {m.meal}
+            </Link>
+          ) : (
+            <h2 className={title.length > 60 ? "longer" : title.length > 34 ? "long" : undefined}>{title}</h2>
+          )}
+          {waits && (
+            <Link className="tab-link nm-do" to={`/tomorrow/${m.date}`}>
+              Approve
             </Link>
           )}
-          {has && (
-            <button className="tray-btn" onClick={() => onOpen({ sheet: "who", ...at })}>
-              Who's eating
-            </button>
-          )}
         </div>
-      )}
-      {next.today && c.state === "cooking" && (
-        <div className="nm-acts">
-          <KeepMyFood f={f} m={m} className="tray-btn" />
-        </div>
-      )}
+        <Thali names={has ? m.dishes.map((d) => d.name) : []} />
+        {has && <button className="nm-open" aria-label={`See ${when.toLowerCase()}`} onClick={() => onOpen({ sheet: "meal", ...at })} />}
+        {canPick && title !== "Nothing picked yet" && <Link className="nm-open" aria-label={`Pick ${m.meal}`} to={`/pick/${m.date}/${m.meal}`} />}
+      </div>
     </section>
   );
 }
@@ -194,63 +175,134 @@ function KeepMyFood({ f, m, className }: { f: HomeFacts; m: MealRow; className: 
   );
 }
 
-/** Under the dish: when the cook comes, or what the meal is waiting for. */
-function nextLine(f: HomeFacts, next: HomeMeal): string {
-  const c = next.card;
-  const settled = c.state === "all_there" || c.state === "ready" || c.state === "waiting_check";
-  if (settled && next.tone === "go" && next.comes) return `${capital(cookOf(f))} comes at ${next.comes}`;
-  return c.line;
+// ---------- The other days ----------
+
+/** The meal is picked (or is Sorted's idea) and somebody should approve it by now; once its time has gone by, nobody need. */
+const waitsForApproval = (f: HomeFacts, m: MealRow, now: Date) =>
+  hasFood(m) && needsApproval(m) && !mealCard(f, m, now).locked && (m.date === ist(now).date ? now < askCookedAt(m, f.schedule) : planDays(f, now).includes(m.date));
+
+/** What a day's card shows. The meal on the thali isn't said twice. Today that leaves what is still to come; what was
+ *  eaten is one tap from the thali's own meal, or here when that has nothing to open. */
+function cardMeals(f: HomeFacts, date: string, next: MealRow | undefined, now: Date): MealRow[] {
+  const all = mealsOfDay(f, date);
+  const hero = next?.date === date ? next : undefined;
+  const at = hero ? all.findIndex((m) => m.meal === hero.meal) : -1;
+  if (date !== ist(now).date) return all.slice(at + 1);
+  const left = all.filter((m, i) => i !== at && (i > at || !hasFood(hero!)) && (m.dishes.length > 0 || m.no_cooking || now < askCookedAt(m, f.schedule)));
+  return left.length || hero || !cookIsOff(f, date) ? left : all;
 }
 
-// ---------- The days ahead ----------
+/** Where the row was, so coming back from a dish finds it there. */
+let slid = 0;
 
-function Day({ f, date, today, now, hide, asked, onOpen }: { f: HomeFacts; date: string; today: string; now: Date; hide: (m: MealRow) => boolean; asked: boolean; onOpen: (o: Opened) => void }) {
-  const cards = mealsOfDay(f, date).map((m) => mealCard(f, m, now));
-  const off = f.schedule !== null && !isCookDay(date, f.schedule);
-  const rows = cards.filter((c) => !hide(c.meal));
-  const empty = cards.every((c) => !c.meal.dishes.length);
-  // Days being planned now and not approved yet. The strip already asks about the nearest one.
-  const waits = !asked && planDays(f, now).includes(date) && cards.some((c) => needsApproval(c.meal));
-  const replies = (f.change_requests ?? []).filter((r) => r.date === date && r.asked_by_id === f.me?.id && r.status === "kept");
-  if (!rows.length && !replies.length && !waits && !awayOn(f, today, date).length) return null;
-  const cookOff = `${capital(cookOf(f))} is ${f.schedule?.leave_dates.includes(date) ? "on leave" : "off"}`;
+function Days({ f, days, next, now, onOpen }: { f: HomeFacts; days: string[]; next: MealRow | undefined; now: Date; onOpen: (o: Opened) => void }) {
+  const row = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (row.current) row.current.scrollLeft = slid;
+  }, []);
   return (
-    <div className="day-row" id={`day-${date}`}>
-      <div className="day-date">
-        <b>{date === today ? "Today" : shortDay(date)}</b>
-        <span>{Number(date.slice(8))}</span>
-      </div>
-      <div className="day-meals">
-        {off && !empty && rows.length > 0 && <p className="day-note above">{cookOff}</p>}
-        {off && empty && rows.length > 0 ? (
-          <div className="day-off">
-            <span>{cookOff}</span>
-            {date >= today && (
-              <button className="tab-link" onClick={() => onOpen({ sheet: "off", date, meal: cards[0]!.meal.meal })}>
-                {offWords(cards[0]!.meal.no_cooking)}
-              </button>
-            )}
-          </div>
-        ) : (
-          rows.map((c) => <MealLine key={c.meal.meal} f={f} c={c} onOpen={onOpen} />)
-        )}
-        {replies.map((r) => (
-          <p key={r.id} className="day-note">
-            {capital(r.ask_to ?? "They")} kept {r.meal} as it was. You had asked for {askWords(r)}.
-          </p>
-        ))}
-        <AwayLines f={f} date={date} />
-        {waits && (
-          <Link className="tab-link" to={`/tomorrow/${date}`}>
-            Approve {dayName(date)}
-          </Link>
-        )}
-      </div>
+    <div className="day-row" ref={row} onScroll={(e) => (slid = e.currentTarget.scrollLeft)}>
+      {days.map((d) => (
+        <DayCard key={d} f={f} date={d} next={next} now={now} onOpen={onOpen} />
+      ))}
     </div>
   );
 }
 
+function DayCard({ f, date, next, now, onOpen }: { f: HomeFacts; date: string; next: MealRow | undefined; now: Date; onOpen: (o: Opened) => void }) {
+  const today = ist(now).date;
+  const after = cardMeals(f, date, next, now);
+  if (!after.length) return null;
+  const picked = after.filter(hasFood);
+  const off = cookIsOff(f, date);
+  const waits = after.some((m) => waitsForApproval(f, m, now));
+  const nothing = after.every((m) => !m.dishes.length && !m.no_cooking);
+  const first = after[0]!;
+  const same = after.every((m) => m.no_cooking === first.no_cooking);
+  const lines =
+    off && !picked.length
+      ? [offLine(f, date), ...(same ? (first.no_cooking ? [noCookingLine(first.no_cooking)] : []) : after.filter((m) => m.no_cooking).map((m) => `${capital(m.meal)}: ${noCookingLine(m.no_cooking!)}`))]
+      : nothing
+        ? []
+        : same && first.no_cooking
+          ? [noCookingLine(first.no_cooking)]
+          : after.map((m) => (m.no_cooking ? noCookingLine(m.no_cooking) : m.dishes.length ? short(m.dishes[0]!.name) : `Pick ${m.meal}`));
+  // A card with one meal, in a home that has two, has room for what goes with it.
+  const one = picked.length === 1 && after.length === 1 && mealsOfDay(f, date).length > 1 ? picked[0]!.dishes : [];
+  if (one.length > 1) lines.push(capital(one[1]!.name === "Steamed rice" ? "Rice" : short(one[1]!.name)));
+  const inside = (
+    <>
+      <b>
+        {date === today ? (first.meal === "dinner" && next?.date === today ? "Tonight" : "Today") : shortDay(date)}
+        {date >= addDays(today, 7) && ` ${Number(date.slice(8))}`}
+        {waits && <span className="do">Approve</span>}
+      </b>
+      <Plates names={picked.map((m) => m.dishes[0]!.name)} size={44} />
+      <span className={`dc-names${lines.length === 1 ? " wrap" : ""}`}>
+        {lines.map((l, i) => (
+          <span key={i} className={l.startsWith("Pick ") ? "do" : undefined}>{l}</span>
+        ))}
+        {!off && nothing && <span className="do">Pick</span>}
+      </span>
+    </>
+  );
+  const to = waits ? `/tomorrow/${date}` : !off && nothing ? `/pick/${date}/${first.meal}?flow=1` : null;
+  if (to)
+    return (
+      <Link className="day-card" id={`day-${date}`} to={to}>
+        {inside}
+      </Link>
+    );
+  const sheet = off && !picked.length ? "off" : after.length === 1 && picked.length ? "meal" : "day";
+  return (
+    <button className="day-card" id={`day-${date}`} onClick={() => onOpen({ sheet, date, meal: first.meal })}>
+      {inside}
+    </button>
+  );
+}
+
+/** "Urulai roast (potato)" is "Urulai roast" where there is little room; the day itself has the whole name. */
+const short = (name: string) => name.replace(/\s*\(.*\)/, "");
+const cookIsOff = (f: HomeFacts, date: string) => f.schedule !== null && !isCookDay(date, f.schedule);
+const offLine = (f: HomeFacts, date: string) => `${capital(cookOf(f))} is ${f.schedule?.leave_dates.includes(date) ? "on leave" : "off"}`;
+
+/** One day, opened from its card: its meals, each to tap. */
+function DaySheet({ f, date, now, onOpen, onClose }: { f: HomeFacts; date: string; now: Date; onOpen: (o: Opened) => void; onClose: () => void }) {
+  const cards = mealsOfDay(f, date).map((m) => mealCard(f, m, now));
+  return (
+    <Sheet onClose={onClose}>
+      <h3>{dayWords(date, ist(now).date)}</h3>
+      {cookIsOff(f, date) && <span className="muted">{offLine(f, date)}</span>}
+      <div>
+        {cards.map((c) => (
+          <MealLine key={c.meal.meal} f={f} c={c} onOpen={onOpen} />
+        ))}
+      </div>
+      <Kept f={f} date={date} />
+    </Sheet>
+  );
+}
+
+/** My last ask about a meal, when it was answered with a no. An older no is forgotten once I ask again. */
+const keptAsWas = (f: HomeFacts) => {
+  const mine = (f.change_requests ?? []).filter((r) => r.asked_by_id === f.me?.id);
+  return mine.filter((r, i) => r.status === "kept" && !mine.slice(i + 1).some((x) => x.date === r.date && x.meal === r.meal));
+};
+
+/** Someone was asked to change a meal and kept it: said to whoever asked, on that meal. */
+function Kept({ f, date, meal }: { f: HomeFacts; date: string; meal?: Meal }) {
+  return keptAsWas(f)
+    .filter((r) => r.date === date && (!meal || r.meal === meal))
+    .map((r) => (
+      <span key={r.id} className="muted">
+        {capital(r.ask_to ?? "They")} kept {r.meal} as it was. You had asked for {askWords(r)}.
+      </span>
+    ));
+}
+
 const offWords = (n: NoCooking | null) => (n === "eating_out" ? "Eating out" : n === "away" ? "We're away" : n === "family_cooks" ? "We'll cook" : "Plan it");
+
+const noCookingLine = (n: NoCooking) => (offWords(n) === "Plan it" ? "No cooking" : offWords(n));
 
 function MealLine({ f, c, onOpen }: { f: HomeFacts; c: MealCard; onOpen: (o: Opened) => void }) {
   const m = c.meal;
@@ -271,7 +323,7 @@ function MealLine({ f, c, onOpen }: { f: HomeFacts; c: MealCard; onOpen: (o: Ope
         <span className="ml-text">
           {m.no_cooking ? (
             <>
-              <b>{offWords(m.no_cooking) === "Plan it" ? "No cooking" : offWords(m.no_cooking)}</b>
+              <b>{noCookingLine(m.no_cooking)}</b>
               <span>{word}</span>
             </>
           ) : (
@@ -306,7 +358,7 @@ function MealLine({ f, c, onOpen }: { f: HomeFacts; c: MealCard; onOpen: (o: Ope
 
 // ---------- One meal ----------
 
-function MealSheet({ f, at, now, onWho, onClose }: { f: HomeFacts; at: Opened; now: Date; onWho: () => void; onClose: () => void }) {
+function MealSheet({ f, at, next, now, onOpen, onWho, onClose }: { f: HomeFacts; at: Opened; next: HomeMeal | undefined; now: Date; onOpen: (o: Opened) => void; onWho: () => void; onClose: () => void }) {
   const { run, busy, error } = useRun();
   const food = useFood(f.household.id).data;
   const m = mealsOfDay(f, at.date).find((x) => x.meal === at.meal);
@@ -326,6 +378,12 @@ function MealSheet({ f, at, now, onWho, onClose }: { f: HomeFacts; at: Opened; n
   const canChange = !c.locked && c.state !== "cooked" && !(m.date === today && c.askCooked);
   const asked = canChange ? myAsk(f, m.date, m.meal) : undefined;
   const theirs = m.approved_by_id && m.approved_by_id !== f.me?.id ? capital(m.approved_by ?? "them") : null;
+  const onTop = next?.card.meal.date === m.date && next.card.meal.meal === m.meal;
+  const comes = onTop && next.today && next.tone === "go" && next.comes ? `${capital(cookOf(f))} comes at ${next.comes}` : null;
+  // The meal on the thali has no card, so what was eaten before it today is one tap from here.
+  const all = mealsOfDay(f, today);
+  const earlier = onTop && m.date === today ? all.slice(0, all.findIndex((x) => x.meal === m.meal)).filter(hasFood) : [];
+  const waits = canChange && waitsForApproval(f, m, now);
   const say = (cooked: boolean) => run("say_cooked", { p_household: f.household.id, p_date: m.date, p_meal: m.meal, p_cooked: cooked });
   return (
     <Sheet onClose={onClose}>
@@ -344,6 +402,8 @@ function MealSheet({ f, at, now, onWho, onClose }: { f: HomeFacts; at: Opened; n
         </span>
       )}
       <span>{c.line}</span>
+      {comes && <span>{comes}</span>}
+      <Kept f={f} date={m.date} meal={m.meal} />
       {asked && <b>{askedLine(asked)}</b>}
       {m.approved_by && <span className="muted">Approved by {m.approved_by_id === f.me?.id ? "you" : capital(m.approved_by)}</span>}
       {c.state !== "cooked" && cookConfirmed(m) && <span className="muted">{capital(cookOf(f))} confirmed it by name</span>}
@@ -370,8 +430,13 @@ function MealSheet({ f, at, now, onWho, onClose }: { f: HomeFacts; at: Opened; n
       )}
       {canChange && (
         <>
+          {waits && (
+            <Link className="btn" to={`/tomorrow/${m.date}`}>
+              Approve {m.date === today ? "today" : dayName(m.date)}
+            </Link>
+          )}
           {!asked && (
-            <Link className="btn" to={`/pick/${m.date}/${m.meal}`}>
+            <Link className={waits ? "btn secondary" : "btn"} to={`/pick/${m.date}/${m.meal}`}>
               {theirs ? `Ask ${theirs} to change it` : "Change dish"}
             </Link>
           )}
@@ -381,6 +446,13 @@ function MealSheet({ f, at, now, onWho, onClose }: { f: HomeFacts; at: Opened; n
         </>
       )}
       {m.date === today && c.state === "cooking" && <KeepMyFood f={f} m={m} className="btn secondary" />}
+      {earlier.length > 0 && (
+        <div>
+          {earlier.map((x) => (
+            <RowLink key={x.meal} title={`Today's ${x.meal}`} sub={mealName(x)} onClick={() => onOpen({ sheet: "meal", date: today, meal: x.meal })} />
+          ))}
+        </div>
+      )}
     </Sheet>
   );
 }
@@ -414,7 +486,7 @@ function WhoSheet({ f, at, onClose }: { f: HomeFacts; at: Opened; onClose: () =>
     );
   return (
     <Sheet onClose={onClose}>
-      <h3>Who's eating {at.date === today ? (at.meal === "dinner" ? "tonight" : `today's ${at.meal}`) : `${dayLabel(at.date, today)} ${at.meal}`}?</h3>
+      <h3>Who's eating {at.date === today ? (at.meal === "dinner" ? "tonight" : `today's ${at.meal}`) : `${dayWords(at.date, today)} ${at.meal}`}?</h3>
       <div>
         {members.map((m) => {
           const eats = !out.has(m.id);
@@ -470,8 +542,10 @@ function WhoSheet({ f, at, onClose }: { f: HomeFacts; at: Opened; onClose: () =>
 function OffSheet({ f, date, onClose }: { f: HomeFacts; date: string; onClose: () => void }) {
   const { householdId } = useSession();
   const { run, busy, error } = useRun();
-  const meals = mealsOfDay(f, date);
-  const now = meals[0]?.no_cooking ?? null;
+  const today = ist(new Date()).date;
+  const all = mealsOfDay(f, date);
+  const meals = all.filter((m) => !hasFood(m)); // food someone picked for that day stays
+  const now = meals.every((m) => m.no_cooking === meals[0]!.no_cooking) ? (meals[0]?.no_cooking ?? null) : null;
   const save = async (reason: NoCooking | null) => {
     for (const m of meals) if (!(await run("set_no_cooking", { p_household: householdId, p_date: date, p_meal: m.meal, p_reason: reason }))) return;
     onClose();
@@ -479,7 +553,7 @@ function OffSheet({ f, date, onClose }: { f: HomeFacts; date: string; onClose: (
   return (
     <Sheet onClose={onClose}>
       <h3>
-        {dayName(date)}, {capital(cookOf(f))} is off
+        {dayWords(date, today)}, {offLine(f, date)}
       </h3>
       <div className="chips" role="group" aria-label="What the home does instead">
         {(["family_cooks", "eating_out", "away"] as const).map((r) => (
@@ -493,53 +567,6 @@ function OffSheet({ f, date, onClose }: { f: HomeFacts; date: string; onClose: (
       </Link>
       <ErrorNote error={error} />
     </Sheet>
-  );
-}
-
-// ---------- What the food adds up to ----------
-
-function YourFood({ f, days }: { f: HomeFacts; days: string[] }) {
-  const food = useFood(f.household.id).data;
-  const [bars, setBars] = useState(false);
-  const meals = f.meals.filter((m) => days.includes(m.date) && !m.no_cooking && m.dishes.length);
-  const plates = food ? meals.map((m) => ({ date: m.date, all: m.dishes.map((d) => plateFor(food, d, peopleFor(f, m))) })).filter((p) => p.all.some((x) => x.kcal > 0)) : [];
-  const sum = (key: "kcal" | "protein", list = plates) => (list.length ? Math.round(list.reduce((n, p) => n + p.all.reduce((s, x) => s + x[key], 0), 0) / list.length) : 0);
-  const byDay = days.map((d) => ({ date: d, protein: sum("protein", plates.filter((p) => p.date === d)) })).filter((d) => d.protein > 0);
-  const top = Math.max(...byDay.map((d) => d.protein), 1);
-  const low = byDay.length > 1 ? byDay.reduce((a, d) => (d.protein < a.protein ? d : a)) : null;
-  const diet = { veg: "Veg", egg: "Veg and egg", nonveg: "Non-veg" }[(f.household.diet ?? "veg") as "veg" | "egg" | "nonveg"] ?? "Veg";
-  return (
-    <>
-      <div className="tab-sec">
-        <h2>Your food</h2>
-      </div>
-      <div>
-        {plates.length > 0 && (
-          <RowLink title={`About ${sum("protein")} g protein a plate`} sub={`${sum("kcal")} calories, across the ${plates.length} ${plates.length === 1 ? "meal" : "meals"} picked`} onClick={() => setBars(true)} />
-        )}
-        <RowLink title="Taste and diet" sub={`${diet}${f.household.no_onion_garlic ? ", no onion or garlic" : ""}`} to="/setup/taste?edit" />
-        <ShareMenu facts={f} />
-      </div>
-      {bars && (
-        <Sheet onClose={() => setBars(false)}>
-          <h3>Protein on the plate</h3>
-          <div className="protein-bars">
-            {byDay.map((d) => (
-              <div key={d.date} className={d === low ? "low" : undefined}>
-                <b>{d.protein} g</b>
-                <i style={{ height: `${(d.protein / top) * 72}%` }} />
-                {shortDay(d.date)}
-              </div>
-            ))}
-          </div>
-          {low && <span>{dayName(low.date)} is the lightest. {(f.household.diet ?? "veg") === "veg" ? "Dal, rajma or paneer" : "Dal, rajma, paneer or eggs"} would lift it.</span>}
-          <span className="small muted">Average for one plate, worked out from each dish's recipe. Sorted doesn't know who ate how much.</span>
-          <button className="btn" onClick={() => setBars(false)}>
-            Done
-          </button>
-        </Sheet>
-      )}
-    </>
   );
 }
 
@@ -597,7 +624,7 @@ const readSeen = (): string[] => {
   }
 };
 
-function MealsNav({ f, asks }: { f: HomeFacts; asks: HomeAsk[] }) {
+function MealsNav({ f, asks: every }: { f: HomeFacts; asks: HomeAsk[] }) {
   const { run, busy, error, toast } = useRun();
   const [said, setSaid] = useState<{ date: string; meal: string; cooked: boolean } | null>(null);
   const [seen, setSeen] = useState(readSeen);
@@ -613,6 +640,8 @@ function MealsNav({ f, asks }: { f: HomeFacts; asks: HomeAsk[] }) {
   const now = new Date();
   const today = ist(now).date;
   const needs: Need[] = [];
+  // Picking, approving and buying are said by the cards and by Groceries.
+  const asks = every.filter((a) => a.kind === "cooked" || a.kind === "check");
 
   // 1. What the cook said that changes, or may change, the plan. Kept for the day until someone here has read it.
   const gotIt = (id: string) => {
@@ -646,6 +675,19 @@ function MealsNav({ f, asks }: { f: HomeFacts; asks: HomeAsk[] }) {
   const change = (f.change_requests ?? []).find((r) => r.status === "open" && r.ask_to_id === f.me?.id);
   if (change)
     needs.push({ key: "change", title: `${capital(change.asked_by ?? "Someone")} wants a change`, sub: `${change.date === today ? "Today's" : `${dayName(change.date)}'s`} ${change.meal}: ${askWords(change)}`, sheet: () => <ChangeAsks f={f} /> });
+  // Or someone answered your ask with a no.
+  for (const r of keptAsWas(f))
+    if (!seen.includes(r.id))
+      needs.push({
+        key: r.id,
+        title: `${capital(r.ask_to ?? "They")} kept ${r.meal} as it was`,
+        sub: `${dayWords(r.date, today)}. You asked for ${askWords(r)}`,
+        act: (
+          <button className="strip-pill" onClick={() => gotIt(r.id)}>
+            Got it
+          </button>
+        ),
+      });
   // 3. The food itself, in the engine's order; the cook's own asks sit before the first that isn't about today.
   const waiting = f.list.filter((r) => r.waiting && !r.bought_at && !r.in_cart && !r.ordered);
   const cookAsk: Need[] = waiting.length
@@ -674,10 +716,10 @@ function MealsNav({ f, asks }: { f: HomeFacts; asks: HomeAsk[] }) {
           ),
         }
       : {
-          key: `${a.kind}-${a.date}`,
+          key: `check-${a.date}`,
           title: a.title,
           sub: a.sub,
-          to: a.kind === "pick" ? `/pick/${a.date}/${a.meal}?flow=1` : a.kind === "approve" ? `/tomorrow/${a.date}` : a.kind === "check" ? `/check/${a.date}` : "/groceries",
+          to: `/check/${a.date}`,
           word: a.action,
         };
   const later = asks.findIndex((a) => a.date !== today);

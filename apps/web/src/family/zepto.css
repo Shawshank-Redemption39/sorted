@@ -30,7 +30,7 @@ button.zp-row { cursor: pointer; }
 
 .zp-thumb { width: 44px; height: 44px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); flex: none; display: grid; place-items: center; overflow: hidden; background: #f3ebd7; }
 .zp-thumb.t1 { background: #e6eedc; } .zp-thumb.t2 { background: #f6d8cc; } .zp-thumb.t3 { background: #e8eef6; } .zp-thumb.t4 { background: #f4e1cf; }
-.zp-thumb i { width: 22px; height: 27px; border-radius: 6px; background: var(--card); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); display: block; }
+.zp-thumb svg { width: 36px; height: 36px; display: block; }
 .zp-thumb img { width: 36px; height: 36px; object-fit: contain; border-radius: 8px; background: var(--card); }
 .zp-thumb.lg { width: 48px; height: 48px; }
 
@@ -75,7 +75,10 @@ button.zp-row { cursor: pointer; }
 .zp-chip { min-height: 36px; padding: 6px 14px; border-radius: 18px; border: 0; box-shadow: inset 0 0 0 1px var(--line); background: var(--card); font-weight: 750; font-size: 13.5px; cursor: pointer; color: var(--ink); }
 .zp-chip.on { background: var(--kesar); color: #fff; box-shadow: none; }
 /* 16px or more in anything typed into or chosen from: below that, an iPhone zooms the page in and leaves it there. */
-select.zp-chip { appearance: none; -webkit-appearance: none; padding-right: 14px; font-size: 16px; }
+.zp-chip.pick { position: relative; display: inline-flex; align-items: center; max-width: 100%; box-sizing: border-box; }
+.zp-chip.pick > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zp-chip.pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
+.zp-chip.pick:focus-within { outline: 2px solid var(--kesar); outline-offset: 2px; }
 .zp-sort { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-radius: 16px; background: var(--card); box-shadow: var(--shadow); font-size: 13px; color: var(--muted); }
 .zp-sort select { appearance: none; -webkit-appearance: none; border: 0; background: none; font-weight: 800; font-size: 16px; color: var(--ink); text-align: right; }
 .zp-switch { width: 46px; height: 28px; border-radius: 14px; border: 0; background: var(--line); position: relative; flex: none; cursor: pointer; }
@@ -128,8 +131,14 @@ select.zp-chip { appearance: none; -webkit-appearance: none; padding-right: 14px
 .zp-add:disabled { opacity: 0.5; cursor: default; }
 
 .zp-stars { font-size: 12.5px; font-weight: 750; color: var(--ink); }
+/* Why Sorted chose this one, on its line in the cart. */
+.zp-why { font-size: 13px; font-weight: 650; color: var(--go); }
 .zp-stars i { font-style: normal; font-weight: 600; color: var(--muted); }
 .zp-others { display: flex; flex-direction: column; gap: 8px; background: var(--haldi-light); border-radius: 16px; padding: 12px 14px; margin: 4px 0; }
+/* A thing, its price and Remove on one line, ending where the card's other lines end. */
+.zp-others .zp-line { align-items: center; }
+.zp-others .zp-line > :last-child { flex: none; }
+.zp-others .zp-remove { padding-right: 0; }
 
 /* Tap a product's photo to open its card. The photo is its own button beside the row, so the row keeps doing what it did. */
 button.zp-thumb.tap { border: 0; padding: 0; cursor: zoom-in; position: relative; }
