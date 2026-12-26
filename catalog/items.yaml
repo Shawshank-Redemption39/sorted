@@ -110,7 +110,7 @@
 
 # ---------- Dals, beans and pulses ----------
 - {id: toor_dal, name: Toor dal, names: [arhar, arhar dal, tuvar, tuvar dal, तूर, अरहर, तुअर दाल, thuvaram paruppu, pigeon pea], shelf: dals, track: level, unit: packet, fresh: long, price: 160, per: kg}
-- {id: moong_dal, name: Moong dal (yellow), names: [moong, mung dal, peeli moong, मूंग दाल, pasi paruppu, yellow moong], shelf: dals, track: level, unit: packet, fresh: long, price: 130, per: kg}
+- {id: moong_dal, name: Moong dal (yellow), names: [moong dal, peeli moong dal, moong, mung dal, peeli moong, मूंग दाल, pasi paruppu, yellow moong], shelf: dals, track: level, unit: packet, fresh: long, price: 130, per: kg}
 - {id: chilka_moong, name: "Moong dal (green, split)", names: [chilka moong, hari moong dal, छिलका मूंग], shelf: dals, track: level, unit: packet, fresh: long, price: 130, per: kg}
 - {id: whole_moong, name: Whole moong, names: [sabut moong, green gram, साबुत मूंग, hesaru kalu, mung beans], shelf: dals, track: level, unit: packet, fresh: long, price: 130, per: kg}
 - {id: masoor_dal, name: Masoor dal, names: [lal masoor, red lentils, मसूर दाल, masur], shelf: dals, track: level, unit: packet, fresh: long, price: 110, per: kg}
