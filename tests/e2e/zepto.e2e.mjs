@@ -217,11 +217,15 @@ ok((await orders()).length === 0, "and orders nothing");
 await page.waitForTimeout(2500); // the button's words go back
 // Zepto may have the order but its answer never came: said once, and not blamed on someone else at home.
 const answers = { pay: { ok: false, code: "pay_unsure", error: "Zepto didn't say whether it took the order. Look in the Zepto app before you pay again." }, quote: { ok: false, code: "paying", error: "Someone at home is paying right now." } };
-const zeptoCalls = "**/functions/v1/zepto";
-await page.route(zeptoCalls, (r) => {
-  const said = answers[r.request().postDataJSON()?.action];
-  return said ? r.fulfill({ json: said, headers: { "access-control-allow-origin": "*" } }) : r.fallback();
-});
+// Answered inside the page: Safari's engine doesn't show the test what a request to the server says.
+await page.evaluate((answers) => {
+  const real = window.fetch;
+  window.realFetch = real;
+  window.fetch = async (url, init) => {
+    const said = String(url?.url ?? url).endsWith("/functions/v1/zepto") && typeof init?.body === "string" && answers[JSON.parse(init.body).action];
+    return said ? new Response(JSON.stringify(said), { headers: { "content-type": "application/json" } }) : real(url, init);
+  };
+}, answers);
 await hold();
 await see(/didn't say whether it took the order/, "no clear answer is said");
 ok((await page.getByText(/didn't say whether it took the order/).count()) === 1, "once");
@@ -230,7 +234,7 @@ await btn(page, "Back to cart").click();
 await btn(page, /^See Zepto's bill/).click();
 await see(/still hasn't said whether it took your order/, "asked again too soon: it is their own order that is unanswered");
 ok((await page.getByText("Someone at home is paying").count()) === 0, "not someone else paying");
-await page.unroute(zeptoCalls);
+await page.evaluate(() => void (window.fetch = window.realFetch));
 await btn(page, /^See Zepto's bill/).click();
 await page.getByRole("button", { name: /Hold to pay/ }).waitFor();
 await hold();
