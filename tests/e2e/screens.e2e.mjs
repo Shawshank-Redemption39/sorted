@@ -114,7 +114,7 @@ await screen(page, "what-it-needs");
 await home.as("select public.add_to_list($1, $2)", [home.id, JSON.stringify([{ item_id: "onion", name: "Onion" }, { item_id: "paneer", name: "Paneer" }])]);
 const dish = await w.one("select id from public.meals where household_id = $1 and date = $2 and meal = 'lunch'", [home.id, next.d]);
 
-const ROUTES = [["/", "meals"], ["/groceries", "groceries"], ["/groceries?find=1", "groceries-search"], ["/house", "house"], ["/at-home", "at-home"], ["/list", "list"], ["/zepto", "zepto-connect"], ["/money", "salary"], ["/settings", "you"], ["/settings/cook", "edit-cook"], ["/setup/taste?edit", "taste"], ["/start-cook", "show-the-cook"], ["/tour", "how-sorted-works"], [`/dish/${dish.id}/0`, "dish"]];
+const ROUTES = [["/", "meals"], ["/groceries", "groceries"], ["/groceries?find=", "groceries-search"], ["/house", "house"], ["/at-home", "at-home"], ["/list", "list"], ["/zepto", "zepto-connect"], ["/money", "salary"], ["/settings", "you"], ["/settings/cook", "edit-cook"], ["/setup/taste?edit", "taste"], ["/start-cook", "show-the-cook"], ["/tour", "how-sorted-works"], [`/dish/${dish.id}/0`, "dish"]];
 await page.goto(APP);
 await page.evaluate(() => localStorage.setItem("sorted-zepto-guide-seen", "1"));
 for (const [path, name] of ROUTES) {

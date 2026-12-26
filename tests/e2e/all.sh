@@ -79,6 +79,8 @@ stack ZEPTO_FREE_FROM=199
 run zepto-delivery
 stack ZEPTO_PASTE=
 run zepto-stock-up
+stack ZEPTO_LICIOUS=1
+run zepto-products
 
 if [ ${#failed[@]} -gt 0 ]; then echo; echo "Not ready for release in $BROWSER: ${failed[*]}. Pictures: build/e2e-shots/"; exit 1; fi
 echo; echo "All good in $BROWSER. Pictures: build/e2e-shots/"

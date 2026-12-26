@@ -5,6 +5,7 @@ import { paiseText } from "../../lib/engines";
 import { sized } from "../Zepto";
 import { drawing } from "./drawings";
 import type { Pick, Thing } from "./useShop";
+import "../groceries.css";
 
 const svg = (d: ReactNode, size: number, width = 2.4) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -16,6 +17,7 @@ const Minus = () => svg(<path d="M5 12h14" />, 16, 2.8);
 export const Cross = () => svg(<path d="M6 6l12 12M18 6L6 18" />, 18, 2);
 export const Find = () => svg(<><circle cx="11" cy="11" r="7" /><path d="M16.5 16.5L21 21" /></>, 19, 2.2);
 export const Back = () => svg(<path d="M15 5l-7 7 7 7" />, 22);
+export const Next = () => svg(<path d="M9 5l7 7-7 7" />, 18, 2.2);
 export const Down = () => svg(<path d="M5 9l7 7 7-7" />, 14, 2.6);
 const Tick = () => svg(<path d="M5 12.5l4.5 4.5L19 7.500" />, 18, 2.8);
 
@@ -98,18 +100,19 @@ export interface ThingProps {
   pick: Pick;
   n: number; // how many are in the cart
   on?: boolean; // for a home without Zepto: it is on the list
-  onTap: () => void; // the photo and the plus
+  onTap: () => void; // the plus, and the photo when there is no product to open
+  onLook?: () => void; // the photo: the product's own page
   onSet: (n: number) => void;
   onOpen: () => void; // other packs
   onNo?: () => void;
   onKeep?: () => void; // the cook's ask that Zepto doesn't have: yes to it all the same
 }
 
-export function Tile({ t, pick, n, on, onTap, onSet, onOpen, onNo, onKeep }: ThingProps) {
+export function Tile({ t, pick, n, on, onTap, onLook, onSet, onOpen, onNo, onKeep }: ThingProps) {
   const dead = pick.state === "none" && on === undefined;
   return (
     <div className={`g-tile${n || on ? " on" : ""}${dead ? " out" : ""}`}>
-      <button className="g-pic" onClick={dead ? onOpen : onTap} disabled={pick.state === "wait" && on === undefined} aria-label={dead ? `${t.name} is not on Zepto now. See similar` : n || on ? `Take off ${t.name}` : `Add ${t.name}`}>
+      <button className="g-pic" onClick={dead ? onOpen : (onLook ?? onTap)} disabled={pick.state === "wait" && on === undefined} aria-label={onLook && !dead ? `${t.name}: photo and details` : dead ? `${t.name} is not on Zepto now. See similar` : n || on ? `Take off ${t.name}` : `Add ${t.name}`}>
         <Photo big image={pick.state === "ok" ? pick.p.image : null} item_id={t.item_id} shelf={t.shelf} />
       </button>
       {t.tag && !n && <span className="g-tag">{t.tag}</span>}
@@ -139,18 +142,15 @@ export const OffList = ({ name, onClick }: { name: string; onClick: () => void }
 );
 
 /** The same thing as one line of a list. */
-export function Line({ t, pick, n, onTap, onSet, onOpen, onNo, onKeep }: ThingProps) {
+export function Line({ t, pick, n, onTap, onLook, onSet, onOpen, onNo, onKeep }: ThingProps) {
   const ok = pick.state === "ok";
   const words = (
     <>
-      <span className={`g-ph${pick.state === "none" ? " dim" : ""}`}>
-        <Photo image={ok ? pick.p.image : null} item_id={t.item_id} shelf={t.shelf} />
-      </span>
       <span className="g-t">
         <b>{t.name}</b>
         {ok && pick.more ? (
           <span className="g-pack">
-            <i>{pick.line}</i>
+            <i>{pick.brand && !pick.line.startsWith(pick.brand) ? `${pick.brand}, ` : ""}{pick.line}</i>
             <Down />
           </span>
         ) : (
@@ -162,7 +162,10 @@ export function Line({ t, pick, n, onTap, onSet, onOpen, onNo, onKeep }: ThingPr
   );
   return (
     <div className="g-row">
-      <button className="g-open" onClick={onOpen} disabled={pick.state === "wait"} aria-label={ok ? `${t.name}: ${pick.line}. See other packs` : t.name}>
+      <button className={`g-ph${pick.state === "none" ? " dim" : ""}`} onClick={onLook ?? onOpen} disabled={pick.state === "wait"} aria-label={`${t.name}: photo and details`}>
+        <Photo image={ok ? pick.p.image : null} item_id={t.item_id} shelf={t.shelf} />
+      </button>
+      <button className="g-open" onClick={ok && !pick.more ? (onLook ?? onOpen) : onOpen} disabled={pick.state === "wait"} aria-label={ok && pick.more ? `${t.name}: ${pick.line}. Change` : t.name}>
         {words}
       </button>
       {pick.state === "none" ? (

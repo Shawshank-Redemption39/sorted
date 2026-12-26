@@ -1,14 +1,14 @@
 // Search, or a whole list typed at once: "2 kg aloo, pyaaz, doodh, 1 dozen anda". Without Zepto the
-// same box puts things on the shopping list.
-import { useEffect, useRef, useState } from "react";
+// same box puts things on the shopping list. Groceries and the cart open the same search.
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { isTypedList, itemForWord, kindsFor, nameWithKind, normalizeName, packFor, paiseText, TYPED_MOST, typedList, zeptoQuery, type TypedThing } from "../../lib/engines";
+import { isTypedList, itemForWord, kindOf, kindOfProduct, kindsFor, nameWithKind, normalizeName, packFor, paiseText, TYPED_MOST, typedList, zeptoQuery, type TypedThing } from "../../lib/engines";
 import { friendlyError } from "../../lib/supabase";
 import { asQuery, heldProducts, shelfQuery, useShelves, type ShopProduct } from "../../lib/zepto";
-import { ProductCard } from "../ProductCard";
-import { perUnit } from "../Zepto";
-import { Add, Back, Cross, Find, Photo, Steps } from "./parts";
-import { homeName, keyOf, packLine, packsOf, type Shop } from "./useShop";
+import { Add, Back, Cross, Find, Photo } from "./parts";
+import { ProductPage } from "./ProductPage";
+import { CartBar, ProductLine, ProductTile } from "./shelf";
+import { groupsOf, homeName, keyOf, packLine, packsOf, shelfOf, type Shop } from "./useShop";
 
 const EXAMPLE = "2 kg aloo, pyaaz, doodh, 1 dozen anda";
 const amountText = (t: TypedThing) => {
@@ -47,8 +47,11 @@ function useAboveKeyboard() {
   return box;
 }
 
-export function FindPage({ shop, onBack }: { shop: Shop; onBack: () => void }) {
-  const [q, setQ] = useState("");
+/** `start`: what to look for at once. `onCart`: opened from the cart, which is the page behind it. */
+export function FindPage({ shop, start = "", onBack, onCart }: { shop: Shop; start?: string; onBack: () => void; onCart?: () => void }) {
+  const [q, setQ] = useState(start);
+  const [card, setCard] = useState<ShopProduct | null>(null);
+  const bar = <CartBar shop={shop} onCart={onCart} />;
   const items = shop.catalog?.items ?? [];
   const typed = typedList(q, items);
   const many = isTypedList(typed);
@@ -68,7 +71,7 @@ export function FindPage({ shop, onBack }: { shop: Shop; onBack: () => void }) {
         </button>
         <label className="g-box">
           <Find />
-          <input value={q} onChange={(e) => setQ(e.target.value)} autoFocus placeholder="Search, or type a list" aria-label="Search, or type a whole list" autoComplete="off" enterKeyHint="search" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} autoFocus={!start} placeholder="Search, or type a list" aria-label="Search, or type a whole list" autoComplete="off" enterKeyHint="search" />
           {q && (
             <button type="button" className="g-ib" onClick={() => setQ("")} aria-label="Clear">
               <Cross />
@@ -76,92 +79,88 @@ export function FindPage({ shop, onBack }: { shop: Shop; onBack: () => void }) {
           )}
         </label>
       </form>
-      {asQuery(q).length < 2 ? <Nothing shop={shop} onTry={() => setQ(EXAMPLE)} /> : many ? <Many shop={shop} text={q} things={typed} onDone={onBack} /> : shop.linked ? <Results shop={shop} q={q} onType={setQ} /> : <Names shop={shop} q={q} />}
+      {asQuery(q).length < 2 ? <Nothing shop={shop} bar={bar} onOpen={setCard} onTry={() => setQ(EXAMPLE)} /> : many ? <Many shop={shop} text={q} things={typed} onDone={onBack} /> : shop.linked ? <Results shop={shop} q={q} bar={bar} onOpen={setCard} /> : <Names shop={shop} q={q} />}
+      {card && <ProductPage key={card.variantId} shop={shop} p={card} onClose={() => setCard(null)} onAll={(to) => (setCard(null), setQ(to))} onCart={onCart} />}
     </div>
   );
 }
 
-function Nothing({ shop, onTry }: { shop: Shop; onTry: () => void }) {
+function Nothing({ shop, bar, onTry, onOpen }: { shop: Shop; bar: ReactNode; onTry: () => void; onOpen: (p: ShopProduct) => void }) {
   const often = (shop.past ?? []).filter((p) => p.inStock).slice(0, 12);
   return (
-    <div className="g-res">
-      <button className="g-tip" onClick={onTry}>
-        <b>Type a whole list at once</b>
-        <span>Try: {EXAMPLE}</span>
-      </button>
-      {often.length > 0 && <p className="g-who">You buy these often</p>}
-      {often.map((p) => (
-        <Product key={p.variantId} shop={shop} p={p} />
-      ))}
-    </div>
+    <>
+      <div className="g-res">
+        {often.length > 0 && (
+          <>
+            <p className="g-who">You buy these</p>
+            <div className="g-wall">
+              {often.map((p) => (
+                <ProductTile key={p.variantId} shop={shop} p={p} onOpen={onOpen} />
+              ))}
+            </div>
+          </>
+        )}
+        <button className="g-tip" onClick={onTry}>
+          <b>Type a whole list at once</b>
+          <span>Try: {EXAMPLE}</span>
+        </button>
+      </div>
+      {bar}
+    </>
   );
 }
 
-/** One of Zepto's own products as a line. Its photo opens everything Zepto says about it. */
-function Product({ shop, p }: { shop: Shop; p: ShopProduct }) {
-  const [card, setCard] = useState(false);
-  const n = shop.cart.qty(p.variantId);
-  const bought = p.bought || shop.bought.has(p.variantId);
-  const count = n ? <Steps name={p.name} n={n} onSet={(x) => shop.cart.set(p, x)} /> : p.inStock ? <Add name={p.name} onClick={() => shop.cart.set({ ...p, bought }, 1)} /> : null;
-  return (
-    <div className="g-row">
-      <button className="g-open" onClick={() => setCard(true)} aria-label={`${p.name}: photo and details`}>
-        <span className={`g-ph${p.inStock ? "" : " dim"}`}>
-          <Photo image={p.image} />
-        </span>
-        <span className="g-t">
-          <b>{p.name}</b>
-          <span>{[p.inStock ? p.pack : "Out of stock", perUnit(p)?.text, bought && "you buy this"].filter(Boolean).join(", ")}</span>
-        </span>
-        <span className="g-price">{paiseText(p.pricePaise)}</span>
-      </button>
-      {count}
-      {card && <ProductCard p={p} onClose={() => setCard(false)} action={count} />}
-    </div>
-  );
-}
-
-function Results({ shop, q, onType }: { shop: Shop; q: string; onType: (q: string) => void }) {
+function Results({ shop, q, bar, onOpen }: { shop: Shop; q: string; bar: ReactNode; onOpen: (p: ShopProduct) => void }) {
   const qc = useQueryClient();
   const items = shop.catalog?.items ?? [];
   // "doodh" is asked for as milk; anything Sorted doesn't know goes to Zepto as typed.
   const id = itemForWord(q, items);
-  const base = id ? homeName(shop.items.get(id)!.name) : "";
-  const now = id ? (kindsFor(id) ? base.toLowerCase() : zeptoQuery({ item_id: id, name: shop.items.get(id)!.name })) : asQuery(q);
+  const item = id ? shop.items.get(id)! : null;
+  const base = item ? homeName(item.name) : "";
+  const kinds = kindsFor(id);
+  const said = item ? (kindOf({ item_id: id, name: q })?.key ?? "") : ""; // "chicken keema" opens on keema
+  const [tapped, setTapped] = useState<{ q: string; key: string } | null>(null); // for these words only
+  const key = tapped?.q === q ? tapped.key : said;
+  const kind = kinds?.kinds.find((k) => k.key === key);
+  const now = item ? (kind ? zeptoQuery({ item_id: id, name: nameWithKind(item.name, kind) }) : shelfOf(shop, id, item)) : asQuery(q);
   const term = useSettled(now, id ? 0 : 300);
   const shelf = useQuery({ ...shelfQuery(shop.household, term), enabled: term.length >= 2 });
   const waiting = term !== now || shelf.isPending;
-  const found = waiting ? heldProducts(qc, shop.household, now) : shelf.data!;
-  // What it is, then in stock, then what this home buys, else as Zepto has it: "doodh" doesn't open on paneer.
-  const it = id && new Set(packsOf(shop.thing({ item_id: id, name: base }).want, found, shop.z, shop.bought).filter((p) => p.fits).map((p) => p.variantId));
-  const rank = (p: ShopProduct) => (it && !it.has(p.variantId) ? 4 : 0) + (p.inStock ? 0 : 2) + (shop.bought.has(p.variantId) ? 0 : 1);
-  const kinds = kindsFor(id);
+  const all = waiting ? heldProducts(qc, shop.household, now) : (shelf.data ?? []);
+  const found = kind ? all.filter((p) => kindOfProduct(id, p.name)?.key === kind.key) : all;
+  const groups = groupsOf(shop, id, found, q);
+  const title = (g: (typeof groups)[number]) => (g.what === "mine" ? "You buy this" : g.what === "brand" ? `More from ${g.brand ?? "brands you buy"}` : base ? `Other ${base.toLowerCase()}` : "Also on Zepto");
   return (
-    <div className="g-res">
-      {kinds && (
-        <>
-          <p className="g-who">{kinds.ask}</p>
-          <div className="g-kinds">
-            {kinds.kinds.map((k) => (
-              <button key={k.key} onClick={() => onType(k.q)}>
+    <>
+      <div className="g-res">
+        {kinds && (
+          <div className="g-kinds line" role="group" aria-label={kinds.ask}>
+            {[{ key: "", label: "All" }, ...kinds.kinds].map((k) => (
+              <button key={k.key} className={k.key === key ? "on" : ""} aria-pressed={k.key === key} onClick={() => setTapped({ q, key: k.key })}>
                 {k.label}
               </button>
             ))}
           </div>
-        </>
-      )}
-      {[...found].sort((a, b) => rank(a) - rank(b)).map((p) => (
-        <Product key={p.variantId} shop={shop} p={p} />
-      ))}
-      {waiting ? (
-        <p className="g-note">{found.length ? "Looking for more on Zepto…" : "Looking on Zepto…"}</p>
-      ) : shelf.error ? (
-        <p className="g-note">{friendlyError(shelf.error)}</p>
-      ) : (
-        !found.length && <p className="g-note">Zepto has nothing called "{q.trim()}" right now.</p>
-      )}
-      {!waiting && !found.length && <Keep shop={shop} x={{ item_id: id, name: base || q.trim() }} words="Keep it on the list to buy elsewhere" />}
-    </div>
+        )}
+        {groups.map((g) => (
+          <section key={g.what} aria-label={title(g)}>
+            {groups.length + (g.what === "mine" ? 1 : 0) > 1 && <p className="g-who">{title(g)}</p>}
+            {g.products.map((p) => (
+              <ProductLine key={p.variantId} shop={shop} p={p} item={id} onOpen={onOpen} />
+            ))}
+          </section>
+        ))}
+        {waiting ? (
+          <p className="g-note">{found.length ? "Looking for more on Zepto…" : "Looking on Zepto…"}</p>
+        ) : shelf.error ? (
+          <p className="g-note">{friendlyError(shelf.error)}</p>
+        ) : (
+          !found.length && <p className="g-note">Zepto has {kind ? `no ${nameWithKind(base, kind).toLowerCase()}` : `nothing called "${q.trim()}"`} right now.</p>
+        )}
+        {!waiting && !shelf.error && !found.length && <Keep shop={shop} x={{ item_id: id, name: base || q.trim() }} words="Keep it on the list to buy elsewhere" />}
+      </div>
+      {bar}
+    </>
   );
 }
 

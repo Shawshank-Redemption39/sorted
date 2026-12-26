@@ -1,5 +1,5 @@
 // Ordering from Zepto, against the stand-in Zepto of `pnpm dev:stack` (no real orders): from a typed list,
-// connect and pick the address, the shop in Groceries (packs, aisles, search), the cart (swap a brand,
+// connect and pick the address, the shop in Groceries (packs, aisles, search), the cart (change a brand,
 // quantities, what Sorted added), Zepto's bill, paying, and an order left unpaid.
 // Needs: a freshly started dev stack (the stand-in has one account and one cart) and the web app, see
 // README.md. SCREEN="320x568" runs the same taps on another size. Pictures: build/e2e-shots/zepto/.
@@ -71,12 +71,15 @@ ok((await onionLeft()) === 0, "and from the home's list");
 await btn(page, "Undo").click();
 await sees(btn(page, /^Add all 3, ₹/), "Undo puts it back");
 await shot(page, "groceries-list", true);
-await line("Paneer").locator(".g-open").click();
+await line("Paneer").getByRole("button", { name: /Change$/ }).click();
 await sees(sheet(page).getByRole("radio", { name: /Amul Fresh Paneer/ }), "a tap shows the other packs");
 await sheet(page).getByRole("radio", { name: /Amul Fresh Paneer/ }).click();
 await shot(page, "packs");
-await sheet(page).getByRole("button", { name: "Close" }).click();
-await sees(line("Paneer").getByText("₹95"), "and the one picked is the one shown");
+await btn(sheet(page), "Add to cart, ₹95").click();
+await sees(line("Paneer").getByText("₹95"), "and the one picked goes in the cart");
+await btn(page, "Take out Paneer").click();
+await strip(page).getByText("1 item").waitFor({ state: "detached" });
+await page.waitForTimeout(2500);
 
 // An aisle: Add, plus, minus, and out again; adverts are left out.
 await page.locator(".g-aisles").getByRole("button", { name: "Vegetables" }).click();
@@ -104,7 +107,7 @@ await shot(page, "aisle-sorted");
 
 // Search: Zepto's own things while typing, everyday words, and a whole list with amounts.
 await btn(aisle, "Search").click();
-await see("You buy these often", "search opens on what this home buys");
+await see("You buy these", "search opens on what this home buys");
 await sees(page.getByRole("region", { name: "Search" }).getByText("Milky Mist Paneer"), "from its Zepto orders");
 const found = page.getByRole("region", { name: "Search" }).locator(".g-row");
 await box.fill("ketchup");
@@ -126,13 +129,11 @@ await page.waitForTimeout(2500); // the change reaches Zepto's cart
 
 // The cart. What was in the real Zepto cart before shows here, ahead of any bill.
 await page.goto(`${APP}/zepto`);
-await see("Order on Zepto", "the cart opens");
+await sees(page.getByRole("heading", { name: "Your cart" }), "the cart opens");
 await sees(page.getByRole("region", { name: "Left in your Zepto cart" }).getByText("Chips").first(), "what is left in the real Zepto cart from before is named (no Chips? start a fresh dev stack)");
 await shot(page, "cart-leftovers", true);
 await btn(page, "Build cart from my list").click();
 await sees(page.locator(".zp-item").nth(2), "the list goes in the cart in one tap");
-await sees(page.locator(".zp-item").filter({ hasText: "Tomato" }).getByText("Top rated on Zepto · 4.4★ from 1.2k ratings"), "the best rated there is says so");
-ok((await page.locator(".zp-item").filter({ hasText: "Onion" }).getByText("Top rated").count()) === 0, "onion doesn't: the half kilo is rated higher");
 ok((await btn(page, /more from your list$/).count()) === 0, "all of the list is in it");
 await shot(page, "cart-filled", true);
 // What Sorted adds by itself is called out as not the person's own, with a way to undo it.
@@ -147,37 +148,37 @@ await cartSays("Sorted added 3 of them");
 await db.query("update public.zepto_cart_lines set added_by = 'Priya' where household_id = $1", [home.id]);
 await page.waitForTimeout(10_500);
 
-// Swap a brand, and always buy it.
+// Change a brand, and always buy it.
 await page.goto(`${APP}/zepto`);
 const tomato = page.locator(".zp-item").filter({ hasText: "Tomato" });
-await tomato.getByRole("button", { name: "Remove", exact: true }).click();
+await tomato.getByRole("button", { name: /^Remove / }).click();
 await sees(btn(page, "Add 1 more from your list"), "with something taken out, the cart offers it back from the list");
 await btn(page, "Undo").click();
 await sees(tomato, "Undo puts it back");
 await page.waitForTimeout(2500);
-await sees(tomato.getByText("Top rated on Zepto · 4.4★ from 1.2k ratings"), "with its stars");
-await btn(page, /Paneer\. Swap the brand or pack/).click();
-await see(/Everything Zepto has near you right now/, "Swap shows everything Zepto has");
-await page.locator(".zp-pick").filter({ hasText: "Amul Fresh Paneer" }).click();
-await page.getByRole("switch", { name: "Always buy this brand" }).click();
+await btn(page, /Paneer, 200 g\. Change/).click();
+await sheet(page).getByRole("radio", { name: /Amul Fresh Paneer/ }).click();
+await page.getByRole("switch", { name: "Always buy this one" }).click();
 await shot(page, "brands", true);
-await btn(page, /^Use Amul Fresh Paneer/).click();
+await btn(page, "Use this, ₹95").click();
 await see("Items on Zepto", "back in the cart");
 await sees(page.locator(".zp-item").getByText("Amul Fresh Paneer"), "with the brand picked");
-await page.waitForTimeout(600);
+await page.waitForTimeout(3000);
 ok((await db.query("select 1 from public.zepto_usuals where household_id = $1 and variant_id = 'v-paneer-amul'", [home.id])).rowCount > 0, "and it is the one bought from now on");
-// Searching in the cart shows every pack, cheapest first, and adds nothing until one is tapped.
-await page.getByLabel(/Add something else from Zepto/).or(page.getByPlaceholder("Add something else from Zepto")).first().fill("paneer");
-await see(/best price first/, "a search in the cart lists every pack, best price first");
-await sees(page.locator(".zp-optwrap").first().getByText("Best price"), "and marks the best price");
+// The cart opens the same search as Groceries, which adds nothing until a plus is tapped.
+await btn(page, "Add something else").click();
+await box.fill("paneer");
+await sees(found.first().getByText("Milky Mist Paneer"), "a search from the cart starts with what this home buys");
 await shot(page, "cart-search");
-await page.getByPlaceholder("Add something else from Zepto").fill("");
+await btn(page.getByRole("region", { name: "Your cart" }), "View cart").click();
+await page.getByRole("region", { name: "Search" }).waitFor({ state: "detached" });
 ok((await page.locator(".zp-item").count()) === 3, "looking has added nothing");
 // One more; out, with Undo; and the list can put it back.
 const onion = page.locator(".zp-item").filter({ hasText: "Onion" });
 await onion.getByRole("button", { name: "One more" }).click();
 await sees(onion.locator(".zp-qty b", { hasText: "2" }), "one tap for one more");
-await onion.getByRole("button", { name: "Remove", exact: true }).click();
+await onion.getByRole("button", { name: "One less" }).click();
+await onion.getByRole("button", { name: /^Remove / }).click();
 await see(/Removed Onion/, "one tap to remove");
 await btn(page, "Add 1 more from your list").click();
 await sees(onion, "and the list puts it back");
@@ -271,14 +272,14 @@ await page.reload();
 await ask(page, /^Rekha asked for/);
 await page.goto(`${APP}/groceries`);
 await sees(page.getByRole("heading", { name: "Rekha asked for 1" }), "what the cook asked for is under the cook's name");
-const gobi = page.locator(".g-tray .g-tile").filter({ hasText: "Cauliflower" });
+const gobi = page.locator(".g-tray .g-row").filter({ hasText: "Cauliflower" });
 await sees(gobi.getByText("₹45"), "with Zepto's price");
 await shot(page, "cook-asked", true);
 await gobi.getByRole("button", { name: "Add Cauliflower" }).first().click();
 await cartSays("1 item, ₹45");
 await page.waitForTimeout(2500);
 await page.goto(`${APP}/zepto`);
-await see(/added by Rekha/, "the cart says who asked for it");
+await see("Rekha asked for this", "the cart says who asked for it");
 await shot(page, "cart-added-by-cook", true);
 
 // An order left unpaid must not take over "View cart": new things open the cart, with a note.
@@ -287,21 +288,25 @@ await page.getByRole("button", { name: /Hold to pay/ }).waitFor();
 await hold();
 await see("Waiting for your payment", "a second order waits for payment");
 await btn(page, "Back").click();
+await see(/is waiting to be paid/, "back is the cart, with the order on top");
+await shot(page, "cart-only-unpaid");
+await btn(page, "Back").click();
 await tab(page, "Groceries");
-await sees(strip(page).getByText(/^Pay Zepto ₹/), "Groceries says so");
+await sees(strip(page).getByText(/^₹\d+ waiting to be paid/), "Groceries says so");
 await page.locator(".g-aisles").getByRole("button", { name: "Vegetables" }).click();
 await btn(aisle, "Add Potato").click();
 await cartSays("1 item, ₹32");
 await page.waitForTimeout(2500);
 ok((await strip(page).boundingBox()).y < height, "the cart bar shows in an aisle opened from far down the page");
 await strip(page).getByRole("link", { name: "View cart" }).click();
-await see("Order on Zepto", "View cart opens the cart, not the unpaid order");
-await see(/is still waiting for payment/, "with a note about the order");
+await sees(page.getByRole("heading", { name: "Your cart" }), "View cart opens the cart, not the unpaid order");
+await see(/is waiting to be paid/, "with the order to pay on top");
 await sees(page.locator(".zp-item").getByText("Potato"), "and the new thing in it");
 await shot(page, "cart-with-unpaid-order", true);
-await page.getByText(/is still waiting for payment/).click();
-await see("Waiting for your payment", "the note opens the order");
-await btn(page, /^Not paying now/).click();
+await btn(page, /^Pay ₹/).click();
+await see("Waiting for your payment", "Pay opens the order");
+await btn(page, "Back").click();
+await btn(page, "Add or change things").click();
 await sees(page.locator(".zp-item").getByText("Cauliflower"), "dropping it puts its things back");
 await sees(page.locator(".zp-item").getByText("Potato"), "beside what was added since");
 await shot(page, "cart-after-drop", true);

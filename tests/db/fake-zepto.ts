@@ -54,7 +54,16 @@ export const SHELF: FakeProduct[] = [
   { id: "v-rice", sp: "sp-22", name: "Daawat Sona Masoori Rice", brand: "Daawat", pack: "1 kg", price: 8900 },
 ];
 
+/** More to choose from, for a home that has bought Licious chicken: another size of it, a sold out one, another brand. */
+export const MORE_CHICKEN: FakeProduct[] = [
+  { id: "v-zorabian", sp: "sp-30", name: "Zorabian Chicken Curry Cut", brand: "Zorabian", pack: "500 g", price: 16500, stars: [4.1, 800] },
+  { id: "v-chicken-boneless-900", sp: "sp-31", name: "Licious Chicken Boneless Cubes", brand: "Licious", pack: "900 g", price: 49900 },
+  { id: "v-chicken-keema", sp: "sp-32", name: "Licious Chicken Keema", brand: "Licious", pack: "450 g", price: 26900, oos: true },
+];
+
 export class FakeZepto {
+  shelf = SHELF;
+  past = ["v-paneer-mm"]; // bought before
   cart = new Map<string, number>([["v-own-chips", 2]]); // something the person put in the Zepto app themselves
   orders: { id: string; status: string; total: number }[] = [];
   selected: string | null = null;
@@ -88,7 +97,7 @@ export class FakeZepto {
 
   private total() {
     let items = 0;
-    for (const [id, q] of this.cart) items += (SHELF.find((p) => p.id === id)?.price ?? 2000) * q;
+    for (const [id, q] of this.cart) items += (this.shelf.find((p) => p.id === id)?.price ?? 2000) * q;
     const fee = items >= this.freeFrom ? 0 : this.deliveryFee;
     const pack = this.smallCart ? 1300 : 0;
     const small = this.smallCart && fee ? 1500 : 0;
@@ -114,12 +123,12 @@ export class FakeZepto {
         return {
           sections: a.queries.map((query: string) => {
             const q = String(query).toLowerCase().split(/\s+/);
-            return { query, products: SHELF.filter((p) => q.some((w) => p.name.toLowerCase().includes(w) || p.aisle === w)).map((p) => this.product(p)) };
+            return { query, products: this.shelf.filter((p) => q.some((w) => p.name.toLowerCase().includes(w) || p.aisle === w)).map((p) => this.product(p)) };
           }),
         };
       }
       case "view_cart":
-        return { items: [...this.cart].map(([productVariantId, quantity]) => ({ productVariantId, name: SHELF.find((p) => p.id === productVariantId)?.name ?? "Chips", quantity })) };
+        return { items: [...this.cart].map(([productVariantId, quantity]) => ({ productVariantId, name: this.shelf.find((p) => p.id === productVariantId)?.name ?? "Chips", quantity })) };
       case "update_cart": {
         if (!this.selected) throw new Error("Store not selected");
         if (!a.deviceId || a.replaceCart !== false || !Array.isArray(a.cartItems)) throw new Error("Bad input");
@@ -148,7 +157,7 @@ export class FakeZepto {
         return { orderId: o.id, paymentStatus: o.status };
       }
       case "get_past_order_items":
-        return { items: [this.product(SHELF.find((p) => p.id === "v-paneer-mm")!)] };
+        return { items: this.past.map((id) => this.product(this.shelf.find((p) => p.id === id)!)) };
       default:
         throw new Error(`Unknown tool ${name}`);
     }
