@@ -125,7 +125,11 @@ button.g-open { cursor: pointer; }
 .g-rail button.on { color: var(--ink); border-color: var(--mud); }
 .g-rail .g-ph { margin: 0 auto 4px; }
 .g-shelf { flex: 1; padding: 0 14px calc(172px + env(safe-area-inset-bottom)) 6px; }
-.g-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 12px; }
+.g-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+/* Two products side by side: names, packs and prices each on one line, however long one name is. */
+.g-grid > .g-tile { padding-bottom: 26px; }
+.g-grid > .g-tile:not(.ghost) { display: grid; grid-template-rows: subgrid; grid-row: span 4; align-items: start; }
+@supports not (grid-template-rows: subgrid) { .g-grid > .g-tile:not(.ghost) { display: flex; } }
 .g-tile.ghost .g-pic { opacity: 0.6; }
 .g-res { flex: 1; min-height: 0; padding: 0 20px 24px; }
 .g-tip { display: block; width: 100%; margin: 4px 0 6px; padding: 14px 20px; border: 0; border-radius: 22px; background: var(--cream); font: inherit; color: inherit; text-align: left; cursor: pointer; }

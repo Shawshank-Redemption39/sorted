@@ -11,7 +11,7 @@
 .shop-head .hl-sub .zp-link { color: var(--mud-dark); }
 
 /* ---------- Ingredient dishes in a grid (Kitchen, bought lately, paid) or a strip (the shop) ---------- */
-.ing-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 6px; padding: 4px 0; }
+.ing-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px 6px; padding: 4px 0; }
 .dish-cell { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; min-width: 0; padding: 0; border: 0; background: none; font: inherit; color: var(--ink); text-decoration: none; }
 button.dish-cell { cursor: pointer; }
 button.dish-cell:active .ing-img { scale: 0.95; }
@@ -183,8 +183,13 @@ button.zp-thumb.tap::after { right: -2px; bottom: -2px; }
 .zbill .zp-others b, .zbill .zp-others .zp-line b { color: var(--ink); }
 
 /* The cart: cut-out cards with − / + steppers, three to a row. */
-.zcart { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px 8px; padding: 6px 0 4px; }
-.zitem { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; min-width: 0; color: #fff; transition: opacity 0.15s; }
+.zcart { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 8px; padding: 6px 0 4px; }
+/* Every card shares the row's own lines: picture, name, price, notes, count, links. So a long name or an
+   extra note in one card moves its neighbours' buttons too, and they always stand level. */
+.zitem { display: grid; grid-template-rows: subgrid; grid-row: span 6; row-gap: 2px; justify-items: center; align-items: start; padding-bottom: 22px; text-align: center; min-width: 0; color: #fff; transition: opacity 0.15s; }
+.zitem .notes { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; max-width: 100%; }
+@media (max-width: 359px) { .zcart { grid-template-columns: repeat(2, minmax(0, 1fr)); } } /* the smallest phones: two to a row, or the buttons touch */
+@supports not (grid-template-rows: subgrid) { .zcart { row-gap: 26px; } .zitem { display: flex; flex-direction: column; align-items: center; padding-bottom: 0; } .zitem .zp-qty { margin-top: auto; } }
 .zitem.busy { opacity: 0.45; }
 .zitem .pic { width: 92px; height: 92px; display: grid; place-items: center; border: 0; padding: 0; background: none; cursor: zoom-in; margin-bottom: 8px; border-radius: 50%; }
 .zitem .pic .ing-img { width: 92px !important; height: 92px !important; filter: drop-shadow(0 14px 14px rgba(10, 0, 25, 0.4)); }
@@ -274,3 +279,7 @@ button.zp-thumb.tap::after { right: -2px; bottom: -2px; }
 .zc-head .zhero { flex: none; margin: 0; padding: 0; }
 .zc-head .zp-h2 { font-size: 27px; }
 .zp-purple .zc-head .zp-h2 { color: #fff; }
+/* Paid: everything on the page starts from the same left edge. */
+.zpaid ~ .zp-cap { text-align: left; padding: 0; }
+.zp-add { max-width: 100%; }
+@media (max-width: 359px) { .zp-add { white-space: normal; padding: 6px 14px; } }

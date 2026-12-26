@@ -18,6 +18,7 @@ import { Week } from "./family/Week";
 import { HoldForFeedback } from "./family/Feedback";
 import { useCatalog } from "./lib/data";
 import { useFacts } from "./lib/data";
+import { watchFood } from "./lib/motion";
 import { useSession } from "./lib/session";
 import { isConfigured } from "./lib/supabase";
 import { isCookLoginLink, useCookFacts } from "./cook/data";
@@ -63,6 +64,7 @@ const Money = part(loadMoney, (m) => m.Money);
 
 export function App() {
   const loc = useLocation();
+  useEffect(watchFood, []);
   // Reading the phone's saved copy of the screens (lib/keep.ts) takes a moment; nothing decides
   // where to go until it is in, so a link to Week still lands on Week.
   const restoring = useIsRestoring();

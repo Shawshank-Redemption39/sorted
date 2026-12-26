@@ -10,15 +10,14 @@
 .today-head .hl-sub b { color: var(--mud-dark); }
 .more-ideas { margin-left: 10px; padding: 12px 0; margin-block: -12px; border: 0; background: none; font: inherit; font-weight: 800; color: var(--mud-dark); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .today-week { margin-top: 18px; }
-.today-art { flex: 1; display: grid; place-items: center; min-height: 300px; animation: today-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-@keyframes today-in { from { opacity: 0; transform: translateY(14px) scale(0.97); } }
+.today-art { flex: 1; display: grid; place-items: center; min-height: 300px; }
 
 /* A whole meal: the main plate, and its roti or rice on a smaller plate tucked beside it. */
 .meal-plate { position: relative; display: block; flex: none; }
 .meal-plate > span { position: absolute; display: block; }
 
 /* Four plates, a loose zig-zag. */
-.ideas { flex: 1; display: grid; grid-template-columns: 1fr 1fr; align-content: center; row-gap: 14px; padding: 4px 0 30px; animation: today-in 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.ideas { flex: 1; display: grid; grid-template-columns: 1fr 1fr; align-content: center; row-gap: 14px; padding: 4px 0 30px; }
 .ideas > .float-plate:nth-child(even) { translate: 0 26px; }
 .ideas .float-plate { justify-content: flex-start; }
 .ideas .float-plate b { max-width: 17ch; }
@@ -26,6 +25,7 @@
 .ideas .plate, .order-head .plate { filter: drop-shadow(0 14px 16px rgba(70, 48, 24, 0.2)) drop-shadow(0 4px 6px rgba(70, 48, 24, 0.1)); }
 
 /* One meal and what it is missing */
+.order-body { display: contents; }
 .order-head { display: flex; flex-direction: column; align-items: flex-start; }
 .order-head .meal-plate { align-self: center; margin: -6px 0 14px; }
 .order-head .hl-big { font-size: clamp(38px, 11.4vw, 48px); }
@@ -94,7 +94,6 @@ button.home-ing:active { scale: 0.96; }
 .sp-input:focus-within { box-shadow: 0 0 0 2px var(--mud), 0 8px 20px -10px rgba(150, 72, 30, 0.35); }
 .sp-input input { width: 100%; min-width: 0; border: 0; outline: none; background: none; font: inherit; color: inherit; font-variant-numeric: tabular-nums; }
 .sp-chip:focus-visible, .sp-total:focus-visible, .more-links a:focus-visible, .home-ing:focus-visible { outline: 2.5px solid var(--mud); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { .ideas, .today-art { animation: none; } }
 /* The cook's asks open in a pop-up: no box inside the box. */
 .sheet .cook-asks { padding: 0; background: none; box-shadow: none; border-radius: 0; }
 /* On Today the words sit at the bottom, so a passing message comes in at the top instead of over them. */

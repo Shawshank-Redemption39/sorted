@@ -143,3 +143,26 @@ body:has(.nav)::after { display: none; }
 .dish-page .add-ing { border-top: 0; padding-top: 8px; }
 .everyday-line { margin: 6px 0 0; font-size: 14px; font-weight: 600; line-height: 1.45; }
 @media (prefers-reduced-motion: reduce) { .dish-page .dish-float { animation: none; } }
+
+/* ---------- Things in flight (lib/motion.tsx) ---------- */
+.fly-stage { position: fixed; inset: 0; z-index: 60; overflow: hidden; pointer-events: none; }
+.fly-stage.fly-pour { pointer-events: auto; } /* the page under the purple can't be tapped by accident */
+.fly { position: absolute; display: block; will-change: transform; }
+.fly > * { display: block; margin: 0 !important; }
+.fly .plate { filter: drop-shadow(0 14px 16px rgba(70, 48, 24, 0.2)); }
+.fly .ing-img { filter: drop-shadow(0 10px 10px rgba(40, 20, 40, 0.28)); }
+.fly.half-top { clip-path: inset(-20% -20% 49% -20%); }
+.fly.half-bottom { clip-path: inset(49% -20% -20% -20%); }
+.fly.half .plate { filter: none; } /* a cut shadow would show as a band across the page */
+.fly-stage.fly-under { z-index: -1; }
+.fly-purple, .fly-stage.fly-purple, html.flooding .page.zp-purple { background: #2c0853 radial-gradient(130% 80% at 50% 28%, #5b1e9f, #3f0e74 62%, #2c0853) 0 0 / 100% 100dvh no-repeat; }
+.fly-pour > .fly-purple { position: absolute; inset: 0; }
+html.flooding { background: var(--bg) !important; }
+html.flooding body { background: none !important; } /* the page that is left shows here, under the purple */
+html.flooding body::before { background: var(--bg) !important; }
+html.flooding .page.zp-purple { min-height: 100dvh; }
+.fly-cap { position: absolute; left: 0; right: 0; bottom: 21%; margin: 0; text-align: center; color: #fff; font-size: 17px; font-weight: 800; opacity: 0; translate: 0 10px; transition: opacity 0.4s, translate 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
+.fly-cap.on { opacity: 1; translate: 0 0; }
+.zbag-items { position: absolute; inset: 0; }
+.zbag-items i { position: absolute; display: block; }
+.zbag-items i > * { width: 100% !important; height: 100% !important; }

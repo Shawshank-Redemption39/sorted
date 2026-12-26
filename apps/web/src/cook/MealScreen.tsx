@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ErrorNote, Sheet, useToast } from "../components/ui";
 import { Dock } from "../components/Cutout";
 import { useCatalog } from "../lib/data";
+import { Unfolds } from "../lib/motion";
 import { Ing, Plate, sideScale } from "../components/Plate";
 import { supabase } from "../lib/supabase";
 import { ingredientsOf, isCookDay, isEverydaySide, laterMeals, videoLink, ist, mealsOfDay, normalizeName, type CookDish, type CookMealRow, type Ingredient, type Made, type Meal, type TapMissing } from "../lib/engines";
@@ -293,14 +294,14 @@ function DishCard({ dish, named, busy, canConfirm, onAnswer }: { dish: CookDish;
     },
   });
   const grid = (items: Ingredient[]) => (
-    <div className="need-grid">
+    <Unfolds className="need-grid" parts=".need > .ing-img">
       {items.map((i) => (
         <span className="need" key={itemKey(i)}>
           <Ing id={i.item_id} name={i.name} size={64} />
           <b>{w.item(i)}</b>
         </span>
       ))}
-    </div>
+    </Unfolds>
   );
   return (
     <section className="cook-sec cook-dish">

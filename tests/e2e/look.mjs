@@ -4,6 +4,7 @@
 //   - a button that something else covers, so a tap doesn't reach it
 //   - a coloured box with empty room left under what is in it
 //   - a bar with see-through parts, so the page shows through its words
+//   - things side by side whose prices or buttons don't stand level
 // It works for any screen: nothing here knows what is on it. `data-look-ok` on an element says that
 // covering what is under it is meant. Lines of news (.toast) come and go, so they may cover things too.
 const inPage = () => {
@@ -118,6 +119,26 @@ const inPage = () => {
     if (Number.isFinite(low) && b.bottom - low > 32) found.add(`${Math.round(b.bottom - low)} pixels of empty space at the bottom of the box ${say(box)}`);
   }
 
+  // Cards side by side: the same line of each (its price, its count, its button) stands level.
+  const STATE = ["on", "two", "still", "warn", "ok", "mu", "me"];
+  const kind = (e) => [...e.classList].filter((k) => !STATE.includes(k)).join(".");
+  for (const grid of top.querySelectorAll("*")) {
+    if (css(grid).display !== "grid" || css(grid).gridTemplateColumns.split(" ").length < 2 || !shown(grid)) continue;
+    const cells = [...grid.children].filter((c) => shown(c) && c.children.length > 1).map((c) => ({ c, r: c.getBoundingClientRect() }));
+    for (const { c, r } of cells) {
+      const next = cells.find((x) => x.r.left > r.right - 2 && Math.abs(x.r.top - r.top) < 2);
+      const seen = new Set();
+      for (const e of next ? c.querySelectorAll("b, small, button, a, [role=group], .g-price, .g-pack, .st") : []) {
+        const key = `${e.tagName}.${kind(e)}`;
+        if (seen.has(key) || !shown(e) || e.closest("[data-look-ok]")) continue;
+        seen.add(key);
+        const other = [...next.c.querySelectorAll(e.tagName)].find((x) => shown(x) && kind(x) === kind(e));
+        const off = other ? Math.abs(other.getBoundingClientRect().top - e.getBoundingClientRect().top) : 0;
+        if (off > 3) found.add(`${say(e)} and ${say(other)} are side by side but ${Math.round(off)} pixels out of line`);
+      }
+    }
+  }
+
   // Every button, link and box: scrolled into view, a tap on it must reach it.
   const taps = [...top.querySelectorAll("button, a[href], input, select, textarea, [role=button]")].filter((e) => shown(e) && !e.disabled && css(e).pointerEvents !== "none");
   const dockWas = document.body.style.getPropertyValue("--dock-away");
@@ -142,6 +163,10 @@ const inPage = () => {
 /** What looks wrong on the screen that is open now, in words. Empty when it is fine. */
 export async function look(page) {
   await page.evaluate(() => document.fonts.ready);
+  // What flies in has landed: only the gentle floating, which never ends, is still moving.
+  await page
+    .waitForFunction(() => !document.querySelector(".fly-stage") && document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getComputedTiming().endTime === Infinity), null, { timeout: 6000 })
+    .catch(() => {});
   const y = await page.evaluate(() => window.scrollY);
   const wrong = await page.evaluate(inPage);
   await page.evaluate((to) => window.scrollTo(0, to), y);

@@ -152,7 +152,7 @@ export function Tomorrow() {
             {needs.map((x) => (
               <div key={x.key} className="ing-cell">
                 <Ing id={x.i.item_id} name={x.i.name} size={66} />
-                <b>{capital(x.i.name)}</b>
+                <b>{capital(x.i.name.replace(/ \(.*\)$/, ""))}</b>
                 <span className={`st ${x.tone}`}>{x.word}</span>
               </div>
             ))}

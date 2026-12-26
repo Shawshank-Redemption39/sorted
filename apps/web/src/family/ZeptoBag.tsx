@@ -2,7 +2,8 @@
 // Ported from the prototype's BAGSVG (sort-my-kitchen/proto/index.html): the inner back wall and
 // back handle, the front handle, then the front panel with Zepto's purple marks. It is decoration
 // only; the words beside it say what is going on. Styles in shop.css (.zbag).
-import { useId, type CSSProperties } from "react";
+import { useId, useRef, type CSSProperties } from "react";
+import { useBagHome } from "../lib/motion";
 
 const KR = "#B8946C";
 const PU = "#5E2E72";
@@ -32,13 +33,16 @@ const DOTS_BREAD = [[6, 298], [16, 290], [28, 300], [18, 312], [34, 288], [8, 31
 
 /**
  * The bag. `size` is its width in px (it is 1.65 times as tall). `tilt` rotates it (degrees);
- * `float` makes it bob gently (off when the person asked for less motion).
+ * `float` makes it bob gently (off when the person asked for less motion). `flying` is the bag that
+ * is being filled: every other bag takes over from the one on the screen before it (lib/motion).
  */
-export function ZeptoBag({ size = 180, tilt = 0, float = true, className = "", style }: { size?: number; tilt?: number; float?: boolean; className?: string; style?: CSSProperties }) {
+export function ZeptoBag({ size = 180, tilt = 0, float = true, flying = false, className = "", style }: { size?: number; tilt?: number; float?: boolean; flying?: boolean; className?: string; style?: CSSProperties }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useBagHome(ref, !flying && size >= 90);
   const u = useId().replace(/:/g, "");
   const id = (k: string) => `${k}${u}`;
   return (
-    <span className={`zbag${float ? " float" : ""} ${className}`} style={{ width: size, height: size * 1.65, ...style }} aria-hidden="true">
+    <span ref={ref} className={`zbag${float ? " float" : ""} ${className}`} style={{ width: size, height: size * 1.65, ...style }} aria-hidden="true">
       <span className="zbag-in" style={{ rotate: `${tilt}deg` }}>
         <span className="zbag-sh" />
         <svg viewBox="0 0 200 330">
@@ -52,6 +56,7 @@ export function ZeptoBag({ size = 180, tilt = 0, float = true, className = "", s
           <path d="M4 104 L9 86 H191 L196 104 Z" fill={`url(#${id("kin")})`} />
           <path d="M9 86 H191" stroke="#C9A77E" strokeWidth="1.6" />
         </svg>
+        <span className="zbag-items" />
         <svg viewBox="0 0 200 330">
           <Rope d="M66 112 C58 36 150 30 138 112" />
         </svg>

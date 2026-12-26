@@ -1,8 +1,9 @@
 // "What's for dinner?": four plates to tap. Each is a whole meal, with how much of it has to be bought.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FloatPlate, MealPlate } from "../components/Cutout";
 import { useCatalog, useKitchen, type DishOption } from "../lib/data";
 import { addDays, asMeal, ingredientsOf, mealIdeas, needLines, type HomeFacts, type MealRow, type SuggestDish } from "../lib/engines";
+import { driftOut, useArrive } from "../lib/motion";
 import { platePhoto } from "../components/Plate";
 
 const PAGE = 4;
@@ -59,9 +60,11 @@ export function Ideas({ f, meal, what }: { f: HomeFacts; meal: MealRow; what: st
   const shown = plans?.slice((page % pages) * PAGE, (page % pages) * PAGE + PAGE);
   // Four plates and the question fit the screen without a scroll, on small phones too.
   const size = usePlateSize();
+  const plates = useRef<HTMLDivElement>(null);
+  useArrive(plates, plans ? page : null);
   return (
     <>
-      <div className="ideas" key={page} style={{ "--s": `${size}px` } as React.CSSProperties}>
+      <div className="ideas" ref={plates} key={page} style={{ "--s": `${size}px` } as React.CSSProperties}>
         {shown?.map((dishes, i) => {
           const buy = needLines(f, { ...meal, checked_at: null }, ingredientsOf(dishes), now, kitchen).filter((l) => l.where === "need").length;
           const [main, ...sides] = dishes;
@@ -91,7 +94,7 @@ export function Ideas({ f, meal, what }: { f: HomeFacts; meal: MealRow; what: st
         <p className="hl-sub">
           Tap a plate.
           {pages > 1 && (
-            <button className="more-ideas" onClick={() => setPage((p) => p + 1)}>
+            <button className="more-ideas" onClick={() => (driftOut(plates.current), setPage((p) => p + 1))}>
               Show me others
             </button>
           )}

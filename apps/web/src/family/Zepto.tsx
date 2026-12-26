@@ -16,6 +16,7 @@ import { ConfirmSheet, ErrorNote, Sheet, Spinner, Stepper, useToast } from "../c
 import { rpc, useCatalog, useFacts, useRefreshFacts, useRefreshKitchen } from "../lib/data";
 import { billLines, cartTotalPaise, dayLabel, deliveryFee, ist, isItemTotal, kindOf, kindOfProduct, kindsFor, nameWithKind, paidThisWeek, paiseText, parsePack, QUOTE_MINUTES, rankProducts, usualKey, zeptoQuery, type HomeFacts, type Ranked, type ZeptoFacts, type ZeptoLine, type ZeptoOrderFacts, type ZeptoQuoteFacts } from "../lib/engines";
 import { goBack, useBackCloses } from "../lib/back";
+import { Unfolds, useFlood } from "../lib/motion";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
 import { lineProduct, useCartEdits, type EditProduct } from "../lib/cartEdits";
@@ -212,6 +213,8 @@ export function Zepto() {
   const [params, setParams] = useSearchParams();
   const signin = params.get("zepto");
   const zq = useZepto(householdId, false);
+  const page = useRef<HTMLDivElement>(null);
+  useFlood(page);
   const z = zq.data;
   const [view, setView] = useState<View>({ at: "cart" });
   const [orderMore, setOrderMore] = useState(false);
@@ -241,7 +244,7 @@ export function Zepto() {
   useBackCloses(cart, view.at !== "cart" && Boolean(z?.lines.length || view.at === "address"));
   if (!f || !z)
     return (
-      <div className="page zp-purple">
+      <div className="page zp-purple" ref={page}>
         <div className="zp">
           <ZTop onBack={home} label="Back" />
           <Hero label="Zepto" />
@@ -265,7 +268,7 @@ export function Zepto() {
     );
   if (billing)
     return (
-      <div className="page zp-purple">
+      <div className="page zp-purple" ref={page}>
         <div className="zp">
           <ZTop onBack={() => setBilling(false)} label="Back" />
           <Hero label="Getting the bill…" sub="Zepto adds its fees, then you see one total." />
@@ -314,7 +317,7 @@ export function Zepto() {
   // The ordering screens have no bottom bar, as in the mockups: one job, and nothing moving under the thumb.
   const done = Boolean(z.connected && !z.needs_signin && z.has_address && !waiting && paid && !z.lines.length && !orderMore);
   return (
-    <div className={`page zp-purple${done ? "" : " zp-nonav"}`}>
+    <div ref={page} className={`page zp-purple${done ? "" : " zp-nonav"}`}>
       <div className="zp">{body}</div>
     </div>
   );
@@ -950,7 +953,7 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
           <div className="section-title">
             {bySorted ? "Added by Sorted" : "In your cart"} · {kinds} item{kinds === 1 ? "" : "s"}
           </div>
-          <div className="zcart">
+          <Unfolds className="zcart" parts=".pic > .ing-img, .zp-thumb" from=".zhero .zbag">
             {cart.lines.map((l, n) => {
               const why = reason(f, l);
               return (
@@ -960,8 +963,10 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
                     {l.product_name}
                   </button>
                   <small>{[l.pack, paiseText(l.price_paise * l.quantity)].filter(Boolean).join(" · ")}</small>
-                  {l.usual && <span className="usual">You buy this</span>}
-                  {why && <small className="why">{why}</small>}
+                  <span className="notes">
+                    {why && <small className="why">{why}</small>}
+                    {l.usual && <span className="usual">You buy this</span>}
+                  </span>
                   <span className="zp-qty" role="group" aria-label={`How many ${l.product_name}`}>
                     {/* At 1, minus takes it out of the cart, as in any shopping app. */}
                     <button onClick={() => (l.quantity <= 1 ? remove(l) : setQty(l, l.quantity - 1))} aria-label={l.quantity <= 1 ? `Remove ${l.product_name}` : "One less"}>
@@ -991,7 +996,7 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
                 <small>{[e.p.pack, paiseText(e.p.pricePaise * e.n), "adding…"].filter(Boolean).join(" · ")}</small>
               </div>
             ))}
-          </div>
+          </Unfolds>
         </>
       )}
       {uncovered.length > 0 && kinds > 0 && (
@@ -1704,7 +1709,7 @@ function Paid({ f, order, onMore }: { f: HomeFacts; order: ZeptoOrderFacts; onMo
       <div className="section-title">
         Ticked off your list · {order.items.length} item{order.items.length === 1 ? "" : "s"}
       </div>
-      <div className="ing-grid">
+      <Unfolds className="ing-grid" parts=".dish-cell > .ing-img" from=".zpaid .zbag">
         {order.items.map((i, n) => (
           <div key={n} className="dish-cell">
             <Ing id={cutoutOf(i.wanted, i.name)} name={plain(i.wanted || i.name)} size={60} />
@@ -1713,7 +1718,7 @@ function Paid({ f, order, onMore }: { f: HomeFacts; order: ZeptoOrderFacts; onMo
             <small>{`${i.pack ?? ""}${i.quantity > 1 ? ` × ${i.quantity}` : ""}`}</small>
           </div>
         ))}
-      </div>
+      </Unfolds>
       <p className="zp-cap">
         Paid by {order.placed_by ?? "someone at home"}, straight to Zepto.{" "}
         <button className="zp-link" onClick={onMore}>

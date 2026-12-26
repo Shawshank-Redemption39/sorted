@@ -12,10 +12,12 @@ import { capital, isNotAgain } from "./common";
 import { cookCanCheck, ingredientAmount, ingredientsOf, isCookDay, isLocked, itemKey, listWords, mealsOfDay, mealWhat, neededBy, needLines, peopleFor, type HomeFacts, type Ingredient, type Meal } from "../lib/engines";
 import { plateFor, useFood } from "../lib/food";
 import { useTrail } from "../lib/back";
+import { carryPlate, pour, useOpening } from "../lib/motion";
 import { useSession } from "../lib/session";
 import { friendlyError } from "../lib/supabase";
 import { useZepto, zeptoTap, useRefreshZepto } from "../lib/zepto";
 import { useQueryClient } from "@tanstack/react-query";
+import { ZeptoBag } from "./ZeptoBag";
 import "./today.css";
 
 export function Order() {
@@ -38,6 +40,12 @@ export function Order() {
       <OrderBody f={f} date={date} meal={meal} keys={keys} />
     </div>
   );
+}
+
+/** The plate opens and what it needs comes out (its own piece, so it runs when there is a dish to open). */
+function DishOpens() {
+  useOpening(".order-body", ".order-head .meal-plate", ".stack-row > .ing-img, .at-home .ing-img");
+  return null;
 }
 
 const say = (i: Ingredient) => i.name.toLowerCase();
@@ -91,6 +99,9 @@ export function OrderBody({ f, date, meal, keys }: { f: HomeFacts; date: string;
   async function go() {
     setError(null);
     setBusy("Saving…");
+    // What is missing flies into the bag while it is saved and found; it drains away again if it doesn't work out.
+    const bag = linked && need.length && !(changed && approver) ? pour(document.querySelector(".today"), "Finding it on Zepto…", (size) => <ZeptoBag size={size} flying />) : null;
+    let toBill = false;
     const p = { p_household: f.household.id, p_date: date };
     try {
       if (changed) {
@@ -121,6 +132,7 @@ export function OrderBody({ f, date, meal, keys }: { f: HomeFacts; date: string;
       await refresh();
       if (!need.length) {
         flash(`${capital(what)} is sorted.`);
+        carryPlate();
         return trail.finish();
       }
       if (!linked) {
@@ -136,18 +148,23 @@ export function OrderBody({ f, date, meal, keys }: { f: HomeFacts; date: string;
       if (!r.ok) return setError(r.error);
       if (r.not_found.length) flash(`Zepto doesn't have ${listWords(r.not_found.map((n) => n.toLowerCase()))} right now. Still on your list.`);
       if (!r.added && !cart.length) return trail.finish();
+      await bag?.poured;
+      toBill = true;
       if (trail.next.steps > 2 || keys) trail.swapTo("/zepto?bill");
       else nav("/zepto?bill");
     } catch (e) {
       setError(friendlyError(e));
     } finally {
+      if (!toBill) bag?.undo();
+      else setTimeout(() => bag?.undo(), 8000); // nothing to do once the bill's own bag has taken over
       setBusy(null);
     }
   }
 
   const [main, ...sides] = dishes;
   return (
-    <>
+    <div className="order-body">
+      <DishOpens />
       <div className="order-head">
         <MealPlate dishes={dishes} size={216} />
         <h1 className="hl-big">{main!.name}</h1>
@@ -163,7 +180,7 @@ export function OrderBody({ f, date, meal, keys }: { f: HomeFacts; date: string;
       ) : (
         <>
           {need.length > 0 && (
-            <section className="order-sec" aria-label="To buy">
+            <section className="order-sec" aria-label="To buy" data-buy>
               <div className="section-title">To buy</div>
               <div className="stack-list">
                 {need.map((l) => (
@@ -221,8 +238,8 @@ export function OrderBody({ f, date, meal, keys }: { f: HomeFacts; date: string;
               )}
             </section>
           )}
-          <ErrorNote error={error} />
           <Dock>
+            <ErrorNote error={error} />
             <button className="btn" disabled={busy !== null || !z} onClick={go}>
               {busy ?? (changed && approver ? `Ask ${approver}` : need.length ? `${linked ? "Order" : "Buy"} ${need.length === 1 ? plain(need[0]!.item.name).toLowerCase() : `${need.length} things`}` : cart.length && linked ? "See the bill" : "Looks good")}
             </button>
@@ -230,6 +247,6 @@ export function OrderBody({ f, date, meal, keys }: { f: HomeFacts; date: string;
           </Dock>
         </>
       )}
-    </>
+    </div>
   );
 }

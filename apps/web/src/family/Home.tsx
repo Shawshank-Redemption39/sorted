@@ -21,6 +21,7 @@ import { rpc, useFacts, useRefreshFacts } from "../lib/data";
 import { cartTotalPaise, firstPlanDays, listWords, nextStep, paiseText, type HomeFacts, type MealState, type NextStep } from "../lib/engines";
 import { capital } from "./common";
 import { KeepMyFood } from "./MealBits";
+import { useLanding } from "../lib/motion";
 import { useSession } from "../lib/session";
 import { useSuggestDays } from "../lib/suggest";
 import { useZepto } from "../lib/zepto";
@@ -130,10 +131,12 @@ function InTheBag({ f, step }: { f: HomeFacts; step: Extract<NextStep, { kind: "
 
 function Calm({ f, step }: { f: HomeFacts; step: Extract<NextStep, { kind: "calm" }> }) {
   const m = step.meal;
+  const art = useRef<HTMLDivElement>(null);
+  useLanding(art);
   const cook = capital(f.cook?.name ?? "your cook");
   return (
     <>
-      <div className="today-art">{m ? <FloatPlate dish={null} size={0} art={<MealPlate dishes={m.dishes} size={280} />} to={m.id ? `/dish/${m.id}/${m.dishes[0]!.position}` : undefined} ariaLabel={`${m.dishes[0]!.name}: what goes into it`} /> : <span className="plate-empty stone bare" style={{ width: 230, height: 230 }} />}</div>
+      <div className="today-art" ref={art}>{m ? <FloatPlate dish={null} size={0} art={<MealPlate dishes={m.dishes} size={280} />} to={m.id ? `/dish/${m.id}/${m.dishes[0]!.position}` : undefined} ariaLabel={`${m.dishes[0]!.name}: what goes into it`} /> : <span className="plate-empty stone bare" style={{ width: 230, height: 230 }} />}</div>
       <header className="today-head">
         <h1 className="hl-big">All sorted.</h1>
         <p className="hl-sub">

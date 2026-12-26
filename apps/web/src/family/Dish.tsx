@@ -10,6 +10,7 @@ import { Dock, StackRow } from "../components/Cutout";
 import { useCatalog, useFacts } from "../lib/data";
 import { dayLabel, isLocked, ist, menuLine, normalizeName, peopleFor, pronouns, type FamilyDish, type HomeFacts, type Ingredient, type MealRow } from "../lib/engines";
 import { goBack } from "../lib/back";
+import { useOpening } from "../lib/motion";
 import { useSession } from "../lib/session";
 import { plateFor, rupees, useFood } from "../lib/food";
 import { amountText, type Plate } from "../lib/engines";
@@ -50,6 +51,7 @@ function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
   const baseKeys = new Set(base.map(keyOf));
   const startOut = base.filter((i) => !d.ingredients.some((x) => keyOf(x) === keyOf(i))).map(keyOf);
   const startAdded = d.ingredients.filter((i) => !baseKeys.has(keyOf(i)));
+  useOpening(".dish-page", ".dish-float", ".stack-row > .ing-img");
   const [out, setOut] = useState<string[]>(startOut);
   const [added, setAdded] = useState<Ingredient[]>(startAdded);
   // A new change starts as "this meal only": a one-off never quietly becomes the home's rule.

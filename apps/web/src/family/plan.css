@@ -34,6 +34,9 @@
 /* Ingredients as dishes in a grid: the cut-out, its name, a status word (Sorted / Not sorted). */
 .ing-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px 6px; padding: 4px 0; }
 .ing-cell { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 3px; min-width: 0; }
+/* The names of a row share one line, and so do the words under them, however long one name is. */
+.ing-grid { row-gap: 3px; }
+.ing-grid > .ing-cell, .ing-grid > .dish-cell { display: grid; grid-template-rows: subgrid; grid-row: span 4; row-gap: 3px; justify-items: center; align-items: start; padding-bottom: 14px; }
 .ing-cell > .ing-img { width: 66px !important; height: 66px !important; margin-bottom: 6px; }
 .ing-cell b { font-size: 13.5px; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
 .ing-cell .st { font-size: 12px; gap: 5px; white-space: normal; justify-content: center; line-height: 1.2; }
