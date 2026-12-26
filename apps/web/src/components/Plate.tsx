@@ -172,12 +172,23 @@ const bun = (x: number, y: number) =>
   `<rect x="${x + 1.5}" y="${y + 2.5}" width="38" height="36" rx="11" fill="#2a0f00" opacity=".22"/><rect x="${x}" y="${y}" width="38" height="36" rx="11" fill="#a95f22"/><rect x="${x + 1.5}" y="${y + 1}" width="35" height="32" rx="10" fill="#cf8537"/><rect x="${x + 6}" y="${y + 4.500}" width="25" height="20" rx="9" fill="#e6a654"/><path d="M${x + 9} ${y + 9}q7-4 15-2" stroke="#ffe9bd" stroke-width="2.6" stroke-linecap="round" fill="none" opacity=".8"/>`;
 const slice = (turn: number, filled: boolean) =>
   `<g transform="rotate(${turn} 50 50)"><path d="M16 30h60a4 4 0 0 1 3 7L49 70a4 4 0 0 1-6 0L13 37a4 4 0 0 1 3-7z" fill="#2a0f00" opacity=".2" transform="translate(1.500 2.500)"/>${filled ? `<path d="M15 28h62a4 4 0 0 1 3 7L49 70a4 4 0 0 1-6 0L12 35a4 4 0 0 1 3-7z" fill="#6d9a3c"/><path d="M14 26h64a4 4 0 0 1 3 7L49 67a4 4 0 0 1-6 0L11 33a4 4 0 0 1 3-7z" fill="#d9502f"/>` : ""}<path d="M14 23h64a4 4 0 0 1 3 7L49 64a4 4 0 0 1-6 0L11 30a4 4 0 0 1 3-7z" fill="#b06f2c"/><path d="M20 27h52L46 56z" fill="#f0c883" stroke="#f0c883" stroke-width="4" stroke-linejoin="round"/><path d="M28 31l18 20M38 30l13 15M49 30l9 10M60 30l4 4" stroke="#a8642a" stroke-width="2.4" stroke-linecap="round" opacity=".55"/></g>`;
-const idlis = ([[33, 36], [66, 38], [49, 66]] as const)
-  .map(([x, y]) => `<circle cx="${x + 1.5}" cy="${y + 2.5}" r="19" fill="#2a0f00" opacity=".2"/><circle cx="${x}" cy="${y}" r="19" fill="#d9d2c2"/><circle cx="${x - 0.5}" cy="${y - 1}" r="17.500" fill="#fbf8f1"/>${spread(8, 13, x, 0).map(([a, b]) => `<circle cx="${n1(x + a)}" cy="${n1(y + b)}" r=".9" fill="#d5ccb8"/>`).join("")}`)
-  .join("");
-const vadas = ([[34, 38], [65, 60]] as const)
-  .map(([x, y]) => `<circle cx="${x + 1.5}" cy="${y + 2.5}" r="23" fill="#2a0f00" opacity=".22"/><circle cx="${x}" cy="${y}" r="23" fill="#8f4d18"/><circle cx="${x - 0.6}" cy="${y - 1}" r="21" fill="#c57f33"/>${spread(16, 18, x, 0).map(([a, b, , c]) => `<circle cx="${n1(x + a)}" cy="${n1(y + b)}" r="${n1(1 + c * 1.5)}" fill="${c > 0.5 ? "#e0a452" : "#9a5720"}"/>`).join("")}<circle cx="${x}" cy="${y}" r="6.500" fill="#6e3a12"/><circle cx="${x + 0.5}" cy="${y + 1}" r="4.500" fill="#cfcbc2"/>`)
-  .join("");
+const idli = ([x, y]: readonly [number, number]) => `<circle cx="${x + 1.5}" cy="${y + 2.5}" r="19" fill="#2a0f00" opacity=".2"/><circle cx="${x}" cy="${y}" r="19" fill="#d9d2c2"/><circle cx="${x - 0.5}" cy="${y - 1}" r="17.500" fill="#fbf8f1"/>${spread(8, 13, x, 0).map(([a, b]) => `<circle cx="${n1(x + a)}" cy="${n1(y + b)}" r=".9" fill="#d5ccb8"/>`).join("")}`;
+const idlis = ([[33, 36], [66, 38], [49, 66]] as const).map(idli).join("");
+const vada = ([x, y]: readonly [number, number]) => `<circle cx="${x + 1.5}" cy="${y + 2.5}" r="23" fill="#2a0f00" opacity=".22"/><circle cx="${x}" cy="${y}" r="23" fill="#8f4d18"/><circle cx="${x - 0.6}" cy="${y - 1}" r="21" fill="#c57f33"/>${spread(16, 18, x, 0).map(([a, b, , c]) => `<circle cx="${n1(x + a)}" cy="${n1(y + b)}" r="${n1(1 + c * 1.5)}" fill="${c > 0.5 ? "#e0a452" : "#9a5720"}"/>`).join("")}<circle cx="${x}" cy="${y}" r="6.500" fill="#6e3a12"/><circle cx="${x + 0.5}" cy="${y + 1}" r="4.500" fill="#cfcbc2"/>`;
+const vadas = ([[34, 38], [65, 60]] as const).map(vada).join("");
+/** One of them, grown by k around its own middle. */
+const grown = (one: string, x: number, y: number, k: number) => `<g transform="translate(${n1(x * (1 - k))} ${n1(y * (1 - k))}) scale(${k})">${one}</g>`;
+const FOUR = [[32, 31], [69, 33], [31, 68], [68, 69]] as const;
+/** The same things as they fill the big thali: enough of them that hardly any steel shows between. */
+const HEAPS = {
+  idli: () => FOUR.map((at) => grown(idli(at), at[0], at[1], 1.27)).join(""),
+  vada: () => FOUR.map((at) => grown(vada(at), at[0], at[1], 1.06)).join(""),
+  puri: () => puff(66, 33, 28) + puff(31, 40, 29) + puff(56, 68, 30),
+  pav: () => bun(10, 13) + bun(51, 12) + bun(11, 51) + bun(52, 50),
+  dosa: (one: string) => [-15, 15].map((d) => `<g transform="translate(${n1(50 + d * 0.41)} ${n1(50 + d * 0.91)}) rotate(-24) scale(1 1.45) rotate(24) translate(-50 -50)">${one}</g>`).join(""),
+  // Cut in four, the points to the middle.
+  slices: (filled: boolean) => [0, 90, 180, 270].map((turn) => `<g transform="translate(50 50) rotate(${turn}) scale(1.18 1.06) translate(-46 -67)">${slice(0, filled)}</g>`).join(""),
+};
 
 // ---------- From a dish's name to what is on the plate ----------
 
@@ -202,29 +213,40 @@ interface Thing {
   key: string;
   bowl: boolean;
   side: number;
-  draw: (alone: boolean) => string;
+  draw: (large: boolean) => string;
+  heapSide?: number; // the same on the big thali, where there are more of them
   round?: boolean; // one round thing, so a round shadow under it; the rest draw their own
 }
 const flat = (key: string, svg: string, side = 40, round = false): Thing => ({ key, bowl: false, side, draw: () => svg, round });
+/** A few small things: more of them on the big thali, where they are drawn to fill a circle. */
+const few = (key: string, svg: string, heap: () => string, side = 40, heapSide = 48): Thing => ({ key, bowl: false, side, heapSide, draw: (large) => (large ? heap() : svg) });
 /** Two of them, one half on the other, as they come to the table. */
 const pile = (key: string, one: string): Thing => flat(key, `<g transform="translate(8 -7)"><circle cx="52" cy="54" r="38" fill="#4a4338" opacity=".2"/>${one}</g><circle cx="48" cy="61" r="38.500" fill="#4a3018" opacity=".28"/><g transform="translate(-4 6)">${one}</g>`, 46, true);
 
 function thing(name: string): Thing {
   const n = name.toLowerCase().trim();
   if (RICE.test(n)) return flat("rice", rice(150), 37, true);
-  if (/^idl[iy]|\bidl[iy]$/.test(n)) return flat("idli", idlis);
-  if (/\bvada$/.test(n)) return flat("vada", vadas);
-  if (/\bpav$|\bbun$/.test(n)) return flat("pav", bun(10, 22) + bun(50, 42));
-  if (/sandwich|toast/.test(n)) return flat(/sandwich/.test(n) ? "sandwich" : "toast", `<g transform="translate(-4 -14) scale(.9)">${slice(-8, /sandwich/.test(n))}</g><g transform="translate(16 24) scale(.9)">${slice(172, /sandwich/.test(n))}</g>`, 44);
-  if (/puri|poori|bhatur/.test(n) && !/bhel|pani/.test(n)) return flat("puri", puff(62, 35, 25) + puff(37, 60, 28));
-  if (/dosa|frankie|\broll\b|wrap/.test(n)) return /ragi/.test(n) ? flat("ragi dosa", dosa("#9a644b", "#5d3524"), 47) : flat("dosa", dosa("#eab254", "#b87427"), 47);
+  if (/^idl[iy]|\bidl[iy]$/.test(n)) return few("idli", idlis, HEAPS.idli);
+  if (/\bvada$/.test(n)) return few("vada", vadas, HEAPS.vada);
+  if (/\bpav$|\bbun$/.test(n)) return few("pav", bun(10, 22) + bun(50, 42), HEAPS.pav, 40, 42);
+  if (/sandwich|toast/.test(n)) {
+    const filled = /sandwich/.test(n);
+    const two = `<g transform="translate(-4 -14) scale(.9)">${slice(-8, filled)}</g><g transform="translate(16 24) scale(.9)">${slice(172, filled)}</g>`;
+    return few(filled ? "sandwich" : "toast", two, () => HEAPS.slices(filled), 44, 54);
+  }
+  if (/puri|poori|bhatur/.test(n) && !/bhel|pani/.test(n)) return few("puri", puff(62, 35, 25) + puff(37, 60, 28), HEAPS.puri);
+  if (/dosa|frankie|\broll\b|wrap/.test(n)) {
+    const ragi = /ragi/.test(n);
+    const one = ragi ? dosa("#9a644b", "#5d3524") : dosa("#eab254", "#b87427");
+    return few(ragi ? "ragi dosa" : "dosa", one, () => HEAPS.dosa(one), 47, 51);
+  }
   const round = /paratha|parantha|naan|kulcha|chilla|cheela|uttapam|thalipeeth|thepla|bhakri|omelet|pizza/.test(n) && DISCS.find(([re]) => re.test(n))?.[1];
   if (round) {
     const seed = Math.abs(seedOf(n) % 97);
     return round.on ? flat(n, disc(round, seed), 40, true) : pile(n, disc(round, seed));
   }
   if (/roti|chapati|chapatti|phulka/.test(n)) return pile("roti", `<g transform="translate(-1 -1) scale(1.03)">${roti}<circle cx="50" cy="50" r="38" fill="none" stroke="#b98645" stroke-width="1" opacity=".45"/></g>`);
-  return { key: `bowl ${n}`, bowl: true, round: true, side: 49, draw: (alone) => (alone ? `<g transform="scale(.588)"><circle cx="85" cy="85" r="83.500" fill="url(#pl-st)"/><circle cx="85" cy="85" r="77" fill="url(#pl-st2)"/>${katori(name, true)}</g>` : steel(50, 49) + katori(name)) };
+  return { key: `bowl ${n}`, bowl: true, round: true, side: 49, draw: (large) => (large ? `<g transform="scale(.588)"><circle cx="85" cy="85" r="83.500" fill="url(#pl-st)"/><circle cx="85" cy="85" r="77" fill="url(#pl-st2)"/>${katori(name, true)}</g>` : steel(50, 49) + katori(name)) };
 }
 const thingsOf = (name: string): Thing[] => (PAIRS.find(([re]) => re.test(name.toLowerCase()))?.[1] ?? [name]).map(thing);
 
@@ -245,31 +267,49 @@ function plateSvg(name: string): string {
   });
 }
 
-/** Where things sit on the thali: across, down, and how far each reaches. The thali runs off the right of the card, so the food keeps to the left of its middle. The last place is the biggest: the bread or the rice goes there. */
-const PLACES: number[][][] = [
-  [],
-  [[124, 150, 98]],
-  [[92, 98, 47], [138, 202, 63]],
-  [[78, 118, 42], [156, 78, 41], [132, 202, 61]],
-  [[66, 132, 35], [122, 70, 36], [194, 90, 35], [136, 197, 59]],
-];
-const put = (t: Thing, [x, y, reach]: number[], alone = false) => {
-  const k = reach! / t.side;
-  return `<g transform="translate(${n1(x! - 50 * k)} ${n1(y! - 50 * k)}) scale(${k.toFixed(3)})">${t.draw(alone)}</g>`;
+/**
+ * Where things sit on the big thali: across, down, and how far each reaches. Never more than a quarter of it is
+ * blank (asked for by Big Caps, 26 Dec; tests/e2e/plates.e2e.mjs measures every dish). So the bread or the rice
+ * is large and lies under the bowls. The thali runs off the right of the card, and the food keeps clear of that.
+ * By how many are on the plate itself, then how many bowls: the plate's own come first and are drawn first.
+ */
+const PLACES: Record<string, number[][]> = {
+  "0+1": [[138, 150, 118]],
+  "0+2": [[143, 199, 88], [157, 101, 87]],
+  "0+3": [[181, 87, 67], [80, 147, 67], [182, 212, 67]],
+  "1+0": [[138, 152, 124]],
+  "1+1": [[133, 132, 114], [174, 205, 75]],
+  "1+2": [[153, 191, 103], [81, 127, 64], [208, 108, 64]],
+  "1+3": [[140, 190, 101], [165, 70, 54], [230, 165, 54], [72, 126, 54]],
+  "2+0": [[145, 199, 101], [162, 102, 101]],
+  "2+1": [[92, 130, 86], [173, 207, 86], [192, 115, 77]],
+  "2+2": [[91, 137, 87], [156, 208, 87], [182, 75, 55], [215, 198, 55]],
+  "3+0": [[192, 189, 82], [90, 158, 82], [143, 89, 82]],
+  "3+1": [[99, 200, 72], [198, 103, 72], [93, 111, 72], [206, 187, 54]],
+};
+/** From this reach a bowl is a big one, with more in it. */
+const BIG_BOWL = 70;
+const put = (t: Thing, [x, y, reach]: number[], thali = false) => {
+  const k = reach! / ((thali && t.heapSide) || t.side);
+  return `<g transform="translate(${n1(x! - 50 * k)} ${n1(y! - 50 * k)}) scale(${k.toFixed(3)})">${t.draw(thali && (!t.bowl || reach! >= BIG_BOWL))}</g>`;
 };
 
-function thaliSvg(names: string[]): string {
+/** `bare`: the food without the plate, to measure how much of the plate it covers. */
+export function thaliSvg(names: string[], bare = false): string {
   const all = names.flatMap(thingsOf).filter((t, i, a) => a.findIndex((x) => x.key === t.key) === i);
-  // Bowls first, then what is eaten with them. Of two breads the first is enough when the plate is full.
-  const on = [...all.filter((t) => t.bowl).slice(0, 3), ...all.filter((t) => !t.bowl && t.key === "rice"), ...all.filter((t) => !t.bowl && t.key !== "rice")].slice(0, 4);
-  return once(`thali:${on.map((t) => t.key).join("|")}`, () => {
+  const bowls = all.filter((t) => t.bowl).slice(0, 3);
+  // Of two breads the first is enough when the plate is full.
+  const own = [...all.filter((t) => !t.bowl && t.key === "rice"), ...all.filter((t) => !t.bowl && t.key !== "rice")].slice(0, Math.min(3, 4 - bowls.length));
+  const on = [...own, ...bowls];
+  return once(`thali:${bare}:${on.map((t) => t.key).join("|")}`, () => {
     const base = `<ellipse cx="146" cy="160" rx="136" ry="134" fill="#8a4a2a" opacity=".2"/>${steel(150, 136)}<circle cx="150" cy="150" r="121" fill="url(#pl-fl)"/><circle cx="150" cy="150" r="121" fill="none" stroke="#fff" stroke-width="1.5" opacity=".7"/>`;
+    const places = PLACES[`${own.length}+${bowls.length}`] ?? [];
     return (
-      base +
+      (bare ? "" : base) +
       on
         .map((t, i) => {
-          const [x, y, reach] = PLACES[on.length]![i]!;
-          return `${t.round ? `<circle cx="${n1(x! + reach! * 0.05)}" cy="${n1(y! + reach! * 0.12)}" r="${n1(reach! * (t.bowl ? 1 : 0.8))}" fill="#4a4338" opacity=".22"/>` : ""}${put(t, [x!, y!, reach!], on.length === 1)}`;
+          const [x, y, reach] = places[i]!;
+          return `${t.round ? `<circle cx="${n1(x! + reach! * 0.03)}" cy="${n1(y! + reach! * 0.07)}" r="${n1(reach! * (t.bowl ? 1 : 0.86))}" fill="#4a3018" opacity=".24"/>` : ""}${put(t, [x!, y!, reach!], true)}`;
         })
         .join("")
     );
