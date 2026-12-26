@@ -49,6 +49,8 @@ export const SHELF: FakeProduct[] = [
   { id: "v-methi", sp: "sp-20", name: "Methi Leaves (Fenugreek)", pack: "1 bunch", price: 1900 },
   { id: "v-lemon", sp: "sp-23", name: "Lemon", pack: "4 pcs", price: 1600 },
   { id: "v-kabuli", sp: "sp-21", name: "Tata Sampann Kabuli Chana", brand: "Tata Sampann", pack: "500 g", price: 9900 },
+  { id: "v-egg-6", sp: "sp-24", name: "Farm Eggs White", pack: "6 pcs", price: 4800 },
+  { id: "v-toor", sp: "sp-25", name: "Tata Sampann Toor Dal", brand: "Tata Sampann", pack: "1 kg", price: 16500 },
   { id: "v-rice", sp: "sp-22", name: "Daawat Sona Masoori Rice", brand: "Daawat", pack: "1 kg", price: 8900 },
 ];
 

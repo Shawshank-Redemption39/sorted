@@ -62,6 +62,7 @@ for try in 1 2; do
 done
 [ -n "$zepto_ok" ] || failed+=(zepto)
 run looks screens
+run calendar plates
 run house new-version
 if [ "$BROWSER" = chromium ]; then
   run meals back
@@ -76,6 +77,8 @@ if [ "$BROWSER" = chromium ]; then
 fi
 stack ZEPTO_FREE_FROM=199
 run zepto-delivery
+stack ZEPTO_PASTE=
+run zepto-stock-up
 
 if [ ${#failed[@]} -gt 0 ]; then echo; echo "Not ready for release in $BROWSER: ${failed[*]}. Pictures: build/e2e-shots/"; exit 1; fi
 echo; echo "All good in $BROWSER. Pictures: build/e2e-shots/"

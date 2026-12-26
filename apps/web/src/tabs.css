@@ -43,9 +43,12 @@
 .strip-two { flex: none; display: flex; gap: 6px; }
 
 /* Pages end above the dock, and a line of news sits just over it. */
-body:has(.dock)::after { height: calc(84px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--bg) 45%); }
-body:has(.dock.with-strip)::after { height: calc(150px + env(safe-area-inset-bottom)); }
-.page:has(.dock) { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+/* The page has faded away just before the bar, so nothing is cut in half by its edge. --bar is the
+   bar's top (the cook's bar is a bit taller than the family's). */
+body:has(.nav)::after { --bar: calc(78px + env(safe-area-inset-bottom)); height: calc(var(--bar) + 34px); background: linear-gradient(to top, var(--bg) calc(var(--bar) + 2px), rgba(246, 237, 227, 0.72) calc(var(--bar) + 12px), rgba(246, 237, 227, 0.26) calc(var(--bar) + 22px), rgba(246, 237, 227, 0)); }
+body:has(.dock)::after { --bar: calc(74px + env(safe-area-inset-bottom)); }
+body:has(.dock.with-strip)::after { --bar: calc(134px + env(safe-area-inset-bottom)); }
+.page:has(.dock) { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
 .page:has(.dock.with-strip) { padding-bottom: calc(172px + env(safe-area-inset-bottom)); }
 body:has(.dock.with-strip) .toast { bottom: calc(152px + env(safe-area-inset-bottom)); }
 

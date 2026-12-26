@@ -151,6 +151,9 @@ export function Eating({ f, who, people, spice, setSpice, when, cook }: { f: Hom
   );
 }
 
+/** How far ahead the calendar goes, today included: home_facts reads as many days. */
+export const CALENDAR_DAYS = 35;
+
 const fullDay = (d: string) => new Date(`${d}T12:00:00+05:30`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 
 const shortDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -164,7 +167,7 @@ export function AwayForm({ f, from: first, onBack, onSaved }: { f: HomeFacts; fr
   const [who, setWho] = useState<string | null>(f.me?.id ?? members[0]?.id ?? null);
   const [from, setFrom] = useState(first >= today ? first : today);
   const [back, setBack] = useState(addDays(first >= today ? first : today, 2));
-  const fromDays = Array.from({ length: 11 }, (_, i) => addDays(today, i));
+  const fromDays = Array.from({ length: CALENDAR_DAYS }, (_, i) => addDays(today, i));
   const backDays = Array.from({ length: 14 }, (_, i) => addDays(from, i + 1));
   const person = members.find((m) => m.id === who);
   const nights = Math.round((Date.parse(back) - Date.parse(from)) / 86_400_000);

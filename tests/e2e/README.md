@@ -17,7 +17,7 @@ node tests/e2e/pilot.e2e.mjs                        # run from the top folder of
 Every run makes its own homes and its own cook's number, so the scripts can run one after the other on the
 same `dev:stack`, two at a time. The exceptions:
 
-- `zepto.e2e.mjs` needs a `dev:stack` that was **just started**: the stand-in Zepto has one account and one cart.
+- `zepto.e2e.mjs` and `zepto-stock-up.e2e.mjs` need a `dev:stack` that was **just started**: the stand-in Zepto has one account and one cart.
 - `zepto-delivery.e2e.mjs` needs one just started with `ZEPTO_FREE_FROM=199 pnpm dev:stack`: delivery is then free from ₹199. `zepto-small-cart.e2e.mjs` needs `ZEPTO_FREE_FROM=199 ZEPTO_SMALL_CART=1`, and `zepto-bill-cases.e2e.mjs` those two and `ZEPTO_REFUSE=v-curd`.
 - `zepto-connect.e2e.mjs` needs `ZEPTO_PASTE=1 pnpm dev:stack`. Never run it beside another Zepto script.
 - `journey.e2e.mjs` moves the clock and needs its own set-up, below.
@@ -34,8 +34,10 @@ looks at those sizes instead, and keeps a picture of each.
 | Script | What it walks through |
 | --- | --- |
 | `pilot` | A new family's first day: the opening story, setup, inviting the cook, then the cook's visit on WhatsApp and what was asked for arriving in Groceries and on the list |
-| `meals` | The Meals tab: the next meal, the other days' cards and where each leads, the strip above the tabs, okra from needed to bought, was it cooked, rating dishes, who's eating, being away, adding a dish |
+| `meals` | The Meals tab: the next meal, what comes after it, the calendar and where each day leads, the strip above the tabs, okra from needed to bought, was it cooked, rating dishes, who's eating, being away, adding a dish |
 | `meals-days` | The Meals tab in every state: one meal a day and two, morning to night, nothing picked, long names, the cook off, away |
+| `calendar` | The calendar on Meals: two weeks and five, adding guests to any day, and what the cook reads about it |
+| `plates` | The big plate with every dish, alone and in fuller meals: never more than a quarter blank |
 | `approve-food` | Picking a day and approving it, what it needs, approving Sorted's idea as it is, and someone else asking to change an approved meal |
 | `food` | Finding dishes, staples, a dish's ingredients and amounts, leaving something out, checking a day, calories and protein, and the week's food budget |
 | `new-version` | A new version published while the app is open: it comes by itself, and never while something is open or being typed |
@@ -44,6 +46,7 @@ looks at those sizes instead, and keeps a picture of each.
 | `zepto-delivery` | A cart just short of free delivery: what the bill offers, one tap for free delivery, and when Zepto still charges |
 | `zepto-small-cart` | A real small bill (₹67 became ₹130): how much is fees, filling the cart with needed things in one tap, and a home that needs nothing |
 | `zepto-bill-cases` | Zepto's bill for every kind of cart: which fees get advice, when it stays quiet, the week's food budget (left, tight, over, none), and a thing sold out as it is added |
+| `zepto-stock-up` | Stocking up in the cart: the small line at one, gone at two and back at one, "Stock up on these too", a new home, and a food budget that is used up |
 | `zepto-connect` | Signing in to Zepto by copy and paste: the film, the steps, and a phone that reloads halfway |
 | `cook` | The cook's own side: signing in, today, a meal, tomorrow's check, days off, homes, pay, language |
 | `back` | Where the phone's back and the app's ‹ lead |
