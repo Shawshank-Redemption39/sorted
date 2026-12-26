@@ -98,7 +98,7 @@ export function CookSees({ word, eaters }: { word: string; eaters: number }) {
   const w = word.trim() || "Sharma";
   return (
     <WhyCard title="What your cook will see">
-      <div className="wa">
+      <div className="wa-chat">
         <div className="wa-b me">
           <mark>{w}</mark>
         </div>
@@ -174,7 +174,7 @@ export function WhyTwoDays({ cook, arrives, off }: { cook: string; arrives: stri
 export function CookVisit({ cook, word }: { cook: string; word: string }) {
   return (
     <WhyCard title={`What ${cook} does, each visit`}>
-      <div className="wa">
+      <div className="wa-chat">
         <div className="wa-b me">{word}</div>
         <div className="wa-b">
           <b>Kal lunch:</b> Aloo gobi: <mark>1 gobi</mark>…
