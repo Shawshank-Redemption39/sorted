@@ -43,13 +43,13 @@
 .strip-two { flex: none; display: flex; gap: 6px; }
 
 /* Pages end above the dock, and a line of news sits just over it. */
-/* The page has faded away just before the bar, so nothing is cut in half by its edge. --bar is a little over the
+/* The page has faded away just before the bar, so nothing is cut in half by its edge. --bar is the
    bar's top (the cook's bar is a bit taller than the family's). */
-body:has(.nav)::after { --bar: calc(86px + env(safe-area-inset-bottom)); height: calc(var(--bar) + 48px); background: linear-gradient(to top, var(--bg) var(--bar), rgba(246, 237, 227, 0.86) calc(var(--bar) + 12px), rgba(246, 237, 227, 0.4) calc(var(--bar) + 28px), rgba(246, 237, 227, 0)); }
-body:has(.dock)::after { --bar: calc(82px + env(safe-area-inset-bottom)); }
-body:has(.dock.with-strip)::after { --bar: calc(142px + env(safe-area-inset-bottom)); }
-.page:has(.dock) { padding-bottom: calc(126px + env(safe-area-inset-bottom)); }
-.page:has(.dock.with-strip) { padding-bottom: calc(188px + env(safe-area-inset-bottom)); }
+body:has(.nav)::after { --bar: calc(78px + env(safe-area-inset-bottom)); height: calc(var(--bar) + 34px); background: linear-gradient(to top, var(--bg) calc(var(--bar) + 2px), rgba(246, 237, 227, 0.72) calc(var(--bar) + 12px), rgba(246, 237, 227, 0.26) calc(var(--bar) + 22px), rgba(246, 237, 227, 0)); }
+body:has(.dock)::after { --bar: calc(74px + env(safe-area-inset-bottom)); }
+body:has(.dock.with-strip)::after { --bar: calc(134px + env(safe-area-inset-bottom)); }
+.page:has(.dock) { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
+.page:has(.dock.with-strip) { padding-bottom: calc(172px + env(safe-area-inset-bottom)); }
 body:has(.dock.with-strip) .toast { bottom: calc(152px + env(safe-area-inset-bottom)); }
 
 /* Well down a page the dock slides away with the scrolling, and back with scrolling up (lib/dockAway.ts). */
