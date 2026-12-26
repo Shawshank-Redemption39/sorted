@@ -32,7 +32,7 @@
   .next-meal .nm-words h2.longer { font-size: 18px; }
 }
 
-/* The calendar: two weeks, or all the days ahead; the chosen day's meals under it. */
+/* The calendar: two weeks, or all the days ahead. */
 .mcal { margin-top: 20px; padding: 14px 14px 16px; border-radius: var(--radius); background: var(--card); }
 .mcal-top { display: flex; justify-content: space-between; align-items: center; }
 .mcal-month { display: flex; align-items: center; gap: 6px; min-height: 48px; padding: 0 4px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 20px; font-weight: 700; cursor: pointer; }
@@ -50,10 +50,11 @@
 .mcal-dots i { width: 6px; height: 6px; border-radius: 50%; box-shadow: inset 0 0 0 1px #c9ab95; }
 .mcal-dots i.full { background: var(--teal); box-shadow: none; }
 .mcal-people { position: absolute; top: 0; left: calc(50% + 8px); display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--haldi); color: var(--ink); font-size: 12px; font-weight: 700; line-height: 1; }
-.mcal-open { margin-top: 10px; padding: 12px 4px 0; border-top: 1px solid var(--line); }
-.mcal .meal-line { min-height: 68px; }
-.mcal-day { display: flex; justify-content: space-between; align-items: center; min-height: 44px; }
-.mcal-day h2 { font-size: 17px; }
+/* The meals after the one on the thali. As many lines for a tapped date, so the calendar under them stays put. */
+.coming { padding: 14px 8px 0; }
+.coming .meal-line { min-height: 64px; }
+.coming-top { display: flex; justify-content: space-between; align-items: center; min-height: 44px; }
+.coming-top h2 { font-size: 18px; }
 .days-away .tab-link { text-wrap: balance; }
 .days-away { display: flex; flex-direction: column; align-items: flex-start; margin-top: 14px; }
 .nm-words .tray-btn { margin-top: 10px; }

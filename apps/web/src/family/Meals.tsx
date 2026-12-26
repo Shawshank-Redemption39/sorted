@@ -1,7 +1,8 @@
 // Meals: what the home eats next, big, and the calendar under it (asked for by Big Caps on 26 Dec).
 //
 //   - the next meal on the thali; a tap opens it, to change it or say who's eating
-//   - the calendar, like Google's: two weeks of days, the rest when the month is tapped, and the chosen day's meals
+//   - the meals that come after it, or those of a date tapped in the calendar
+//   - the calendar, like Google's: two weeks of days, the rest when the month is tapped
 //   - "Add": a dish, guests or someone out, or being away, on any day
 //   - in the strip above the tabs, only what waits for an answer. Picking, approving and buying are
 //     never asked there: the calendar and Groceries say so themselves.
@@ -47,10 +48,10 @@ export function Meals() {
   // strip asks about the next day only.
   const plan = homePlan(f, now, firstPlanDays(f, now));
   const next = plan.meals[plan.hero];
-  // The day that is open: the one chosen, else the next with a meal that isn't on the thali already.
   const hero = next?.card.meal;
-  const day = picked && picked >= today ? picked : hero && mealsOfDay(f, hero.date).at(-1)?.meal === hero.meal ? addDays(hero.date, 1) : (hero?.date ?? today);
-  const choose = (d: string) => setPicked((restingDay.date = d));
+  // A tapped date shows its meals in place of the coming ones; a second tap brings those back.
+  const day = picked && picked >= today ? picked : null;
+  const choose = (d: string | null) => setPicked((restingDay.date = d));
   const suggestions = (f.suggestions ?? []).filter((s) => s.status === "open");
 
   return (
@@ -62,9 +63,9 @@ export function Meals() {
 
       <NextMeal f={f} next={next} now={now} onOpen={setOpen} />
 
-      <Calendar f={f} day={day} today={today} onDay={choose} onAdd={() => setAdding(true)}>
-        <DayMeals f={f} date={day} hero={hero} now={now} onOpen={setOpen} />
-      </Calendar>
+      <ComingMeals f={f} date={day} hero={hero} now={now} onOpen={setOpen} />
+
+      <Calendar f={f} day={day} today={today} onDay={(d) => choose(d === day ? null : d)} onAdd={() => setAdding(true)} />
       <div className="days-away">
         <AwayLines f={f} />
       </div>
@@ -81,7 +82,7 @@ export function Meals() {
       {open?.sheet === "meal" && <MealSheet f={f} at={open} next={next} now={now} onOpen={setOpen} onWho={() => setOpen({ ...open, sheet: "who" })} onClose={() => setOpen(null)} />}
       {open?.sheet === "who" && <WhoSheet f={f} at={open} onClose={() => setOpen(null)} />}
       {open?.sheet === "off" && <OffSheet f={f} date={open.date} onClose={() => setOpen(null)} />}
-      {adding && <AddSheet f={f} from={day} now={now} onDay={choose} onWho={(date, meal) => (setAdding(false), setOpen({ sheet: "who", date, meal }))} onClose={() => setAdding(false)} />}
+      {adding && <AddSheet f={f} from={day ?? hero?.date ?? today} now={now} onDay={choose} onWho={(date, meal) => (setAdding(false), setOpen({ sheet: "who", date, meal }))} onClose={() => setAdding(false)} />}
       <FirstPrompts f={f} />
       {toast.node}
       <MealsNav f={f} asks={plan.asks} />
@@ -168,7 +169,7 @@ function KeepMyFood({ f, m, className }: { f: HomeFacts; m: MealRow; className: 
   );
 }
 
-// ---------- The day that is open ----------
+// ---------- What comes after it ----------
 
 /** The meal is picked (or is Sorted's idea) and somebody should approve it by now; once its time has gone by, nobody need. */
 const waitsForApproval = (f: HomeFacts, m: MealRow, now: Date) =>
@@ -177,34 +178,43 @@ const waitsForApproval = (f: HomeFacts, m: MealRow, now: Date) =>
 const cookIsOff = (f: HomeFacts, date: string) => f.schedule !== null && !isCookDay(date, f.schedule);
 const offLine = (f: HomeFacts, date: string) => `${capital(cookOf(f))} is ${f.schedule?.leave_dates.includes(date) ? "on leave" : "off"}`;
 
-/** The day that is open in the calendar: its meals, each to tap. */
-function DayMeals({ f, date, hero, now, onOpen }: { f: HomeFacts; date: string; hero: MealRow | undefined; now: Date; onOpen: (o: Opened) => void }) {
-  const all = mealsOfDay(f, date);
-  // The meal on the thali isn't said twice.
-  const rest = all.filter((m) => !(hero?.date === date && hero.meal === m.meal));
-  const meals = rest.length ? rest : all;
-  const waits = (m: MealRow | undefined) => !!m && waitsForApproval(f, m, now);
-  const off = cookIsOff(f, date);
+/** The meals after the one on the thali, as many as the home has in a day; a day the cook is off counts only if something is planned. */
+function comingUp(f: HomeFacts, hero: MealRow | undefined, today: string): MealRow[] {
+  const from = hero?.date ?? addDays(today, 1);
+  const all = Array.from({ length: 8 }, (_, i) => mealsOfDay(f, addDays(from, i))).flat();
+  const after = hero ? all.slice(all.findIndex((m) => m.date === hero.date && m.meal === hero.meal) + 1) : all;
+  return after.filter((m) => m.dishes.length > 0 || m.no_cooking || !cookIsOff(f, m.date)).slice(0, Math.max(2, mealsOfDay(f, today).length));
+}
+
+/** Under the thali: the meals that come next, or those of the date tapped in the calendar. Each opens with a tap. */
+function ComingMeals({ f, date, hero, now, onOpen }: { f: HomeFacts; date: string | null; hero: MealRow | undefined; now: Date; onOpen: (o: Opened) => void }) {
+  const today = ist(now).date;
+  const meals = date ? mealsOfDay(f, date) : comingUp(f, hero, today);
+  if (!meals.length) return null;
+  const isHero = (m: MealRow) => hero?.date === m.date && hero.meal === m.meal;
+  const waits = meals.find((m) => !isHero(m) && waitsForApproval(f, m, now));
   return (
-    <>
-      <div className="mcal-day">
-        <h2>{fullDayWords(date, ist(now).date)}</h2>
-        {meals.some(waits) && !(hero?.date === date && waits(hero)) && (
-          <Link className="tab-link" to={`/tomorrow/${date}`}>
+    <section className="coming">
+      <div className="coming-top">
+        <h2>{date ? fullDayWords(date, today) : "Coming up"}</h2>
+        {waits && (
+          <Link className="tab-link" to={`/tomorrow/${waits.date}`}>
             Approve
           </Link>
         )}
       </div>
-      {off && (
-        <button className="tab-link" onClick={() => onOpen({ sheet: "off", date, meal: all[0]!.meal })}>
+      {date && cookIsOff(f, date) && (
+        <button className="tab-link" onClick={() => onOpen({ sheet: "off", date, meal: meals[0]!.meal })}>
           {offLine(f, date)} ›
         </button>
       )}
       {meals.map((m) => (
-        <MealLine key={m.meal} f={f} c={mealCard(f, m, now)} onOpen={onOpen} />
+        <MealLine key={`${m.date}-${m.meal}`} f={f} c={mealCard(f, m, now)} when={date ? undefined : capital(whenWords(m.date, m.meal, today))} onOpen={onOpen} />
       ))}
-      <Kept f={f} date={date} />
-    </>
+      {[...new Set(meals.map((m) => m.date))].map((d) => (
+        <Kept key={d} f={f} date={d} />
+      ))}
+    </section>
   );
 }
 
@@ -232,9 +242,9 @@ const offWords = (n: NoCooking | null) => (n === "eating_out" ? "Eating out" : n
 
 const noCookingLine = (n: NoCooking) => (offWords(n) === "Plan it" ? "No cooking" : offWords(n));
 
-function MealLine({ f, c, onOpen }: { f: HomeFacts; c: MealCard; onOpen: (o: Opened) => void }) {
+function MealLine({ f, c, when, onOpen }: { f: HomeFacts; c: MealCard; when?: string; onOpen: (o: Opened) => void }) {
   const m = c.meal;
-  const word = mealWord(m.meal);
+  const word = when ?? mealWord(m.meal);
   const people = peopleFor(f, m);
   const tag = people !== f.household.eaters && !m.no_cooking && <span className="guest-tag">For {people}</span>;
   if (!m.dishes.length || m.no_cooking) {
@@ -251,7 +261,10 @@ function MealLine({ f, c, onOpen }: { f: HomeFacts; c: MealCard; onOpen: (o: Ope
               <span>{word}</span>
             </>
           ) : (
-            <b className={over ? "muted" : "pick"}>{over ? `No ${m.meal} picked` : `Pick ${m.meal}`}</b>
+            <>
+              <b className={over ? "muted" : "pick"}>{over ? `No ${m.meal} picked` : `Pick ${m.meal}`}</b>
+              {when && <span>{when}</span>}
+            </>
           )}
         </span>
         {tag}

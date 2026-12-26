@@ -1,6 +1,6 @@
 // The calendar on Meals, folding like Google Calendar's: two weeks of days, all
-// the days ahead when its name is tapped, and the chosen day's meals under it. "Add" puts something on any day.
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+// the days ahead when its name is tapped. "Add" puts something on any day.
+import { useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AwayForm, CALENDAR_DAYS } from "./Eating";
 import { Chip, Icon, RowLink, Sheet } from "../components/ui";
@@ -18,14 +18,14 @@ export function otherPeople(f: HomeFacts, date: string): number | null {
   return all.length ? Math.max(...all) : null;
 }
 
-export function Calendar({ f, day, today, onDay, onAdd, children }: { f: HomeFacts; day: string; today: string; onDay: (d: string) => void; onAdd: () => void; children: ReactNode }) {
+export function Calendar({ f, day, today, onDay, onAdd }: { f: HomeFacts; day: string | null; today: string; onDay: (d: string) => void; onAdd: () => void }) {
   const [open, setOpen] = useState(restingDay.open);
   const last = addDays(today, CALENDAR_DAYS - 1);
   const weeks: string[] = [];
   for (let w = weekStart(today); w <= last; w = addDays(w, 7)) weeks.push(w);
   // Folded, two weeks: the chosen day's and the one after it.
-  const at = Math.min(Math.max(0, weeks.indexOf(weekStart(day))), weeks.length - 2);
-  const month = monthOf(day);
+  const at = Math.min(Math.max(0, weeks.indexOf(weekStart(day ?? today))), weeks.length - 2);
+  const month = monthOf(day ?? today);
   return (
     <section className="mcal">
       <div className="mcal-top">
@@ -53,7 +53,6 @@ export function Calendar({ f, day, today, onDay, onAdd, children }: { f: HomeFac
           </div>
         ))}
       </div>
-      <div className="mcal-open">{children}</div>
     </section>
   );
 }
