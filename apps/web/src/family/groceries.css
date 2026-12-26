@@ -93,7 +93,7 @@ button.g-open { cursor: pointer; }
 .g-stack { display: flex; }
 .g-stack .g-ph { width: 40px; height: 40px; margin-left: -12px; }
 .g-stack .g-ph:first-child { margin-left: 0; }
-@media (max-width: 359px) { .g-dk .g-stack { display: none; } } /* the smallest phones: the words need the room */
+@media (max-width: 379px) { .g-dk .g-stack { display: none; } } /* small phones: the price needs the room */
 .g-fold { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 62px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .g-fold > svg { flex: none; color: var(--mud-dark); }
 .g-dk { display: flex; align-items: center; gap: 12px; min-width: 0; }

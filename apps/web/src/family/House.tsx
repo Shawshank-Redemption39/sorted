@@ -2,7 +2,7 @@
 // at the bottom shows only when something waits: someone at the door, or the cook's salary once it is
 // due. Adding a payment is in All payments.
 import { useState } from "react";
-import { Icon, RowLink, Sheet, StripDock, Top } from "../components/ui";
+import { Icon, Sheet, StripDock, Top } from "../components/ui";
 import { flash } from "../components/Flash";
 import { useFacts } from "../lib/data";
 import { ist, monthName, payDue, rupeesText, type HomeFacts } from "../lib/engines";
@@ -38,7 +38,7 @@ export function House() {
             <span className={`pf-av${m.id === f.me?.id ? " me" : ""}`} aria-hidden="true">
               {initial(m.name)}
             </span>
-            <b>{m.id === f.me?.id ? "You" : capital(m.name)}</b>
+            <b className="nm">{m.id === f.me?.id ? "You" : capital(m.name)}</b>
           </button>
         ))}
         <button className="pf-person" onClick={show("invite")}>
@@ -53,7 +53,6 @@ export function House() {
       <GrocerySpend f={f} />
       <div>
         <FoodWeekRow f={f} onOpen={show("food")} />
-        <RowLink title="Taste and diet" sub={`${{ veg: "Veg", egg: "Veg and egg", nonveg: "Non-veg" }[(f.household.diet ?? "veg") as "veg" | "egg" | "nonveg"] ?? "Veg"}${f.household.no_onion_garlic ? ", no onion or garlic" : ""}`} to="/setup/taste?edit" />
       </div>
       <CookTray f={f} onCook={show("cook")} onOff={show("off")} />
 

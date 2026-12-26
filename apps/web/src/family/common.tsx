@@ -4,8 +4,12 @@ import { Link } from "react-router-dom";
 import { Chip, useToast } from "../components/ui";
 import { flash } from "../components/Flash";
 import { rpc, useRefreshFacts } from "../lib/data";
-import { dishKey, tally, type ChangeRequest, type FamilyDish, type HomeFacts, type Meal, type MealRow, type Rating } from "../lib/engines";
+import { askCookedAt, dishKey, ist, mealCard, needsApproval, planDays, tally, type ChangeRequest, type FamilyDish, type HomeFacts, type Meal, type MealRow, type Rating } from "../lib/engines";
 import { friendlyError } from "../lib/supabase";
+
+/** Does this meal still wait for someone's yes? Once its time has gone by, nobody need approve it. */
+export const waitsForApproval = (f: HomeFacts, m: MealRow, now = new Date()) =>
+  m.dishes.length > 0 && !m.no_cooking && needsApproval(m) && !mealCard(f, m, now).locked && planDays(f, now).includes(m.date) && (m.date !== ist(now).date || now < askCookedAt(m, f.schedule));
 
 /** Run a database function, refresh the home, and show a toast or the error. */
 export function useRun() {
@@ -48,9 +52,8 @@ export function DishLinks({ m }: { m: MealRow }) {
   if (!m.dishes.length) return null;
   return (
     <span className="dishes">
-      {m.dishes.map((d, i) => (
+      {m.dishes.map((d) => (
         <span key={d.position}>
-          {i > 0 && ", "}
           {m.id ? (
             <Link className="dish-link" to={`/dish/${m.id}/${d.position}`}>
               {d.name}

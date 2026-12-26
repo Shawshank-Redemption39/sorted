@@ -83,6 +83,13 @@ function PickInner({ f, date, meal, drafts }: { f: HomeFacts; date: string; meal
     if (edited) drafts.set(draftKey, { chosen, spice });
     else drafts.delete(draftKey);
   }, [drafts, draftKey, edited, chosen, spice]);
+  // The day being picked is in sight, however far ahead it is.
+  const dayRow = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = dayRow.current;
+    const on = row?.querySelector<HTMLElement>(".on");
+    if (row && on) row.scrollLeft = on.offsetLeft - row.offsetLeft - (row.clientWidth - on.clientWidth) / 2;
+  }, []);
   const [search, setSearch] = useState("");
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -196,7 +203,7 @@ function PickInner({ f, date, meal, drafts }: { f: HomeFacts; date: string; meal
     }
   }
 
-  const days = Array.from({ length: 9 }, (_, i) => addDays(today, i));
+  const days = Array.from({ length: 11 }, (_, i) => addDays(today, i));
   const regulars = new Set(f.household.regulars ?? []);
   // Who picked what's on the plan now: their initial on its plates (the data has one picker a meal).
   const picker = row?.picked_by && row.dishes.length && !row.suggested ? { name: capital(row.picked_by), me: Boolean(f.me && row.picked_by_id === f.me.id) } : null;
@@ -209,7 +216,7 @@ function PickInner({ f, date, meal, drafts }: { f: HomeFacts; date: string; meal
         {flow || date === today ? "Pick " : "Pick for "}
         {mealName}
       </h2>
-      <div className="days">
+      <div className="days" ref={dayRow}>
         {days.map((d) => {
           const offDay = f.schedule && !isCookDay(d, f.schedule);
           return (
@@ -477,7 +484,7 @@ function AddDish({ householdId, meal, items, onClose, onAdded }: { householdId: 
       <h3>Add your own dish</h3>
       <div className="field">
         <label htmlFor="dn">Dish name</label>
-        <input id="dn" className="input" placeholder="Nani's kadhi" value={name} onChange={(e) => setName(e.target.value)} />
+        <input id="dn" className="input" placeholder="Nani's kadhi" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
       </div>
       <div className="field">
         <label htmlFor="di">Main ingredients</label>

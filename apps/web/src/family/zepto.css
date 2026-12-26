@@ -25,6 +25,7 @@
 .zp-h2 { font-size: 34px; line-height: 1; letter-spacing: -0.035em; font-weight: 900; margin: 0; color: var(--mud); }
 .zp-lbl { font-size: 13px; font-weight: 700; color: var(--muted); letter-spacing: 0; }
 .zp-sub { font-size: 14px; color: var(--muted); line-height: 1.45; font-weight: 500; }
+.zp-sub.stars { display: block; }
 .zp-cap { text-align: center; font-size: 13.5px; color: var(--muted); line-height: 1.5; margin: 0; padding: 0 8px; }
 .zp-price { font-size: 16px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .zp-link { background: none; border: 0; padding: 0; color: var(--mud-dark); font: inherit; font-weight: 700; font-size: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1.5px; position: relative; }
@@ -127,8 +128,12 @@ a.zp-banner, button.zp-banner { cursor: pointer; border: 0; text-align: left; fo
 .zp-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .zp-chip { min-height: 40px; padding: 6px 16px; border-radius: 999px; border: 0; box-shadow: 0 0 0 1px var(--line); background: #fff; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; color: var(--ink); white-space: nowrap; transition: background 0.2s, color 0.2s; }
 .zp-chip.on { background-color: var(--mud); color: #fff; box-shadow: 0 8px 16px -10px rgba(150, 72, 30, 0.7); }
-select.zp-chip { appearance: none; -webkit-appearance: none; padding-right: 32px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23B5532F' stroke-width='3.2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 13px center; max-width: 220px; }
-select.zp-chip.on { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3.2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+/* A choice as wide as the words it shows; the phone's own picker lies over it, 16px so an iPhone doesn't zoom in. */
+.zp-chip.pick { position: relative; display: inline-flex; align-items: center; max-width: 100%; padding-right: 32px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23B5532F' stroke-width='3.2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; }
+.zp-chip.pick.on { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3.2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+.zp-chip.pick > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zp-chip.pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
+.zp-chip.pick:focus-within { outline: 2px solid var(--mud); outline-offset: 2px; }
 .zp-sort { display: flex; justify-content: space-between; align-items: center; min-height: 50px; padding: 0 18px; border-radius: 999px; background: #fff; box-shadow: var(--shadow); font-size: 14px; color: var(--muted); font-weight: 600; }
 .zp-sort select { appearance: none; -webkit-appearance: none; border: 0; background: none; font: inherit; font-weight: 800; font-size: 14.5px; color: var(--ink); text-align: right; cursor: pointer; }
 .zp-switch { width: 50px; height: 30px; border-radius: 999px; border: 0; background: var(--bg-deep); box-shadow: inset 0 0 0 1px var(--line); position: relative; flex: none; cursor: pointer; transition: background 0.2s; }
@@ -298,8 +303,6 @@ body:has(.zp-purple)::after { background: linear-gradient(to top, #2c0853 55%, r
 .zp-purple > .zp > .zp-btn:not(.ghost), .zp-purple .zp-float .zp-btn { background: #fff; color: var(--zp); box-shadow: 0 16px 34px -12px rgba(10, 0, 25, 0.6); }
 .zp-purple > .zp > .zp-btn.ghost { background: transparent; color: #fff; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.45); }
 .zp-purple .zp-hold .fill { background: rgba(91, 30, 159, 0.22); }
-.zp-purple > .zp > .zp-banner { background: rgba(255, 255, 255, 0.12); color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24); }
-.zp-purple > .zp > .zp-banner .zp-sub { color: rgba(255, 255, 255, 0.78); }
 .zp-purple > .zp > .zp-banner.done { background: #fff; color: var(--ink); box-shadow: 0 16px 34px -14px rgba(10, 0, 25, 0.5); }
 .zp-purple > .zp > .zp-banner.done .zp-sub { color: var(--muted); }
 .zp-purple .zp-card, .zp-purple .zp-step, .zp-purple .zp-pickwrap, .zp-purple > .zp > .zp-others, .zp-purple .zp-sort { box-shadow: 0 16px 34px -16px rgba(10, 0, 25, 0.55); }
@@ -309,9 +312,9 @@ body:has(.zp-purple)::after { background: linear-gradient(to top, #2c0853 55%, r
 .zp-purple .zp-chip.on { background-color: #fff; color: var(--zp); box-shadow: inset 0 0 0 2px #fff; }
 .zp-purple .stepper button { color: var(--zp); }
 .zp-purple .zp-chips .zp-chip:not(.on) { background-color: rgba(255, 255, 255, 0.14); color: #fff; }
-.zp-purple .zp-chips select.zp-chip:not(.on) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3.2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
-.zp-purple .zp-chips select.zp-chip.on { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%233F0E74' stroke-width='3.2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
-.zp-purple .zp-chips select.zp-chip option { color: var(--ink); }
+.zp-purple .zp-chips .zp-chip.pick:not(.on) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3.2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+.zp-purple .zp-chips .zp-chip.pick.on { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%233F0E74' stroke-width='3.2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+.zp-purple .zp-chips select option { color: var(--ink); }
 .zp-purple .zp-qty { background: var(--zp); box-shadow: 0 8px 16px -10px rgba(63, 14, 116, 0.8); }
 .zp-purple .zp-add { color: var(--zp); box-shadow: inset 0 0 0 1.5px var(--zp-light); }
 .zp-purple .zp-add.solid { background: var(--zp); color: #fff; }
@@ -335,7 +338,7 @@ body:has(.zp-float) { --zp-room: calc(110px + env(safe-area-inset-bottom)); }
 
 /* Zepto's own shelf inside the cart: search boxes at 16px, so the phone doesn't zoom in. */
 .zp-search input { font-size: 16px; }
-select.zp-chip, .zp-sort select { font-size: 16px; }
+.zp-sort select { font-size: 16px; }
 .zp-optwrap .zp-opt { box-shadow: none; background: none; padding-left: 12px; cursor: default; min-width: 0; }
 .zp-optwrap.out { opacity: 0.55; }
 .zp-clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 18px; }

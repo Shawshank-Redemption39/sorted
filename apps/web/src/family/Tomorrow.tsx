@@ -14,7 +14,7 @@ import { checkDeadline, cookCanCheck, dayLabel, dayName, needsApproval, dishWith
 import { useTrail } from "../lib/back";
 import { useSession } from "../lib/session";
 import { useZepto } from "../lib/zepto";
-import { capital, useRun } from "./common";
+import { capital, useRun, waitsForApproval } from "./common";
 
 const say = (i: Ingredient) => i.name.toLowerCase();
 
@@ -27,7 +27,7 @@ export function amountOf(m: MealRow, d: MealRow["dishes"][number], people: numbe
 
 /** The days still waiting for an Approve, in order (two on the first day, then one). */
 function openDays(f: HomeFacts, now = new Date()): string[] {
-  return planDays(f, now).filter((d) => f.meals.some((m) => m.date === d && needsApproval(m)));
+  return planDays(f, now).filter((d) => f.meals.some((m) => m.date === d && waitsForApproval(f, m, now)));
 }
 
 export function Tomorrow() {

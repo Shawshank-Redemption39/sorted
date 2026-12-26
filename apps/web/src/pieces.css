@@ -57,6 +57,6 @@ body:has(.strip-dock) .toast { bottom: calc(116px + env(safe-area-inset-bottom))
 .who-row b { font-size: 16.5px; font-weight: 800; }
 .protein-bars { display: flex; gap: 10px; height: 176px; align-items: flex-end; margin: 10px 0 0; text-align: center; font-size: 13px; font-weight: 600; }
 .protein-bars div { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
-.protein-bars i { display: block; margin: 6px 0 8px; border-radius: 999px; background: var(--mud); }
+.protein-bars i { display: block; width: 100%; max-width: 40px; margin: 6px auto 8px; border-radius: 14px; background: var(--mud); }
 .protein-bars .low i { background: var(--haldi); }
 .who-row .pf-av { width: 46px; height: 46px; margin: 0; font-size: 18px; }

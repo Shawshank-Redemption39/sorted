@@ -135,9 +135,6 @@ await page.waitForTimeout(600);
 await shot("whos-eating-late");
 await page.keyboard.press("Escape");
 await page.locator(".sheet").waitFor({ state: "detached" });
-await page.getByRole("button", { name: /protein a plate/ }).click();
-await shot("your-food");
-await page.keyboard.press("Escape");
 await page.goto(`${APP}/table`); // an old link to the Table lands on Week
 await page.waitForURL(/week/);
 

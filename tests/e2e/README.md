@@ -26,7 +26,8 @@ Or all of them, on a backend of its own, as every release does: `POSTGREST_BIN=â
 (add `webkit` for Safari's engine). `BROWSER=webkit` does the same for one script.
 
 Every picture a script takes with `shot()` is also looked at on three iPhone sizes by `look.mjs`: nothing
-may overlap, be cut off, show through a bar or be out of reach of a tap.
+may overlap, be cut off, show through a bar or be out of reach of a tap. `LOOK_SIZES="360x640,430x932,844x390,820x1180,1366x768"`
+looks at those sizes instead, and keeps a picture of each.
 
 ## What each one checks
 

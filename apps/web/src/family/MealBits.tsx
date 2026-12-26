@@ -1,14 +1,12 @@
-// Pieces of a meal that Week and Today share: who eats it, keeping someone's food, what the home does
-// on the cook's day off, and what the food adds up to.
+// Pieces of a meal that Week and Today share: who eats it, keeping someone's food, and what the home
+// does on the cook's day off.
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { AwayForm, useWho } from "./Eating";
-import { ShareMenu } from "./Extras";
 import { capital, cookOf, useRun } from "./common";
 import { Chip, ErrorNote, RowLink, Sheet, Stepper } from "../components/ui";
 import { flash } from "../components/Flash";
-import { dayLabel, dayName, ist, mealsOfDay, notesFor, peopleFor, shortDay, type HomeFacts, type Meal, type MealRow, type NoCooking } from "../lib/engines";
-import { plateFor, useFood } from "../lib/food";
+import { dayLabel, dayName, ist, mealsOfDay, notesFor, type HomeFacts, type Meal, type MealRow, type NoCooking } from "../lib/engines";
 import { useSession } from "../lib/session";
 import "./start.css";
 
@@ -138,50 +136,6 @@ export function OffSheet({ f, date, onClose }: { f: HomeFacts; date: string; onC
       </Link>
       <ErrorNote error={error} />
     </Sheet>
-  );
-}
-
-/** What the days on the page add up to, and the menu for someone who is not on Sorted. */
-export function YourFood({ f, days }: { f: HomeFacts; days: string[] }) {
-  const food = useFood(f.household.id).data;
-  const [bars, setBars] = useState(false);
-  const meals = f.meals.filter((m) => days.includes(m.date) && !m.no_cooking && m.dishes.length);
-  const plates = food ? meals.map((m) => ({ date: m.date, all: m.dishes.map((d) => plateFor(food, d, peopleFor(f, m))) })).filter((p) => p.all.some((x) => x.kcal > 0)) : [];
-  const sum = (key: "kcal" | "protein", list = plates) => (list.length ? Math.round(list.reduce((n, p) => n + p.all.reduce((s, x) => s + x[key], 0), 0) / list.length) : 0);
-  const byDay = days.map((d) => ({ date: d, protein: sum("protein", plates.filter((p) => p.date === d)) })).filter((d) => d.protein > 0);
-  const top = Math.max(...byDay.map((d) => d.protein), 1);
-  const low = byDay.length > 1 ? byDay.reduce((a, d) => (d.protein < a.protein ? d : a)) : null;
-  return (
-    <>
-      <div className="tab-sec">
-        <h2>Your food</h2>
-      </div>
-      <div>
-        {plates.length > 0 && (
-          <RowLink title={`About ${sum("protein")} g protein a plate`} sub={`${sum("kcal")} calories, across the ${plates.length} ${plates.length === 1 ? "meal" : "meals"} picked`} onClick={() => setBars(true)} />
-        )}
-        <ShareMenu facts={f} />
-      </div>
-      {bars && (
-        <Sheet onClose={() => setBars(false)}>
-          <h3>Protein on the plate</h3>
-          <div className="protein-bars">
-            {byDay.map((d) => (
-              <div key={d.date} className={d === low ? "low" : undefined}>
-                <b>{d.protein} g</b>
-                <i style={{ height: `${(d.protein / top) * 72}%` }} />
-                {shortDay(d.date)}
-              </div>
-            ))}
-          </div>
-          {low && <span>{dayName(low.date)} is the lightest. {(f.household.diet ?? "veg") === "veg" ? "Dal, rajma or paneer" : "Dal, rajma, paneer or eggs"} would lift it.</span>}
-          <span className="small muted">Average for one plate, worked out from each dish's recipe. Sorted doesn't know who ate how much.</span>
-          <button className="btn" onClick={() => setBars(false)}>
-            Done
-          </button>
-        </Sheet>
-      )}
-    </>
   );
 }
 

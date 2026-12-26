@@ -5,8 +5,8 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Sheet } from "../components/ui";
 import type { HomeFacts } from "../lib/engines";
-import { useZepto } from "../lib/zepto";
 import { useSession } from "../lib/session";
+import { useZepto } from "../lib/zepto";
 import { cookInviteText, cookLinkSentKey } from "./Setup";
 import { joinLinkFor, joinShareText } from "./People";
 
@@ -55,7 +55,7 @@ export function FirstPrompts({ f }: { f: HomeFacts }) {
       {now === "family" && (
         <>
           <h3>Who else is in your home?</h3>
-          <span className="small muted">Send them your home's link. They tap it, and {isAdmin ? "you let them in" : "an admin lets them in"}.</span>
+          <span className="small muted">Send them your home's link. They tap it, and {isAdmin ? "you let" : "an admin lets"} them in.</span>
           <a className="btn" href={`https://wa.me/?text=${encodeURIComponent(joinShareText(f.household.name, f.household.house_code))}`} target="_blank" rel="noreferrer" onClick={() => setTimeout(() => finish("family"), 400)}>
             Share on WhatsApp
           </a>

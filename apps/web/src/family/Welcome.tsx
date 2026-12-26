@@ -113,6 +113,7 @@ export function CreateHome() {
       <div className="field start-field">
         <label htmlFor="name">Your name</label>
         <input id="name" className="input" placeholder="Priya" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} />
+        {name.trim().length > 1 && !username && <span className="small wrong">Use only letters and numbers, like Priya.</span>}
         <span className="small muted">This is how your family sees you. Use the same name to come back on another phone.</span>
       </div>
       <ErrorNote error={error} />
@@ -189,11 +190,16 @@ export function JoinHome() {
       <div className="field start-field">
         <label htmlFor="code">House code</label>
         <input id="code" className="input code" placeholder="KX7M-42RD" value={code} autoCapitalize="characters" autoComplete="off" onChange={(e) => setCode(e.target.value)} />
-        {clean && <span className="small muted">{formatHouseCode(clean)}</span>}
+        {clean ? (
+          <span className="small muted">{formatHouseCode(clean)}</span>
+        ) : (
+          code.replace(/[\s\-_.]/g, "").length >= 8 && <span className="small wrong">A house code has 8 letters and numbers, like KX7M-42RD, and never O, I, L, 0 or 1.</span>
+        )}
       </div>
       <div className="field start-field">
         <label htmlFor="name">Your name</label>
         <input id="name" className="input" placeholder="Rohan" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} />
+        {name.trim().length > 1 && !username && <span className="small wrong">Use only letters and numbers, like Priya.</span>}
       </div>
       <ErrorNote error={error} />
       <Dock>

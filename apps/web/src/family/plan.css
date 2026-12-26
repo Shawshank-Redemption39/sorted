@@ -178,5 +178,6 @@
 .wk-foot .note { flex-basis: 100%; }
 /* Minimise the week to one day, or show every day again. */
 .week-size { margin-left: auto; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--mud-dark); font: inherit; font-size: 14px; font-weight: 800; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
-/* Several dishes in one line: each is its own tap. */
+/* One dish a line: each is its own tap. */
+.wk-plate b .dishes > span { display: block; }
 .wk-plate b .dish-link { display: inline-block; }

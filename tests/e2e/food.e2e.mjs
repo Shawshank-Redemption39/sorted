@@ -138,6 +138,9 @@ await page.goto(`${APP}/house`);
 await page.getByRole("button", { name: /^Food this week/ }).click();
 await page.locator(".sheet").getByText("Food this week").waitFor();
 await shot("house-food-week", false);
+await page.locator(".sheet").getByText(/^About \d+ g protein a plate/).click();
+ok(await page.locator(".sheet .protein-bars").isVisible(), "protein across the meals picked opens day by day");
+await shot("protein", false);
 await page.keyboard.press("Escape");
 
 await page.goto(`${APP}/`);

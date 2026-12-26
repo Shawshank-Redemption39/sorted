@@ -100,6 +100,18 @@ describe("a list row the Zepto cart covers", () => {
     expect((await row("Oil")).in_cart).toBe(false);
   });
 
+  it("choosing a pack that is already in the cart for a list row ties it to that row, and keeps its stars", async () => {
+    const id = (await db.query("insert into public.shopping_items (household_id, name, source, status) values ($1, 'Something green', 'family', 'out') returning id", [sharma])).rows[0].id;
+    const line = { variant_id: "v-green", store_product_id: "v-green", product_name: "Palak 1 bunch", price_paise: 2000, quantity: 1 };
+    const put = (row: object) => db.query("select public.zepto_srv_line_put($1, null, $2, 'Priya')", [sharma, JSON.stringify(row)]);
+    await put({ ...line, rating: 4.44, rating_count: 2100, why: "Top rated" });
+    await put({ ...line, list_row: id });
+    await put({ ...line, quantity: 2 });
+    expect(((await facts()).list.find((r) => r.id === id) as any).in_cart).toBe(true);
+    const kept = (await db.query("select list_row, quantity, rating::float8 as rating, rating_count, why from public.zepto_cart_lines where household_id = $1 and variant_id = 'v-green' and removed_at is null", [sharma])).rows[0];
+    expect(kept).toEqual({ list_row: id, quantity: 2, rating: 4.4, rating_count: 2100, why: "Top rated" });
+  });
+
   it("another home sees none of it", async () => {
     expect((await facts(anil, mehta)).list).toEqual([]);
   });

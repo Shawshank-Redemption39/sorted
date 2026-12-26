@@ -18,6 +18,7 @@ export function useCookFacts() {
   return useQuery({
     queryKey: ["cook-facts", userId],
     enabled: Boolean(userId),
+    staleTime: (q) => (q.state.data ? 10_000 : 0), // "not signed in" is asked again each time, never remembered
     refetchInterval: (q) => (q.state.data ? 15_000 : false),
     refetchIntervalInBackground: false,
     queryFn: () => rpc<CookFacts | null>("cook_facts"),

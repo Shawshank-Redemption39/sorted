@@ -65,7 +65,7 @@
 
 /* "What this does": no box, a label and the WhatsApp chat as a floating card. */
 .why-card.start-why { background: none; box-shadow: none; border-radius: 0; padding: 22px 0 0; border-top: 1px solid var(--line); gap: 12px; }
-.start-why .wa { background: #fff; border-radius: 22px; padding: 12px; box-shadow: 0 22px 44px -18px rgba(70, 40, 20, 0.28), 0 0 0 1px rgba(70, 40, 20, 0.04); }
+.start-why .wa-chat { background: #fff; border-radius: 22px; padding: 12px; box-shadow: 0 22px 44px -18px rgba(70, 40, 20, 0.28), 0 0 0 1px rgba(70, 40, 20, 0.04); }
 .start-why .wa-b { background: var(--bg); }
 .start-why .wa-b.me { background: #d9f5c9; }
 .start-why .daystrip .d { background: #fff; box-shadow: var(--ring); }
@@ -117,12 +117,12 @@
 .plate-pick.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .plate-pick.three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 6px; }
 .pp { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0 2px; border: 0; background: none; text-align: center; color: var(--ink); cursor: pointer; min-width: 0; }
-.pp-pv { position: relative; display: block; margin-bottom: 10px; transition: transform 0.2s var(--ease); animation: start-bob-i 6s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate; }
+.pp-pv { position: relative; display: block; margin-bottom: 16px; transition: transform 0.2s var(--ease); animation: start-bob-i 6s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate; }
 .pp-pv .plate { filter: drop-shadow(0 16px 16px rgba(70, 48, 24, 0.24)); }
 .pp:active .pp-pv { transform: scale(0.95); }
 .pp.on .pp-pv { transform: scale(1.04); }
 .pp.on .pp-pv::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; box-shadow: 0 0 0 3px var(--mud); pointer-events: none; }
-.pp-tick { position: absolute; right: -4px; top: -2px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 900; color: transparent; background: #fff; box-shadow: 0 4px 10px rgba(70, 40, 20, 0.16), inset 0 0 0 2px var(--peach); transition: background 0.2s, color 0.2s; }
+.pp-tick { position: absolute; z-index: 1; right: -4px; top: -2px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 900; color: transparent; background: #fff; box-shadow: 0 4px 10px rgba(70, 40, 20, 0.16), inset 0 0 0 2px var(--peach); transition: background 0.2s, color 0.2s; }
 .pp.on .pp-tick { background: var(--mud); color: #fff; box-shadow: 0 4px 10px rgba(150, 72, 30, 0.4); }
 .pp b { font-size: 16px; font-weight: 800; line-height: 1.2; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .pp small { font-size: 13px; font-weight: 600; color: var(--muted); line-height: 1.3; }

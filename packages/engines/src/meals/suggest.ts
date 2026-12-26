@@ -31,8 +31,8 @@ export function fitsDiet(d: Pick<SuggestDish, "diet" | "jain_safe" | "has_onion_
 }
 
 const BASES = new Set(["roti", "plain_rice"]);
-/** A main that is a meal on its own: rice dishes, one-pot dishes, breads. */
-const complete = (d: SuggestDish) => d.tags.some((t) => t === "rice" || t === "one_pot" || t === "bread") || /bhature|paratha|puri|biryani|pulao|khichdi|rice|bhakri|thepla|kulcha|naan/.test(d.dish_id);
+/** A main that is a meal on its own: rice dishes, one-pot dishes, breads, and snacks nobody eats with roti. */
+const complete = (d: SuggestDish) => d.tags.some((t) => t === "rice" || t === "one_pot" || t === "bread") || /bhature|paratha|puri|biryani|pulao|khichdi|rice|bhakri|thepla|kulcha|naan|dosa|idli|uttapam|noodles|maggi|pasta|pav|sandwich|handvo|chilla|luchi|omelette/.test(d.dish_id);
 const isSide = (d: SuggestDish) => d.tags.includes("side") || BASES.has(d.dish_id);
 
 /** A small, steady hash so a day's suggestion doesn't change every time the app opens. */

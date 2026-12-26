@@ -64,7 +64,10 @@ await btn(page, "Take Onion off the list").click();
 await sees(page.getByText("Onion taken off the list"), "the ✕ takes one thing off the list");
 await sees(btn(page, /^Add all 2, ₹/), "and the rest stay");
 ok((await line("Onion").count()) === 0, "it is gone from the page");
-ok((await w.one("select count(*)::int as n from public.shopping_items where household_id = $1 and item_id = 'onion' and removed_at is null", [home.id])).n === 0, "and from the home's list");
+// The page shows it at once and saves it a moment later.
+const onionLeft = async () => (await w.one("select count(*)::int as n from public.shopping_items where household_id = $1 and item_id = 'onion' and removed_at is null", [home.id])).n;
+for (let i = 0; i < 40 && (await onionLeft()) > 0; i++) await page.waitForTimeout(100);
+ok((await onionLeft()) === 0, "and from the home's list");
 await btn(page, "Undo").click();
 await sees(btn(page, /^Add all 3, ₹/), "Undo puts it back");
 await shot(page, "groceries-list", true);
@@ -83,7 +86,8 @@ ok((await page.getByText("Onion Farm Select").count()) === 0, "without Zepto's a
 await btn(aisle, "Add Potato").click();
 await cartSays("1 item, ₹32");
 await btn(aisle, "One more Potato").click();
-await cartSays("2 items, ₹64");
+await cartSays("1 item, ₹64"); // one thing, two of it: the cart and the bill count the same way
+await sees(page.locator(".g-under .g-tile").filter({ hasText: "Potato" }).locator(".g-step span", { hasText: /^2$/ }), "and Groceries knows it as the potato it asks about");
 await shot(page, "aisle");
 await btn(aisle, "One less Potato").click();
 await cartSays("1 item, ₹32");
@@ -127,6 +131,9 @@ await sees(page.getByRole("region", { name: "Left in your Zepto cart" }).getByTe
 await shot(page, "cart-leftovers", true);
 await btn(page, "Build cart from my list").click();
 await sees(page.locator(".zitem").nth(2), "the list goes in the cart in one tap");
+await sees(page.locator(".zitem").filter({ hasText: "Tomato" }).getByText("Top rated 4.4★"), "the best rated there is says so");
+ok((await page.locator(".zitem").filter({ hasText: "Onion" }).getByText("Top rated").count()) === 0, "onion doesn't: the half kilo is rated higher");
+await see("Your list is in the cart.", "all of the list is in it");
 await shot(page, "cart-filled", true);
 // What Sorted adds by itself is called out as not the person's own, with a way to undo it.
 await db.query("update public.zepto_cart_lines set added_by = 'Sorted' where household_id = $1", [home.id]);
@@ -142,6 +149,13 @@ await page.waitForTimeout(10_500);
 
 // Swap a brand, and always buy it.
 await page.goto(`${APP}/zepto`);
+const tomato = page.locator(".zitem").filter({ hasText: "Tomato" });
+await tomato.getByRole("button", { name: /^Remove Tomato/ }).last().click();
+await see(/1 thing on your list isn't in the cart yet/, "with something taken out, the cart doesn't claim the whole list");
+await btn(page, "Undo").click();
+await sees(tomato, "Undo puts it back");
+await page.waitForTimeout(2500);
+await sees(tomato.getByText("Top rated 4.4★"), "with its stars");
 await btn(page, /Paneer\. Swap the brand or pack/).click();
 await see(/Everything Zepto has near you right now/, "Swap shows everything Zepto has");
 await page.locator(".zp-pick").filter({ hasText: "Amul Fresh Paneer" }).click();
@@ -173,6 +187,17 @@ await cartSays(/^3 items, ₹/);
 await see("Your list is in the cart", "Groceries folds the list: it is in the cart");
 await btn(page, /^Your list is in the cart/).click();
 await shot(page, "groceries-in-the-cart", true);
+// A dear cart still fits the strip on the smallest iPhone.
+await db.query("update public.zepto_cart_lines set price_paise = price_paise + 176899 where household_id = $1 and variant_id = 'v-onion-1kg' and order_id is null", [home.id]);
+await page.setViewportSize({ width: 320, height: 568 });
+await page.waitForTimeout(10_500);
+await page.reload();
+await cartSays("3 items, ₹1,946.99");
+ok((await strip(page).getByText("3 items, ₹1,946.99").evaluate((e) => e.getClientRects().length && e.getBoundingClientRect().height)) < 60, "on two lines at most: the amount and what it is");
+await shot(page, "dear-cart-small-phone");
+await db.query("update public.zepto_cart_lines set price_paise = price_paise - 176899 where household_id = $1 and variant_id = 'v-onion-1kg' and order_id is null", [home.id]);
+await page.setViewportSize({ width, height });
+await page.waitForTimeout(10_500);
 
 // Zepto's bill: fees, and what isn't from this order, named, out with one tap. Only a held thumb pays.
 await page.goto(`${APP}/zepto`);
@@ -190,6 +215,28 @@ await page.waitForTimeout(500);
 const orders = async () => (await db.query("select status, total_paise from public.zepto_orders where household_id = $1 order by created_at", [home.id])).rows;
 ok((await orders()).length === 0, "and orders nothing");
 await page.waitForTimeout(2500); // the button's words go back
+// Zepto may have the order but its answer never came: said once, and not blamed on someone else at home.
+const answers = { pay: { ok: false, code: "pay_unsure", error: "Zepto didn't say whether it took the order. Look in the Zepto app before you pay again." }, quote: { ok: false, code: "paying", error: "Someone at home is paying right now." } };
+// Answered inside the page: Safari's engine doesn't show the test what a request to the server says.
+await page.evaluate((answers) => {
+  const real = window.fetch;
+  window.realFetch = real;
+  window.fetch = async (url, init) => {
+    const said = String(url?.url ?? url).endsWith("/functions/v1/zepto") && typeof init?.body === "string" && answers[JSON.parse(init.body).action];
+    return said ? new Response(JSON.stringify(said), { headers: { "content-type": "application/json" } }) : real(url, init);
+  };
+}, answers);
+await hold();
+await see(/didn't say whether it took the order/, "no clear answer is said");
+ok((await page.getByText(/didn't say whether it took the order/).count()) === 1, "once");
+await shot(page, "not-confirmed", true);
+await btn(page, "Back to cart").click();
+await btn(page, /^See Zepto's bill/).click();
+await see(/still hasn't said whether it took your order/, "asked again too soon: it is their own order that is unanswered");
+ok((await page.getByText("Someone at home is paying").count()) === 0, "not someone else paying");
+await page.evaluate(() => void (window.fetch = window.realFetch));
+await btn(page, /^See Zepto's bill/).click();
+await page.getByRole("button", { name: /Hold to pay/ }).waitFor();
 await hold();
 await see("Waiting for your payment", "a held thumb places the order");
 ok((await orders()).length === 1, "one order");

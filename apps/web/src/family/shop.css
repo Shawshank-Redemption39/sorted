@@ -1,3 +1,6 @@
+/* The plain Zepto styles come first, always: this sheet dresses them. Import this one, never zepto.css. */
+@import "./zepto.css";
+
 /* Groceries, the shopping list, Kitchen, Money and the Zepto screens in the cut-out look (23 Dec).
    On top of cutout.css and zepto.css: food floats on open paper, ingredients sit in stoneware dishes,
    a product's photo sits on a round white dish. Zepto moments flood purple, with the kraft bag as

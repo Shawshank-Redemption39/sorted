@@ -6,14 +6,14 @@ import { useState, type CSSProperties } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Sheet, Top } from "../components/ui";
 import { AwayForm, AwayLines } from "./Eating";
-import { KeepMyFood, OffSheet, WhoSheet, YourFood, offWords } from "./MealBits";
+import { KeepMyFood, OffSheet, WhoSheet, offWords } from "./MealBits";
 import { Plate, platePhoto, wellKnown } from "../components/Plate";
 import { Dock } from "../components/Cutout";
 import { useFacts } from "../lib/data";
-import { addDays, cookUnsure, dayLabel, isCookDay, ist, mealCard, mealsOfDay, listWords, needsApproval, notesFor, notesLine, peopleFor, planDays, shortDay, swappedToday, weekDays, weekStart, type HomeFacts, type Meal, type MealCard, type MealRow } from "../lib/engines";
+import { addDays, cookUnsure, dayLabel, isCookDay, ist, mealCard, mealsOfDay, listWords, needsApproval, notesFor, notesLine, peopleFor, shortDay, swappedToday, weekDays, weekStart, type HomeFacts, type Meal, type MealCard, type MealRow } from "../lib/engines";
 import { useSession } from "../lib/session";
 import { TONE } from "./Home";
-import { DishLinks, askWords, capital, useRun } from "./common";
+import { DishLinks, askWords, capital, useRun, waitsForApproval } from "./common";
 import { AddDish } from "./WeekTogether";
 import "./more.css";
 import "./plan.css";
@@ -135,6 +135,7 @@ export function Week() {
       <button className="tab-link week-away" onClick={() => setOpen({ s: "away" })}>
         Someone away for a few days?
       </button>
+      <AwayLines f={f} />
       {open?.s === "who" && <WhoSheet f={f} at={open} onClose={close} />}
       {open?.s === "off" && <OffSheet f={f} date={open.date} onClose={close} />}
       {open?.s === "away" && (
@@ -159,7 +160,6 @@ export function Week() {
       </div>
       {!small && strip.some((d) => d > addDays(today, AHEAD)) && <p className="small muted center">Days further ahead open here as they come closer.</p>}
       <AddDish f={f} />
-      <YourFood f={f} days={days} />
       {firstOpen && firstOpenMeal && (
         <Dock>
           <Link className="btn" to={`/pick/${firstOpen}/${firstOpenMeal}?flow=1`}>
@@ -218,7 +218,8 @@ function WeekDay({ f, date, today, onOpen, first }: { f: HomeFacts; date: string
       </div>
     );
   const ideas = cards.some((c) => c.meal.suggested);
-  const waits = ideas || (planDays(f, now).includes(date) && cards.some((c) => needsApproval(c.meal)));
+  // Once a meal's time has gone by, nobody need approve it.
+  const waits = cards.some((c) => waitsForApproval(f, c.meal, now) || (c.meal.suggested && !c.locked && date > today));
   return (
     <section className="week-day" id={`day-${date}`}>
       {cards.map((c, i) => {
@@ -248,7 +249,6 @@ function WeekDay({ f, date, today, onOpen, first }: { f: HomeFacts; date: string
             {ideas ? "Suggested · Check" : "Needs OK · Approve"}
           </Link>
         ) : null}
-        <AwayLines f={f} date={date} />
         {yours && (
           <span className="acts">
             <Link className="btn sm secondary" to={`/check/${date}`}>
@@ -257,7 +257,8 @@ function WeekDay({ f, date, today, onOpen, first }: { f: HomeFacts; date: string
           </span>
         )}
         {(f.change_requests ?? [])
-          .filter((r) => r.date === date && r.asked_by_id === f.me?.id && (r.status === "open" || r.status === "kept"))
+          // An older no is forgotten once they ask again.
+          .filter((r, i, all) => r.date === date && r.asked_by_id === f.me?.id && (r.status === "open" || (r.status === "kept" && !all.slice(i + 1).some((x) => x.asked_by_id === r.asked_by_id && x.date === r.date && x.meal === r.meal))))
           .map((r) => (
             <div key={r.id} className="note">
               {r.status === "open"

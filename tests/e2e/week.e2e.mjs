@@ -105,13 +105,14 @@ for (const round of [1, 2]) {
   const outs = (await db.query("select count(*)::int as n from public.meal_notes where household_id = $1 and kind = 'out' and date >= $2 and date < $3", [home, from, back])).rows[0].n;
   ok(outs === 6, "saved: out of lunch and dinner for three days");
   ok((await sheet.count()) === 0, "the sheet closes back to Week after Mark away");
-  const line = priya.locator(`#day-${tomorrow}`).getByRole("button", { name: /You are away till/ });
+  const line = priya.getByRole("button", { name: /You are away/ });
   await line.waitFor();
+  ok((await line.count()) === 1, "being away is said once, above the days");
   await shot(priya, "away-on-the-day");
   await line.click();
   await priya.locator(".sheet").getByRole("button", { name: "Not going after all" }).click();
   await priya.getByText("You are back in every meal").waitFor();
-  ok((await priya.getByRole("button", { name: /You are away till/ }).count()) === 0, "undone: no day says away any more");
+  ok((await priya.getByRole("button", { name: /You are away/ }).count()) === 0, "undone: no day says away any more");
   ok((await db.query("select count(*)::int as n from public.meal_notes where household_id = $1 and kind = 'out'", [home])).rows[0].n === 0, "and nobody is out of any meal");
 }
 

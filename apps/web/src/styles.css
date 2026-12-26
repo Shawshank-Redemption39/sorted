@@ -208,6 +208,7 @@ body:has(.nav) .bottom-bar { bottom: calc(84px + env(safe-area-inset-bottom)); p
 
 /* ---------- Notes and errors ---------- */
 .error { padding: 14px 16px; border-radius: 18px; background: #fbe6df; color: #8a2a12; font-weight: 600; font-size: 15px; }
+.wrong { color: #8a2a12; font-weight: 600; }
 .note { padding: 14px 16px; border-radius: 18px; background: var(--cream); box-shadow: inset 0 0 0 1px rgba(181, 83, 47, 0.18); font-size: 15px; line-height: 1.45; }
 .note.kind { background: var(--sage-light); box-shadow: none; }
 .script { background: #fff; border-radius: 18px; padding: 14px 16px; font-size: 15px; line-height: 1.5; box-shadow: inset 3px 0 0 var(--mud), 0 0 0 1px var(--line); }
@@ -485,8 +486,8 @@ a.item { text-decoration: none; color: inherit; }
 .story .bottom-bar .dots { margin-bottom: 6px; }
 .why-card { border-radius: 22px; background: var(--cream); padding: 14px 16px; display: grid; gap: 8px; box-shadow: inset 0 0 0 1px rgba(181, 83, 47, 0.2); }
 .why-k { font-size: 12.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--mud-dark); }
-.why-card mark, .wa mark { background: var(--peach); border-radius: 4px; padding: 0 3px; color: inherit; }
-.wa { background: #ece3d5; border-radius: 18px; padding: 10px; display: grid; gap: 6px; }
+.why-card mark, .wa-chat mark { background: var(--peach); border-radius: 4px; padding: 0 3px; color: inherit; }
+.wa-chat { background: #ece3d5; border-radius: 18px; padding: 10px; display: grid; gap: 6px; }
 .wa-b { background: #fff; border-radius: 12px; padding: 8px 10px; font-size: 13.5px; line-height: 1.4; max-width: 92%; width: fit-content; }
 .wa-b.me { background: #d9f5c9; margin-left: auto; }
 .wave { display: inline-flex; gap: 2px; align-items: center; vertical-align: middle; margin-right: 6px; }
