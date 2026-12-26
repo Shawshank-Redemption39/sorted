@@ -81,7 +81,8 @@ await approved(true);
 /** The page of tomorrow's food, from its Approve in Meals. */
 const openTomorrow = async () => {
   await openDate(page, tomorrow);
-  await coming(page).getByRole("link", { name: "Approve" }).click();
+  // Late in the evening tomorrow's lunch is the next meal, and the big plate has the day's Approve.
+  await page.locator(".coming, .next-meal").getByRole("link", { name: "Approve" }).click();
 };
 /** Tomorrow's lunch or dinner, through the calendar. */
 const openMeal = async () => {
