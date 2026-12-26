@@ -40,7 +40,7 @@ export const LOGIN_LINK_SLOT = "{{login_link}}";
 /** Where she did it, for what the family is told. */
 export type Via = "whatsapp" | "app";
 
-export type OpenQuestion =
+type Question =
   | { type: "consent"; household_ids?: string[]; expires_at: string; then_login?: boolean } // no list: every home she hasn't said Haan for; then_login: she asked for the app link first
   | { type: "which_home"; options: { number: number; household_id: string; name: string }[]; note?: { text: string; reading: Reading; voice: boolean }; expires_at: string } // note: what she said before naming the home
   // date: the next cooking day being checked (null: only today's); today: this visit's meals, checked too.
@@ -64,6 +64,11 @@ export type OpenQuestion =
   // Every dish by name in one message (together); after "Samajh nahi aaya" one at a time: the first of `queue` is the one asked. explained: its description was already sent once. done: how many she said yes to.
   | { type: "confirm_dish"; household_id: string; queue: DishAsked[]; together?: boolean; explained?: boolean; done?: number; expires_at: string };
 
+/** A read-back still without her answer. */
+type ReadBack = Extract<Question, { type: "confirm_missing" }>;
+/** waiting: read-backs she was called away from, by a day off or another home. Each is asked again when this question is done. */
+export type OpenQuestion = Question & { waiting?: ReadBack[] };
+
 /** The rest of a note about missing things: words for the family, and days off. Both go only after her Haan. */
 export type AlsoSaid = { note?: string; leave?: IsoDate[] };
 /** One dish in the queue. name: the dish as it was when queued, so a yes never lands on a dish the family changed since. */
@@ -80,7 +85,7 @@ export interface TodayCheck {
 }
 
 export interface CookInput {
-  cook: { id: string } | null;
+  cook: { id: string; stopped?: boolean } | null; // stopped: she wrote Stop, so nothing goes to her first
   homes: HomeFacts[]; // her active homes, each with its full facts (each home's name for her and her Haan are in home.cook)
   open: OpenQuestion | null;
   last_home: { household_id: string; at: string } | null;
@@ -128,6 +133,7 @@ export type CookAction =
   | { type: "leave"; household_ids: string[]; date: IsoDate }
   // "Mujhe message mat bhejo", STOP: the bot no longer writes first; it still answers.
   | { type: "no_asking" }
+  | { type: "asking_ok" }
   | { type: "login_link" } // make her a one-time link; it replaces LOGIN_LINK_SLOT in the reply
   | { type: "event"; household_id: string; kind: string; title: string; body: string | null; dedupe: string | null }
   | { type: "last_home"; household_id: string }
@@ -139,6 +145,8 @@ export interface CookDecision {
   /** The question now waiting for her answer; "keep" leaves the current one as it is. */
   question: OpenQuestion | null | "keep";
   household_id: string | null; // the home this message was about, for the message log
+  /** A read-back this message called her away from. */
+  waiting?: ReadBack;
 }
 
 // ---------- Her words ----------
@@ -175,6 +183,12 @@ const clean = (s: string) =>
     .trim();
 
 const YES = new Set(["yes clear", "clear", "haan", "han", "ha", "haa", "haan ji", "ji haan", "ji han", "ji", "yes", "y", "ok", "okay", "theek", "theek hai", "thik hai", "thik", "sahi", "sahi hai", "bilkul", "हाँ", "हां", "जी", "सही", "सही है", "ठीक है", "👍", "✅"]);
+const YES_WORDS = new Set(["ji", "haan", "han", "haa", "ha", "haanji", "hanji", "yes", "yess", "ok", "okay", "theek", "thik", "thk", "hai", "h", "sahi", "bilkul", "sure", "please", "didi", "bhaiya", "madam", "sir", "हाँ", "हां", "जी", "ठीक", "है", "सही"]);
+/** "Theek hai ji", "ok ji", "hanji", "yes please": nothing but yes, however it is put together. */
+const isYes = (text: string) => {
+  const words = clean(text).split(" ");
+  return words.every((w) => YES_WORDS.has(w)) && words.some((w) => !["hai", "h", "है", "please", "didi", "bhaiya", "madam", "sir"].includes(w));
+};
 const NO = new Set(["nahi", "nahin", "nai", "na", "no", "n", "abhi nahi", "abhi nahi bana", "nahi bana", "not yet", "galat", "galat hai", "नहीं", "नही", "ना", "गलत", "👎", "❌"]);
 const ALL_THERE = new Set(["sab hai", "sab kuch hai", "sabkuch hai", "sab hai ji", "sab", "haan sab hai", "sab theek hai", "sab ghar par hai", "sab ghar pe hai", "all there", "yes all there", "all ok", "everything", "सब है", "सब कुछ है"]);
 const SOMETHING_MISSING = new Set(["kuch kam hai", "kuch kam", "kuch nahi hai", "kam hai", "kuch missing hai", "something's missing", "somethings missing", "something is missing", "something missing", "missing", "कुछ कम है"]);
@@ -215,8 +229,10 @@ export function parseCook(text: string): CookIntent {
   if (NO.has(t)) return { kind: "no" };
   if (THANKS.has(t)) return { kind: "thanks" };
   if (MENU.has(t)) return { kind: "menu" };
-  const lang = t.match(/^(?:i want |in |please |write in |speak in |message in )?(english|angrezi|अंग्रेज़ी|अंग्रेजी|hinglish|hindi|हिंदी|हिन्दी)(?: please| me| mein| main| chahiye| mein likho| mein baat karo)?$/);
+  const lang = t.match(/^(?:i want |in |please |write in |speak in |message in )?(english|angrezi|अंग्रेज़ी|अंग्रेजी|hinglish|hindi|हिंदी|हिन्दी)(?: (?:please|ji|me|mein|main|chahiye|likho|likhiye|likh|do|dijiye|bolo|boliye|baat|karo|kariye|bhejo|bhejiye|batao|bataiye|में|लिखो|लिखिए|बोलो|बोलिए))*$/);
   if (lang) return { kind: "language", language: /english|angrezi|अंग्रे/.test(lang[1]!) ? "en" : "hinglish" };
+  // "English nahi aati", "I can't read English": Hindi, then.
+  if (/^(mujhe |mujhko |mereko )?(english|angrezi) (padh(na|ni)? |samajh )?(nahi|nahin|nhi) (aati|aata|ati|ata|aa rahi)( hai| h)?( ji)?$|^i (don'?t|do not|can'?t|cannot) (know|read|understand|speak) english$/.test(t)) return { kind: "language", language: "hinglish" };
   return { kind: "free" };
 }
 
@@ -253,10 +269,13 @@ function intentOf(input: CookInput, h: Heard, open: OpenQuestion | null): CookIn
 
 const isGone = (s: Heard["items"][number]["status"]) => s === "out" || s === "low" || s === "some" || s === "spoiled";
 
+const WHICH_ONE = new Set(["big_brinjal", "moong_dal", "chilka_moong", "urad_dal", "whole_urad"]);
+
 /** The word a cook would use for an item: "tamatar" for tomato, "paneer", "aata". */
 export function spokenName(i: Ingredient): string {
   const id = (i.item_id ?? "").replace(/_/g, " ");
-  const inBrackets = i.name.toLowerCase().match(/\(([^)]+)\)/)?.[1];
+  // "Wheat flour (atta)" is atta. "Moong dal (yellow)" and "Big brinjal (for bharta)" only say which one it is.
+  const inBrackets = WHICH_ONE.has(i.item_id ?? "") ? undefined : i.name.toLowerCase().match(/\(([^)]+)\)/)?.[1];
   if (inBrackets) return inBrackets;
   const roman = i.names.find((n) => /^[a-z][a-z ]*$/i.test(n));
   if (i.item_id && !i.item_id.includes("_") && i.name.toLowerCase() === id && (!roman || roman.includes(" "))) return id;
@@ -465,7 +484,7 @@ export function checkMessage(f: HomeFacts, now: Date, opts: { onlyIfPicked?: boo
     else if (!visit) continue;
     else if (m.no_cooking) parts.push({ full: false, lines: [w.nextNotCooking(t.plain)] });
     else if (!m.dishes.length) parts.push({ full: false, lines: [w.nextUndecided(t.plain)] });
-    else if (checked.includes(m)) parts.push({ full: false, lines: [w.nextChecked(t.plain, dishNames(f, m))] });
+    else if (checked.includes(m) && !rowsForMeal(m, f.list).some((r) => !r.bought_at)) parts.push({ full: false, lines: [w.nextChecked(t.plain, dishNames(f, m))] });
     else parts.push({ full: false, lines: [w.inShort(t.plain, dishNames(f, m))] });
   }
   const lines = joinParts(parts);
@@ -511,7 +530,7 @@ function changedSinceSent(m: MealRow, q: { expires_at?: string; asked_at?: strin
 
 /** The meals of a check she read as they are now. */
 function seenMeals(f: HomeFacts, q: { date: IsoDate | null; meal_ids: string[]; today?: TodayCheck | null; expires_at?: string }, now: Date): { title: string; meal: MealRow }[] {
-  return checkMeals(f, q, now).filter(({ meal }) => !changedSinceSent(meal, q, !!q.today && meal.date === q.today.date));
+  return checkMeals(f, q, now).filter(({ meal }) => !isOff(f, meal.date) && !changedSinceSent(meal, q, !!q.today && meal.date === q.today.date));
 }
 
 /** "*AAJ LUNCH*: chicken frankie, raita": the day in capitals in front, so today's and tomorrow's are never mixed up. */
@@ -583,6 +602,8 @@ function dishQueue(meals: MealRow[]): DishAsked[] {
 }
 
 /** The dish still on the plan as it was queued; null once it was changed, cooked or taken off. */
+/** A day she said she is not coming: its dishes are not hers to confirm. */
+const isOff = (f: HomeFacts, date: IsoDate) => !!f.schedule?.leave_dates.includes(date);
 const dishAt = (f: HomeFacts, x: DishAsked) => {
   const meal = f.meals.find((m) => m.id === x.meal_id);
   const dish = meal?.dishes.find((d) => d.position === x.position);
@@ -594,7 +615,7 @@ const joined = (a: Out, b: Out): Out => ({ ...b, body: `${a.body}\n\n${b.body.re
 
 /** The question for the first dish still on the plan, or null when none is left. Dishes that were changed away are dropped. */
 function askDish(f: HomeFacts, q: Extract<OpenQuestion, { type: "confirm_dish" }>, now: Date): { out: Out; question: Extract<OpenQuestion, { type: "confirm_dish" }> } | null {
-  const queue = q.queue.filter((x) => dishAt(f, x));
+  const queue = q.queue.filter((x) => dishAt(f, x) && !isOff(f, dishAt(f, x)!.meal.date));
   const head = queue[0] ? dishAt(f, queue[0]) : null;
   if (!head) return null;
   const w = W(f);
@@ -790,7 +811,47 @@ function questionHome(q: OpenQuestion | null): string | null {
   return "household_id" in q ? q.household_id : null;
 }
 
+/**
+ * One answer to one message. A read-back she was called away from (a day off, another home) waits
+ * inside the question that took its place, and comes back in the same message that ends that question.
+ */
 export function decideCook(input: CookInput): CookDecision {
+  const live = (q: { expires_at: string } | null | undefined) => !!q && Date.parse(q.expires_at) > input.now.getTime();
+  const { waiting: before = [], ...bare } = input.open ?? {};
+  const open = input.open ? (bare as OpenQuestion) : null;
+  const { waiting: more, ...d } = decideOne({ ...input, open });
+  const homeOf = (q: ReadBack) => input.homes.find((h) => h.household.id === q.household_id && h.cook?.consent_at);
+  // The same home asked something newer about its missing things: that one counts.
+  const waits = [...(more ? [more] : []), ...before].filter((q) => live(q) && homeOf(q) && !(d.question !== "keep" && d.question?.type === "confirm_missing" && d.question.household_id === q.household_id));
+  if (!waits.length) return d;
+  const question = d.question === "keep" ? (live(open) ? open : null) : d.question;
+  // Back at the home it is about: the read-back is asked in place of "is everything there?".
+  const here = d.question !== "keep" && question?.type === "check" ? waits.find((q) => q.household_id === question.household_id) : undefined;
+  if (here && question?.type === "check" && d.replies.length) {
+    const { for: _dish, ...rest } = here;
+    const again = confirmFirst(homeOf(here)!, { ...rest, date: question.date, meal_ids: question.meal_ids, today: question.today ?? null }, here.missing, input.now);
+    const last = d.replies.at(-1)!;
+    const cut = last.body.lastIndexOf("\n\n");
+    const ask = again.replies[0]!;
+    const line = cut < 0 ? ask.body : `${last.body.slice(0, cut)}\n\n${ask.body.replace(`${homeTag(homeOf(here)!)}: `, "")}`;
+    const others = waits.filter((q) => q !== here);
+    return { ...d, replies: [...d.replies.slice(0, -1), { ...last, body: line, buttons: ask.buttons }], question: { ...(again.question as ReadBack), ...(others.length ? { waiting: others } : {}) } };
+  }
+  if (question) return d.question === "keep" && !more ? d : { ...d, question: { ...question, waiting: waits } };
+  const [first, ...rest] = waits as [ReadBack, ...ReadBack[]];
+  const f = homeOf(first)!;
+  const again = confirmFirst(f, first, first.missing, input.now);
+  const ask = again.replies[0]!;
+  const last = d.replies.at(-1);
+  const together = last && !last.buttons && !last.list && !last.video;
+  return {
+    ...d,
+    replies: together ? [...d.replies.slice(0, -1), { ...ask, household_id: last.household_id === f.household.id ? last.household_id : null, body: `${last.body}\n\n${ask.body}` }] : [...d.replies, ask],
+    question: { ...(again.question as ReadBack), ...(rest.length ? { waiting: rest } : {}) },
+  };
+}
+
+function decideOne(input: CookInput): CookDecision {
   const { cook, homes } = input;
   if (!cook || !homes.length) {
     return { replies: [{ household_id: null, body: waWords(null).notLinked }], actions: [], question: null, household_id: null };
@@ -839,6 +900,8 @@ const isNotToday = (text: string) => NOT_TODAY.includes(clean(text));
 /** STOP, or "mujhe message mat bhejo". Not "mat bhejo" alone, which may be about a thing. */
 const saysStop = (text: string) => /^(please )?(stop|unsubscribe|band karo|बंद करो)( ji| please)?$|(^| )(message|messages|msg|मैसेज)( .*)? (mat|na|मत|band|बंद) (bhej|kar|कर|भेज)|(^| )(don'?t|do not|stop) (message|messaging|text)/.test(clean(text));
 
+const saysStart = (text: string) => /^(please )?(start|unstop|resume|shuru|shuru karo|chalu karo|शुरू|शुरू करो)( ji| please)?$/.test(clean(text));
+
 /** Her one-time app link. The slot is filled in by the bot, only for her own number. */
 function loginReply(homes: HomeFacts[]): Out {
   const w = W(homes[0]);
@@ -855,7 +918,7 @@ function consentStep(input: CookInput, agreed: HomeFacts[], pending: HomeFacts[]
   const ids = (hs: HomeFacts[]) => hs.map((h) => h.household.id);
   const asked = open?.type === "consent" ? pending.filter((h) => !open.household_ids || open.household_ids.includes(h.household.id)) : [];
 
-  if (asked.length && intent.kind === "yes") {
+  if (asked.length && (intent.kind === "yes" || isYes(input.text))) {
     const nowAgreed = [...agreed, ...asked];
     const byId = new Map(nowAgreed.map((h) => [h.household.id, h]));
     const lastHome = input.last_home && now.getTime() - Date.parse(input.last_home.at) < QUESTION_LIFETIME_MS ? input.last_home.household_id : null;
@@ -972,6 +1035,9 @@ function decideForHomes(input: CookInput, repeated = false): CookDecision {
 }
 
 /** Everything else, for the homes she has said Haan for. */
+/** The questions a plain "theek hai ji" answers. */
+const YES_TAKES = new Set<OpenQuestion["type"]>(["confirm_dish", "confirm_missing", "confirm_leave", "confirm_note"]);
+
 function decideNote(input: CookInput, repeated = false): CookDecision {
   if (input.open?.type === "say_again" && !repeated) {
     const back = input.open.back;
@@ -985,8 +1051,14 @@ function decideNote(input: CookInput, repeated = false): CookDecision {
   let open = input.open && Date.parse(input.open.expires_at) > now.getTime() ? input.open : null;
   const heard = hear(input.reading.parts);
   let intent = intentOf(input, heard, open);
+  if (open && YES_TAKES.has(open.type) && isYes(input.text)) intent = { kind: "yes" };
   const byId = new Map(homes.map((h) => [h.household.id, h]));
   if (open?.type === "arrived" && !byId.has(open.household_id)) open = null;
+  // Her Haan the next morning: the day it was for has turned, so what was missing is read back once more.
+  if (!open && !repeated && input.open?.type === "confirm_missing" && input.open.missing.length && (intent.kind === "yes" || isYes(input.text)) && now.getTime() - askedAt(input.open) < 24 * 3600_000) {
+    const f = byId.get(input.open.household_id);
+    if (f) return confirmFirst(f, { date: null, meal_ids: [], today: null, ...(input.open.also?.note ? { also: { note: input.open.also.note } } : {}) }, input.open.missing, now);
+  }
   const lastHome = input.last_home && now.getTime() - Date.parse(input.last_home.at) < QUESTION_LIFETIME_MS ? input.last_home.household_id : null;
   const which = whichHome({ message: input.text, homes: cookHomes(homes), openConversationLinkId: questionHome(open) ?? lastHome, now: ist(now).time });
   const named = which.kind === "home" && which.because === "named" ? byId.get(which.link_id) ?? null : null;
@@ -1004,7 +1076,8 @@ function decideNote(input: CookInput, repeated = false): CookDecision {
     // One home at a time: naming another home closes the one she was talking about.
     const before = lastHome && lastHome !== named.household.id ? byId.get(lastHome) ?? null : null;
     const replies = before && v.replies[0] ? [{ ...v.replies[0], body: `${W(named).switchedHome(shortName(before), shortName(named))}\n\n${v.replies[0].body}` }, ...v.replies.slice(1)] : v.replies;
-    return out(replies, v.actions, v.question ?? null, named.household.id);
+    const d = out(replies, v.actions, v.question ?? null, named.household.id);
+    return open?.type === "confirm_missing" ? { ...d, waiting: open } : d;
   }
 
   // A name none of her homes has: say so. Never another home's food because part of the name fits.
@@ -1023,6 +1096,12 @@ function decideNote(input: CookInput, repeated = false): CookDecision {
   if (saysStop(input.text)) {
     const f = byId.get(questionHome(open) ?? "") ?? resolved;
     return out([{ household_id: f?.household.id ?? null, body: homes.length > 1 ? capital(W(f ?? homes[0]).stopped) : tagged(f, W(f ?? homes[0]).stopped) }], [{ type: "no_asking" }], open?.type === "arrived" ? null : "keep", f?.household.id ?? null);
+  }
+
+  // "Start" after Stop: she may be messaged first again. Not that the cooking has begun.
+  if (input.cook?.stopped && saysStart(input.text)) {
+    const f = byId.get(questionHome(open) ?? "") ?? resolved;
+    return out([{ household_id: f?.household.id ?? null, body: homes.length > 1 ? capital(W(f ?? homes[0]).ok) : tagged(f, W(f ?? homes[0]).ok) }], [{ type: "asking_ok" }], "keep", f?.household.id ?? null);
   }
 
   // Buttons and short commands work at any time.
@@ -1094,11 +1173,12 @@ function decideNote(input: CookInput, repeated = false): CookDecision {
     const w = W(homes[0]);
     // "Sharma, kal nahi aaungi" is about that home only; with no name, every home.
     const off = named ? [named] : homes;
-    return out(
+    const d = out(
       [{ household_id: null, body: capital(w.leaveAsk(leaveDays(w, dates, today), listHindi(off.map((h) => h.household.name), w.and))), buttons: w.yesNo }],
       [],
       { type: "confirm_leave", date: dates[0]!, ...(dates.length > 1 ? { dates } : {}), household_ids: off.map((h) => h.household.id), expires_at: expiry },
     );
+    return open?.type === "confirm_missing" ? { ...d, waiting: open } : d;
   }
 
   // A voice note that came out as words nobody knows: "say it once more" before anyone is told anything.
@@ -1184,9 +1264,11 @@ function decideNote(input: CookInput, repeated = false): CookDecision {
           return out([{ household_id: f.household.id, body: tagged(f, a.line), buttons: a.buttons! }], [], "keep", f.household.id);
         }
         if (open.type === "confirm_missing" && intent.kind === "yes" && !saysLeaveIt(input.text) && !saysFound(input.text)) {
-          const d = withAlso(f, open.also, checked ? applyCheck(f, open, open.missing, now) : open.missing.length ? applyMissing(f, open, now) : null, now);
+          // With "kal nahi aaungi" in the same note, tomorrow's dishes are not asked about.
+          const g = open.also?.leave && f.schedule ? { ...f, schedule: { ...f.schedule, leave_dates: [...f.schedule.leave_dates, ...open.also.leave] } } : f;
+          const d = withAlso(f, open.also, checked ? applyCheck(g, open, open.missing, now) : open.missing.length ? applyMissing(f, open, now) : null, now);
           // The dish questions her note interrupted go on from where they stopped.
-          const rest = open.after && !d.question ? askDish(f, { type: "confirm_dish", household_id: f.household.id, queue: open.after.queue, ...(open.after.together ? { together: true } : {}), done: open.after.done, expires_at: expiry }, now) : null;
+          const rest = open.after && !d.question ? askDish(g, { type: "confirm_dish", household_id: f.household.id, queue: open.after.queue, ...(open.after.together ? { together: true } : {}), done: open.after.done, expires_at: expiry }, now) : null;
           return rest ? { ...d, replies: d.replies.length ? [...d.replies.slice(0, -1), joined(d.replies.at(-1)!, rest.out)] : [rest.out], question: rest.question } : d;
         }
         // "Mat mangwao", "rehne do", "haan mil gaya": what was read back is not wanted. Never listed.
@@ -1297,7 +1379,7 @@ function decideNote(input: CookInput, repeated = false): CookDecision {
 function tagged(f: HomeFacts | null | undefined, words: string): string {
   if (!f) return capital(words);
   // "Kal ke liye: paneer nahi" already has its colon: "*Sharma ghar*, kal ke liye: paneer nahi".
-  const lower = words.charAt(0).toLowerCase() + words.slice(1);
+  const lower = /^I\b/.test(words) ? words : words.charAt(0).toLowerCase() + words.slice(1);
   return /^[^:]{1,20}: /.test(words) ? `${homeTag(f)}, ${lower}` : `${homeTag(f)}: ${lower}`;
 }
 
@@ -2078,7 +2160,8 @@ export function sweepHome(f: HomeFacts, open: OpenQuestion | null, now: Date, ta
     if (c.replies.length) {
       replies.push(...c.replies);
       actions.push(...c.actions);
-      question = c.question;
+      // A read-back she was called away from still waits behind the new question.
+      question = c.question && open?.waiting ? { ...c.question, waiting: open.waiting } : c.question;
     }
   }
   return { replies, actions, question, ...once };

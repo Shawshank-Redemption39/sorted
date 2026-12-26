@@ -142,7 +142,8 @@ describe("have you reached the home?", () => {
     const toSweep = async () => (await as(db, service, "select * from public.bot_homes_to_sweep()")).length;
     await db.query("insert into public.messages (phone, household_id, direction, type, body, status, created_at) values ($1, $2, 'in', 'text', 'just now', 'done', now())", [COOK, home]);
     expect(await toSweep()).toBe(0);
-    await db.query("update public.cooks set no_asking_at = null");
+    expect(await says("start")).toEqual(["*Sharma ghar*: theek hai ji."]);
+    expect((await db.query("select started_at from public.meals where started_at is not null")).rowCount).toBe(0);
     expect(await toSweep()).toBe(1);
     await db.query("delete from public.messages where body = 'just now'");
   });
@@ -162,6 +163,7 @@ describe("have you reached the home?", () => {
       expect(await refused(db, who, "select public.bot_claim_ask($1, 'x')", [home])).toMatch(/permission denied/);
       expect(await refused(db, who, "select * from public.bot_arrivals_to_ask()")).toMatch(/permission denied/);
       expect(await refused(db, who, "select public.bot_no_asking(gen_random_uuid())")).toMatch(/permission denied/);
+      expect(await refused(db, who, "select public.bot_asking_ok(gen_random_uuid())")).toMatch(/permission denied/);
     }
     expect((await as(db, service, "select public.bot_claim_ask($1, 'x') as c", [home]))[0].c).toBe(true);
     expect((await as(db, service, "select public.bot_claim_ask($1, 'x') as c", [home]))[0].c).toBe(false);

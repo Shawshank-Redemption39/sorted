@@ -1,6 +1,7 @@
 // The daily conversation with Rekha, as stories: the Sharma home from the build spec.
 import { describe, expect, it } from "vitest";
-import { LOGIN_LINK_SLOT, decideCook, parseCook, spokenName, arrivalAsk, sweepHome, type CookInput, type OpenQuestion } from "./cook.ts";
+import { LOGIN_LINK_SLOT, decideCook, parseCook, spokenName, arrivalAsk, sweepHome, type CookDecision, type CookInput, type OpenQuestion } from "./cook.ts";
+import { waWords } from "../words/cookWhatsApp.ts";
 import { readNote } from "../voice/ruleReader.ts";
 import { at, D, DISHES, meal, row, sharma } from "../meals/fixtures.ts";
 import type { HomeFacts } from "../../../shared/src/index.ts";
@@ -1379,5 +1380,102 @@ describe("answers that come late, or are about something else", () => {
       expect(say(t, f, at(16, "10:36"), asked()).actions, t).toEqual([]);
       expect(say(t, f, at(16, "10:36"), say("Sharma", f, at(16, "10:32")).question as OpenQuestion).actions.some((a) => a.type === "check_answer" || a.type === "cooked"), t).toBe(false);
     }
+  });
+});
+
+describe("mistakes found by reading whole chats", () => {
+  const f = sharma(week());
+  const mehta: HomeFacts = { ...f, household: { ...f.household, id: "H2", name: "Mehta ghar" } };
+  const missing = (h: HomeFacts | HomeFacts[] = f, t = at(16, "10:35")) => say("paneer nahi hai", h, t, null, { last_home: { household_id: "H1", at: at(16, "10:34").toISOString() } }).question as OpenQuestion;
+  const paneerSaved = (d: CookDecision) => d.actions.some((a) => (a.type === "report_missing" || a.type === "check_answer") && a.missing.some((m) => m.item_id === "paneer"));
+
+  it("'theek hai ji', 'ok ji', 'hanji', 'yes please' are a yes at joining, to the dishes and to a read-back", () => {
+    const fresh = { ...f, cook: { ...f.cook!, consent_at: null } };
+    const join = say("Sharma", fresh, at(16, "10:30")).question as OpenQuestion;
+    const dishes = say("Haan ji", f, at(16, "10:33"), say("Sharma", f, at(16, "10:32")).question as OpenQuestion).question as OpenQuestion;
+    expect(dishes.type).toBe("confirm_dish");
+    for (const t of ["theek hai ji", "ok ji", "hanji", "yes please"]) {
+      expect(say(t, fresh, at(16, "10:31"), join).actions[0], t).toMatchObject({ type: "consent" });
+      expect(say(t, f, at(16, "10:34"), dishes).actions.some((a) => a.type === "dish_confirmed"), t).toBe(true);
+      expect(paneerSaved(say(t, f, at(16, "10:36"), missing())), t).toBe(true);
+    }
+    for (const t of ["thank you", "acha", "please", "hai"]) expect(paneerSaved(say(t, f, at(16, "10:36"), missing())), t).toBe(false);
+  });
+
+  it("a day off in between: the read-back comes back in the same message, whatever the answer", () => {
+    const leave = say("kal nahi aaungi", f, at(16, "10:36"), missing());
+    expect(leave.question).toMatchObject({ type: "confirm_leave", waiting: [{ type: "confirm_missing" }] });
+    for (const t of ["Haan ji", "Nahi"]) {
+      const d = say(t, f, at(16, "10:37"), leave.question as OpenQuestion);
+      expect(d.replies).toHaveLength(1);
+      expect(d.replies[0]!.body).toMatch(/paneer nahi\. Sahi hai ji\?$/);
+      expect(paneerSaved(say("Haan ji", f, at(16, "10:38"), d.question as OpenQuestion))).toBe(true);
+    }
+  });
+
+  it("another home in between: it waits until that home is done, or this one is named again", () => {
+    const homes = [f, mehta];
+    const there = say("Mehta", homes, at(16, "10:36"), missing(homes));
+    expect(there.question).toMatchObject({ household_id: "H2", waiting: [{ household_id: "H1" }] });
+    expect(there.replies.map((r) => r.body).join()).not.toContain("paneer nahi");
+    const checked = say("Haan ji", homes, at(16, "10:37"), there.question as OpenQuestion);
+    const done = say("Theek hai", homes, at(16, "10:38"), checked.question as OpenQuestion);
+    expect(done.replies).toHaveLength(1);
+    expect(done.replies[0]!.body).toMatch(/\*Sharma ghar\*: .*paneer nahi\. Sahi hai ji\?$/);
+    expect(done.question).toMatchObject({ type: "confirm_missing", household_id: "H1" });
+
+    const back = say("Sharma", homes, at(16, "10:37"), there.question as OpenQuestion);
+    expect(back.replies.at(-1)!.body).toMatch(/paneer nahi\. Sahi hai ji\?$/);
+    expect(paneerSaved(say("Haan ji", homes, at(16, "10:38"), back.question as OpenQuestion))).toBe(true);
+  });
+
+  it("a yes the next morning reads it back once more, then saves it", () => {
+    const d = say("Haan ji", f, at(17, "09:00"), missing(f, at(16, "20:30")));
+    expect(d.actions).toEqual([]);
+    expect(d.replies[0]!.body).toMatch(/paneer nahi\. Sahi hai ji\?$/);
+    expect(paneerSaved(say("Haan ji", f, at(17, "09:01"), d.question as OpenQuestion))).toBe(true);
+    // Two days later it is only a yes.
+    expect(say("Haan ji", f, at(18, "21:00"), missing(f, at(16, "20:30"))).question).not.toMatchObject({ type: "confirm_missing" });
+  });
+
+  it("the dishes of a day off are not asked about", () => {
+    const q = say("paneer nahi hai aur kal nahi aaungi", f, at(16, "10:35"), say("Sharma", f, at(16, "10:32")).question as OpenQuestion).question as OpenQuestion;
+    const d = say("Haan ji", f, at(16, "10:36"), q);
+    expect(d.replies[0]!.body).toContain("AAJ LUNCH");
+    expect(d.replies[0]!.body).not.toContain("KAL LUNCH");
+  });
+
+  it("'start' after Stop undoes it, and the menu isn't locked; without a Stop it is still the cooking", () => {
+    expect(say("start", f, at(16, "10:35"), null, { cook: { id: "C1", stopped: true } }).actions).toEqual([{ type: "asking_ok" }]);
+    expect(say("start", f, at(16, "10:35")).actions.some((a) => a.type === "asking_ok")).toBe(false);
+  });
+
+  it("tomorrow's things are not called there while one is still to be bought", () => {
+    const ts = at(16, "09:00").toISOString();
+    const row = { ...f.list[0], id: "L1", item_id: "rajma", name: "Rajma", for_date: D(17), for_meals: ["lunch"], bought_at: null } as HomeFacts["list"][number];
+    const h = { ...f, meals: f.meals.map((m) => (m.date === D(17) ? { ...m, checked_at: ts, checked_by: "cook" as const, picked_at: at(15, "20:00").toISOString() } : m)) };
+    const line = (list: HomeFacts["list"]) => say("Sharma", { ...h, list }, at(16, "10:32")).replies[0]!.body.split("\n").find((l) => l.startsWith("*Kal lunch*"))!;
+    expect(line([])).toContain("Saamaan hai.");
+    expect(line([row])).not.toContain("Saamaan hai");
+  });
+
+  it("asks for Hindi in more ways", () => {
+    for (const t of ["hindi me likho", "hindi mein likhiye ji", "english nahi aati", "i can't read english"]) expect(parseCook(t), t).toEqual({ kind: "language", language: "hinglish" });
+    expect(parseCook("english me likho")).toEqual({ kind: "language", language: "en" });
+  });
+
+  it("says which dal and brinjal in the cook's words, never '2 for bharta'", () => {
+    const n = (item_id: string, name: string, names: string[]) => spokenName({ item_id, name, names } as never);
+    expect(n("big_brinjal", "Big brinjal (for bharta)", ["bharta baingan"])).toBe("bharta baingan");
+    expect(n("moong_dal", "Moong dal (yellow)", ["moong dal", "moong"])).toBe("moong dal");
+    expect(n("whole_urad", "Whole urad (black)", ["sabut urad"])).toBe("sabut urad");
+    expect(n("atta", "Wheat flour (atta)", ["gehu ka atta"])).toBe("atta");
+  });
+
+  it("small words: one person, a heading that fits, and a capital I", () => {
+    const w = waWords("en");
+    expect(w.people(1, null)).toBe("1 person");
+    for (const m of ["breakfast", "lunch", "dinner"] as const) expect(w.insteadOf(w.today(m)).length).toBeLessThanOrEqual(24);
+    expect(say("", { ...f, cook: { ...f.cook!, language: "en" } }, at(16, "10:35")).replies[0]!.body).toContain(": I can't see pictures");
   });
 });

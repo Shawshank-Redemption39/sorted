@@ -142,7 +142,7 @@ const WORDS: Partial<Record<Tag, string>> = {
   TO: "to toh",
   BHI: "bhi also too v",
   SAB: "sab saab sabhi sabkuch all everything sb saara sara saari poora",
-  KUCH: "kuch kuchh koi something nothing anything",
+  KUCH: "kuch kuchh koi something something's somethings nothing anything",
   EXCEPT: "alawa alava chhod chhodke chhodkar except siva",
   WALA: "wala wali wale vala vali",
   CHEEZ: "cheez chiz cheej cheezein cheeze thing things saman saaman samaan",
@@ -181,7 +181,7 @@ const WORDS: Partial<Record<Tag, string>> = {
   VIDEO: "video",
   DISH: "dish",
   THING:
-    "gas गैस मिक्सर cylinder silinder pani paani light bijli mixer mixi grinder fridge freezer cooker gasstove chulha oven microwave fan sabun soap vim surf detergent foil tissue bartan bartano jhadu jhaadu pocha kachra kachre dustbin thaili garbage key chabi chaabi lock tala darwaza darwaja gate paisa paise rupaye rupay rs advance salary pagar tankha tankhwah guest guests mehmaan mehman call phone number haath chot behen bhai didi_sister bachcha baccha beti beta",
+    "gas गैस मिक्सर cylinder silinder pani paani light bijli mixer mixi grinder fridge freezer cooker gasstove chulha oven microwave fan sabun soap vim surf detergent foil tissue bartan bartano jhadu jhaadu pocha kachra kachre dustbin thaili garbage key chabi chaabi lock tala darwaza darwaja gate paisa paise rupaye rupay rs advance salary pagar tankha tankhwah guest guests mehmaan mehman call phone number link mandir bhabhi haath chot behen bhai didi_sister bachcha baccha beti beta",
   FILL:
     "ji didi bhaiya bhaiyya bhai_ji madam sir maam mam mem ma'am sahab saab memsahab aunty uncle akka anna please pls plz ka ki ke ko mein me main mai mujhe mera meri mere hum humko ne na naa abhi ab ek_dum to_ hu hoon hun ho hua hui hue huye raha rahi rahe gaya gayi gaye gya gyi gail geche hoye hogaya hogayi hogya jayega jaega diya di dijiye dijiyega do_ de dena dedo lo le lijiye lena liya li kar karke karo karna ghar par_ per fridge_in the a an it i we in of on my kitchen rasoi are arre arey hmm achha_ accha acha phir fir waise wese dekho dekh dekhiye dekhlo lijiyega kal_ bol bola boli rahi_ ki_ kahin bilkul_ poori ekdum bhai aap ap log_ maine humne aapne unhone usne aapko unko lijiyega dijiyega kijiyega bilkul will shall would give also_ upar neeche andar wahan yahan pe pr_ din_ aana_ hota hoti baaki baki bakaya dono teeno charo batao bataiye bata chal chalega se_ kha hogi hoga hogaa wapas dobara aaj_ jaisa itne_ padega padegi rakh batati batate bataungi lungi lunga milega milegi lagega lagegi गई गए गयी हुई गया jayega jayegi",
   KAAM: "",
@@ -202,6 +202,9 @@ const MORE_NAMES: Record<string, string> = { coriander: "coriander_leaves", mosa
 
 /** Item names that are everyday Hindi or English words in a sentence: "10 min", "banana hai", "alu nei", "cheez", "then". */
 const NOT_ITEMS = new Set(["tak", "taak", "meen", "min", "nei", "चीज़", "then", "mor", "puli", "paal", "peru", "loni", "masa", "mula", "mitha", "miri", "tup", "ellu", "aval", "madh", "flower", "banana", "mirchi", "मिरची", "kaddu", "kaddoo", "कद्दू", "orange"].map(fold));
+
+/** Everyday words that only happen to sound like food: "milenge" is not mooli, "khabar" is not khopra. */
+const NEVER_FOOD = new Set(["milenge", "milega", "milegi", "milungi", "milunga", "ladka", "ladki", "malik", "malkin", "sahib", "suraj", "battery", "khabar", "padhna", "khelna", "lamba", "patla"].map(fold));
 
 const LEXICON = new Map<string, { tag: Tag; n?: number; hint?: ThingHint; meal?: "breakfast" | "lunch" | "dinner" }>();
 const add = (w: string, v: { tag: Tag; n?: number; hint?: ThingHint; meal?: "breakfast" | "lunch" | "dinner" }) => {
@@ -235,11 +238,15 @@ function nameList(items: NamedItem[]): NameList {
     if (key.length > 1) long.push({ key, item });
     else if (!NOT_ITEMS.has(key[0]!) && !exact.has(key[0]!)) exact.set(key[0]!, item);
   };
-  for (const it of items)
-    for (const n of [it.name.replace(/\s*\([^)]*\)/g, ""), ...(it.name.match(/\(([^)]+)\)/)?.slice(1) ?? []), it.id.replace(/_/g, " "), ...it.names]) {
-      put(n, it.id);
-      if (/^[a-z]{3,}$/i.test(n)) for (const p of [`${n}s`, `${n}es`]) put(p, it.id);
-    }
+  // What an item is really called comes before a name cut short: "moong dal" is the yellow one, not "Moong dal (green, split)".
+  const short = (it: NamedItem) => [it.name.replace(/\s*\([^)]*\)/g, ""), ...(it.name.match(/\(([^)]+)\)/)?.slice(1) ?? [])];
+  const full = (it: NamedItem) => [it.id.replace(/_/g, " "), ...it.names, ...(it.name.includes("(") ? [] : [it.name])];
+  for (const namesOf of [full, short])
+    for (const it of items)
+      for (const n of namesOf(it)) {
+        put(n, it.id);
+        if (/^[a-z]{3,}$/i.test(n)) for (const p of [`${n}s`, `${n}es`]) put(p, it.id);
+      }
   for (const [n, id] of Object.entries(MORE_NAMES)) if (known.has(id)) put(n, id);
   long.sort((a, b) => b.key.length - a.key.length);
   const single = [...exact].filter(([f]) => f.length >= 4).map(([f, item]) => ({ f, sk: skeleton(f), item }));
@@ -320,7 +327,7 @@ function tokens(text: string, names: NameList, homeWords: Set<string>): Tok[] {
       if (t.raw === "do" || t.raw === "दो") if (prev && (prev.tag === "NEED" || /^(bata|kar|bhej|de|rakh|manga|hata|khol)$/.test(fold(prev.raw)))) t.tag = "FILL";
       continue;
     }
-    const like = soundsLike(t.f, names);
+    const like = NEVER_FOOD.has(t.f) ? null : soundsLike(t.f, names);
     if (like) { t.tag = "ITEM"; t.item = like; t.guessed = true; }
   }
   return out;
@@ -464,10 +471,14 @@ function clauses(all: Tok[]): Tok[][] {
     if (t.stop) cut();
   }
   cut();
+  // "Not coming Friday and Saturday": a last clause with only days belongs to the days off before it.
+  const onlyDays = (c: Tok[]) => c.some((t) => t.tag === "DAY" || t.tag === "WEEKDAY") && c.every((t) => ["DAY", "WEEKDAY", "FILL"].includes(t.tag)) && !c.at(-1)!.q;
+  const off = out.at(-2);
+  if (off && onlyDays(out.at(-1)!) && off.some((t) => t.tag === "DAY" || t.tag === "WEEKDAY") && (off.some((t) => t.tag === "LEAVE") || (off.some((t) => t.tag === "COME" || t.tag === "CANT") && off.some((t) => t.tag === "NEG" || t.tag === "CANT")))) off.push(...out.pop()!);
   // "Kal aur parso nahi aaungi", "sharma, paneer khatam": a clause with only days joins the next one.
   for (let i = out.length - 2; i >= 0; i--) {
     const c = out[i]!;
-    if (c.some((t) => t.tag === "DAY" || t.tag === "WEEKDAY") && c.every((t) => ["DAY", "WEEKDAY", "FILL"].includes(t.tag)) && !c.at(-1)!.q) out.splice(i, 2, [...c, ...out[i + 1]!]);
+    if (onlyDays(c)) out.splice(i, 2, [...c, ...out[i + 1]!]);
   }
   return out;
 }
@@ -638,6 +649,9 @@ function read(c: Tok[], before: Part[], ready: boolean): Part[] {
   if (has(c, "HOW") && (has(c, "MAKE", "BANA", "ITEM") || c.length <= 2)) return [{ k: "explain" }];
   // "Mujhe padhna nahi aata": the family should know she can't read.
   if (c.some((t) => /^(padh|parh|likh)n[ai]$|^(पढ़|लिख)ना$/.test(t.raw)) && has(c, "NEG")) return [{ k: "prefers", how: "voice", words }];
+  // "Padh nahi sakti", "I can't read", "English nahi aati": the same, and never a day off.
+  if (!items.length && has(c, "NEG", "CANT") && /(^| )(padh|parh|read|english|angrezi)( |$)/.test(spoken)) return [{ k: "prefers", how: "voice", words }];
+  if (!items.length && has(c, "NEG", "CANT") && /(^| )hindi( |$)/.test(spoken)) return tell();
   const asked = c.map((t) => romanWord(t.raw)).join(" ");
   if (!items.length && /(^| )bol ?(ke|kar) (bata|bhej)/.test(asked)) return [{ k: "prefers", how: "voice", words }];
   if (!items.length && /(^| )likh ?(ke|kar) (bata|bhej)/.test(asked)) return [{ k: "prefers", how: "text", words }];
@@ -668,7 +682,9 @@ function read(c: Tok[], before: Part[], ready: boolean): Part[] {
   const instead = back > 0 && !c.slice(no + 1, back).some((t) => t.tag === "COME" || t.tag === "CANT") && rest.some((t) => t.tag === "COME") && !rest.some((t) => t.tag === "NEG" || t.tag === "CANT" || t.tag === "BHI");
   const days = instead ? daysOf(c.slice(0, no)).days : said;
   const away = has(c, "NEG") || c.some((t) => /^(can't|cant|won't|wont)$/.test(t.raw));
-  const comes = has(c, "COME", "CANT") || (c.some((t, i) => t.raw === "aa" && (c[i + 1]?.tag === "FILL" || c[i + 1]?.tag === "CANT")) && !items.length) || (has(c, "ILL", "DAY") && c.some((t) => /^(payega|paayega|paega|पाएगा)$/.test(t.raw)));
+  // "I can't see it", "dekh nahi sakti": can't do something, not can't come.
+  const cantDo = has(c, "CANT") && !has(c, "COME", "DAY", "WEEKDAY") && c.some((t) => /^(see|find|hear|open|type|write|understand|dekh|sun|likh|khol|samajh|uth[a]*|bol)$/.test(romanWord(t.raw)));
+  const comes = (has(c, "COME", "CANT") && !cantDo) || (c.some((t, i) => t.raw === "aa" && (c[i + 1]?.tag === "FILL" || c[i + 1]?.tag === "CANT")) && !items.length) || (has(c, "ILL", "DAY") && c.some((t) => /^(payega|paayega|paega|पाएगा)$/.test(t.raw)));
   if (!items.length && !has(c, "GROUP") && (!has(c, "THING") || has(c, "ILL")) && (has(c, "LEAVE") ? true : comes && away)) {
     // "Nahi, aaj chhutti hai": the "nahi" answers a question, it doesn't cancel the day off.
     const answers = /^(nahi|nahin|nhi|naheen|no)$/.test(romanWord(c[0]!.raw)) && has(c, "DAY") && c.filter((t) => t.tag === "NEG").length === 1 && c[1]?.tag !== "LEAVE";
