@@ -3,7 +3,7 @@
 // setup steps, and one simple screen at the end: today pick 2 days, from tomorrow pick 1.
 // Everything here is drawn with CSS from the home's own answers: no pictures to download.
 import { useState, type ReactNode } from "react";
-import { addDays, clock, ist, shortDay, weekdayOf, type IsoDate, type Weekday } from "../lib/engines";
+import { addDays, checkDeadline, clock, ist, shortDay, weekdayOf, type IsoDate, type Weekday } from "../lib/engines";
 
 const STORY_KEY = "sorted-setup-story-seen";
 export const storySeen = () => localStorage.getItem(STORY_KEY) === "1";
@@ -103,7 +103,7 @@ export function CookSees({ word, eaters }: { word: string; eaters: number }) {
           <mark>{w}</mark>
         </div>
         <div className="wa-b">
-          <b><mark>{w}</mark> ghar</b>
+          <b><mark>{w}</mark>{/घर$/.test(w) ? "" : " ghar"}</b>
           <br />
           <b>Aaj lunch</b> (<mark>{eaters} log</mark>)
           <br />
@@ -129,27 +129,25 @@ export function DishesPlan({ names }: { names: string[] }) {
           </div>
         ))}
       </div>
-      <span className="small muted">Sorted suggests from your list, two days ahead, without repeats. You can always change a meal.</span>
+      <span className="small muted">Sorted suggests from your list, two days ahead. You can always change a meal.</span>
     </WhyCard>
   );
 }
 
-/** The next day the cook visits, after `from`. */
-function nextVisit(from: IsoDate, off: Weekday[]): IsoDate | null {
-  for (let n = 1; n <= 7; n++) {
-    const d = addDays(from, n);
-    if (!off.includes(weekdayOf(d))) return d;
-  }
-  return null;
-}
-
-/** Step 4: why two days ahead, from the visit time the family is typing. */
+/** Step 4: why two days ahead, from the visit time the family is typing: who checks the next two cooking days, and when. */
 export function WhyTwoDays({ cook, arrives, off }: { cook: string; arrives: string; off: Weekday[] }) {
-  const today = ist(new Date()).date;
-  const tomorrow = addDays(today, 1);
-  const visit = nextVisit(today, off);
-  const checks = visit ? addDays(visit, 1) : null;
+  const now = new Date();
+  const today = ist(now).date;
   const name = cook.trim() || "Your cook";
+  const schedule = { arrives_at: arrives, days_off: off, leave_dates: [], meals: [] };
+  const days = Array.from({ length: 13 }, (_, k) => addDays(today, k + 1))
+    .filter((d) => !off.includes(weekdayOf(d)))
+    .slice(0, 2)
+    .map((date) => {
+      const visit = checkDeadline(date, schedule);
+      return { date, visit: visit && visit > now ? visit : null };
+    });
+  const yours = days.find((d) => !d.visit);
   return (
     <WhyCard title="Why we plan two days ahead">
       <div className="daystrip">
@@ -157,21 +155,16 @@ export function WhyTwoDays({ cook, arrives, off }: { cook: string; arrives: stri
           <b>{shortDay(today)}</b>
           <span>today</span>
         </div>
-        <div className="d pick">
-          <b>{shortDay(tomorrow)}</b>
-          <span>you check</span>
-        </div>
-        {checks && visit && (
-          <div className="d check">
-            <b>{shortDay(checks)}</b>
-            <span>
-              {name} checks {shortDay(visit)} {clock(arrives)}
-            </span>
+        {days.map(({ date, visit }) => (
+          <div key={date} className={`d ${visit ? "check" : "pick"}`}>
+            <b>{shortDay(date)}</b>
+            <span>{visit ? `${name} checks ${shortDay(ist(visit).date)} ${clock(arrives)}` : "you check"}</span>
           </div>
-        )}
+        ))}
       </div>
       <span className="small muted">
-        {name} checks the kitchen on the visit before the food is cooked. Tomorrow is too soon, so you check tomorrow yourself, just this once.
+        {name} checks the kitchen on the visit before the food is cooked.
+        {yours && ` ${shortDay(yours.date)} is too soon for that, so you check it yourself, just this once.`}
       </span>
     </WhyCard>
   );

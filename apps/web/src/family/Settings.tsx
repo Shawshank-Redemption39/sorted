@@ -20,7 +20,7 @@ export function Settings() {
   if (!f) return <div className="page" />;
   const name = capital(active?.username ?? "");
   const close = () => setOpen(null);
-  const diet = { veg: "Veg", egg: "Veg and egg", nonveg: "Non-veg" }[(f.household.diet ?? "veg") as "veg" | "egg" | "nonveg"] ?? "Veg";
+  const diet = { jain: "Jain", veg: "Veg", egg: "Veg and egg", nonveg: "Non-veg" }[(f.household.diet ?? "veg") as "jain" | "veg" | "egg" | "nonveg"] ?? "Veg";
   return (
     <div className="page no-nav house">
       <Top back="/" title="You" />
@@ -32,7 +32,7 @@ export function Settings() {
           </span>
         </div>
         <Alerts />
-        <RowLink title="Taste and diet" sub={`${diet}${f.household.no_onion_garlic ? ", no onion or garlic" : ""}`} to="/setup/taste?edit" />
+        <RowLink title="Taste and diet" sub={`${diet}${f.household.no_onion_garlic && f.household.diet !== "jain" ? ", no onion or garlic" : ""}`} to="/setup/taste?edit" />
         <ShareMenu facts={f} />
         <RowLink title="Tell us what you think" sub="Say it or type it. Or hold a blank part of any screen for three seconds" onClick={openFeedback} />
         <RowLink title="See how Sorted works" to="/tour" />

@@ -42,7 +42,8 @@ export function MealScreen() {
   const decided = meal.dishes.length > 0 && !meal.no_cooking;
   const dayWord = isToday ? w.t("today") : w.dayName(date);
 
-  async function run(tap: Parameters<typeof cookTap>[0], done: string) {
+  /** True when it was saved. */
+  async function run(tap: Parameters<typeof cookTap>[0], done: string): Promise<boolean> {
     setBusy(true);
     setError(null);
     try {
@@ -53,8 +54,10 @@ export function MealScreen() {
         toast.show({ text: done });
         setSheet(null);
       }
+      return r.ok;
     } catch (e) {
       setError(w.t(/fetch|network/i.test(String((e as Error)?.message)) ? "offline" : "error_generic"));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -134,7 +137,7 @@ export function MealScreen() {
           error={error}
           onClose={() => setSheet(null)}
           onSend={(made) =>
-            run({ type: "cooked", household_id: h.household.id, meal: meal.meal as Meal, made: made.map((m, i) => ({ meal: meal.meal as Meal, position: meal.dishes[i]!.position, made: m })) }, w.t("thanks")).then(() => nav("/cook"))
+            run({ type: "cooked", household_id: h.household.id, meal: meal.meal as Meal, made: made.map((m, i) => ({ meal: meal.meal as Meal, position: meal.dishes[i]!.position, made: m })) }, w.t("thanks")).then((ok) => ok && nav("/cook"))
           }
         />
       )}

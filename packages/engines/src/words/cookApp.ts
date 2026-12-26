@@ -278,7 +278,9 @@ export const COOK_WORDS: Record<CookWord, Phrase> = WORDS;
 export function say(lang: CookLanguage, word: CookWord, vars: Record<string, string | number> = {}): string {
   const i = COOK_LANGUAGES.indexOf(lang);
   const phrase = WORDS[word][i < 0 ? 0 : i] || WORDS[word][0];
-  return phrase.replace(/\{(\w+)\}/g, (whole, k: string) => (k in vars ? String(vars[k]) : whole));
+  // "1 home", not "1 homes".
+  const one = lang === "en" && Number(vars.n) === 1 ? phrase.replace(/\{n\} (people|(?:home|day|item|thank-you)s)\b/, (_, w: string) => `{n} ${w === "people" ? "person" : w.slice(0, -1)}`) : phrase;
+  return one.replace(/\{(\w+)\}/g, (whole, k: string) => (k in vars ? String(vars[k]) : whole));
 }
 
 /** "aloo, gobi aur tamatar" in her language. */

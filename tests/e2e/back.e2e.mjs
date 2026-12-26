@@ -141,7 +141,7 @@ await btn(page, /^Approve /).click();
 await page.getByText("Going in your cart").waitFor();
 await btn(page, /^Done/).click();
 await settle();
-ok(at() === "/" && (await says("added to your list")), "picking, approving and what it needs, all from Meals, ends in Meals and says what was added");
+ok(at() === "/" && (await says("added for ")), "picking, approving and what it needs, all from Meals, ends in Meals and says what was added");
 const far = page.locator(".day-card").last();
 await far.click();
 await page.locator(".card-dish").nth(1).click();

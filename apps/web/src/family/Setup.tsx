@@ -228,7 +228,7 @@ export function CookForm({ facts, submitLabel, onDone, why }: { facts: HomeFacts
       <div className="field">
         <label htmlFor="carr">{firstVisit}</label>
         <input id="carr" className="input" type="time" value={arrives} onChange={(e) => setArrives(e.target.value)} />
-        <span className="small muted">On each visit at {clock(arrives)}, {p.they} check{p.s} the kitchen for the next day's food.</span>
+        {arrives && <span className="small muted">On each visit at {clock(arrives)}, {p.they} check{p.s} the kitchen for the next day's food.</span>}
       </div>
       {both && (
         <div className="field">
@@ -249,10 +249,10 @@ export function CookForm({ facts, submitLabel, onDone, why }: { facts: HomeFacts
           ))}
         </div>
       </div>
-      {why && <WhyTwoDays cook={name} arrives={arrives} off={off} />}
-      <ErrorNote error={error} />
+      {why && arrives && <WhyTwoDays cook={name} arrives={arrives} off={off} />}
       <div className="bottom-bar">
-        <button className="btn" disabled={busy || !name.trim() || (phone.trim() !== "" && phone.replace(/\D/g, "").length < 10) || !meals.length} onClick={submit}>
+        <ErrorNote error={error} />
+        <button className="btn" disabled={busy || !name.trim() || (phone.trim() !== "" && phone.replace(/\D/g, "").length < 10) || !meals.length || !arrives || (twice && both && !second)} onClick={submit}>
           {busy ? "Saving…" : submitLabel}
         </button>
       </div>
@@ -372,7 +372,7 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
   // Until the first tap, the saved dishes show, and they follow the facts: the phone's own copy of
   // those can be a moment old when the page opens.
   const [ticked, setTicked] = useState<string[] | null>(() => (edit ? null : draftPicks(facts.household.id)));
-  const picked = ticked ?? facts.household.regulars ?? [];
+  const chosen = ticked ?? facts.household.regulars ?? [];
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -384,6 +384,8 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
       ),
     [catalog.data, home.diet, home.no_onion_garlic],
   );
+  // After a change of diet, dishes that no longer fit aren't on the page: they don't count, and aren't saved.
+  const picked = catalog.data ? chosen.filter((id) => dishes.some((d) => d.dish_id === id)) : chosen;
   // While searching, dishes already picked stay in the list, so a tick is never hidden.
   const shown = search.trim() ? dishes.filter((d) => picked.includes(d.dish_id!) || dishMatches(d, search)) : dishes;
   const toggle = (id: string) => {
@@ -417,7 +419,7 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
       {/* Above the list, so it is seen, and there from the start at one height, so a tap never moves the
           tiles. A search puts its results here instead. */}
       {!edit && !search.trim() && <DishesPlan names={picked.map((id) => dishes.find((d) => d.dish_id === id)?.name ?? "").filter(Boolean)} />}
-      {search && !shown.length && <p className="small muted">No dish matches "{search}". Try another word, like paneer or aloo.</p>}
+      {search.trim() && catalog.data && !dishes.some((d) => dishMatches(d, search)) && <p className="small muted">No dish matches "{search}". Try another word, like paneer or aloo.</p>}
       <div className="dish-grid">
         {shown.map((d) => {
           const on = picked.includes(d.dish_id!);
@@ -430,8 +432,8 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
           );
         })}
       </div>
-      <ErrorNote error={error} />
       <div className="bottom-bar">
+        <ErrorNote error={error} />
         <span className="bar-sum">{picked.length} of 5 picked</span>
         <button className="btn" disabled={busy || picked.length < 3} onClick={save}>
           Next
