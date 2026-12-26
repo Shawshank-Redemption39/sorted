@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Chip, ErrorNote, RowLink } from "../components/ui";
-import { addDays, ist, paidThisWeek, weekStart, type HomeFacts } from "../lib/engines";
-import { rupees, useFood, useFoodBudget, useMealsBetween, weekSpend } from "../lib/food";
+import { addDays, dayName, ist, mealsOfDay, paidThisWeek, peopleFor, shortDay, weekStart, type HomeFacts } from "../lib/engines";
+import { plateFor, rupees, useFood, useFoodBudget, useMealsBetween, weekSpend } from "../lib/food";
 import { useSession } from "../lib/session";
 import { amountTyped, wholeRupees } from "../lib/spend";
 import { useZepto } from "../lib/zepto";
@@ -84,6 +84,7 @@ export function FoodWeekSheet({ f, onClose }: { f: HomeFacts; onClose: () => voi
           </div>
         ))}
       </div>
+      <Protein f={f} />
       <h4>Weekly budget</h4>
       {isAdmin ? (
         <div className="chips" role="group" aria-label="Weekly budget">
@@ -114,6 +115,53 @@ export function FoodWeekSheet({ f, onClose }: { f: HomeFacts; onClose: () => voi
       <button className="btn" onClick={onClose}>
         Done
       </button>
+    </>
+  );
+}
+
+/** Protein and calories on an average plate, today and the days ahead; a tap shows it day by day. */
+function Protein({ f }: { f: HomeFacts }) {
+  const food = useFood(f.household.id).data;
+  const [bars, setBars] = useState(false);
+  if (!food) return null;
+  const today = ist(new Date()).date;
+  const days = Array.from({ length: 6 }, (_, i) => addDays(today, i)).map((date) => ({
+    date,
+    plates: mealsOfDay(f, date)
+      .filter((m) => m.dishes.length && !m.no_cooking)
+      .map((m) => m.dishes.map((d) => plateFor(food, d, peopleFor(f, m))))
+      .filter((p) => p.some((x) => x.kcal > 0)),
+  }));
+  const all = days.flatMap((d) => d.plates);
+  if (!all.length) return null;
+  const average = (key: "kcal" | "protein", plates: typeof all) => Math.round(plates.reduce((n, p) => n + p.reduce((s, x) => s + x[key], 0), 0) / plates.length);
+  const byDay = days.filter((d) => d.plates.length).map((d) => ({ date: d.date, protein: average("protein", d.plates) }));
+  const top = Math.max(...byDay.map((d) => d.protein), 1);
+  const low = byDay.length > 1 ? byDay.reduce((a, d) => (d.protein < a.protein ? d : a)) : null;
+  return (
+    <>
+      <div>
+        <RowLink title={`About ${average("protein", all)} g protein a plate`} sub={`${average("kcal", all)} calories, across the ${all.length} ${all.length === 1 ? "meal" : "meals"} picked`} onClick={() => setBars(!bars)} />
+      </div>
+      {bars && (
+        <>
+          <div className="protein-bars">
+            {byDay.map((d) => (
+              <div key={d.date} className={d === low ? "low" : undefined}>
+                <b>{d.protein} g</b>
+                <i style={{ height: `${(d.protein / top) * 72}%` }} />
+                {shortDay(d.date)}
+              </div>
+            ))}
+          </div>
+          {low && (
+            <span>
+              {dayName(low.date)} is the lightest. {(f.household.diet ?? "veg") === "veg" ? "Dal, rajma or paneer" : "Dal, rajma, paneer or eggs"} would lift it.
+            </span>
+          )}
+          <span className="small muted">Average for one plate, worked out from each dish's recipe. Sorted doesn't know who ate how much.</span>
+        </>
+      )}
     </>
   );
 }

@@ -65,6 +65,7 @@ run looks screens
 run house new-version
 if [ "$BROWSER" = chromium ]; then
   run meals back
+  run meals-days
   run food approve-food
   run cook open-on-home
 fi

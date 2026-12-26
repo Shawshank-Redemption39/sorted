@@ -164,16 +164,16 @@ ok(true, "and back is House");
 
 // The bottom bar: still there for the first bit of a page, then away and back a little with each bit of scrolling.
 await priya.setViewportSize({ width: 390, height: 480 });
-await priya.goto(APP);
-await priya.locator(".next-meal").waitFor();
+await priya.goto(`${APP}/groceries`); // Meals is too short to scroll
+await priya.locator(".groc").waitFor();
 await priya.waitForTimeout(800);
 /** How much of the bar shows, from 0 to 1. */
 const bar = () => priya.evaluate(() => { const r = document.querySelector(".dock").getBoundingClientRect(); return Math.max(0, Math.min(1, (innerHeight - r.top) / r.height)); });
 const by = async (px) => { await priya.evaluate((y) => window.scrollBy(0, y), px); await priya.waitForTimeout(40); return bar(); };
 ok((await by(150)) === 1, "a short scroll leaves the bar alone");
-const down = [await by(80), await by(50), await by(50)];
+const down = [await by(70), await by(35), await by(35)];
 ok(down[0] > down[1] && down[1] > down[2] && down[2] > 0, `further down it slides away bit by bit: ${down.map((n) => n.toFixed(2)).join(", ")}`);
-await by(80);
+await by(120);
 await priya.waitForTimeout(700);
 ok((await bar()) === 0, "and then it is gone");
 await priya.screenshot({ path: `${w.OUT}/bar-gone.png` });

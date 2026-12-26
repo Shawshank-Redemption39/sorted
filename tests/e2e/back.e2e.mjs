@@ -2,7 +2,7 @@
 // walks into it again, a pop-up closes and leaves its page alone, and everything started in Meals ends in
 // Meals, on the same place in the list. Dish names open themselves and nothing covers them.
 // Needs: pnpm db:local, pnpm dev:stack, the web app on :5173. Pictures: build/e2e-shots/back/.
-import { APP, PHONE, ask, btn, homeName, laterToAll, sheet, tab, walk } from "./lib.mjs";
+import { APP, PHONE, btn, homeName, homeOf, laterToAll, sheet, tab, walk } from "./lib.mjs";
 
 const w = await walk("back", { phone: { ...PHONE, isMobile: true, hasTouch: true } });
 const { ok } = w;
@@ -71,12 +71,30 @@ await phoneBack();
 ok(!at().includes("setup"), "the phone's back after setup doesn't reopen setup");
 
 // Pop-ups: on Meals, one meal's sheet and "Who's eating" out of it; on House, a payment.
+await w.db.query("update public.households set created_at = now() - interval '30 days' where name = $1", [HOME]);
+const tomorrow = (await w.one("select (private.today_ist() + 1)::text as d")).d;
+const home = await homeOf(w, HOME);
+await home.plan(tomorrow, "lunch", ["rajma", "plain_rice"]);
+await home.plan(tomorrow, "dinner", ["dal_tadka", "roti"]);
+const approved = (yes) => w.db.query("update public.meals set suggested = false, approved_by = $3, approved_at = case when $3::uuid is null then null else now() end where household_id = $1 and date = $2", [home.id, tomorrow, yes ? home.me : null]);
+await approved(true);
+const openTomorrow = () => page.locator(`#day-${tomorrow}`);
+const openDay = async () => {
+  await page.locator(`#day-${tomorrow}`).click();
+  await sheet(page).waitFor();
+};
+/** Tomorrow's lunch or dinner, through the day's card. */
+const openMeal = async () => {
+  await openDay();
+  if (await sheet(page).locator(".meal-line").count()) await sheet(page).locator("button.meal-line").first().click();
+  await sheet(page).locator(".meal-sheet").waitFor();
+};
+await page.waitForTimeout(10_500); // what is on the phone counts as fresh for 10 seconds
 await page.goto(APP);
-await page.locator("button.meal-line").first().click();
-await sheet(page).waitFor();
+await openMeal();
 await phoneBack();
 ok(at() === "/" && !(await sheet(page).count()), "the phone's back closes a meal and stays on Meals");
-await page.locator("button.meal-line").first().click();
+await openMeal();
 await sheet(page).getByRole("button", { name: "Who's eating" }).click();
 await sheet(page).getByText(/^Done, cook for/).waitFor();
 await phoneBack();
@@ -89,14 +107,11 @@ ok(at() === "/house" && !(await sheet(page).count()), "on House too");
 await phoneBack();
 ok(at() === "/", "and the next back is the tab before");
 
-// Dish names: whole and tappable, in the list and on a meal, and a dish comes back to Meals.
-await page.locator("button.meal-line").first().waitFor();
-let hidden = await covered(".meal-line .ml-text b");
-ok(!hidden.length, `no meal in the list is covered by the one below it${hidden.length ? `: ${hidden}` : ""}`);
-await page.locator("button.meal-line").first().click();
+// Dish names on a meal: whole and tappable, and a dish comes back to Meals.
+await openMeal();
 await sheet(page).locator(".dish-link").nth(1).waitFor();
 await settle(); // the sheet has slid up
-hidden = await covered(".sheet .dish-link");
+const hidden = await covered(".sheet .dish-link");
 ok(!hidden.length, `no dish name on a meal is covered${hidden.length ? `: ${hidden}` : ""}`);
 const second = await sheet(page).locator(".dish-link").nth(1).innerText();
 await sheet(page).locator(".dish-link").nth(1).click();
@@ -105,23 +120,21 @@ ok((await page.locator(".top h1").innerText()) === second, `a tap on ${second} o
 await appBack();
 ok(at() === "/" && !(await sheet(page).count()), "‹ on a dish returns to Meals");
 
-// What starts in Meals ends in Meals. The home has been planning for a while (a new home's first two days
-// are both in the strip, so no day carries its own Approve yet).
-await w.db.query("update public.households set created_at = now() - interval '30 days' where name = $1", [HOME]);
-await page.goto(APP);
-const approve = page.locator(".day-row").getByRole("link", { name: /^Approve / }).first();
-await approve.click();
-await page.getByText(/^Approve .+\?$/).waitFor();
-await appBack();
-ok(at() === "/", "‹ on Approve returns to Meals");
-const tomorrow = (await w.one("select (private.today_ist() + 1)::text as d")).d;
-await page.locator(`#day-${tomorrow} button.meal-line`).first().click();
+// What starts in Meals ends in Meals.
+await openMeal();
 await sheet(page).getByRole("link", { name: "Change dish" }).click();
 await page.waitForURL(/\/pick\//);
 await appBack();
 ok(at() === "/", "‹ on Pick, opened from a meal, returns to Meals");
-await page.locator(`#day-${tomorrow} button.meal-line`).first().click();
-await sheet(page).getByRole("link", { name: "Change dish" }).click();
+await approved(false);
+await page.waitForTimeout(10_500);
+await page.goto(APP);
+await openTomorrow().click();
+await page.getByText(/^Approve .+\?$/).waitFor();
+await appBack();
+ok(at() === "/", "‹ on Approve returns to Meals");
+await openTomorrow().click();
+await page.getByRole("link", { name: "Change", exact: true }).first().click();
 await page.locator(".card-dish").nth(3).click();
 await save(); // picking never approves: it leads to "Approve {Day}?"
 await btn(page, /^Approve /).click();
@@ -129,27 +142,31 @@ await page.getByText("Going in your cart").waitFor();
 await btn(page, /^Done/).click();
 await settle();
 ok(at() === "/" && (await says("added to your list")), "picking, approving and what it needs, all from Meals, ends in Meals and says what was added");
-await btn(page, "Next week").click();
-ok(at() === "/?more=1", "Next week opens the days after");
-await page.locator(".day-row").last().locator("a.meal-line").last().click();
+const far = page.locator(".day-card").last();
+await far.click();
 await page.locator(".card-dish").nth(1).click();
+await btn(page, /^Next/).click();
+await page.waitForURL(/dinner/);
+await page.locator(".card-dish").nth(2).click();
 await save();
-ok(at() === "/?more=1" && (await says("saved")), "saving a meal next week returns to next week and says so");
-ok((await page.locator(".day-row").last().locator("button.meal-line").count()) === 1, "and the meal is there");
-await page.screenshot({ path: `${w.OUT}/next-week-saved.png` });
+await settle();
+await page.goto(APP);
+ok((await far.locator(".dc-names").innerText()).trim() !== "Pick", "a day far ahead, picked from its card, says what it is");
+await page.screenshot({ path: `${w.OUT}/far-day-saved.png` });
 
-// Taste and diet: two steps from Meals, and back to it.
+// Taste and diet: under your initial, two steps, and back to it.
+await page.getByRole("link", { name: "Your profile" }).click();
 await page.getByRole("link", { name: /Taste and diet/ }).click();
 await btn(page, "Next").click();
 await page.locator(".dish-tile").first().waitFor();
 await save();
-ok(at() === "/?more=1", "Taste and diet, changed in two steps, ends where it was opened");
+ok(at() === "/settings", "Taste and diet, changed in two steps, ends where it was opened");
 
 // To Groceries and the list, and back the same way.
 await page.goto(APP);
-await (await ask(page, /^Buy /)).getByRole("link", { name: "See list" }).click();
+await tab(page, "Groceries");
 await settle();
-ok(at() === "/groceries", "See list opens Groceries");
+ok(at() === "/groceries", "the tab opens Groceries");
 await page.getByRole("link", { name: /Shopping list/ }).click();
 await settle();
 await appBack();
