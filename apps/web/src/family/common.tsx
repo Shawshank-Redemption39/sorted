@@ -79,9 +79,8 @@ export function DishLinks({ m }: { m: MealRow }) {
   if (!m.dishes.length) return null;
   return (
     <span className="dishes">
-      {m.dishes.map((d, i) => (
+      {m.dishes.map((d) => (
         <span key={d.position}>
-          {i > 0 && ", "}
           {m.id ? (
             <Link className="dish-link" to={`/dish/${m.id}/${d.position}`}>
               {d.name}

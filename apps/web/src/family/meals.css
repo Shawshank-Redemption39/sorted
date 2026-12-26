@@ -23,6 +23,7 @@
 
 .meal-sheet { display: flex; align-items: center; gap: 14px; }
 .meal-sheet h3 { font-size: 22px; line-height: 1.15; }
+.meal-sheet .dishes > span { display: block; padding: 3px 0; } /* one dish a line: each is its own tap */
 .who-row { display: flex; align-items: center; gap: 12px; min-height: 60px; border-bottom: 1px solid var(--line); }
 .who-row b { font-weight: 600; }
 @media (max-width: 374px) {
