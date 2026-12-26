@@ -22,6 +22,7 @@ import { asQuery, fetchAhead, forgetShelves, heldProducts, shelfQuery, useRefres
 import { FamilyNav } from "./common";
 import { useFoodBudget } from "../lib/food";
 import { DeliveryHelp, type Extra } from "./DeliveryHelp";
+import { AlsoStockUp, noteTakenOut, Qty, StockLine, useStockUp } from "./StockUp";
 import { drawing } from "./groceries/drawings";
 import { ProductCard, type CardProduct } from "./ProductCard";
 import "./zepto.css";
@@ -689,9 +690,9 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
   const covered = new Set(z.lines.map((l) => l.list_row));
   const uncovered = f.list.filter((r) => !r.bought_at && !r.in_cart && !r.ordered && !covered.has(r.id));
   const { total } = cart;
+  const stock = useStockUp(f, z, cart);
   const kinds = cart.lines.length + cart.adding.length; // how many different things
   const bySorted = z.lines.length > 0 && z.lines.every((l) => l.added_by === "Sorted");
-  const cook = f.cook?.name ?? null;
   const auto = z.lines.filter((l) => l.added_by === "Sorted");
   // What is in the real Zepto cart besides these lines: left from an earlier cart, or added in the Zepto app.
   const qc = useQueryClient();
@@ -732,6 +733,7 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
   const remove = (l: ZeptoLine) => {
     const row = l.list_row || l.item_id ? { row: { id: l.list_row, itemId: l.item_id } } : {};
     cart.set(lineProduct(l), 0);
+    noteTakenOut(f.household.id, l);
     toast.show({ text: `Removed ${l.product_name}.`, action: { label: "Undo", run: () => cart.set(lineProduct(l), l.quantity, { ...row, wanted: l.wanted }) } });
   };
   const seeBill = async () => {
@@ -790,19 +792,6 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
           </button>
         </div>
       )}
-      {z.lines.length > 0 && (
-        <div className="zp-banner">
-          {bySorted ? (
-            <>
-              <b>Tomorrow is covered.</b> Sorted checked tomorrow's meals against your list and added what will run short. Zepto brings it in minutes, so pay when someone is home{cook ? `, before ${cook} comes` : ""}.
-            </>
-          ) : (
-            <>
-              <b>{uncovered.length ? "Not all of your list is in the cart yet." : "Your list is in the cart."}</b> {uncovered.length ? "Add the rest below, swap any brand" : "Swap any brand, add what's missing"}, then see Zepto's bill. Zepto brings it in minutes, so pay when someone is home.
-            </>
-          )}
-        </div>
-      )}
       <div className="zp-card">
         <div className="zp-card-head">
           <span className="zp-lbl">
@@ -821,7 +810,7 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
             )}
           </div>
         )}
-        {cart.lines.map((l, n) => (
+        {cart.lines.filter((l) => !stock.offered.has(l.variant_id)).map((l, n) => (
           <div key={l.id} className="zp-item">
             <div className="zp-rowwrap">
             <Thumb src={l.image} item={l.item_id} n={n} label={l.product_name} onOpen={() => setCard({ name: l.product_name, brand: l.brand, pack: l.pack, pricePaise: l.price_paise, image: l.image, rating: l.rating, ratingCount: l.rating_count })} />
@@ -847,21 +836,13 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
               <button className="zp-remove" onClick={() => remove(l)}>
                 <IconBin /> Remove
               </button>
-              <span className="zp-qty" role="group" aria-label={`How many ${l.product_name}`}>
-                {/* At 1, minus takes it out of the cart, as in any shopping app. */}
-                <button onClick={() => (l.quantity <= 1 ? remove(l) : setQty(l, l.quantity - 1))} aria-label={l.quantity <= 1 ? `Remove ${l.product_name}` : "One less"}>
-                  −
-                </button>
-                <b>{l.quantity}</b>
-                <button disabled={l.quantity >= 20} onClick={() => setQty(l, l.quantity + 1)} aria-label="One more">
-                  +
-                </button>
-              </span>
+              <Qty name={l.product_name} n={l.quantity} short={stock.lineFor(l) !== null} onSet={(n) => (n <= 0 ? remove(l) : setQty(l, n))} />
             </div>
+            <StockLine text={stock.lineFor(l)} />
           </div>
         ))}
         {/* Tapped a moment ago and on its way to Zepto's cart: already here, so nobody taps twice. */}
-        {cart.adding.map((e, n) => (
+        {cart.adding.filter((e) => !stock.offered.has(e.p.variantId)).map((e, n) => (
           <div key={e.p.variantId} className="zp-item">
             <div className="zp-rowwrap">
               <Thumb src={e.p.image} item={e.row?.itemId} n={cart.lines.length + n} />
@@ -876,6 +857,7 @@ function Cart({ f, z, onBack, go, note }: { f: HomeFacts; z: ZeptoFacts; onBack:
             </div>
           </div>
         ))}
+        {kinds > 0 && <AlsoStockUp household={f.household.id} offers={stock.offers} cart={cart} lineFor={stock.lineFor} onOpen={(p) => setCard({ ...p })} />}
       </div>
       {uncovered.length > 0 && (
         <button className={`zp-btn${z.lines.length ? " ghost" : ""}`} disabled={busy !== null} onClick={build}>

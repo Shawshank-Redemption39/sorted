@@ -133,7 +133,7 @@ await btn(page, "Build cart from my list").click();
 await sees(page.locator(".zp-item").nth(2), "the list goes in the cart in one tap");
 await sees(page.locator(".zp-item").filter({ hasText: "Tomato" }).getByText("Top rated on Zepto · 4.4★ from 1.2k ratings"), "the best rated there is says so");
 ok((await page.locator(".zp-item").filter({ hasText: "Onion" }).getByText("Top rated").count()) === 0, "onion doesn't: the half kilo is rated higher");
-await see("Your list is in the cart.", "all of the list is in it");
+ok((await btn(page, /more from your list$/).count()) === 0, "all of the list is in it");
 await shot(page, "cart-filled", true);
 // What Sorted adds by itself is called out as not the person's own, with a way to undo it.
 await db.query("update public.zepto_cart_lines set added_by = 'Sorted' where household_id = $1", [home.id]);
@@ -151,7 +151,7 @@ await page.waitForTimeout(10_500);
 await page.goto(`${APP}/zepto`);
 const tomato = page.locator(".zp-item").filter({ hasText: "Tomato" });
 await tomato.getByRole("button", { name: "Remove", exact: true }).click();
-await see("Not all of your list is in the cart yet.", "with something taken out, the cart doesn't claim the whole list");
+await sees(btn(page, "Add 1 more from your list"), "with something taken out, the cart offers it back from the list");
 await btn(page, "Undo").click();
 await sees(tomato, "Undo puts it back");
 await page.waitForTimeout(2500);
