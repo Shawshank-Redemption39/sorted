@@ -490,15 +490,27 @@ function OffSheet({ f, date, onClose }: { f: HomeFacts; date: string; onClose: (
   const all = mealsOfDay(f, date);
   const meals = all.filter((m) => !hasFood(m)); // food someone picked for that day stays
   const now = meals.every((m) => m.no_cooking === meals[0]!.no_cooking) ? (meals[0]?.no_cooking ?? null) : null;
-  const save = async (reason: NoCooking | null) => {
-    for (const m of meals) if (!(await run("set_no_cooking", { p_household: householdId, p_date: date, p_meal: m.meal, p_reason: reason }))) return;
+  const set = async (which: MealRow[], reason: NoCooking | null) => {
+    for (const m of which) if (!(await run("set_no_cooking", { p_household: householdId, p_date: date, p_meal: m.meal, p_reason: reason }))) return false;
     onClose();
+    return true;
+  };
+  const save = (reason: NoCooking | null) => set(meals, reason);
+  const clear = () => set(meals.filter((m) => m.no_cooking), null);
+  const cook = capital(cookOf(f));
+  /** The cook comes after all: the day gets meals like any other, and the cook is told what to make. */
+  const comes = async () => {
+    if (!(await run("set_cook_leave", { p_household: householdId, p_date: date, p_on: false }))) return;
+    if (await clear()) flash(`${cook} is coming ${date === today ? "today" : `on ${dayName(date)}`}`);
   };
   return (
     <Sheet onClose={onClose}>
       <h3>
         {dayWords(date, today)}, {offLine(f, date)}
       </h3>
+      <button className="btn" disabled={busy} onClick={comes}>
+        {cook} is coming
+      </button>
       <div className="chips" role="group" aria-label="What the home does instead">
         {(["family_cooks", "eating_out", "away"] as const).map((r) => (
           <Chip key={r} on={now === r} onClick={() => !busy && save(now === r ? null : r)}>

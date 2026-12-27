@@ -79,7 +79,7 @@ describe("setup", () => {
     const f = await facts();
     expect(f.household.setup_step).toBe(3);
     expect(f.cook?.name).toBe("Rekha");
-    expect(f.schedule).toEqual({ arrives_at: "10:30", second_arrives_at: null, days_off: [], leave_dates: [], meals: ["lunch", "dinner"] });
+    expect(f.schedule).toEqual({ arrives_at: "10:30", second_arrives_at: null, days_off: [], leave_dates: [], extra_dates: [], meals: ["lunch", "dinner"] });
   });
 
   it("a second family member joins with the house code and waits for approval", async () => {
