@@ -115,7 +115,7 @@ export function JoinHome() {
     setBusy(true);
     setError(null);
     try {
-      const r = await rpc<{ status: string; household_id?: string; household_name?: string; member_id?: string; back?: boolean }>("request_join", { p_code: clean, p_username: username });
+      const r = await rpc<{ status: string; household_id?: string; household_name?: string; member_id?: string }>("request_join", { p_code: clean, p_username: username });
       if (JOIN_ERRORS[r.status]) {
         setError(JOIN_ERRORS[r.status]!);
         return;
@@ -129,7 +129,7 @@ export function JoinHome() {
       } else if (householdId) {
         // Already in a home: it stays open, so the wait is said in a line instead of a page.
         nav("/", { replace: true });
-        flash(`Asked ${r.household_name ?? "the home"}. ${r.back ? "Someone" : "An admin"} there lets you in`);
+        flash(`Asked ${r.household_name ?? "the home"}. $An admin there lets you in`);
       } else {
         nav("/waiting", { replace: true, state: { home: r.household_name } });
       }
@@ -144,7 +144,7 @@ export function JoinHome() {
     <div className="page no-nav">
       <Top back="/" />
       <h2>Join your family's home</h2>
-      <p className="muted">Ask whoever set up Sorted for the house code. If you've joined before, use the same name, and someone at home lets you back in.</p>
+      <p className="muted">Ask whoever set up Sorted for the house code. If you've joined before, use the same name and you're straight back in.</p>
       <div className="field">
         <label htmlFor="code">House code</label>
         <input id="code" className="input code" placeholder="KX7M-42RD" value={code} autoCapitalize="characters" autoComplete="off" onChange={(e) => setCode(e.target.value)} />

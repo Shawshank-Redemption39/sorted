@@ -1,5 +1,6 @@
-// A house code and the name of someone in the home don't open it: the new phone waits until someone at
-// home lets it in. Phones already in stay in, and a person alone in their home can still come back.
+// Being let in is for the first time only: the house code and the name of someone in the home open it at
+// once, on any phone. A new name, or someone who left or was removed, waits for the admin.
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type pg from "pg";
 import { anon, as, freshDatabase, newPhone, refused } from "./helpers.ts";
@@ -9,7 +10,7 @@ const phone = () => newPhone() as Phone;
 let db: pg.Client;
 let priya: Phone; // admin
 let rohan: Phone; // member
-let stranger: Phone; // has the house code, knows the names
+let stranger: Phone; // has the house code
 let anil: Phone; // another home's admin
 let home: string;
 let code: string;
@@ -34,35 +35,13 @@ beforeEach(async () => {
   await as(db, anil, "select public.create_household('Mehta ghar', 'Anil')");
 });
 
-describe("a stranger with the house code and a name", () => {
-  it("waits, and sees and changes nothing of the home", async () => {
-    for (const name of ["Priya", " priya ", "Rohan"]) {
-      const who = phone();
-      expect(await join(who, name)).toMatchObject({ status: "waiting", back: true });
-      expect(await sees(who)).toBe(false);
-      expect(await refused(db, who, "select public.home_facts($1)", [home])).toBeTruthy();
-      expect(await refused(db, who, "select public.reset_house_code($1)", [home])).toMatch(/admin/);
-      const rows = await as(db, who, "select username, status from public.members where household_id = $1", [home]);
-      expect(rows).toHaveLength(1);
-      expect(rows[0].status).toBe("waiting");
-    }
-  });
-
-  it("can't let itself in, and neither can another home or a signed-out visitor", async () => {
-    const { member_id } = await join(stranger, "Priya");
-    for (const who of [stranger, anil]) {
-      expect(await refused(db, who, "select public.approve_member($1)", [member_id])).toMatch(/Only people in this home/);
-      expect(await refused(db, who, "select public.remove_member($1)", [member_id])).toMatch(/Only people in this home/);
-    }
-    expect(await refused(db, anon, "select public.approve_member($1)", [member_id])).toMatch(/Only people in this home/);
-  });
-
-  it("asking again and again leaves one request, and No ends it without touching the person", async () => {
-    const a = await join(stranger, "Priya");
-    expect((await join(stranger, "Priya")).member_id).toBe(a.member_id);
-    await sayNo(rohan, a.member_id!);
-    expect(await as(db, stranger, "select id from public.members")).toEqual([]);
-    expect(await me(priya)).toMatchObject({ username: "Priya", role: "admin" });
+describe("a new name", () => {
+  it("waits, sees nothing of the home, and can't let itself in", async () => {
+    const { status, member_id } = await join(stranger, "Neha");
+    expect(status).toBe("waiting");
+    expect(await sees(stranger)).toBe(false);
+    expect(await refused(db, stranger, "select public.home_facts($1)", [home])).toBeTruthy();
+    for (const who of [stranger, anil, anon]) expect(await refused(db, who, "select public.approve_member($1)", [member_id])).toMatch(/admin/);
   });
 
   it("isn't let in along with a new person whose name it typed", async () => {
@@ -85,28 +64,23 @@ describe("a stranger with the house code and a name", () => {
 });
 
 describe("someone who lives there, on a new phone", () => {
-  it("is let back in by anyone at home, as themselves, and the old phone stays in", async () => {
-    const before = await me(priya);
-    const fresh = phone();
-    const { member_id } = await join(fresh, "Priya");
-    await letIn(rohan, member_id!);
-    expect(await me(fresh)).toEqual(before);
-    expect(await me(priya)).toEqual(before);
+  it("comes straight back in as themselves, and the old phone stays in", async () => {
+    for (const [who, name] of [[priya, " priya "], [rohan, "Rohan"]] as const) {
+      const before = await me(who);
+      const fresh = phone();
+      expect(await join(fresh, name)).toMatchObject({ status: "signed_in", household_id: home, member_id: before.id });
+      expect(await me(fresh)).toEqual(before);
+      expect(await me(who)).toEqual(before);
+      expect(await join(fresh, name)).toMatchObject({ status: "signed_in" });
+    }
     expect((await db.query("select count(*)::int as n from public.members where household_id = $1", [home])).rows[0].n).toBe(2);
-    expect(await join(fresh, "Priya")).toMatchObject({ status: "signed_in" });
   });
 
-  it("can let themselves in from the phone they still have", async () => {
+  it("finds Zepto still connected", async () => {
+    await as(db, { kind: "service" } as any, "select public.zepto_srv_connect($1, $2, 'sealed')", [home, (await me(priya)).id]);
     const fresh = phone();
-    await letIn(rohan, (await join(fresh, "Rohan")).member_id!);
-    expect(await me(fresh)).toMatchObject({ username: "Rohan", role: "member" });
-  });
-
-  it("alone in the home, comes straight back in as before", async () => {
-    await as(db, rohan, "select public.leave_home($1)", [home]);
-    const fresh = phone();
-    expect(await join(fresh, "Priya")).toMatchObject({ status: "signed_in", household_id: home });
-    expect(await me(fresh)).toMatchObject({ role: "admin" });
+    await join(fresh, "Priya");
+    expect((await as(db, fresh, "select public.zepto_facts($1) as z", [home]))[0].z).toMatchObject({ connected: true, needs_signin: false });
   });
 
   it("a phone already in the home stays who it is, whatever name it types", async () => {
@@ -115,10 +89,10 @@ describe("someone who lives there, on a new phone", () => {
   });
 });
 
-it("a person who leaves takes the phones waiting as them along", async () => {
-  await join(stranger, "Rohan");
+it("after leaving, the name waits for the admin again", async () => {
   await as(db, rohan, "select public.leave_home($1)", [home]);
-  expect(await as(db, stranger, "select id from public.members")).toEqual([]);
+  expect(await join(rohan, "Rohan")).toMatchObject({ status: "waiting" });
+  expect(await sees(rohan)).toBe(false);
 });
 
 it("only the admin lets a new person in, as before", async () => {
@@ -128,14 +102,12 @@ it("only the admin lets a new person in, as before", async () => {
   expect(await sees(stranger)).toBe(true);
 });
 
-it("what the update does to phones already there: people in stay in, a second phone on a waiting name goes", async () => {
-  // Same statement as in the migration, on rows the old version could have made.
-  const neha = phone();
-  await join(neha, "Neha");
-  await db.query("update public.members set auth_user_ids = auth_user_ids || $1::uuid where username = 'Neha' and household_id = $2", [stranger.uid, home]);
-  await db.query("update public.members set auth_user_ids = auth_user_ids || $1::uuid where username = 'Rohan' and household_id = $2", [anil.uid, home]);
-  await db.query("update public.members set auth_user_ids = auth_user_ids[1:1] where status = 'waiting' and cardinality(auth_user_ids) > 1");
-  expect(await as(db, stranger, "select id from public.members")).toEqual([]);
-  expect(await as(db, neha, "select status from public.members")).toEqual([{ status: "waiting" }]);
-  expect(await sees(anil)).toBe(true); // two phones on one person in the home both stay
+it("what the update does to phones that were waiting to come back: they are in, as that person", async () => {
+  const { id } = await me(rohan);
+  await db.query("insert into public.members (household_id, username, auth_user_ids, role, status, return_of) values ($1, 'Rohan', array[$2::uuid], 'member', 'waiting', $3)", [home, stranger.uid, id]);
+  const sql = readFileSync(new URL("../../supabase/migrations/20261227140000_let_in_once.sql", import.meta.url), "utf8");
+  await db.query(sql.slice(sql.indexOf("-- Phones waiting to come back")));
+  expect(await me(stranger)).toMatchObject({ id, username: "Rohan" });
+  expect(await me(rohan)).toMatchObject({ id });
+  expect((await db.query("select 1 from public.members where return_of is not null")).rows).toEqual([]);
 });

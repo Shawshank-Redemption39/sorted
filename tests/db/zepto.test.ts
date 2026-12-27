@@ -688,6 +688,16 @@ describe("the sign-in over time", () => {
     expect((await db.query("select sealed from private.zepto_connections where household_id = $1", [sharma])).rows[0].sealed).not.toBe(before);
   });
 
+  it("stays connected when two taps renew it at once, or when Zepto is down for a moment", async () => {
+    clock = new Date(clock.getTime() + 2 * 3600_000);
+    zepto.tokenDown = true;
+    expect(await tap({ action: "addresses" })).toMatchObject({ ok: false, code: "zepto" });
+    expect((await facts()).needs_signin).toBe(false);
+    zepto.tokenDown = false;
+    for (const r of await Promise.all([1, 2, 3].map(() => tap({ action: "addresses" })))) expect(r).toMatchObject({ ok: true });
+    expect((await facts()).needs_signin).toBe(false);
+  });
+
   it("when Zepto ends it, the home is asked to sign in again, once", async () => {
     zepto.tokens.clear();
     expect(await tap({ action: "addresses" })).toMatchObject({ ok: false, code: "needs_signin" });

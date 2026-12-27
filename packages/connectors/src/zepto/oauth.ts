@@ -3,6 +3,8 @@
 // Sorted with a one-time code. Sorted never sees the phone's OTP. OAuth 2.1 with PKCE (S256)
 // and dynamic client registration.
 
+import { McpError } from "./mcp.ts";
+
 export const ZEPTO_MCP_URL = "https://mcp.zepto.co.in/mcp";
 
 /** What Sorted asks Zepto to allow: reading its tools, search, addresses, the cart, checkout and orders. */
@@ -108,6 +110,8 @@ async function token(f: Fetch, server: AuthServer, form: Record<string, string>,
     body: new URLSearchParams(form).toString(),
   });
   const j = (await r.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; expires_in?: number; error?: string };
+  // Busy or down says nothing about the sign-in: only a plain "no" ends it.
+  if (r.status >= 500 || r.status === 408 || r.status === 429 || (r.ok && !j.access_token)) throw new McpError("Zepto isn't answering right now. Try again in a minute.", r.status);
   if (!r.ok || !j.access_token) throw new SignInExpired(j.error ?? `HTTP ${r.status}`);
   return { access_token: j.access_token, refresh_token: j.refresh_token ?? null, expires_at: j.expires_in ? now + j.expires_in * 1000 : null };
 }
