@@ -11,6 +11,7 @@ import { CALENDAR_DAYS, Eating, useWho, type Spice } from "./Eating";
 import { plateFor, rupees, useFood } from "../lib/food";
 import { useTrail } from "../lib/back";
 import { friendlyError } from "../lib/supabase";
+import { Sign } from "../components/Sign";
 
 /** Everyday sides a family adds to most meals, so nobody has to search for "steamed rice". */
 const STAPLES = ["roti", "plain_rice", "dal_tadka", "jeera_rice", "raita", "green_salad"];
@@ -243,7 +244,7 @@ function PickInner({ f, date, meal, drafts }: { f: HomeFacts; date: string; meal
             <div className="chips">
               {staples.map((d) => (
                 <Chip key={d.key} on={chosen.includes(d.key)} onClick={() => toggle(d.key)}>
-                  {chosen.includes(d.key) ? "✓ " : "+ "}
+                  <Sign of={chosen.includes(d.key) ? "tick" : "plus"} text />{" "}
                   {STAPLE_LABEL[d.dish_id ?? ""] ?? d.name}
                 </Chip>
               ))}
@@ -261,7 +262,7 @@ function PickInner({ f, date, meal, drafts }: { f: HomeFacts; date: string; meal
               <div className="picked">
                 {chosen.map((k) => (
                   <Chip key={k} on={false} onClick={() => setChosen(chosen.filter((x) => x !== k))}>
-                    {byKey.get(k)?.name ?? "…"} ✕
+                    {byKey.get(k)?.name ?? "…"} <Sign of="cross" text says="remove" />
                   </Chip>
                 ))}
               </div>
@@ -273,7 +274,7 @@ function PickInner({ f, date, meal, drafts }: { f: HomeFacts; date: string; meal
 
           <input className="input" placeholder="Search dishes or an ingredient (paneer, aloo…)" value={search} onChange={(e) => setSearch(e.target.value)} />
           <button className="btn sm secondary" onClick={() => setAdding(true)}>
-            + Add your own dish
+            <Sign of="plus" text /> Add your own dish
           </button>
           <div className="stack">
             {catalog.isLoading && <p className="muted">Loading dishes…</p>}
@@ -380,7 +381,7 @@ function AddDish({ householdId, meal, items, onClose, onAdded }: { householdId: 
           <div className="chips">
             {ings.map((x, i) => (
               <Chip key={i} onClick={() => setIngs(ings.filter((_, j) => j !== i))}>
-                {x.name} ✕
+                {x.name} <Sign of="cross" text says="remove" />
               </Chip>
             ))}
           </div>
@@ -395,7 +396,7 @@ function AddDish({ householdId, meal, items, onClose, onAdded }: { householdId: 
                 setQ("");
               }}
             >
-              + {i.name}
+              <Sign of="plus" text /> {i.name}
             </Chip>
           ))}
           {q.trim() && !matches.some((m) => normalizeName(m.name) === normalizeName(q)) && (
@@ -405,7 +406,7 @@ function AddDish({ householdId, meal, items, onClose, onAdded }: { householdId: 
                 setQ("");
               }}
             >
-              + "{q.trim()}"
+              <Sign of="plus" text /> "{q.trim()}"
             </Chip>
           )}
         </div>

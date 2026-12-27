@@ -7,6 +7,7 @@ import { useSession } from "../lib/session";
 import { useCookFacts, useRefreshCook } from "./data";
 import { LanguageChips } from "./CookSide";
 import { canSpeak, speak, useWords } from "./words";
+import { Sign } from "../components/Sign";
 
 export function CookSettings() {
   const w = useWords();
@@ -40,7 +41,7 @@ export function CookSettings() {
       </div>
       {canSpeak() && (
         <button type="button" className={`dish${f.cook.read_aloud ? " on" : ""}`} aria-pressed={f.cook.read_aloud} onClick={toggleReadAloud}>
-          <span className="tick">{f.cook.read_aloud ? "✓" : ""}</span>
+          <span className="tick">{f.cook.read_aloud && <Sign of="tick" weight={3} />}</span>
           <span className="stack tight">
             <span className="name">{w.t("read_aloud")}</span>
             <span className="ings">{w.t("read_aloud_sub")}</span>

@@ -10,6 +10,7 @@ import { useSession } from "../lib/session";
 import { dishMatches } from "./Pick";
 import { friendlyError } from "../lib/supabase";
 import { CookSees, CookVisit, DishesPlan, WhyTwoDays } from "./Story";
+import { Sign } from "../components/Sign";
 
 export function Setup() {
   const { step } = useParams();
@@ -78,7 +79,7 @@ function StepHome({ facts }: { facts: HomeFacts }) {
       <div className="top">
         {!made && (
           <button className="back" aria-label="Back" onClick={() => setStartOver(true)}>
-            ‹
+            <Sign of="back" size={22} weight={2.2} />
           </button>
         )}
       </div>
@@ -427,7 +428,7 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
             <button key={d.key} className={`dish-tile${on ? " on" : ""}`} aria-pressed={on} onClick={() => toggle(d.dish_id!)}>
               <Plate name={d.name} size={64} />
               <span className="n">{d.name}</span>
-              {on && <span className="tick" aria-hidden="true">✓</span>}
+              {on && <span className="tick" aria-hidden="true"><Sign of="tick" size={14} weight={3} /></span>}
             </button>
           );
         })}

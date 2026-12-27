@@ -5,6 +5,7 @@ import { asHome, useCookFacts } from "./data";
 import { CookNav } from "./CookSide";
 import { MealCard } from "./parts";
 import { useWords } from "./words";
+import { Sign } from "../components/Sign";
 
 /** Picked meals she has not checked since they were last picked. */
 export function toCheck(meals: CookMealRow[]): CookMealRow[] {
@@ -50,7 +51,7 @@ export function Kal() {
               </Link>
             ) : picked.length > 0 ? (
               <div className="line go center">
-                ✓ {h.household.name}: {w.t("checked")}
+                <Sign of="tick" text /> {h.household.name}: {w.t("checked")}
               </div>
             ) : null}
           </div>
@@ -58,7 +59,7 @@ export function Kal() {
       })}
       {f.homes.length > 0 && (
         <Link className="btn ghost" to="/cook/leave">
-          {w.t("cant_come")} ›
+          {w.t("cant_come")} <Sign of="next" text />
         </Link>
       )}
       <CookNav />

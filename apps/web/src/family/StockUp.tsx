@@ -10,6 +10,7 @@ import { useFoodBudget } from "../lib/food";
 import { shelfQuery, useShelves } from "../lib/zepto";
 import { homeName, packLine, packsOf } from "./groceries/useShop";
 import { Thumb } from "./Zepto";
+import { Sign } from "../components/Sign";
 
 const MOST = 3;
 
@@ -107,11 +108,11 @@ export function Qty({ name, n, short = false, onSet }: { name: string; n: number
     <span className="zp-qty" role="group" aria-label={`How many ${name}`}>
       {/* At 1, minus takes it out of the cart, as in any shopping app. */}
       <button onClick={() => onSet(n - 1)} aria-label={n <= 1 ? `Remove ${name}` : "One less"}>
-        −
+        <Sign of="minus" />
       </button>
       <b>{n}</b>
       <button className={short ? "short" : undefined} disabled={n >= 20} onClick={() => onSet(n + 1)} aria-label="One more">
-        +
+        <Sign of="plus" />
       </button>
     </span>
   );
@@ -145,7 +146,7 @@ export function AlsoStockUp({ household, offers, cart, lineFor, onOpen }: { hous
                   <Qty name={name} n={n} short={line !== null} onSet={set} />
                 ) : (
                   <button className="zp-plus" onClick={() => set(1)} aria-label={`Add ${name}`}>
-                    +
+                    <Sign of="plus" size={20} />
                   </button>
                 )}
               </span>

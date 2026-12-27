@@ -9,6 +9,7 @@ import { CookNav } from "./CookSide";
 import { PendingHomes } from "./MereGhar";
 import { MealCard } from "./parts";
 import { useWords } from "./words";
+import { Sign } from "../components/Sign";
 
 export function Aaj() {
   const w = useWords();
@@ -94,7 +95,7 @@ export function Aaj() {
                 <b>{w.t("tomorrow_menu")}</b>
                 <span className="small muted">{[decided ? w.t("decided_n", { n: decided }) : null, waiting ? w.t("waiting_n", { n: waiting }) : null].filter(Boolean).join(" · ")}</span>
               </div>
-              <span className="go-link">{w.t("see_tomorrow")} ›</span>
+              <span className="go-link">{w.t("see_tomorrow")} <Sign of="next" text /></span>
             </div>
           </Link>
         </>

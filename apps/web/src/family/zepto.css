@@ -80,11 +80,11 @@ button.zp-row { cursor: pointer; }
 .zp-item .zp-row { border-top: 0; padding-bottom: 6px; }
 .zp-remove { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px 0 0; border: 0; background: none; color: var(--muted); font-weight: 750; font-size: 13.5px; cursor: pointer; }
 .zp-qty { display: inline-flex; align-items: center; height: 36px; border-radius: 10px; background: var(--kesar); color: #fff; }
-.zp-qty button { position: relative; width: 36px; height: 36px; padding: 0; border: 0; background: none; font-size: 20px; font-weight: 700; color: inherit; cursor: pointer; }
+.zp-qty button { position: relative; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; background: none; font-size: 20px; font-weight: 700; color: inherit; cursor: pointer; }
 .zp-qty button::after { content: ""; position: absolute; inset: -4px -2px -4px -8px; } /* 44px to the finger */
 .zp-qty button:last-child::after { inset: -4px -8px -4px -2px; }
 .zp-qty button:disabled { opacity: 0.45; cursor: default; }
-.zp-qty b { min-width: 18px; text-align: center; font-size: 15px; }
+.zp-qty b { padding-bottom: 1px; min-width: 18px; text-align: center; font-size: 15px; }
 /* Stocking up: a plus that stands out while there is one of something the home needs more of. */
 .zp-qty button.short::before { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: conic-gradient(#fff 50%, rgb(255 255 255 / 0.35) 0); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); }
 @media (prefers-reduced-motion: no-preference) {
@@ -106,7 +106,7 @@ button.zp-row { cursor: pointer; }
 .zp-also-row .grow { flex: 1; min-width: 0; }
 .zp-also-row strong { font-size: 15px; font-weight: 800; }
 .zp-also-end { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
-.zp-plus { width: 44px; height: 44px; border-radius: 22px; border: 0; background: var(--card); box-shadow: inset 0 0 0 1.5px var(--line); color: var(--kesar); font-size: 20px; font-weight: 700; cursor: pointer; }
+.zp-plus { display: grid; place-items: center; padding: 0; width: 44px; height: 44px; border-radius: 22px; border: 0; background: var(--card); box-shadow: inset 0 0 0 1.5px var(--line); color: var(--kesar); font-size: 20px; font-weight: 700; cursor: pointer; }
 /* While Zepto is answering, only the line being changed dims; nothing else on the screen moves. */
 .zp button.zp-row:disabled, .zp-remove:disabled { opacity: 1; }
 

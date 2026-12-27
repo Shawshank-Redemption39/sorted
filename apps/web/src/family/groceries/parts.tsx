@@ -6,20 +6,21 @@ import { sized } from "../Zepto";
 import { drawing } from "./drawings";
 import type { Pick, Thing } from "./useShop";
 import "../groceries.css";
+import { Sign } from "../../components/Sign";
 
 const svg = (d: ReactNode, size: number, width = 2.4) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     {d}
   </svg>
 );
-export const Plus = () => svg(<path d="M12 5v14M5 12h14" />, 18, 2.6);
-const Minus = () => svg(<path d="M5 12h14" />, 16, 2.8);
-export const Cross = () => svg(<path d="M6 6l12 12M18 6L6 18" />, 18, 2);
-export const Find = () => svg(<><circle cx="11" cy="11" r="7" /><path d="M16.5 16.5L21 21" /></>, 19, 2.2);
-export const Back = () => svg(<path d="M15 5l-7 7 7 7" />, 22);
-export const Next = () => svg(<path d="M9 5l7 7-7 7" />, 18, 2.2);
-export const Down = () => svg(<path d="M5 9l7 7 7-7" />, 14, 2.6);
-const Tick = () => svg(<path d="M5 12.5l4.5 4.5L19 7.500" />, 18, 2.8);
+export const Plus = () => <Sign of="plus" />;
+const Minus = () => <Sign of="minus" />;
+export const Cross = () => <Sign of="cross" weight={2} />;
+export const Find = () => svg(<><circle cx="10.5" cy="10.5" r="7" /><path d="M16 16l4.5 4.5" /></>, 20, 2.2);
+export const Back = () => <Sign of="back" size={22} />;
+export const Next = () => <Sign of="next" weight={2.2} />;
+export const Down = () => <Sign of="down" size={14} weight={2.6} />;
+const Tick = () => <Sign of="tick" weight={2.8} />;
 
 export interface Seen {
   image?: string | null;

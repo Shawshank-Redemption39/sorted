@@ -7,6 +7,7 @@ import { ist, type CookHomeFacts, type PayMonth } from "../lib/engines";
 import { useCookFacts, useRefreshCook } from "./data";
 import { CookNav } from "./CookSide";
 import { rupees, useWords } from "./words";
+import { Sign } from "../components/Sign";
 
 export function Hisaab() {
   const w = useWords();
@@ -102,7 +103,7 @@ function MonthRow({ m, current, onTick }: { m: PayMonth; current: boolean; onTic
         </b>
         <span className="small muted">{work}</span>
         {m.received_at ? (
-          <span className="line go">✓ {w.t("got_it")}</span>
+          <span className="line go"><Sign of="tick" text /> {w.t("got_it")}</span>
         ) : m.paid_at ? (
           <span className="line act">{w.t(m.method === "cash" ? "paid_by_cash" : "paid_by_upi")}</span>
         ) : !current ? (
@@ -115,7 +116,7 @@ function MonthRow({ m, current, onTick }: { m: PayMonth; current: boolean; onTic
         </button>
       ) : canTick ? (
         <button className="btn sm" onClick={() => onTick(m.month, true)} aria-label={w.t("got_it_q")}>
-          ✓ {w.t("got_it")}
+          <Sign of="tick" text /> {w.t("got_it")}
         </button>
       ) : null}
     </div>

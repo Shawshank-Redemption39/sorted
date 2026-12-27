@@ -59,7 +59,7 @@
 .g-step button { position: relative; width: 32px; height: 34px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
 .g-step button::after { content: ""; position: absolute; inset: -5px -4px -5px -8px; }
 .g-step button:last-child::after { inset: -5px -8px -5px -4px; }
-.g-step span { min-width: 16px; text-align: center; }
+.g-step span { padding-bottom: 1px; min-width: 16px; text-align: center; }
 .g-wait { display: block; width: 34px; height: 12px; border-radius: 6px; background: var(--line); }
 .g-tray .g-wait { background: rgba(58, 31, 20, 0.12); }
 .g-tile .g-wait { margin-top: 5px; }

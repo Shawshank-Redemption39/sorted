@@ -86,8 +86,8 @@ await db.query("update public.cooks set upi_id = 'sunita@okaxis' where id in (se
 await page.goto(`${APP}/pick/${today.d}/dinner`);
 await page.locator(".card-dish").first().waitFor();
 await screen(page, "pick");
-await page.getByRole("button", { name: "+ Roti" }).click();
-await page.getByRole("button", { name: "+ Rice" }).click();
+await page.getByRole("button", { name: "Roti", exact: true }).click();
+await page.getByRole("button", { name: "Rice", exact: true }).click();
 await page.getByText("Cooking for 4").waitFor();
 await page.locator(".person").first().click();
 await page.getByText("Cooking for 3").waitFor();
