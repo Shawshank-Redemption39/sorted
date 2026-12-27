@@ -260,7 +260,9 @@ export function AwayLines({ f }: { f: HomeFacts }) {
     <>
       {here.map((a) => (
         <button key={a.id} className="tab-link" style={{ textAlign: "left" }} onClick={() => setOpen(a)}>
-          {words(a)} <Sign of="next" text />
+          <span>
+            {words(a)} <Sign of="next" text />
+          </span>
         </button>
       ))}
       {open && (

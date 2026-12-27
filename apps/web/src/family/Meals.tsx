@@ -210,7 +210,9 @@ function ComingMeals({ f, date, hero, now, onOpen }: { f: HomeFacts; date: strin
       </div>
       {date && cookIsOff(f, date) && (
         <button className="tab-link" onClick={() => onOpen({ sheet: "off", date, meal: meals[0]!.meal })}>
-          {offLine(f, date)} <Sign of="next" text />
+          <span>
+            {offLine(f, date)} <Sign of="next" text />
+          </span>
         </button>
       )}
       {meals.map((m) => (

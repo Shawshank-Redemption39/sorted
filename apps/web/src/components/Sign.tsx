@@ -11,7 +11,8 @@ const PATHS = {
   down: "M5 8.5l7 7 7-7",
 } as const;
 
-/** On its own in a button that centres it. With `text`, it stands in a line of words, as tall as they are.
+/** On its own in a button that centres it. With `text`, it stands in a line of words, as tall as they are
+ *  (words that can wrap go in one <span> with it, or a flex button sets it beside both lines).
  *  `says`: for people who listen to the screen, when the words beside it don't tell what a tap does. */
 export function Sign({ of, size = 18, weight = 2.4, text, says }: { of: keyof typeof PATHS; size?: number; weight?: number; text?: boolean; says?: string }) {
   const drawing = (
