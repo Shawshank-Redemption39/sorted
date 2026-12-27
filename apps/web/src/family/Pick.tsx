@@ -274,7 +274,9 @@ function PickInner({ f, date, meal, drafts }: { f: HomeFacts; date: string; meal
 
           <input className="input" placeholder="Search dishes or an ingredient (paneer, aloo…)" value={search} onChange={(e) => setSearch(e.target.value)} />
           <button className="btn sm secondary" onClick={() => setAdding(true)}>
-            <Sign of="plus" text /> Add your own dish
+            <span>
+              <Sign of="plus" text /> Add your own dish
+            </span>
           </button>
           <div className="stack">
             {catalog.isLoading && <p className="muted">Loading dishes…</p>}

@@ -67,7 +67,7 @@ export function CheckScreen() {
           </div>
           <div className="bottom-bar">
             <button className="btn" disabled={busy} onClick={send}>
-              {missing.length ? w.t("send_n", { n: missing.length }) : <><Sign of="tick" text /> {w.t("all_there")}</>}
+              {missing.length ? w.t("send_n", { n: missing.length }) : <span><Sign of="tick" text /> {w.t("all_there")}</span>}
             </button>
           </div>
         </>

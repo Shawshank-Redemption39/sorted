@@ -116,7 +116,9 @@ function MonthRow({ m, current, onTick }: { m: PayMonth; current: boolean; onTic
         </button>
       ) : canTick ? (
         <button className="btn sm" onClick={() => onTick(m.month, true)} aria-label={w.t("got_it_q")}>
-          <Sign of="tick" text /> {w.t("got_it")}
+          <span>
+            <Sign of="tick" text /> {w.t("got_it")}
+          </span>
         </button>
       ) : null}
     </div>
