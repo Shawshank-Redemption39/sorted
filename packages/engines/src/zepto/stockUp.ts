@@ -3,9 +3,10 @@
 //
 // A food bought on three days or more is judged by the home's own pace. In its first month a home is
 // told what so many people often use, and in those words, because nothing has been seen yet. After that,
-// a food without a pace of its own stays quiet. Food that spoils within the week is never stocked up.
+// a food without a pace of its own stays quiet, but for tea and coffee: a home that plans them at
+// breakfast drinks them, so they count from the first time. Food that spoils within the week is never stocked up.
 import type { HomeDiet, ListRow } from "../../../shared/src/index.ts";
-import { kitchenKey, stockNow, type KitchenFacts } from "../kitchen/stock.ts";
+import { DRINKS, kitchenKey, stockNow, type KitchenFacts } from "../kitchen/stock.ts";
 import { parsePack } from "./zepto.ts";
 
 const DAY = 86_400_000;
@@ -57,7 +58,10 @@ export function cartPackGrams(l: { item_id: string | null; product_name: string;
   return p?.grams ?? p?.ml ?? (p?.count && l.item_id === "egg" ? p.count * EGG_G : null);
 }
 
-function paces(k: KitchenFacts, now: Date): { of: (item: string) => Pace | null; items: string[] } {
+/** Tea or coffee in a breakfast this recent, or still to come, is a habit. */
+const PLANNED_DAYS = 14;
+
+function paces(k: KitchenFacts, now: Date): { of: (item: string) => Pace | null; items: string[]; planned: string[] } {
   const items = new Map(k.items.map((i) => [i.id, i]));
   const stock = new Map(stockNow(k, now).map((s) => [s.key, s]));
   const heard = Math.min(...k.events.map((e) => Date.parse(e.at)));
@@ -67,6 +71,7 @@ function paces(k: KitchenFacts, now: Date): { of: (item: string) => Pace | null;
     const g = e.amount_g ?? (e.item_id ? items.get(e.item_id)?.buy_g : null);
     if (e.what === "bought" && e.item_id && g) buys.set(e.item_id, [...(buys.get(e.item_id) ?? []), { at: Date.parse(e.at), g }]);
   }
+  const planned = new Set([...k.needs, ...k.events.filter((e) => e.what === "used" && now.getTime() - Date.parse(e.at) < PLANNED_DAYS * DAY)].flatMap((x) => (x.item_id && DRINKS.has(x.item_id) ? [x.item_id] : [])));
   const of = (id: string): Pace | null => {
     const item = items.get(id);
     if (item?.everyday || (item?.keeps_days != null && item.keeps_days < KEEPS_A_WEEK && !FREEZES.has(id))) return null;
@@ -78,9 +83,10 @@ function paces(k: KitchenFacts, now: Date): { of: (item: string) => Pace | null;
       const span = Math.max(7, (now.getTime() - Math.min(...b.map((x) => x.at))) / DAY);
       return { weekly: (b.reduce((sum, x) => sum + x.g, 0) / span) * 7, seen: true, days, left };
     }
+    if (planned.has(id) && item?.daily_g && k.eaters > 0) return { weekly: item.daily_g * 7 * k.eaters, seen: false, days, left };
     return isNew && OFTEN[id] && k.eaters > 0 ? { weekly: OFTEN[id].grams * k.eaters, seen: false, days, left } : null;
   };
-  return { of, items: [...buys.keys()] };
+  return { of, items: [...buys.keys()], planned: [...planned] };
 }
 
 /** For each thing in the cart of which this home needs more in a week than all the cart has of it. By `kitchenKey`. */
@@ -98,11 +104,11 @@ export function moreAWeek(k: KitchenFacts, lines: Line[], now: Date): Map<string
 }
 
 /**
- * What else this home uses every week and probably hasn't enough of: what it bought most often first, and
- * in its first month what most homes use. `skip`: in the cart, on the list, or taken out lately.
+ * What else this home uses every week and probably hasn't enough of: what it bought most often first, then
+ * the tea or coffee it plans at breakfast, and in its first month what most homes use. `skip`: in the cart, on the list, or taken out lately.
  */
 export function alsoStock(k: KitchenFacts, home: { diet?: HomeDiet; no_onion_garlic?: boolean }, list: ListRow[], skip: ReadonlySet<string>, now: Date, most = 6): AlsoStock[] {
-  const { of, items } = paces(k, now);
+  const { of, items, planned } = paces(k, now);
   const names = new Map(k.items.map((i) => [i.id, i.name]));
   // On the list: it has its own button in the cart, or waits for the family's yes in Groceries.
   const no = new Set([...skip, ...list.filter((r) => !r.bought_at).map(kitchenKey), ...NOT_FOR[home.diet ?? "nonveg"], ...(home.no_onion_garlic ? ["onion"] : [])]);
@@ -110,7 +116,7 @@ export function alsoStock(k: KitchenFacts, home: { diet?: HomeDiet; no_onion_gar
     const p = of(id);
     return p?.seen ? [{ id, days: p.days }] : [];
   });
-  const ids = [...seen.sort((a, b) => b.days - a.days).map((x) => x.id), ...Object.keys(OFTEN)];
+  const ids = [...seen.sort((a, b) => b.days - a.days).map((x) => x.id), ...planned, ...Object.keys(OFTEN)];
   return [...new Set(ids)]
     .filter((id) => {
       const p = no.has(id) ? null : of(id);

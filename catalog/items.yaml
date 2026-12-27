@@ -181,8 +181,8 @@
 - {id: pickle, name: Pickle, names: [achar, achaar, lonche, अचार, लोणचे, oorugai], shelf: packaged, track: level, unit: jar, fresh: long, price: 120, per: 400 g}
 - {id: tomato_ketchup, name: Tomato ketchup, names: [ketchup, sauce, टोमैटो सॉस, tomato sauce], shelf: packaged, track: level, unit: bottle, fresh: long, price: 120, per: 1 kg}
 - {id: soy_sauce, name: Soy sauce, names: [soya sauce, सोया सॉस], shelf: packaged, track: level, unit: bottle, fresh: long, price: 70, per: 200 ml}
-- {id: tea, name: Tea, names: [chai patti, chaha, चाय पत्ती, चहा, tea leaves], shelf: packaged, track: level, unit: packet, fresh: long, price: 140, per: 250 g}
-- {id: coffee, name: Coffee, names: [kaapi, कॉफ़ी, filter coffee powder, instant coffee], shelf: packaged, track: level, unit: jar, fresh: long, price: 200, per: 100 g}
+- {id: tea, name: Tea, names: [chaipatti, chai patti, chaha, चाय पत्ती, चहा, tea leaves], shelf: packaged, track: level, unit: packet, fresh: long, price: 140, per: 250 g}
+- {id: coffee, name: Coffee, names: [instant coffee, filter coffee powder, kaapi, कॉफ़ी], shelf: packaged, track: level, unit: jar, fresh: long, price: 200, per: 100 g}
 - {id: honey, name: Honey, names: [shahad, madh, शहद, मध, then], shelf: packaged, track: level, unit: bottle, fresh: long, price: 200, per: 500 g}
 - {id: dosa_batter, name: Idli / dosa batter, names: [dosa batter, idli batter, idli dosa batter, maavu, डोसा बैटर], shelf: dairy, track: level, unit: packet, fresh: fast, life: 3, price: 70, per: kg}
 - {id: tofu, name: Tofu, names: [टोफू, soya paneer], shelf: dairy, track: level, unit: packet, fresh: fast, life: 5, price: 90, per: 200 g}

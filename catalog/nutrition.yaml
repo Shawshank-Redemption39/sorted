@@ -163,6 +163,6 @@ prawns: {per100: [90, 19.0, 0.5, 1.0], lot: 400, little: 150}
 
 # ---------- No calories ----------
 salt: {per100: [0, 0, 0, 0], masala: 8}
-tea: {per100: [0, 0, 0, 0], masala: 3}
-coffee: {per100: [0, 0, 0, 0], masala: 3}
+tea: {per100: [0, 0, 0, 0], lot: 8, masala: 3}
+coffee: {per100: [0, 0, 0, 0], lot: 8, masala: 3}
 baking_soda: {per100: [0, 0, 0, 0], masala: 1}

@@ -46,7 +46,12 @@ const chilli = leaf("#a8301c");
 const tomato = cube("#dd5a3a", "#a93318", 5);
 
 /** First match wins, so the more exact names come first. */
+/** The paler middle of a cup of chai or coffee, so it doesn't look like a dal. */
+const froth = (c: string) => ([x, y]: Spot) => `<circle cx="${n1(x)}" cy="${n1(y)}" r="27" fill="${c}" opacity=".45"/><circle cx="${n1(x - 3)}" cy="${n1(y - 2)}" r="17" fill="${c}" opacity=".7"/>`;
+
 const LOOKS: [RegExp, Look][] = [
+  [/\b(chai|tea)\b/, { gravy: "#c68f58", bits: [[froth("#dcb083"), 1, 0]] }],
+  [/coffee|kaapi/, { gravy: "#6f4427", bits: [[froth("#b98a5f"), 1, 0]] }],
   [/raita|kachumber/, { gravy: "#f6f0e2", bits: [[ball("#dfe9bd", "#a9c077", 3.4), 9, 28], [dhania, 8, 28], [chilli, 2, 16]] }],
   [/curd rice/, { gravy: "#f8f3e8", bits: [[ball("#ffffff", "#e3dac6", 2.2), 40, 34], [chilli, 3, 18], [dhania, 7, 26]] }],
   [/kheer|payasam|basundi/, { gravy: "#f3e3c2", bits: [[ball("#fffaf0", "#e2cfa6", 2.2), 28, 32], [leaf("#b9793a"), 6, 24], [leaf("#8aa84f"), 5, 20]] }],

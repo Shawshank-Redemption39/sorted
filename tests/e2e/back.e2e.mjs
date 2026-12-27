@@ -139,8 +139,8 @@ await page.getByRole("link", { name: "Change", exact: true }).first().click();
 await page.locator(".card-dish").nth(3).click();
 await save(); // picking never approves: it leads to "Approve {Day}?"
 await btn(page, /^Approve /).click();
-await page.getByText("Going in your cart").waitFor();
-await btn(page, /^Done/).click();
+await page.getByText("What's at home?").waitFor();
+await page.locator(".bottom-bar .btn").click();
 await settle();
 ok(at() === "/" && (await says("added for ")), "picking, approving and what it needs, all from Meals, ends in Meals and says what was added");
 const far = (await home.day(20)).d;

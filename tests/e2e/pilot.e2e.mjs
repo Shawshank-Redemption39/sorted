@@ -2,7 +2,7 @@
 // setup, "You're set", picking a day's food and approving it, the cook's first visit on WhatsApp (played
 // with cook-says.ts), and the shopping list with its Bought.
 // Needs: pnpm db:local, pnpm dev:stack, the web app on :5173. Pictures: build/e2e-shots/pilot/.
-import { APP, ask, btn, cookSays, homeName, homeOf, laterToAll, openDate, setUpHome, sheet, tab, walk } from "./lib.mjs";
+import { APP, ask, btn, clearPicked, cookSays, homeName, homeOf, laterToAll, openDate, setUpHome, sheet, tab, walk } from "./lib.mjs";
 
 const w = await walk("pilot");
 const { ok, sees, shot } = w;
@@ -36,7 +36,7 @@ const date = page.url().match(/pick\/([\d-]+)/)[1];
 const pick = async (meal, dishes) => {
   await page.goto(`${APP}/pick/${date}/${meal}`);
   await page.locator(".card-dish").first().waitFor();
-  for (const x of await page.locator(".picked .chip").all()) await page.locator(".picked .chip").first().click();
+  await clearPicked(page);
   for (const d of dishes) {
     await page.getByPlaceholder(/Search dishes/).fill(d);
     await page.locator(".card-dish").filter({ has: page.getByText(d, { exact: true }) }).first().click();

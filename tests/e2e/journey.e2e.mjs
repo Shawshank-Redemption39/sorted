@@ -258,11 +258,11 @@ const reach = async (words) => {
 /** A day's food from its line in the strip: Sorted's lunch, Sorted's dinner, and the page to approve it. */
 async function pickDay(day, name) {
   await open(`Pick ${day}'s food`);
-  await reach("Not cooking this lunch?");
+  await reach(`${day} lunch`);
   await still(`${name}-lunch`);
   await wait(1800);
   await tap(primary);
-  await reach("Not cooking this dinner?");
+  await reach(`${day} dinner`);
   await wait(1500);
   await tap(primary);
   await reach(`Approve ${day}?`);
@@ -285,7 +285,7 @@ await wait(3500);
 await caption("Day 1 · Monday, 6:31 PM", "Tuesday: keep it or change it", ["Sorted picked lunch and dinner for Tuesday.", "Change a dish if you like, then approve the day."], "Day 1 of 2");
 await pickDay("Tuesday", "day1-tuesday");
 await tap(primary);
-await reach("Going in your cart");
+await reach("What's at home?");
 
 await caption("Day 1 · Monday, 6:32 PM", "Tuesday: what's at home?", ["Rekha has no visit before Tuesday's cooking, so you are the check.", "Tap Have on what's already in the kitchen. The rest goes on the list."]);
 await still("day1-tuesday-needs");

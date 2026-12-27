@@ -51,6 +51,8 @@ export const SHELF: FakeProduct[] = [
   { id: "v-kabuli", sp: "sp-21", name: "Tata Sampann Kabuli Chana", brand: "Tata Sampann", pack: "500 g", price: 9900 },
   { id: "v-egg-6", sp: "sp-24", name: "Farm Eggs White", pack: "6 pcs", price: 4800 },
   { id: "v-toor", sp: "sp-25", name: "Tata Sampann Toor Dal", brand: "Tata Sampann", pack: "1 kg", price: 16500 },
+  { id: "v-tea", sp: "sp-26", name: "Tata Tea Gold Leaf Tea", brand: "Tata", pack: "250 g", price: 15000 },
+  { id: "v-coffee", sp: "sp-27", name: "Nescafe Classic Instant Coffee Powder", brand: "Nescafe", pack: "100 g", price: 32000 },
   { id: "v-rice", sp: "sp-22", name: "Daawat Sona Masoori Rice", brand: "Daawat", pack: "1 kg", price: 8900 },
 ];
 

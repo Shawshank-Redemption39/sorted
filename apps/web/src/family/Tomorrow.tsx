@@ -1,30 +1,25 @@
 // "Approve {Day}?": the last step after picking (or the short way, approving Sorted's idea as it
-// is). The day's meals with roughly how much to make, and one Approve. Picking never approves;
+// is). The day's meals, one tap to everything they need, and one Approve. Picking never approves;
 // nothing is final until this tap (if nobody approves in time, the cook still gets the food).
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { flash } from "../components/Flash";
-import { ErrorNote, Top } from "../components/ui";
+import { ErrorNote, Sheet, Top } from "../components/ui";
+import { Sign } from "../components/Sign";
 import { Plate } from "../components/Plate";
 import { useFacts } from "../lib/data";
-import { checkDeadline, cookCanCheck, dayLabel, dayName, needsApproval, dishWithAmounts, ingredientAmount, isCookDay, ist, mealsOfDay, neededBy, planDays, pronouns, whenLabel, type HomeFacts, type Ingredient, type Meal, type MealRow } from "../lib/engines";
+import { checkDeadline, cookCanCheck, dayIngredients, dayLabel, dayName, needsApproval, isCookDay, ist, mealsOfDay, neededBy, peopleFor, planDays, pronouns, type HomeFacts, type Ingredient, type MealRow } from "../lib/engines";
 import { useTrail } from "../lib/back";
 import { useSession } from "../lib/session";
 import { capital, useRun } from "./common";
-
-const say = (i: Ingredient) => i.name.toLowerCase();
-
-/** "Rajma: 1 cup rajma" becomes the amount part only: "1 cup rajma". */
-export function amountOf(m: MealRow, d: MealRow["dishes"][number], people: number): string | null {
-  const line = dishWithAmounts(d, people, say);
-  const i = line.indexOf(": ");
-  return i > 0 ? line.slice(i + 2) : null;
-}
 
 /** The days still waiting for an Approve, in order (two on the first day, then one). */
 function openDays(f: HomeFacts, now = new Date()): string[] {
   return planDays(f, now).filter((d) => f.meals.some((m) => m.date === d && needsApproval(m)));
 }
+
+/** Everything these meals need, for the people eating each. */
+const needsOf = (f: HomeFacts, meals: MealRow[]) => dayIngredients(meals.filter((m) => !m.no_cooking).map((m) => ({ meal: m.meal, dishes: m.dishes, people: peopleFor(f, m) })));
 
 export function Tomorrow() {
   const { date } = useParams() as { date: string };
@@ -32,6 +27,7 @@ export function Tomorrow() {
   const f = useFacts(householdId).data;
   const trail = useTrail();
   const { run, error, busy } = useRun();
+  const [list, setList] = useState(false);
   if (!f) return <div className="page" />;
   const today = ist(new Date()).date;
   const cook = f.cook?.name ?? "your cook";
@@ -43,61 +39,75 @@ export function Tomorrow() {
   const day = dayName(date);
   const label = date === addOne(today) ? "Tomorrow" : dayLabel(date, today);
   const open = openDays(f);
-  const step = open.length > 1 && open.includes(date) ? `Day ${open.indexOf(date) + 1} of ${open.length} · ` : "";
+  const step = open.length > 1 && open.includes(date) ? `Day ${open.indexOf(date) + 1} of ${open.length}` : "";
   const hers = cookCanCheck(f, date, new Date());
   const deadline = f.schedule ? checkDeadline(date, f.schedule) : null;
+  const checkDay = deadline ? ist(deadline).date : null;
+  /** The visit the cook checks on, before the day itself; null when the family checks. */
+  const checks = hers && checkDay ? (checkDay === today ? "today" : `on ${dayName(checkDay)}`) : null;
+  const needs = needsOf(f, meals);
+  // What the pop-up and the line say once it is approved: who checks what is at home.
+  const before = label === "Tomorrow" ? "tomorrow" : label;
 
   return (
-    <div className="page no-nav">
+    <div className="page no-nav approve">
       <Top back title={suggested ? `Approve ${day}?` : `${label}'s meals`} />
-      <p className="muted">
-        {step}
-        {suggested ? `Nothing is final until someone approves. After that, only the person who approved can change it; others ask them.` : approved ? `Approved. ${capital(cook)} gets these on WhatsApp.` : noFood ? "No cooking, so there is nothing to approve." : "Nothing is waiting for an approval."}
-      </p>
-      {suggested && (
-        <p className="small note">
-          {hers && deadline
-            ? `${capital(cook)} checks what these need on ${whenLabel(deadline)} and tells Sorted what's missing. You OK it and it goes in your Zepto cart.`
-            : `${capital(cook)} has no visit before ${label === "Tomorrow" ? "tomorrow" : label}, so after this you tick what's already at home and the rest goes in your cart.`}
-        </p>
-      )}
-      {meals.map((m) => {
-        const people = m.people ?? f.household.eaters;
-        return (
-          <div key={m.meal} className="card">
-            <div className="card-head">
-              <span className="label">
-                {capital(m.meal)} · for {people}
-                {m.approved_by ? ` · approved by ${capital(m.approved_by)}` : m.suggested ? " · Sorted's idea" : m.picked_by && m.dishes.length ? ` · picked by ${capital(m.picked_by)}` : ""}
-              </span>
-              <Link to={`/pick/${date}/${m.meal}`} state={{ ...trail.next, fromApprove: true }}>
-                Change
-              </Link>
-            </div>
-            {m.no_cooking ? (
-              <p className="muted">No cooking.</p>
-            ) : m.dishes.length ? (
-              m.dishes.map((d) => {
-                const amt = amountOf(m, d, people);
-                return (
-                  <div key={d.position} className="row tdish">
-                    <Plate name={d.name} size={48} />
-                    <div className="grow stack tight">
-                      <span className="name">{capital(d.name)}</span>
-                      {amt && <span className="small muted">About {amt}</span>}
-                    </div>
-                  </div>
-                );
-              })
-            ) : (
-              <Link className="btn secondary" to={`/pick/${date}/${m.meal}`} state={{ ...trail.next, fromApprove: true }}>
-                Pick {m.meal}
-              </Link>
-            )}
+      {suggested ? step && <p className="small muted">{step}</p> : <p className="muted">{approved ? `Approved. ${capital(cook)} gets these on WhatsApp.` : noFood ? "No cooking, so there is nothing to approve." : "Nothing is waiting for an approval."}</p>}
+      {meals.map((m) => (
+        <section key={m.meal} className="ap-meal">
+          <div className="ap-head">
+            <span>
+              {capital(m.meal)} for {peopleFor(f, m)}
+              {m.approved_by ? ` · approved by ${capital(m.approved_by)}` : m.suggested ? " · Sorted's idea" : ""}
+            </span>
+            <Link className="link" to={`/pick/${date}/${m.meal}`} state={{ ...trail.next, fromApprove: true }}>
+              Change
+            </Link>
           </div>
-        );
-      })}
-      <p className="small muted">Amounts are rough, for the number eating. {capital(cook)} sees the same on WhatsApp.</p>
+          {m.no_cooking ? (
+            <p className="muted">No cooking.</p>
+          ) : m.dishes.length ? (
+            m.dishes.map((d) => (
+              <div key={d.position} className="row tdish">
+                <Plate name={d.name} size={48} />
+                <span className="grow name">{capital(d.name)}</span>
+              </div>
+            ))
+          ) : (
+            <Link className="btn secondary" to={`/pick/${date}/${m.meal}`} state={{ ...trail.next, fromApprove: true }}>
+              Pick {m.meal}
+            </Link>
+          )}
+        </section>
+      ))}
+      {needs.length > 0 && (
+        <button className="card ap-all" onClick={() => setList(true)}>
+          <span className="grow stack tight">
+            <b>{needs.length === 1 ? "See the 1 ingredient" : `See all ${needs.length} ingredients`}</b>
+            <span className="small muted">{checks ? `${capital(cook)} will check ${needs.length === 1 ? "it" : "them"} ${checks}` : approved && !suggested ? `For everyone eating on ${day}` : "You check these yourself"}</span>
+          </span>
+          <Sign of="next" />
+        </button>
+      )}
+      {list && (
+        <Sheet onClose={() => setList(false)}>
+          <h3>Ingredients for {day}</h3>
+          <span className="small muted">
+            {checks ? `${capital(cook)} will check these at home ${checks}. You'll only be asked about what's missing.` : suggested ? `${capital(cook)} has no visit before ${before}. You tick what you have after you approve.` : "Amounts are rough, for everyone eating."}
+          </span>
+          <div className="plain-list needs-list">
+            {needs.map((r) => (
+              <div key={r.i.item_id ?? r.i.name} className="item">
+                <span className="grow name">{capital(r.i.name)}</span>
+                {r.amount && <span className="muted">{r.amount}</span>}
+              </div>
+            ))}
+          </div>
+          <button className="btn" onClick={() => setList(false)}>
+            Done
+          </button>
+        </Sheet>
+      )}
       <ErrorNote error={error} />
       <div className="bottom-bar">
         {suggested ? (
@@ -105,7 +115,7 @@ export function Tomorrow() {
             className="btn"
             disabled={busy}
             onClick={async () => {
-              const toast = hers && deadline ? `${day} approved. ${capital(cook)} checks it on ${whenLabel(deadline)}.` : `${day} approved. ${capital(cook)} gets it when ${p.they} message${p.s}.`;
+              const toast = checks ? `${day} approved. ${capital(cook)} will check the ingredients ${checks}.` : `${day} approved. ${capital(cook)} gets it when ${p.they} message${p.s}.`;
               if (!(await run("confirm_day", { p_household: f.household.id, p_date: date }))) return;
               // A day the cook checks needs nothing more now: what the cook says is missing comes to Today.
               if (!hers) return trail.swapTo(`/tomorrow/${date}/needs`);
@@ -115,11 +125,6 @@ export function Tomorrow() {
           >
             Approve {day}
           </button>
-        ) : null}
-        {suggested ? (
-          <Link className="btn ghost" to={`/pick/${date}/${meals[0]?.meal ?? "lunch"}?flow=1`} state={trail.next}>
-            {meals.some((m) => m.suggested) ? "Pick instead" : "Change a meal"}
-          </Link>
         ) : (
           <button className="btn" onClick={() => trail.finish()}>
             Done
@@ -150,17 +155,7 @@ export function TomorrowNeeds() {
   const meals = mealsOfDay(f, date).filter((m) => m.dishes.length && !m.no_cooking);
   const onList = new Set(f.list.filter((r) => !r.bought_at).map((r) => (r.item_id ?? r.name).toLowerCase()));
   const key = (i: Ingredient) => (i.item_id ?? i.name).toLowerCase();
-  const rows = new Map<string, { i: Ingredient; meals: Meal[]; amount: string | null }>();
-  for (const m of meals)
-    for (const d of m.dishes)
-      for (const i of d.ingredients) {
-        if (onList.has(key(i))) continue;
-        const r = rows.get(key(i));
-        if (r) {
-          if (!r.meals.includes(m.meal)) r.meals.push(m.meal);
-        } else rows.set(key(i), { i, meals: [m.meal], amount: ingredientAmount(i, m.people ?? f.household.eaters, say, d.dish_id) });
-      }
-  const items = [...rows.values()];
+  const items = needsOf(f, meals).filter((r) => !onList.has(key(r.i)));
   const keep = items.filter((r) => !have.includes(key(r.i)));
   const by = f.schedule && isCookDay(date, f.schedule) ? neededBy(date, f.schedule).toISOString() : null;
   const yoursToCheck = !cookCanCheck(f, date, new Date());
@@ -178,20 +173,17 @@ export function TomorrowNeeds() {
   };
   return (
     <div className="page no-nav">
-      <Top back title="Going in your cart" />
-      <p className="muted">
-        What these dishes need. Tap Have on anything already in the kitchen.{" "}
-        {yoursToCheck ? `${capital(cook)} has no visit before then, so this is the check.` : `${capital(cook)} still checks on the next visit.`}
-      </p>
+      <Top back title="What's at home?" />
+      <p className="muted">{yoursToCheck ? `${capital(cook)} has no visit before this, so tap Have on what you already have.` : `Tap Have on what you already have. ${capital(cook)} still checks on the next visit.`}</p>
       {items.length ? (
-        <div className="card list">
+        <div className="plain-list needs-list">
           {items.map((r) => {
             const h = have.includes(key(r.i));
             return (
               <div key={key(r.i)} className={`item${h ? " off" : ""}`}>
                 <span className="grow stack tight">
                   <span className="name">{capital(r.i.name)}</span>
-                  {r.amount && <span className="sub">about {r.amount}</span>}
+                  {r.amount && <span className="sub">{r.amount}</span>}
                 </span>
                 <div className="toggle2" role="group" aria-label={r.i.name}>
                   <button className={`have${h ? " on" : ""}`} aria-pressed={h} onClick={() => setHave((x) => (h ? x : [...x, key(r.i)]))}>
@@ -211,7 +203,7 @@ export function TomorrowNeeds() {
       <ErrorNote error={error} />
       <div className="bottom-bar">
         <button className="btn" disabled={busy} onClick={done}>
-          {keep.length ? `Done: add ${keep.length} to the cart` : "Done"}
+          {keep.length ? `Add ${keep.length} to the cart` : items.length ? "Everything is at home" : "Done"}
         </button>
       </div>
     </div>

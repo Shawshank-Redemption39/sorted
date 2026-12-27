@@ -11,6 +11,7 @@ const ITEMS = [
   item("milk", "Milk", { keeps_days: 2, daily_g: 200 }),
   item("chicken", "Chicken", { buy_g: 500, keeps_days: 2, track: "yesno" }),
   item("atta", "Atta", { buy_g: 5000 }),
+  item("coffee", "Coffee", { shelf: "packaged", buy_g: 100, daily_g: 2, track: "yesno" }),
   item("salt", "Salt", { everyday: true, track: "no" }),
 ];
 let n = 0;
@@ -82,6 +83,18 @@ describe("stock up on these too", () => {
   it("a home we know: only what it buys again and again, and has run out of", () => {
     const atta = [40, 25, 10].map((d) => ev("atta", d, 5000)); // the last bag is still nearly full
     expect(ids(kitchen([...eggs, ...atta, ev("onion", 35, 1000)]))).toEqual(["egg"]);
+  });
+
+  it("coffee at breakfast counts from the first time, for a home of any age; its milk spoils, so it never does", () => {
+    const need = (item_id: string, grams: number) => ({ date: "2026-12-27", meal: "breakfast" as const, item_id, name: item_id, grams });
+    const planned = (events: KitchenEvent[]): KitchenFacts => ({ ...kitchen(events), needs: [need("coffee", 6), need("milk", 375)] });
+    expect(ids(planned([]))[0]).toBe("coffee");
+    expect(ids(planned([]))).not.toContain("milk");
+    expect(ids(planned(eggs))).toEqual(["egg", "coffee"]);
+    expect(ids(kitchen([...eggs, ev("coffee", 2, 6, "used")]))).toEqual(["egg", "coffee"]);
+    expect(ids(kitchen([...eggs, ev("coffee", 20, 6, "used")]))).toEqual(["egg"]); // not lately
+    expect(ids(planned([...eggs, ev("coffee", 1, 100)]))).toEqual(["egg"]); // a new jar is at home
+    expect(more(planned([]), line("coffee", "100 g"))).toEqual([]); // a jar lasts three people two weeks
   });
 
   it("nothing on the list, waiting for a yes, or just taken out", () => {

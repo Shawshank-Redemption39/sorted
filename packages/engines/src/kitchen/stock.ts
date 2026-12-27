@@ -89,6 +89,10 @@ const RECENT = 6; // reports that count towards trust
 const START_UNSURE = 0.45; // of the rate, before anything is learned
 const SPOT_CHECK_DAYS = 21;
 
+/** Tea and coffee: a cup at breakfast is the daily use already counted (`daily_g`), not more on top of it. */
+export const DRINKS: ReadonlySet<string> = new Set(["tea", "coffee"]);
+const drunkDaily = (i: KitchenItem | null) => Boolean(i?.daily_g && DRINKS.has(i.id));
+
 export const kitchenKey = (i: { item_id: string | null; name: string }) => i.item_id ?? i.name.toLowerCase();
 
 /** Chance that a bell curve with this middle and width is above zero. */
@@ -286,7 +290,7 @@ class Guess {
         if (this.known && (this.outAt !== null || this.left < need * 0.5 || this.good(t) < 0.3)) {
           this.reset(this.usualBuy * 0.15, this.usualBuy * 0.25, t);
           this.outAt = null;
-        } else if (this.known) this.take(need);
+        } else if (this.known && !drunkDaily(this.item)) this.take(need);
         this.heardAt = t; // it was in the pot, so it was there
         break;
       }
@@ -418,7 +422,7 @@ export function answerNeeds(facts: KitchenFacts, now: Date): NeedAnswer[] {
       else if (g.track === "no") verdict = "there"; // a jar or packet, heard of before: only what someone says
       else if (x.item?.everyday) verdict = chance < 0.3 ? "buy" : "there";
       else if (trusted(g, t)) verdict = chance >= 0.75 ? "there" : chance <= 0.25 ? "buy" : "ask";
-      if (g.known) g.take(need);
+      if (g.known && !drunkDaily(g.item)) g.take(need);
       return { ...n, verdict, chance };
     });
 }
@@ -453,7 +457,7 @@ export function buySoon(facts: KitchenFacts, now: Date, days = 7): BuySoon[] {
     for (let d = 0; d <= days; d++) {
       const date = addDays(today, d);
       const t = Math.max(t0, Date.parse(`${date}T21:00:00+05:30`));
-      const need = date <= lastPlanned ? planned.filter((n) => n.date === date).reduce((s, n) => s + (n.grams ?? 0), 0) : pace;
+      const need = drunkDaily(g.item) ? 0 : date <= lastPlanned ? planned.filter((n) => n.date === date).reduce((s, n) => s + (n.grams ?? 0), 0) : pace;
       g.until(t);
       if (need > 0) g.take(need);
       const c = g.chance(least, t);

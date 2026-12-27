@@ -12,6 +12,7 @@ const ITEMS = [
   item("milk", "Milk", { shelf: "dairy", track: "amount", buy_g: 1000, daily_g: 200, keeps_days: 2 }),
   item("atta", "Atta", { shelf: "grains", track: "amount", buy_g: 5000, keeps_days: null }),
   item("kasuri_methi", "Kasuri methi", { shelf: "masalas", track: "no", buy_g: 50, keeps_days: null }),
+  item("tea", "Tea", { shelf: "packaged", track: "amount", buy_g: 250, daily_g: 4, keeps_days: null }),
   item("salt", "Salt", { shelf: "masalas", track: "no", buy_g: 1000, keeps_days: null, everyday: true }),
 ];
 let n = 0;
@@ -27,6 +28,14 @@ describe("what is left", () => {
     const f = facts([ev("cauliflower", "bought", at(14, "18:00"), 500), ev("cauliflower", "used", at(15, "13:00"), 500)]);
     expect(one(f, at(14, "20:00"), "cauliflower").status).toBe("have");
     expect(one(f, at(15, "18:00"), "cauliflower").status).toBe("not_sure"); // never Out from cooking alone
+  });
+
+  it("chai at breakfast is the daily cup, not one more", () => {
+    const quiet = [ev("tea", "bought", at(10, "09:00"), 250)];
+    const cooked = [...quiet, ev("tea", "used", at(11, "08:00"), 16), ev("tea", "used", at(12, "08:00"), 16)];
+    const left = (e: KitchenEvent[]) => one(facts(e), at(13, "09:00"), "tea").left_g!;
+    expect(left(cooked)).toBeCloseTo(left(quiet));
+    expect(left(quiet)).toBeLessThan(250);
   });
 
   it("part of a big pack is still there weeks later", () => {

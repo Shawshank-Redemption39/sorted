@@ -240,6 +240,18 @@ export async function homeOf(w, name) {
   return { id: h.id, code: h.house_code, me: me.id, day, as, plan: (date, meal, dishes) => as("select public.plan_meal($1, $2, $3, $4)", [h.id, date, meal, JSON.stringify(dishes.map((dish_id) => ({ dish_id })))]) };
 }
 
+/** What Pick has chosen so far, from its bar at the bottom. */
+export const pickedNames = async (page) => ((await page.locator(".bar-sum").count()) ? (await page.locator(".bar-sum b").innerText()).split(", ") : []);
+/** Takes everything off the meal being picked. */
+export async function clearPicked(page) {
+  await page.waitForTimeout(500);
+  if (!(await page.locator(".bar-sum").count())) return;
+  await page.locator(".bar-sum").click();
+  for (let left = await page.locator(".picked .item").count(); left; left--) await page.locator(".picked-x").first().click();
+  await page.locator(".sheet").waitFor({ state: "detached" });
+  await page.waitForTimeout(400); // the shield against a double tap
+}
+
 /** A name no other run has used, still easy to say. */
 export const homeName = (base) => `${base} ${String(Date.now() % 1_000_000).padStart(6, "0")} ghar`;
 

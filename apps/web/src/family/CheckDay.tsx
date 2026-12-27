@@ -32,7 +32,6 @@ export function CheckDay() {
   const grams = new Map<string, number>();
   if (food) for (const m of meals) for (const d of m.dishes) for (const l of plateFor(food, d, peopleFor(f, m)).lines) if (l.role !== "masala" && l.grams != null) grams.set(l.item_id, (grams.get(l.item_id) ?? 0) + l.grams);
   const needs = (i: { item_id: string | null }) => (i.item_id && grams.has(i.item_id) ? amountText({ grams: grams.get(i.item_id)!, pieces: null }) : "");
-  const eaters = meals.length ? Math.max(...meals.map((m) => peopleFor(f, m))) : 0;
 
   async function save() {
     setBusy(true);
@@ -54,18 +53,13 @@ export function CheckDay() {
 
   return (
     <div className="page no-nav">
-      <Top back title={`Check ${day === "Today" ? "today" : day}`} />
+      <Top back title="What's at home?" />
       <p className="muted">
-{cookComes ? `${f.cook?.name ?? "Your cook"} hasn't checked this, so this one is yours.` : `${f.cook?.name ?? "Your cook"} isn't coming ${day === "Today" ? "today" : `on ${day}`}, so this one is yours.`} Is there enough of each at home{eaters ? ` for ${eaters}` : ""}? Tap Low or Need and it goes on your list.
+        {cookComes ? `${f.cook?.name ?? "Your cook"} hasn't checked ${day === "Today" ? "today's" : `${day}'s`} food` : `${f.cook?.name ?? "Your cook"} isn't coming ${day === "Today" ? "today" : `on ${day}`}`}, so tap Low or Need on what you don't have enough of.
       </p>
-      {!meals.length && <p className="muted">Nothing is picked for {day} yet.</p>}
-      {meals.map((m) => (
-        <div key={m.meal} className="small muted">
-          <b>{m.meal[0]!.toUpperCase() + m.meal.slice(1)}:</b> {m.dishes.map((d) => d.name).join(", ")}
-        </div>
-      ))}
+      {!meals.length && <p className="muted">Nothing is picked for {day === "Today" ? "today" : day} yet.</p>}
       {ings.length > 0 && (
-        <div className="card">
+        <div className="plain-list needs-list">
           {ings.map((i) => {
             const v = need[key(i)];
             const set = (s: "out" | "low" | null) => setNeed((n) => {
@@ -78,7 +72,7 @@ export function CheckDay() {
               <div key={key(i)} className="item">
                 <span className="grow stack tight">
                   <span className="name">{i.name}</span>
-                  {needs(i) && <span className="sub">about {needs(i)} needed</span>}
+                  {needs(i) && <span className="sub">{needs(i)}</span>}
                 </span>
                 <div className="toggle2" role="group" aria-label={i.name}>
                   <button className={`have${!v ? " on" : ""}`} onClick={() => set(null)}>Have</button>

@@ -110,6 +110,15 @@ await sees(also, "the part is still there");
 await page.waitForTimeout(800);
 ok((await inAlso("Potato").count()) === 0, "but what was taken out isn't pushed again");
 
+// Coffee planned at breakfast, never bought through Sorted: offered too. Its milk isn't.
+await home.plan((await home.day(1)).d, "breakfast", ["kanda_poha", "coffee"]);
+await page.waitForTimeout(10_500);
+await page.evaluate(() => localStorage.removeItem("sorted-screens"));
+await page.reload();
+await sees(inAlso("Coffee"), "coffee at breakfast is something to stock up on");
+ok((await inAlso("Milk").count()) === 0, "milk, which spoils, isn't");
+await shot(page, "coffee-at-breakfast", true);
+
 // No budget left for the week: nothing extra is offered.
 await db.query("update public.households set food_budget_week_inr = 100 where id = $1", [home.id]);
 await page.waitForTimeout(10_500);

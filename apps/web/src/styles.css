@@ -144,8 +144,6 @@ button.card { border: 0; font: inherit; color: inherit; text-align: left; cursor
 .dish .ings { font-size: 13.5px; color: var(--muted); }
 .tick { width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--line); flex: 0 0 auto; display: grid; place-items: center; color: #fff; }
 .on > .tick { background: var(--kesar); border-color: var(--kesar); }
-.picked { display: flex; flex-wrap: wrap; gap: 6px; }
-.picked .chip { background: var(--kesar-light); border-color: var(--kesar-light); }
 
 /* ---------- Check and list ---------- */
 .item { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
@@ -306,7 +304,6 @@ h1 { font-size: 24px; letter-spacing: -0.5px; }
 .dish { border: 0; box-shadow: inset 0 0 0 1.5px var(--line); border-radius: 18px; background: var(--card); }
 .dish.on { box-shadow: inset 0 0 0 2px var(--teal); background: var(--teal-light); }
 .on > .tick { background: var(--teal); border-color: var(--teal); }
-.picked .chip { background: var(--teal-light); color: var(--teal); box-shadow: none; }
 .item { border-top: 1.5px dashed var(--dash); }
 .ingr { border-top: 1.5px dashed var(--dash); }
 .ingr:first-of-type, .item:first-of-type { border-top: 0; }
@@ -388,8 +385,6 @@ body:has(.nav) .page:has(.bottom-bar) { padding-bottom: calc(270px + env(safe-ar
 .how { margin: 4px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.45; }
 
 /* Pick food: "not cooking" and staples come first, kept compact */
-.card.not-cooking, .card.staples { padding: 12px 14px; gap: 8px; }
-.card.staples .chips .chip { font-weight: 700; }
 
 /* Easy to tap: text links and small toggles get a finger-sized touch area (44px) without changing how
    they look. Not dish names: they wrap onto lines closer than that, so one dish would cover another. */
@@ -433,36 +428,62 @@ textarea.input { resize: none; line-height: 1.45; }
 .card-dish .name { font-size: 17px; line-height: 1.25; }
 .card-dish .why { font-size: 13.5px; font-weight: 700; color: var(--teal); }
 .card-dish .why.warn { color: #7a5600; }
-.card-dish .facts { font-size: 13.5px; font-weight: 700; color: var(--ink); }
 .card-dish .ings { font-size: 13px; }
+.card-dish .facts { font-size: 13.5px; font-weight: 700; color: var(--ink); }
 .tick.round { width: 30px; height: 30px; border-radius: 50%; }
-.bar-sum { text-align: center; font-size: 13px; font-weight: 700; color: var(--ink); padding: 0 4px; }
 .bottom-bar:has(.bar-sum) { background: var(--bg); box-shadow: 0 -1px 0 var(--line); }
 .bar-space { height: 30px; }
 
-/* ---------- Pick food: who is eating and how spicy, as in the mockup ---------- */
-.eating .guests { gap: 8px; align-items: center; }
-.eating .guests .stepper button { width: 40px; height: 44px; }
-.people { display: flex; flex-wrap: wrap; gap: 8px; }
-.person { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 5px 10px 5px 6px; border: 0; border-radius: 999px; background: var(--card); box-shadow: inset 0 0 0 1.5px var(--ink); cursor: pointer; text-align: left; color: var(--ink); }
-.person .avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--haldi-light); display: grid; place-items: center; font-weight: 800; font-size: 14px; }
-.person .pname { font-weight: 800; font-size: 15px; line-height: 1.1; }
-.person .psub { font-size: 12px; color: var(--muted); line-height: 1.1; }
-.person .pcheck { width: 20px; height: 20px; border-radius: 50%; background: var(--teal); color: #fff; display: grid; place-items: center; }
-.person .pcheck svg { width: 12px; height: 12px; }
-.person.off { box-shadow: inset 0 0 0 1.5px var(--line); background: var(--bg); }
-.person.off .pname { text-decoration: line-through; color: var(--muted); }
-.person.off .avatar { background: var(--line); color: var(--muted); }
-.spice-head { border-top: 1.5px dashed var(--dash); padding-top: 12px; margin-top: 2px; align-items: baseline; }
-.spice-title { font-weight: 800; font-size: 16px; }
+/* ---------- Pick food: dishes first; the day, who is eating and "not cooking" open in pop-ups ---------- */
+.pick-title { display: inline; border: 0; background: none; padding: 8px 0; font: inherit; letter-spacing: inherit; color: inherit; text-align: left; cursor: pointer; }
+.top h1:has(.pick-title) { font-size: 23px; line-height: 1.15; }
+.pick-title .sign, .pick-meta .sign { color: var(--teal); }
+.pick-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -8px 0; }
+.pick-meta button { min-height: 44px; border: 0; background: none; padding: 0; font-size: 15px; color: var(--muted); cursor: pointer; text-align: left; }
+.pick-meta button:last-child { flex: none; }
+.pick-meta b { font-weight: 700; color: var(--ink); }
+.pick-off { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 4px 14px; border-radius: 16px; background: var(--teal-light); font-weight: 700; }
+.pick-list, .plain-list { display: flex; flex-direction: column; }
+.pick-list .card-dish { padding: 12px 0; border-radius: 0; background: none; box-shadow: none; border-bottom: 1px solid var(--line); }
+.pick-list .card-dish .name { font-size: 16.5px; }
+.pick-list .card-dish .facts { font-weight: 500; color: var(--muted); }
+.pick-list > p { padding: 10px 0; }
+.own-dish { min-height: 56px; border: 0; background: none; padding: 0; font-weight: 700; font-size: 15.5px; color: var(--teal); text-align: left; cursor: pointer; }
+.bar-sum { display: flex; align-items: center; gap: 10px; min-height: 46px; border: 0; background: none; padding: 0; text-align: left; font-weight: 500; color: var(--muted); cursor: pointer; }
+.bar-sum b, .bar-sum .grow > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-sum .grow { min-width: 0; }
+.bar-sum b { font-size: 15.5px; font-weight: 750; color: var(--ink); }
+.bar-sum > .sign { color: var(--teal); flex: none; }
+.plain-list .item, .eating .item { min-height: 58px; padding: 6px 0; border: 0; border-bottom: 1px solid var(--line); }
+.plain-list button.item, .eating button.item { width: 100%; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.needs-list .item { min-height: 60px; }
+.sheet .needs-list { flex: 0 1 auto; min-height: 0; max-height: 48vh; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--line); }
+.needs-list .item.off .name { text-decoration: none; }
+.needs-list .toggle2 { border-radius: 24px; flex: none; }
+.needs-list .toggle2 button { border-radius: 24px; min-width: 56px; }
+.sheet .needs-list .item { min-height: 46px; }
+.picked-x { width: 44px; height: 44px; margin-right: -10px; display: grid; place-items: center; border: 0; background: none; padding: 0; color: var(--ink); cursor: pointer; }
+.chips.which { display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); }
+.chips.which .chip { min-height: 44px; padding: 0 4px; }
+.eating { display: flex; flex-direction: column; gap: 0; }
+.eating > .small { padding-top: 10px; }
+.eating .stepper button { width: 44px; height: 44px; }
+.eating .spice-title { padding: 14px 0 8px; font-size: 16px; font-weight: 700; }
+/* ---------- Approve a day ---------- */
+.pick .sheet, .approve .sheet { background: var(--card); }
+.ap-meal { display: flex; flex-direction: column; gap: 4px; }
+.ap-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; color: var(--muted); }
+.ap-head .link { flex: none; text-decoration: none; }
+.ap-meal .tdish { align-items: center; padding: 2px 0; }
+.ap-meal .tdish .name { font-size: 16.5px; }
+.ap-all { width: 100%; display: flex; flex-direction: row; align-items: center; gap: 12px; border: 0; padding: 14px 16px; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.ap-all > .sign { color: var(--teal); flex: none; }
 .spices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .spice { min-height: 44px; border: 0; border-radius: 999px; background: var(--card); box-shadow: inset 0 0 0 1.5px var(--line); font-weight: 800; font-size: 14.5px; color: var(--ink); display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }
 .spice.on { background: var(--teal); color: #fff; box-shadow: none; }
 .chillies { display: inline-flex; gap: 1px; color: #c98a12; }
 .spice.on .chillies { color: #ffd98a; }
 .chillies .dim { opacity: 0.3; }
-.eating > .row.between { flex-wrap: wrap; gap: 8px; }
-.eating .guests .stepper .val { min-width: 26px; }
 .spice { padding: 0 6px; min-width: 0; white-space: nowrap; }
 .spice { font-size: 13.5px; gap: 5px; padding: 0 4px; }
 .chillies { gap: 0; }

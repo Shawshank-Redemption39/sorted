@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dishWithIngredients, dishWithAmounts, gramsText, halves, ingredientAmount } from "./amounts.ts";
+import { dayIngredients, dishWithIngredients, dishWithAmounts, gramsText, halves, ingredientAmount } from "./amounts.ts";
 import { DISHES, ing } from "./fixtures.ts";
 import { spokenName } from "../conversation/cook.ts";
 
@@ -26,6 +26,12 @@ describe("how much to make", () => {
     expect(dishWithAmounts(DISHES.aloo_gobi!, 8, spokenName)).toBe("Aloo gobi: 6 aloo, 2 gobi");
   });
 
+  it("milk by the litre, never by the piece", () => {
+    const milk = (g: number) => ingredientAmount(ing("milk", "Milk", ["doodh"], { shelf: "dairy", grams4: g }), 4, spokenName);
+    expect(milk(500)).toBe("500 ml doodh");
+    expect(milk(2000)).toBe("2 litre doodh");
+  });
+
   it("says nothing it doesn't know", () => {
     expect(dishWithAmounts(DISHES.kadhi!, 4, spokenName)).toBe("Nani's kadhi");
     expect(ingredientAmount(ing("salt", "Salt"), 4, spokenName)).toBeNull();
@@ -44,5 +50,24 @@ describe("every ingredient, for the cook's check", () => {
 
   it("leaves out what the home asked to leave out", () => {
     expect(dishWithIngredients({ ...DISHES.rajma!, left_out: [DISHES.rajma!.ingredients[1]!] }, 4, spokenName)).toBe("Rajma: 1 cup rajma, 2 tamatar");
+  });
+});
+
+describe("a day's ingredients", () => {
+  it("each thing once, added up for the people at each meal, with the meals that need it", () => {
+    const day = dayIngredients([
+      { meal: "lunch", dishes: [DISHES.rajma!, DISHES.jeera_rice!], people: 4 },
+      { meal: "dinner", dishes: [DISHES.matar_paneer!], people: 2 },
+    ]);
+    const by = (id: string) => day.find((x) => x.i.item_id === id);
+    expect(by("tomato")).toMatchObject({ meals: ["lunch", "dinner"], amount: "3" });
+    expect(by("rajma")).toMatchObject({ meals: ["lunch"], amount: "1 cup" });
+    expect(by("rice")!.amount).toBe("1½ cup");
+    expect(new Set(day.map((x) => x.i.item_id)).size).toBe(day.length);
+  });
+
+  it("without what the home leaves out", () => {
+    const day = dayIngredients([{ meal: "lunch", dishes: [{ ...DISHES.rajma!, left_out: [ing("onion", "Onion")] }], people: 4 }]);
+    expect(day.some((x) => x.i.item_id === "onion")).toBe(false);
   });
 });

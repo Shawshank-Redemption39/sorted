@@ -340,7 +340,7 @@ const addDish = async (typed, button) => {
 };
 const before = await food();
 const added = await addDish("chole", "Change dish");
-await sees(priya.locator(".picked .chip").nth(before.length), `Change opens with what is planned, and ${added} is added to it`);
+await sees(priya.locator(".bar-sum", { hasText: [...before, added].join(", ") }), `Change opens with what is planned, and ${added} is added to it`);
 await priya.getByPlaceholder(/Search dishes/).fill(before[0]);
 ok((await priya.locator(".card-dish").filter({ has: priya.getByText(before[0], { exact: true }) }).first().getAttribute("aria-pressed")) === "true", "a dish already in the meal shows as picked, so it can't go in twice");
 await shot(priya, "add-a-dish");
