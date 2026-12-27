@@ -62,8 +62,8 @@ for (const [kind, name, cook, more] of [
     await shot(page, `${kind}-${what}`, true);
   }
   await page.goto(`${APP}/house`);
-  for (const [button, what] of [["All payments", "payments"], ["Mark a day off", "days-off"], ["Invite", "invite"]]) {
-    await page.getByRole("button", { name: button }).first().click();
+  for (const [button, what] of [["All payments", "payments"], ["Days off", "days-off"], ["Invite", "invite"]]) {
+    await page.getByRole("button", { name: button, exact: true }).first().click();
     await sheet(page).waitFor();
     await shot(page, `${kind}-${what}`);
     await page.keyboard.press("Escape");

@@ -108,7 +108,7 @@ await priya.keyboard.press("Escape");
 
 // The cook: a day off by a tap on the calendar, and undone the same way.
 const off = async () => (await w.one("select coalesce(array_length(leave_dates, 1), 0) as n from public.links where household_id = $1", [home.id])).n;
-await btn(priya, "Mark a day off").click();
+await priya.getByRole("button", { name: "Days off", exact: true }).click();
 // Next month's 15th is always ahead, whatever today is.
 await sheet(priya).locator(".row.between .tab-link").click();
 const day15 = sheet(priya).getByRole("button", { name: /^15 / });
@@ -121,6 +121,25 @@ await day15.click();
 await sheet(priya).getByRole("button", { name: /^15 .+, off$/ }).waitFor({ state: "detached" });
 await priya.waitForTimeout(600);
 ok((await off()) === 0, "another tap undoes it");
+// Off every week on that weekday, but the cook is coming on this one: a tap says so, and another undoes it.
+await db.query("update public.links set days_off = array[to_char((date_trunc('month', private.today_ist()) + interval '1 month 14 days')::date, 'dy')] where household_id = $1", [home.id]);
+await priya.waitForTimeout(10_500);
+await priya.reload();
+await priya.getByRole("button", { name: "Days off", exact: true }).click();
+await sheet(priya).locator(".row.between .tab-link").click();
+await sees(sheet(priya).getByRole("button", { name: /^15 .+, off$/ }), "a weekly day off shows as off");
+await day15.click();
+await sheet(priya).getByRole("button", { name: /^15 .+, off$/ }).waitFor({ state: "detached" });
+await priya.waitForTimeout(600);
+const extra = async () => (await w.one("select coalesce(array_length(extra_dates, 1), 0) as n from public.links where household_id = $1", [home.id])).n;
+ok((await extra()) === 1 && (await off()) === 0, "a tap says the cook is coming that day");
+await sees(sheet(priya).getByRole("button", { name: /^8 .+, off$/ }), "only that one: the week before is still off");
+await shot(priya, "coming-on-a-day-off");
+await day15.click();
+await sees(sheet(priya).getByRole("button", { name: /^15 .+, off$/ }), "and another tap makes it a day off again");
+await priya.waitForTimeout(600);
+ok((await extra()) === 0 && (await off()) === 0, "with nothing left behind");
+await db.query("update public.links set days_off = '{}' where household_id = $1", [home.id]);
 await sheet(priya).getByRole("button", { name: "Done", exact: true }).click();
 
 // A thank-you: a count in the cook's Hisaab, one a day.

@@ -140,6 +140,18 @@ const kicker = async (p) => (await p.locator(".nm-words > span").first().innerTe
   await btn(sheet(veer), "Eating out").click();
   await sheet(veer).waitFor({ state: "detached" });
   await sees(coming(veer).getByText("Eating out"), "and what the home does instead");
+  // The cook comes after all, on a day that is off every week: said on the day itself, which then gets its meals.
+  await db.query("update public.links set leave_dates = '{}', days_off = array[to_char($2::date, 'dy')] where household_id = $1", [home.id, (await home.day(4)).d]);
+  await open(veer);
+  await openDate(veer, (await home.day(4)).d);
+  await coming(veer).getByText("Rekha is off").click();
+  await shot(veer, "the-cook-is-coming");
+  await btn(sheet(veer), "Rekha is coming").click();
+  await sheet(veer).waitFor({ state: "detached" });
+  await coming(veer).getByText("Rekha is off").waitFor({ state: "detached" });
+  await sees(coming(veer).getByText(/Pick/), "the day can be picked like any other");
+  ok(!(await offDay.getByText("Off", { exact: true }).count()), "and the calendar no longer says Off");
+  await shot(veer, "coming-on-a-day-off");
   await veer.context().close();
 }
 
