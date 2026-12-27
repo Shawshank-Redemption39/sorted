@@ -156,6 +156,16 @@ export function Sheet({ onClose, backLeaves, children }: { onClose: () => void; 
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [onClose]);
+  // A quick second tap on the button that closed it must not land on what was behind that button.
+  useEffect(
+    () => () => {
+      const shield = document.createElement("div");
+      shield.className = "tap-shield";
+      document.body.append(shield);
+      setTimeout(() => shield.remove(), 350);
+    },
+    [],
+  );
   return (
     <div className="sheet-back" onClick={onClose}>
       <div className="sheet" role="dialog" onClick={(e) => e.stopPropagation()}>

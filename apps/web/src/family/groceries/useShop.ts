@@ -8,10 +8,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ToastMsg } from "../../components/ui";
 import { lineProduct, useCartEdits, type EditProduct } from "../../lib/cartEdits";
 import { rpc, useCatalog, useKitchen, useRefreshFacts, useRefreshKitchen } from "../../lib/data";
-import { asUsualKind, kindOf, kindOfProduct, kindsFor, likelyFinished, NOT_A_NAME, rankProducts, usualKey, zeptoQuery, type HomeFacts, type ListRow, type Ranked, type WallItem, type Wanted, type ZeptoFacts } from "../../lib/engines";
+import { asUsualKind, brandOf, isItem, kindOf, kindOfProduct, kindsFor, likelyFinished, NOT_A_NAME, plainProduct, rankProducts, searchGroups, usualKey, zeptoQuery, type HomeFacts, type ListRow, type Ranked, type WallItem, type Wanted, type ZeptoFacts } from "../../lib/engines";
 import { useKitchenSay } from "../../lib/kitchenSay";
 import { friendlyError } from "../../lib/supabase";
-import { shelfQuery, shelvesAt, useShelves, type ShopProduct } from "../../lib/zepto";
+import { asQuery, shelfQuery, shelvesAt, useRefreshZepto, useShelves, zeptoTap, type ShopProduct } from "../../lib/zepto";
 
 export interface Thing {
   key: string;
@@ -27,7 +27,7 @@ export type Pick =
   | { state: "off" } // no Zepto here
   | { state: "wait" } // Zepto is being asked
   | { state: "none" } // Zepto has none
-  | { state: "ok"; p: EditProduct; line: string; more: boolean }; // `more`: there is another pack or kind to choose
+  | { state: "ok"; p: EditProduct; line: string; brand: string | null; more: boolean }; // `more`: there is another pack or kind to choose
 
 /** Every aisle, what Sorted types into Zepto's search for it, and what is drawn until its photos are here. */
 export const AISLES: { key: string; name: string; q: string; item: string | null; shelf: string }[] = [
@@ -36,6 +36,7 @@ export const AISLES: { key: string; name: string; q: string; item: string | null
   { key: "milk", name: "Milk and curd", q: "milk curd", item: "milk", shelf: "dairy" },
   { key: "atta", name: "Atta and rice", q: "atta rice", item: "atta", shelf: "grains" },
   { key: "dal", name: "Dal", q: "dal", item: null, shelf: "dals" },
+  { key: "meat", name: "Meat and fish", q: "chicken mutton fish", item: "chicken", shelf: "meat_fish" },
   { key: "oil", name: "Oil and ghee", q: "cooking oil ghee", item: null, shelf: "oils" },
   { key: "masala", name: "Masala", q: "masala", item: null, shelf: "masalas" },
   { key: "eggs", name: "Eggs", q: "eggs", item: "egg", shelf: "dairy" },
@@ -44,7 +45,8 @@ export const AISLES: { key: string; name: string; q: string; item: string | null
   { key: "cleaning", name: "Cleaning", q: "cleaning", item: null, shelf: "cleaning" },
 ];
 const UNDO_MS = 6500; // a little longer than the line with Undo stays (useToast)
-const AISLE_QUERIES = AISLES.map((a) => a.q);
+/** The aisles of a home: no meat for one that eats none. */
+export const aislesFor = (f: HomeFacts) => AISLES.filter((a) => a.key !== "meat" || !f.household.diet || f.household.diet === "nonveg");
 
 const upper = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 /** "Wheat flour (atta)" is Atta to everyone at home; "Moong dal (yellow)" is not Yellow. Other notes in brackets are left out, and so is the kind. */
@@ -62,9 +64,25 @@ export function packsOf(want: Wanted, shelf: ShopProduct[], z: ZeptoFacts, bough
   return rankProducts(want, shelf, always && shelf.some((p) => p.variantId === always && p.inStock) ? new Set([always]) : bought);
 }
 
+/** What to look up for everything like a product: its thing in every kind ("chicken"), or its own plain name. */
+export function shelfOf(shop: { items: Shop["items"] }, id: string | null, p: { name: string; brand?: string | null }): string {
+  const item = id ? shop.items.get(id) : undefined;
+  if (!item) return asQuery(plainProduct(p));
+  return kindsFor(item.id) ? homeName(item.name).toLowerCase() : zeptoQuery({ item_id: item.id, name: item.name });
+}
+
+/** Zepto's products as this home would want them: what it buys, more of that brand, the rest. `text`: the words typed, for what Sorted doesn't know. */
+export function groupsOf(shop: { items: Shop["items"]; before: Shop["before"]; isBought: Shop["isBought"] }, id: string | null, found: ShopProduct[], text = "") {
+  const item = id ? shop.items.get(id) : undefined;
+  const typed = asQuery(text).split(" ");
+  const isIt = (p: { name: string }) => (item ? isItem(item, p) : typed.every((w) => ` ${p.name.toLowerCase()}`.includes(` ${w}`)));
+  return searchGroups(found, shop.before, { bought: shop.isBought, isIt, thing: item ? [item.name, ...item.names] : [text] });
+}
+
 export type Shop = ReturnType<typeof useShop>;
 
-export function useShop(f: HomeFacts, z: ZeptoFacts, show: (t: ToastMsg) => void) {
+/** `lists`: false when only searching and looking, so Zepto isn't asked about the whole list. */
+export function useShop(f: HomeFacts, z: ZeptoFacts, show: (t: ToastMsg) => void, lists = true) {
   const household = f.household.id;
   const linked = z.connected && !z.needs_signin && z.has_address;
   const qc = useQueryClient();
@@ -83,6 +101,19 @@ export function useShop(f: HomeFacts, z: ZeptoFacts, show: (t: ToastMsg) => void
   const items = useMemo(() => new Map((catalog?.items ?? []).map((i) => [i.id, i])), [catalog]);
   const past = useQuery({ ...shelfQuery(household, ""), enabled: linked }).data;
   const bought = useMemo(() => new Set((past ?? []).map((p) => p.variantId)), [past]);
+
+  // Everything bought from Zepto: what it says was bought before, and what was paid for through Sorted.
+  const paid = useMemo(() => z.orders.flatMap((o) => o.items), [z.orders]);
+  const before = useMemo(() => [...(past ?? []), ...paid.map((i) => ({ name: i.name, brand: null, pack: i.pack }))], [past, paid]);
+  const same = useMemo(() => new Set(paid.map((i) => `${i.name}|${i.pack ?? ""}`)), [paid]);
+  const isBought = useCallback((p: { variantId: string; name: string; pack: string | null }) => bought.has(p.variantId) || same.has(`${p.name}|${p.pack ?? ""}`), [bought, same]);
+  const refreshZepto = useRefreshZepto();
+  /** "Always buy this one", or not any more. */
+  const always = async (t: Thing, wanted: string, p: EditProduct, on: boolean) => {
+    const r = await zeptoTap(household, "always", { item_id: t.item_id, wanted, variant: p.variantId, name: p.name, on });
+    if (!r.ok) sorry(r.error);
+    await refreshZepto();
+  };
 
   const thing = useCallback(
     (x: { item_id: string | null; name: string }, row?: ListRow): Thing => {
@@ -123,9 +154,9 @@ export function useShop(f: HomeFacts, z: ZeptoFacts, show: (t: ToastMsg) => void
 
   // ---- Which pack each one is. The list comes first, then the wall, then the aisles behind it. ----
   const things = [...asks, ...list, ...finished];
-  const shelves = useShelves(household, things.map((t) => zeptoQuery(t.want)), "thing", linked && Boolean(past && catalog));
+  const shelves = useShelves(household, things.map((t) => zeptoQuery(t.want)), "thing", lists && linked && Boolean(past && catalog));
   const ready = things.every((t) => shelves.of(zeptoQuery(t.want)) !== undefined);
-  const aisles = useShelves(household, AISLE_QUERIES, "aisle", linked && (ready || shelves.failed !== null));
+  const aisles = useShelves(household, aislesFor(f).map((a) => a.q), "aisle", lists && linked && (ready || shelves.failed !== null));
   const [chosen, setChosen] = useState<Record<string, EditProduct>>({}); // another pack than the one Sorted picked
 
   /** Is this product the thing, going by its name? For what was added from an aisle or a search, which says only what it is. */
@@ -156,7 +187,7 @@ export function useShop(f: HomeFacts, z: ZeptoFacts, show: (t: ToastMsg) => void
     const fits = shelf && packsOf(t.want, shelf, z, bought).filter((p) => p.fits);
     const p = has?.p ?? chosen[t.key] ?? fits?.[0];
     if (!p) return { pick: { state: shelf || shelves.failed ? "none" : "wait" }, n: 0 };
-    return { pick: { state: "ok", p, line: packLine(t.item_id, p), more: (fits?.length ?? 0) > 1 || Boolean(kindsFor(t.item_id)) }, n: has?.n ?? 0 };
+    return { pick: { state: "ok", p, line: packLine(t.item_id, p), brand: brandOf(p, [t.want.name, ...(t.want.names ?? [])]), more: (fits?.length ?? 0) > 1 || Boolean(kindsFor(t.item_id)) }, n: has?.n ?? 0 };
   };
 
   // ---- Taps ----
@@ -292,7 +323,7 @@ export function useShop(f: HomeFacts, z: ZeptoFacts, show: (t: ToastMsg) => void
   for (const k of Object.keys(said)) if (said[k] === "have") toBuy.delete(k);
 
   return {
-    f, z, household, linked, catalog, items, cart, past, bought, asks, list, wall, finished, shelves, aisles,
+    f, z, household, linked, catalog, items, cart, past, bought, before, isBought, always, asks, list, wall, finished, shelves, aisles,
     toBuy, // everything on the shopping list, by key
     thing, seen, inCart, put, add, addAll, approve, isYes, setQty, choose, toggle, isOut, takeOff, addToList, say, show,
   };

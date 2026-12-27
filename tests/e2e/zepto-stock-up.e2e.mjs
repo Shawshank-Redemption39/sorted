@@ -99,11 +99,11 @@ await sees(inAlso("Potato").locator(".zp-qty b", { hasText: "1" }), "one tap add
 ok((await total()) === was + 32, "and the bill button counts it");
 await page.waitForTimeout(2500);
 ok((await inAlso("Potato").count()) === 1 && (await row("Potato").count()) === 0, "it is still there once Zepto has it, and only once");
-await sees(page.getByText("In your cart · 4 items"), "four things in one cart");
+await sees(page.locator(".zp-item").nth(2), "three lines and the potato below: four things in one cart");
 await shot(page, "potato-added", true);
 await page.reload();
 await sees(row("Potato"), "next time it is a thing in the cart like any other");
-await row("Potato").getByRole("button", { name: "Remove", exact: true }).click();
+await row("Potato").getByRole("button", { name: /^Remove / }).click();
 await page.waitForTimeout(2500);
 await page.reload();
 await sees(also, "the part is still there");

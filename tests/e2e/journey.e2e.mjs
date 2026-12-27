@@ -412,7 +412,7 @@ await app.locator(".strip").getByRole("link", { name: "View cart" }).waitFor({ t
 await wait(2500);
 await still("day2-in-the-cart");
 await tap(app.locator(".strip").getByRole("link", { name: "View cart" }));
-await reach(/added by Rekha/);
+await reach(/Rekha asked for this/);
 await still("day2-cart");
 await wait(2500);
 

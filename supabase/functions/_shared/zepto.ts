@@ -215,6 +215,11 @@ const asKindOf = <T extends { item_id: string | null; name: string }>(w: T, prod
   const kind = kindOfProduct(w.item_id, productName);
   return kind ? { ...w, name: nameWithKind(w.name.split(",")[0]!, kind) } : w;
 };
+/** Kept per kind (boneless and curry cut each have their own) and, when the list only said "Chicken", under the plain name too: next time plain "Chicken" means this one. */
+async function keepUsual(d: ZeptoDeps, household: string, member: Member, asked: { item_id: string | null; name: string }, p: { variantId: string; name: string }, on: boolean): Promise<void> {
+  for (const key of new Set([usualKey(asKindOf(asked, p.name)), usualKey(asked)]))
+    await d.rpc("zepto_srv_usual_put", { p_household: household, p_key: key, p_variant: on ? p.variantId : null, p_name: p.name, p_by: member.name });
+}
 const usuals = (d: ZeptoDeps, household: string) => d.rpc<Record<string, string>>("zepto_srv_usuals", { p_household: household });
 
 const lineRow = (p: ZeptoProduct & { why?: string }, extra: Record<string, unknown>) => ({
@@ -396,13 +401,18 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
       const asked = { item_id: old?.item_id ?? null, name: str(body.wanted) || old?.wanted || p.name };
       const wantedName = asKindOf(asked, p.name).name;
       if (typeof body.always === "boolean") {
-        // Kept per kind (boneless and curry cut each have their own) and, when the list only said
-        // "Chicken", under the plain name too: next time plain "Chicken" means this one.
-        for (const key of new Set([usualKey({ ...asked, name: wantedName }), usualKey(asked)]))
-          await d.rpc("zepto_srv_usual_put", { p_household: household, p_key: key, p_variant: body.always ? p.variantId : null, p_name: p.name, p_by: member.name });
+        await keepUsual(d, household, member, asked, p, body.always);
       }
       const usual = body.always === true || (body.always !== false && (p as { why?: string }).why === "Bought before");
       await d.rpc("zepto_srv_line_put", { p_household: household, p_line: old?.id ?? null, p_row: lineRow(p, { wanted: str(body.wanted) || undefined, quantity, usual, list_row: str(body.list_row) || old?.list_row || undefined, item_id: str(body.item_id) || old?.item_id || undefined }), p_added_by: old?.added_by === "Sorted" && old.variant_id === p.variantId ? "Sorted" : member.name });
+      return {};
+    }
+
+    // The same said on its own, for something that may not be in the cart yet. No trip to Zepto.
+    case "always": {
+      const [variantId, name, wanted] = [str(body.variant), str(body.name), str(body.wanted)];
+      if (!variantId || !name || !wanted || typeof body.on !== "boolean") throw new Sorry("Pick something from Zepto's list.");
+      await keepUsual(d, household, member, { item_id: str(body.item_id) || null, name: wanted }, { variantId, name }, body.on);
       return {};
     }
 

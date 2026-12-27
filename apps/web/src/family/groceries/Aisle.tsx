@@ -3,13 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Sheet } from "../../components/ui";
-import { paiseText } from "../../lib/engines";
 import { friendlyError } from "../../lib/supabase";
 import { shelfQuery, type ShopProduct } from "../../lib/zepto";
-import { ProductCard } from "../ProductCard";
 import { perUnit } from "../Zepto";
-import { Add, Back, Down, Find, Photo, SheetHead, Steps } from "./parts";
-import { AISLES, type Shop } from "./useShop";
+import { Back, Down, Find, Photo, SheetHead } from "./parts";
+import { ProductPage } from "./ProductPage";
+import { ProductTile } from "./shelf";
+import { AISLES, aislesFor, type Shop } from "./useShop";
 
 const SORTS = ["Usual order", "Top rated", "Lowest price", "Best price per kg or litre", "Biggest discount"] as const;
 type Sort = (typeof SORTS)[number];
@@ -27,7 +27,7 @@ const BY: Record<Sort, ((a: ShopProduct, b: ShopProduct) => number) | null> = {
 /** Where each aisle was left, so coming back from the cart finds the same place. */
 const left = new Map<string, number>();
 
-export function Aisle({ shop, at, onGo, onBack, onFind }: { shop: Shop; at: string; onGo: (key: string) => void; onBack: () => void; onFind: () => void }) {
+export function Aisle({ shop, at, onGo, onBack, onFind }: { shop: Shop; at: string; onGo: (key: string) => void; onBack: () => void; onFind: (q?: string) => void }) {
   const aisle = AISLES.find((a) => a.key === at) ?? AISLES[0]!;
   const shelf = useQuery(shelfQuery(shop.household, aisle.q));
   const [sort, setSort] = useState<Sort>("Usual order");
@@ -37,10 +37,10 @@ export function Aisle({ shop, at, onGo, onBack, onFind }: { shop: Shop; at: stri
   const all = shelf.data;
   const rated = all?.some((p) => p.rating);
   const products = useMemo(() => {
-    const list = (all ?? []).map((p) => ({ ...p, bought: p.bought || shop.bought.has(p.variantId) })).filter((p) => !mine || p.bought);
+    const list = (all ?? []).map((p) => ({ ...p, bought: p.bought || shop.isBought(p) })).filter((p) => !mine || p.bought);
     // Sold out goes last, whatever the order.
-    return (BY[sort] ? list.sort(BY[sort]!) : list).sort((a, b) => Number(b.inStock) - Number(a.inStock));
-  }, [all, sort, mine, shop.bought]);
+    return list.sort(BY[sort] ?? ((a, b) => Number(b.bought) - Number(a.bought))).sort((a, b) => Number(b.inStock) - Number(a.inStock));
+  }, [all, sort, mine, shop.isBought]);
 
   const pane = useRef<HTMLDivElement>(null);
   const rail = useRef<HTMLDivElement>(null);
@@ -49,10 +49,6 @@ export function Aisle({ shop, at, onGo, onBack, onFind }: { shop: Shop; at: stri
     rail.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
   }, [at]);
 
-  const count = (p: ShopProduct) => {
-    const n = shop.cart.qty(p.variantId);
-    return n ? <Steps name={p.name} n={n} onSet={(x) => shop.cart.set(p, x)} /> : p.inStock ? <Add name={p.name} onClick={() => shop.cart.set(p, 1)} /> : null;
-  };
   return (
     <>
       <div className="g-over" role="region" aria-label={aisle.name}>
@@ -64,13 +60,13 @@ export function Aisle({ shop, at, onGo, onBack, onFind }: { shop: Shop; at: stri
           <button className="tab-link" onClick={() => setSorting(true)}>
             {mine || sort !== "Usual order" ? "Sorted" : "Sort"} <Down />
           </button>
-          <button className="g-ib" onClick={onFind} aria-label="Search">
+          <button className="g-ib" onClick={() => onFind()} aria-label="Search">
             <Find />
           </button>
         </div>
         <div className="g-aisle">
           <div className="g-rail" ref={rail}>
-            {AISLES.map((a) => (
+            {aislesFor(shop.f).map((a) => (
               <button key={a.key} className={a.key === at ? "on" : ""} aria-current={a.key === at ? "true" : undefined} onClick={() => onGo(a.key)}>
                 <AislePhoto shop={shop} a={a} />
                 {a.name}
@@ -99,21 +95,13 @@ export function Aisle({ shop, at, onGo, onBack, onFind }: { shop: Shop; at: stri
             <div className="g-grid">
               {shelf.isPending && [0, 1, 2, 3, 4, 5].map((n) => <div key={n} className="g-tile ghost"><span className="g-pic" /></div>)}
               {products.map((p) => (
-                <div key={p.variantId} className={`g-tile${p.inStock ? "" : " out"}${shop.cart.qty(p.variantId) ? " on" : ""}`}>
-                  <button className="g-pic" onClick={() => setCard(p)} aria-label={`${p.name}: photo and details`}>
-                    <Photo big image={p.image} shelf={aisle.shelf} />
-                  </button>
-                  <span className="g-ctl">{count(p)}</span>
-                  <b className="two">{p.name}</b>
-                  <span className="g-quiet">{p.inStock ? p.pack : "Out of stock"}</span>
-                  <span className="g-price">{paiseText(p.pricePaise)}</span>
-                </div>
+                <ProductTile key={p.variantId} shop={shop} p={p} shelf={aisle.shelf} onOpen={setCard} />
               ))}
             </div>
           </div>
         </div>
       </div>
-      {card && <ProductCard p={card} onClose={() => setCard(null)} action={count(card)} />}
+      {card && <ProductPage key={card.variantId} shop={shop} p={card} onClose={() => setCard(null)} onAll={(q) => (setCard(null), onFind(q))} />}
       {sorting && (
         <Sheet onClose={() => setSorting(false)}>
           <div className="g-sheet">

@@ -71,7 +71,7 @@ ok((await db.query("select 1 from public.zepto_orders where household_id = $1", 
 // Without paneer: ₹125 is ₹74 short of ₹199. No one thing is worth it, but several needed things together are.
 const fees = page.getByRole("region", { name: "Zepto's fees" });
 await btn(page, "Back").click();
-await page.locator(".zp-item").filter({ hasText: "Paneer" }).getByRole("button", { name: "Remove", exact: true }).click();
+await page.locator(".zp-item").filter({ hasText: "Paneer" }).getByRole("button", { name: /^Remove / }).click();
 await btn(page, /^See Zepto's bill/).click();
 await sees(page.getByText("Hold to pay ₹155"), "a smaller cart pays for delivery");
 await sees(fees.getByText("₹30 of this ₹155 is Zepto's fees"), "and is told what the fees come to");

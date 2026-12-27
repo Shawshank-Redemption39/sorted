@@ -170,6 +170,10 @@ button.card { border: 0; font: inherit; color: inherit; text-align: left; cursor
 
 .sheet-back { position: fixed; inset: 0; background: rgba(36, 26, 18, 0.4); z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
 .sheet { background: var(--bg); width: 100%; max-width: 480px; max-height: 88vh; overflow: auto; border-radius: 22px 22px 0 0; padding: 10px 18px calc(22px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
+/* While something is open over the page, the page behind it stays where it was. */
+html:has(.sheet-back), html:has(.g-over) { overflow: hidden; }
+.sheet { overscroll-behavior: contain; }
+.tap-shield { position: fixed; inset: 0; z-index: 30; }
 .sheet .handle { width: 40px; height: 5px; border-radius: 3px; background: var(--line); align-self: center; }
 
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(86px + env(safe-area-inset-bottom)); width: calc(100% - 32px); max-width: 448px; background: var(--ink); color: #fff; border-radius: 14px; padding: 13px 16px; display: flex; gap: 12px; align-items: center; z-index: 30; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25); }

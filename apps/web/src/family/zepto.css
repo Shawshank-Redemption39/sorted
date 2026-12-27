@@ -25,8 +25,6 @@
 button.zp-row { cursor: pointer; }
 .zp-row .grow { flex: 1; min-width: 0; }
 .zp-row strong { font-size: 15px; font-weight: 800; }
-.zp-right { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
-.zp-swap { font-size: 12.5px; font-weight: 750; color: var(--kesar); }
 
 .zp-thumb { width: 44px; height: 44px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); flex: none; display: grid; place-items: center; overflow: hidden; background: #f3ebd7; }
 .zp-thumb.t1 { background: #e6eedc; } .zp-thumb.t2 { background: #f6d8cc; } .zp-thumb.t3 { background: #e8eef6; } .zp-thumb.t4 { background: #f4e1cf; }
@@ -35,7 +33,6 @@ button.zp-row { cursor: pointer; }
 .zp-thumb.lg { width: 48px; height: 48px; }
 
 .zp-tag { font-size: 11.5px; font-weight: 800; color: var(--zp-purple); background: var(--zp-purple-light); border-radius: 10px; padding: 3px 9px; white-space: nowrap; }
-.zp-badge { font-size: 11.5px; font-weight: 750; color: var(--go); background: var(--go-light); box-shadow: inset 0 0 0 1px var(--line); border-radius: 10px; padding: 2px 8px; white-space: nowrap; }
 
 .zp-banner { background: var(--haldi-light); border-radius: 22px; padding: 14px 16px; box-shadow: inset 0 0 0 1.5px var(--haldi); font-size: 14.5px; line-height: 1.45; }
 .zp-banner.done { background: var(--go-light); box-shadow: none; display: flex; gap: 14px; align-items: center; padding: 16px 18px; }
@@ -43,12 +40,6 @@ button.zp-row { cursor: pointer; }
 .zp-allset .zp-tick { width: 72px; height: 72px; border-radius: 36px; margin-bottom: 6px; }
 .zp-tick { width: 44px; height: 44px; border-radius: 22px; background: var(--go); color: #fff; display: grid; place-items: center; flex: none; }
 
-.zp-search { display: flex; align-items: center; gap: 10px; padding: 6px 14px; border-radius: 16px; box-shadow: inset 0 0 0 1.5px var(--line); color: var(--muted); }
-.zp-search input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font-size: 16px; min-height: 36px; color: var(--ink); }
-.zp-search:focus-within { box-shadow: inset 0 0 0 1.5px var(--kesar); }
-.zp-opt { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line); background: var(--card); border: 0; width: 100%; text-align: left; cursor: pointer; }
-.zp-opt:disabled { opacity: 0.5; cursor: default; }
-.zp-opt strong { font-size: 14.5px; font-weight: 800; }
 
 .zp-btn { height: 54px; border-radius: 27px; border: 0; background: var(--kesar); color: #fff; font-weight: 750; font-size: 16px; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; cursor: pointer; text-decoration: none; box-shadow: 0 6px 16px -8px rgba(28, 26, 22, 0.55); }
 .zp-btn:disabled { opacity: 0.45; cursor: default; }
@@ -66,21 +57,8 @@ button.zp-row { cursor: pointer; }
 .zp-rule { height: 1px; background: var(--line); }
 .zp-radio { width: 22px; height: 22px; border-radius: 11px; box-shadow: inset 0 0 0 2px var(--line); flex: none; display: grid; place-items: center; color: #fff; }
 .zp-radio.on { box-shadow: inset 0 0 0 7px var(--kesar); }
-.zp-radio.zp-rt.on { box-shadow: none; background: var(--kesar); }
 
-.zp-pick { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 22px; background: var(--card); box-shadow: var(--shadow); border: 0; width: 100%; text-align: left; cursor: pointer; }
-.zp-pick.on { box-shadow: inset 0 0 0 2px var(--ink), var(--shadow); }
-.zp-pick:disabled { opacity: 0.5; cursor: default; }
-.zp-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.zp-chip { min-height: 36px; padding: 6px 14px; border-radius: 18px; border: 0; box-shadow: inset 0 0 0 1px var(--line); background: var(--card); font-weight: 750; font-size: 13.5px; cursor: pointer; color: var(--ink); }
-.zp-chip.on { background: var(--kesar); color: #fff; box-shadow: none; }
 /* 16px or more in anything typed into or chosen from: below that, an iPhone zooms the page in and leaves it there. */
-.zp-chip.pick { position: relative; display: inline-flex; align-items: center; max-width: 100%; box-sizing: border-box; }
-.zp-chip.pick > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.zp-chip.pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
-.zp-chip.pick:focus-within { outline: 2px solid var(--kesar); outline-offset: 2px; }
-.zp-sort { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-radius: 16px; background: var(--card); box-shadow: var(--shadow); font-size: 13px; color: var(--muted); }
-.zp-sort select { appearance: none; -webkit-appearance: none; border: 0; background: none; font-weight: 800; font-size: 16px; color: var(--ink); text-align: right; }
 .zp-switch { width: 46px; height: 28px; border-radius: 14px; border: 0; background: var(--line); position: relative; flex: none; cursor: pointer; }
 .zp-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 11px; background: #fff; transition: left 0.15s; }
 .zp-switch.on { background: var(--kesar); }
@@ -100,15 +78,15 @@ button.zp-row { cursor: pointer; }
 .zp-item { border-top: 1px solid var(--line); transition: opacity 0.15s; }
 .zp-item.busy { opacity: 0.45; }
 .zp-item .zp-row { border-top: 0; padding-bottom: 6px; }
-.zp-ctl { display: flex; justify-content: space-between; align-items: center; padding: 0 18px 12px 74px; }
 .zp-remove { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px 0 0; border: 0; background: none; color: var(--muted); font-weight: 750; font-size: 13.5px; cursor: pointer; }
-.zp-qty { display: inline-flex; align-items: center; height: 40px; border-radius: 20px; box-shadow: inset 0 0 0 1.5px var(--line); background: var(--card); }
-.zp-qty button { width: 44px; height: 40px; border: 0; background: none; font-size: 20px; font-weight: 700; color: var(--kesar); cursor: pointer; }
-.zp-qty button:disabled { color: var(--line); cursor: default; }
-.zp-qty b { min-width: 22px; text-align: center; font-size: 15px; }
+.zp-qty { display: inline-flex; align-items: center; height: 36px; border-radius: 10px; background: var(--kesar); color: #fff; }
+.zp-qty button { position: relative; width: 36px; height: 36px; padding: 0; border: 0; background: none; font-size: 20px; font-weight: 700; color: inherit; cursor: pointer; }
+.zp-qty button::after { content: ""; position: absolute; inset: -4px -2px -4px -8px; } /* 44px to the finger */
+.zp-qty button:last-child::after { inset: -4px -8px -4px -2px; }
+.zp-qty button:disabled { opacity: 0.45; cursor: default; }
+.zp-qty b { min-width: 18px; text-align: center; font-size: 15px; }
 /* Stocking up: a plus that stands out while there is one of something the home needs more of. */
-.zp-qty button.short { position: relative; }
-.zp-qty button.short::before { content: ""; position: absolute; inset: 3px 5px; border-radius: 50%; background: conic-gradient(var(--kesar) 50%, var(--line) 0); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); }
+.zp-qty button.short::before { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: conic-gradient(#fff 50%, rgb(255 255 255 / 0.35) 0); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); }
 @media (prefers-reduced-motion: no-preference) {
   .zp-qty button.short::before { animation: zp-nudge 1.1s ease 3; }
   .zp-stock { transition: grid-template-rows 0.3s ease; }
@@ -117,7 +95,7 @@ button.zp-row { cursor: pointer; }
 /* The small line under it: opens and closes below the buttons, which stay where they are. */
 .zp-stock { display: grid; grid-template-rows: 0fr; }
 .zp-stock.on { grid-template-rows: 1fr; }
-.zp-stock p { margin: 0; overflow: hidden; visibility: hidden; font-size: 12.5px; line-height: 1.4; color: var(--muted); padding: 0 18px 0 74px; }
+.zp-stock p { margin: 0; overflow: hidden; visibility: hidden; font-size: 12.5px; line-height: 1.4; color: var(--muted); padding: 0 14px 0 80px; }
 .zp-stock.on p { visibility: visible; }
 .zp-stock p::after { content: ""; display: block; height: 12px; }
 /* The end of the same card, a shade darker: what isn't in the cart yet. */
@@ -143,20 +121,11 @@ button.zp-row { cursor: pointer; }
 .zp-step strong { font-size: 16px; font-weight: 800; line-height: 1.3; }
 
 /* The search box on the cart and on Swap. */
-.zp-search.big { height: 54px; border-radius: 27px; background: var(--card); box-shadow: var(--shadow), inset 0 0 0 1.5px var(--line); }
-.zp-search.big input { font-size: 16px; }
 /* The cross sits in a small soft circle, drawn so it is dead centre; the space a finger can tap is 44px. */
-.zp-clear { border: 0; background: none; color: var(--kesar); width: 44px; height: 44px; margin: 0 -10px 0 -4px; flex: none; cursor: pointer; display: grid; place-items: center; padding: 0; position: relative; }
-.zp-clear::before { content: ""; position: absolute; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--kesar) 13%, transparent); transition: background 0.15s; }
-.zp-clear:active::before { background: color-mix(in srgb, var(--kesar) 26%, transparent); }
-.zp-clear svg { position: relative; }
 .zp-add { height: 40px; padding: 0 18px; border-radius: 20px; border: 0; background: var(--kesar-light); color: var(--kesar); font-weight: 800; font-size: 14.5px; cursor: pointer; box-shadow: inset 0 0 0 1.5px var(--kesar); }
 .zp-add:disabled { opacity: 0.5; cursor: default; }
 
-.zp-stars { font-size: 12.5px; font-weight: 750; color: var(--ink); }
 /* Why Sorted chose this one, on its line in the cart. */
-.zp-why { font-size: 13px; font-weight: 650; color: var(--go); }
-.zp-stars i { font-style: normal; font-weight: 600; color: var(--muted); }
 .zp-others { display: flex; flex-direction: column; gap: 8px; background: var(--haldi-light); border-radius: 16px; padding: 12px 14px; margin: 4px 0; }
 /* A thing, its price and Remove on one line, ending where the card's other lines end. */
 .zp-others .zp-line { align-items: center; }
@@ -166,39 +135,24 @@ button.zp-row { cursor: pointer; }
 /* Tap a product's photo to open its card. The photo is its own button beside the row, so the row keeps doing what it did. */
 button.zp-thumb.tap { border: 0; padding: 0; cursor: zoom-in; position: relative; }
 button.zp-thumb.tap::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 14px; height: 14px; border-radius: 7px; background: rgba(255, 253, 248, 0.92) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23574a3d' stroke-width='3' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6'/%3E%3Cpath d='m20 20-4.5-4.5'/%3E%3C/svg%3E") center / 9px no-repeat; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15); }
-.zp-rowwrap { display: flex; align-items: center; padding-left: 18px; }
-.zp-rowwrap .zp-row { padding-left: 12px; }
-.zp-optwrap { display: flex; align-items: center; border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line); background: var(--card); padding-left: 12px; }
-.zp-optwrap .zp-opt { box-shadow: none; background: none; padding-left: 12px; cursor: default; min-width: 0; }
-.zp-optwrap.out { opacity: 0.55; }
-.zp-clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 18px; }
-.zp-pickwrap { display: flex; align-items: center; border-radius: 22px; background: var(--card); box-shadow: var(--shadow); padding-left: 14px; }
-.zp-pickwrap.on { box-shadow: inset 0 0 0 2px var(--ink), var(--shadow); }
-.zp-pickwrap.out { opacity: 0.5; }
-.zp-pickwrap .zp-pick, .zp-pickwrap .zp-pick.on { box-shadow: none; background: none; padding-left: 12px; }
-.zp-pickwrap .zp-pick:disabled { opacity: 1; }
 
 /* The product card: Zepto's product page, inside Sorted. */
-.zp-pcard { display: flex; flex-direction: column; gap: 14px; }
-.zp-big { position: relative; background: #fff; border-radius: 22px; box-shadow: inset 0 0 0 1px var(--line); aspect-ratio: 1 / 1; max-height: 46vh; display: grid; place-items: center; overflow: hidden; }
-.zp-big img { width: 100%; height: 100%; object-fit: contain; }
-.zp-big .none { color: var(--muted); font-size: 14px; padding: 20px; text-align: center; }
-.zp-off { position: absolute; left: 12px; top: 12px; background: var(--go); color: #fff; font-weight: 800; font-size: 12.5px; border-radius: 10px; padding: 4px 9px; }
-.zp-pics { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
-.zp-pics button { flex: none; width: 56px; height: 56px; border-radius: 14px; border: 0; padding: 4px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); cursor: pointer; }
-.zp-pics button.on { box-shadow: inset 0 0 0 2px var(--ink); }
-.zp-pics img { width: 100%; height: 100%; object-fit: contain; }
-.zp-pinfo { display: flex; flex-direction: column; gap: 4px; }
-.zp-pname { font-size: 21px; line-height: 1.2; letter-spacing: -0.4px; font-weight: 800; margin: 0; }
 .zp-price.big { font-size: 22px; }
 .zp-price.big s { font-size: 13px; font-weight: 600; color: var(--muted); margin-left: 8px; }
-.zp-about { gap: 10px; }
-.zp-fact { display: flex; flex-direction: column; gap: 2px; font-size: 14px; line-height: 1.45; }
-.zp-fact b { font-size: 13px; font-weight: 800; }
-.zp-fact span { color: var(--ink); white-space: pre-line; }
 
 /* The bill and Pay buttons float above the page at all times; the page leaves room under them. */
 .zp-float { position: fixed; left: 0; right: 0; bottom: 0; max-width: 480px; margin: 0 auto; z-index: 12; padding: 14px 18px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--bg) 72%, transparent); }
 body:has(.nav) .zp-float { bottom: calc(66px + env(safe-area-inset-bottom)); padding-bottom: 10px; }
 body:has(.zp-float) { --zp-room: calc(110px + env(safe-area-inset-bottom)); }
 body:has(.zp-float) .page { padding-bottom: var(--zp-room); }
+
+/* A cart line, as short as in any shopping app: the photo, the name, its pack (tap to change), and how many. */
+.zp .zp-top .zp-tag { margin-left: auto; }
+.zp-cl { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; }
+.zp-cl .zp-thumb { width: 54px; height: 54px; background: #fff; }
+.zp-cl button.zp-thumb.tap::after { display: none; }
+.zp-cn { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.zp-cn strong { font-size: 15px; line-height: 1.3; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.zp-ce { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+.zp-more { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 6px 4px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.zp-unpaid { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 18px; background: var(--haldi-light); }

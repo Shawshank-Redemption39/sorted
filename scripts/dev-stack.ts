@@ -7,6 +7,7 @@
 //                             Its sign-in page signs in at once; "pay" an order with: curl -X POST localhost:54321/fake-zepto/paid
 //                             ZEPTO_PASTE=1 signs in the way the live app does: copy the address, paste it back.
 //                             ZEPTO_FREE_FROM=199 makes delivery free from ₹199, as in some of Zepto's areas (else it always costs ₹30).
+//                             ZEPTO_LICIOUS=1 is a home that has bought Licious chicken, with more kinds and brands of it on the shelf.
 // Usage: POSTGREST_BIN=/path/to/postgrest pnpm dev:stack   (needs `pnpm db:local` first)
 // Then run the web app with VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=<printed key>.
 import { createServer, request } from "node:http";
@@ -19,7 +20,7 @@ import pg from "pg";
 import { freshDatabase, rpcAdapter } from "../tests/db/helpers.ts";
 import { handleCookTap } from "../supabase/functions/_shared/cookApp.ts";
 import { finishSignIn, handleZepto, zeptoSweep, type Member, type ZeptoDeps } from "../supabase/functions/_shared/zepto.ts";
-import { FakeZepto } from "../tests/db/fake-zepto.ts";
+import { FakeZepto, MORE_CHICKEN } from "../tests/db/fake-zepto.ts";
 
 const SECRET = "sorted-local-dev-secret-at-least-32-characters";
 const PORT = 54321;
@@ -99,6 +100,7 @@ async function main() {
   const fake = new FakeZepto();
   if (process.env.ZEPTO_FREE_FROM) fake.freeFrom = Number(process.env.ZEPTO_FREE_FROM) * 100;
   if (process.env.ZEPTO_SMALL_CART) (fake.smallCart = true), (fake.deliveryFee = 3500); // a small cart pays three fees, as on a real bill
+  if (process.env.ZEPTO_LICIOUS) (fake.shelf = [...MORE_CHICKEN, ...fake.shelf]), (fake.past = ["v-chicken-boneless", "v-paneer-mm", "v-milk", "v-egg-6"]); // a home that has bought Licious chicken
   for (const id of (process.env.ZEPTO_REFUSE ?? "").split(",").filter(Boolean)) fake.refuse.add(id); // on the shelf, but sold out when it is added
   fake.allowed.push(/^http:\/\/localhost:54321\//);
   const zeptoDeps: ZeptoDeps = {

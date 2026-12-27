@@ -8,6 +8,7 @@ import { useState, useSyncExternalStore } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { RowLink, Sheet, Strip, useToast } from "../components/ui";
 import { goBack } from "../lib/back";
+import type { EditProduct } from "../lib/cartEdits";
 import { useFacts } from "../lib/data";
 import { paiseText, type HomeFacts, type ZeptoFacts } from "../lib/engines";
 import { useSession } from "../lib/session";
@@ -18,8 +19,9 @@ import { Address, AllSet, Connect, INVITE, paidLately, useDisconnect } from "./Z
 import { Aisle, AislePhoto } from "./groceries/Aisle";
 import { Choose } from "./groceries/Choose";
 import { FindPage } from "./groceries/FindPage";
+import { ProductPage } from "./groceries/ProductPage";
 import { Down, Find, Line, OffList, Photo, SheetHead, Tile, type ThingProps } from "./groceries/parts";
-import { AISLES, useShop, type Shop, type Thing } from "./groceries/useShop";
+import { aislesFor, useShop, type Shop, type Thing } from "./groceries/useShop";
 import "./groceries.css";
 
 export function Groceries() {
@@ -76,6 +78,7 @@ function Home({ f, z }: { f: HomeFacts; z: ZeptoFacts }) {
   const toast = useToast();
   const shop = useShop(f, z, toast.show);
   const [open, setOpen] = useState<Thing | null>(null); // whose packs are shown
+  const [look, setLook] = useState<{ t: Thing; p: EditProduct; wall: boolean } | null>(null); // whose page is open
   const [account, setAccount] = useState(false);
   const [offer, setOffer] = useState(false);
   const online = useOnline();
@@ -85,14 +88,20 @@ function Home({ f, z }: { f: HomeFacts; z: ZeptoFacts }) {
   const covered = Boolean(aisle || params.has("find"));
 
   /** One thing, as a tile and as a line both need it. */
-  const props = (t: Thing): ThingProps => ({
-    t,
-    ...shop.seen(t),
-    onTap: () => (shop.seen(t).n ? shop.setQty(t, 0) : shop.addAll([t])),
-    onSet: (n) => shop.setQty(t, n),
-    onOpen: () => setOpen(t),
-    onKeep: shop.isYes(t) ? undefined : () => void shop.approve([t]),
-  });
+  const props = (t: Thing, wall = false): ThingProps => {
+    const s = shop.seen(t);
+    const { pick } = s;
+    return {
+      t,
+      ...s,
+      onTap: () => (wall ? shop.toggle(t) : s.n ? shop.setQty(t, 0) : shop.addAll([t])),
+      onLook: pick.state === "ok" ? () => setLook({ t, p: pick.p, wall }) : undefined,
+      onSet: (n) => (n || !wall ? shop.setQty(t, n) : shop.toggle(t)),
+      onOpen: () => setOpen(t),
+      onKeep: shop.isYes(t) ? undefined : () => void shop.approve([t]),
+    };
+  };
+  const packs = open && shop.seen(open);
 
   return (
     <div className="page tab groc">
@@ -106,7 +115,7 @@ function Home({ f, z }: { f: HomeFacts; z: ZeptoFacts }) {
           )}
         </div>
         <div className="g-find">
-          <button className="g-box" onClick={() => go({ find: "1" })}>
+          <button className="g-box" onClick={() => go({ find: "" })}>
             <Find /> Search, or type a list
           </button>
         </div>
@@ -120,7 +129,7 @@ function Home({ f, z }: { f: HomeFacts; z: ZeptoFacts }) {
           </p>
         )}
         <List shop={shop} props={props} online={online} />
-        <Wall shop={shop} props={props} />
+        <Wall shop={shop} props={(t) => props(t, true)} />
         {!f.cook && (
           <Link className="g-cook" to="/start-cook">
             <span className="g-t">
@@ -135,7 +144,7 @@ function Home({ f, z }: { f: HomeFacts; z: ZeptoFacts }) {
               <h2>Aisles</h2>
             </div>
             <div className="g-aisles">
-              {AISLES.map((a) => (
+              {aislesFor(f).map((a) => (
                 <button key={a.key} onClick={() => go({ aisle: a.key })}>
                   <AislePhoto shop={shop} a={a} />
                   {a.name}
@@ -151,9 +160,27 @@ function Home({ f, z }: { f: HomeFacts; z: ZeptoFacts }) {
         </div>
       </div>
 
-      {aisle && <Aisle shop={shop} at={aisle} onGo={(key) => setParams({ aisle: key }, { replace: true })} onBack={back} onFind={() => go({ aisle, find: "1" })} />}
-      {params.has("find") && <FindPage shop={shop} onBack={back} />}
-      {open && <Choose shop={shop} t={open} onClose={() => setOpen(null)} />}
+      {aisle && <Aisle shop={shop} at={aisle} onGo={(key) => setParams({ aisle: key }, { replace: true })} onBack={back} onFind={(q) => go({ aisle, find: q ?? "" })} />}
+      {params.has("find") && <FindPage shop={shop} start={params.get("find")!} onBack={back} />}
+      {open && packs && (
+        <Choose
+          shop={shop}
+          t={open}
+          now={packs.pick.state === "ok" ? packs.pick.p : undefined}
+          n={packs.n}
+          onUse={(p) => (packs.n ? shop.choose(open, p) : shop.add([{ t: open, p }]))}
+          onHave={
+            open.row && !packs.n
+              ? () => {
+                  shop.say(open, "have");
+                  void shop.takeOff(open, "remove_from_list", `${open.name} taken off: you have it at home`);
+                }
+              : undefined
+          }
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {look && <ProductPage key={look.t.key} shop={shop} p={look.p} from={{ t: look.t, onAdd: () => props(look.t, look.wall).onTap(), onSet: props(look.t, look.wall).onSet }} onClose={() => setLook(null)} onAll={(q) => (setLook(null), go({ find: q }))} />}
       {account && <Account shop={shop} onClose={() => setAccount(false)} />}
       {offer && (
         <Sheet onClose={() => setOffer(false)}>
@@ -241,12 +268,13 @@ function List({ shop, props, online }: { shop: Shop; props: (t: Thing) => ThingP
               </button>
             )}
       </div>
-      {asks.length > 0 && (
+      {linked && asks.map((t) => <Line key={t.row!.id} {...props(t)} onNo={() => dropFromList(shop, t)} />)}
+      {!linked && asks.length > 0 && (
         <div className="g-wall">
           {asks.map((t) => {
             const p = props(t);
             const no = () => dropFromList(shop, t);
-            return linked ? <Tile key={t.row!.id} {...p} onNo={no} /> : <Tile key={t.row!.id} {...p} on={shop.isYes(t)} onTap={() => (shop.isYes(t) ? no() : void shop.approve([t]))} onNo={shop.isYes(t) ? undefined : no} />;
+            return <Tile key={t.row!.id} {...p} on={shop.isYes(t)} onTap={() => (shop.isYes(t) ? no() : void shop.approve([t]))} onNo={shop.isYes(t) ? undefined : no} />;
           })}
         </div>
       )}
@@ -292,12 +320,12 @@ function Wall({ shop, props }: { shop: Shop; props: (t: Thing) => ThingProps }) 
       <div className="tab-sec">
         <h2>{!wall || !wall.empty ? "What else is finished?" : "What's finished at home?"}</h2>
       </div>
-      {wall?.first && <p className="g-note g-first">Tap it. That is your first list.</p>}
+      {wall?.first && <p className="g-note g-first">{shop.linked ? "Tap the plus." : "Tap it."} That is your first list.</p>}
       <div className="g-wall">
         {!wall && [0, 1, 2, 3, 4, 5].map((n) => <div key={n} className="g-tile ghost"><span className="g-pic" /><b>&nbsp;</b><span className="g-pack still">&nbsp;</span></div>)}
         {finished.map((t) => {
           const p = props(t);
-          return <Tile key={t.key} {...p} on={p.pick.state === "ok" ? undefined : shop.isOut(t)} onTap={() => shop.toggle(t)} onSet={(n) => (n ? shop.setQty(t, n) : shop.toggle(t))} />;
+          return <Tile key={t.key} {...p} on={p.pick.state === "ok" ? undefined : shop.isOut(t)} />;
         })}
       </div>
     </>
@@ -345,7 +373,7 @@ function cartStrip(shop: Shop, onPrices: () => void) {
       />
     );
   }
-  if (waiting) return <Strip title={`Pay Zepto ${paiseText(waiting.total_paise)}`} sub="The order is waiting for your UPI payment" act={pill("/zepto?order=waiting", "Pay")} />;
+  if (waiting) return <Strip title={`${paiseText(waiting.total_paise)} waiting to be paid`} sub="Pay it, or add more to it" act={pill("/zepto", "View cart")} />;
   const paid = paidLately(z.order);
   if (linked && paid) return <Strip title={`Paid ${paiseText(paid.total_paise)}`} sub="Zepto is on the way" act={pill("/zepto", "See order")} />;
   if (!z.connected && INVITE && shop.toBuy.size)
