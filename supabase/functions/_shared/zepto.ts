@@ -140,7 +140,7 @@ export function readPasted(text: string): { code: string; state: string } | null
 // ---------- Talking to Zepto as one home ----------
 
 async function open(d: ZeptoDeps, household: string): Promise<{ zepto: Zepto; row: ConnRow }> {
-  const row = await d.rpc<ConnRow | null>("zepto_srv_connection", { p_household: household });
+  let row = await d.rpc<ConnRow | null>("zepto_srv_connection", { p_household: household });
   if (!row) throw new Sorry("Connect Zepto first.", "not_connected");
   if (row.needs_signin) throw new Sorry("Zepto needs you to sign in again.", "needs_signin");
   let conn: Connection;
@@ -155,8 +155,13 @@ async function open(d: ZeptoDeps, household: string): Promise<{ zepto: Zepto; ro
       conn = { ...conn, ...(await refresh(d.fetch, conn.server, { clientId: conn.client_id, refreshToken: conn.refresh_token, resource: resourceOf(mcpUrl(d)) }, now(d).getTime())) };
       await d.rpc("zepto_srv_update", { p_household: household, p_sealed: await seal(d.tokenKey, household, conn) });
     } catch (e) {
-      if (e instanceof SignInExpired) return lost(d, household);
-      throw e;
+      if (e instanceof McpError) throw new Sorry(e.message, "zepto");
+      if (!(e instanceof SignInExpired)) throw e;
+      // Two taps at once both renew, and Zepto takes each renewal only once: use the one that got through.
+      const renewed = await renewedMeanwhile(d, household, row.sealed);
+      if (!renewed) return lost(d, household);
+      row = renewed;
+      conn = await unseal<Connection>(d.tokenKey, household, row.sealed);
     }
   }
   return { zepto: talk(d, household, conn, row.address_id), row };
@@ -181,6 +186,17 @@ function talk(d: ZeptoDeps, household: string, conn: Connection, address: string
   return zepto;
 }
 
+/** The home's sign-in as another request saved it a moment ago, if one did. */
+async function renewedMeanwhile(d: ZeptoDeps, household: string, was: string): Promise<ConnRow | null> {
+  for (let i = 0; i < 4; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 400));
+    const row = await d.rpc<ConnRow | null>("zepto_srv_connection", { p_household: household });
+    if (!row || row.needs_signin) return null;
+    if (row.sealed !== was) return row;
+  }
+  return null;
+}
+
 async function lost(d: ZeptoDeps, household: string): Promise<never> {
   await d.rpc("zepto_srv_update", { p_household: household, p_needs_signin: true });
   throw new Sorry("Zepto needs you to sign in again.", "needs_signin");
@@ -192,7 +208,11 @@ async function withZepto<T>(d: ZeptoDeps, household: string, run: (z: Zepto, row
   try {
     return await run(zepto, row);
   } catch (e) {
-    if (e instanceof McpError && (e.status === 401 || e.status === 403)) return lost(d, household);
+    if (e instanceof McpError && (e.status === 401 || e.status === 403)) {
+      // Another request renewed the sign-in while this one was asking: nothing is lost.
+      if (await renewedMeanwhile(d, household, row.sealed)) throw new Sorry("Zepto isn't answering right now. Try again.", "zepto");
+      return lost(d, household);
+    }
     if (e instanceof McpError) throw new Sorry(e.message, "zepto");
     throw e;
   }

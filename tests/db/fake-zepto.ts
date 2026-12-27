@@ -82,6 +82,7 @@ export class FakeZepto {
   refuse = new Set<string>(); // products Zepto won't take: the whole change is refused
   broken: string | null = null; // a tool that answers with an outage (HTTP 503)
   silent = false; // takes the order, but its answer never arrives
+  tokenDown = false; // the sign-in service is down (HTTP 503)
   private n = 0;
 
   /** What the person does on Zepto's page: phone, OTP, and back to the app with a code. */
@@ -184,6 +185,7 @@ export class FakeZepto {
       return j({ client_id: id }, 201);
     }
     if (url.pathname === "/token") {
+      if (this.tokenDown) return j({ error: "unavailable" }, 503);
       const p = new URLSearchParams(String(init!.body));
       if (p.get("grant_type") === "authorization_code") {
         const c = this.codes.get(p.get("code")!);
