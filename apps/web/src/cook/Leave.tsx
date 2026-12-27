@@ -5,6 +5,7 @@ import { ErrorNote, Top } from "../components/ui";
 import { addDays, ist } from "../lib/engines";
 import { cookTap, useCookFacts, useRefreshCook } from "./data";
 import { useWords } from "./words";
+import { Sign } from "../components/Sign";
 
 export function Leave() {
   const w = useWords();
@@ -40,7 +41,7 @@ export function Leave() {
     return (
       <div className="page no-nav">
         <div className="hero">
-          <div className="logo">✓</div>
+          <div className="logo"><Sign of="tick" size={32} weight={2.8} /></div>
           <h2>{w.t("leave_sent")}</h2>
           <p className="muted">
             {w.dayTitle(date)} · {w.list(homes.map((h) => h.household.name))}
@@ -70,7 +71,7 @@ export function Leave() {
           const on = !off.includes(h.household.id);
           return (
             <button key={h.household.id} type="button" className={`dish${on ? " on" : ""}`} aria-pressed={on} onClick={() => setOff(on ? [...off, h.household.id] : off.filter((x) => x !== h.household.id))}>
-              <span className="tick">{on ? "✓" : ""}</span>
+              <span className="tick">{on && <Sign of="tick" weight={3} />}</span>
               <span className="stack tight">
                 <span className="name">{h.household.name}</span>
                 <span className="ings">{h.schedule.meals.map((m) => w.meal(m)).join(` ${w.t("and")} `)}</span>

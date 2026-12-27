@@ -30,6 +30,7 @@ import { DeliveryHelp, type Extra } from "./DeliveryHelp";
 import { AlsoStockUp, noteTakenOut, Qty, StockLine, useStockUp } from "./StockUp";
 import { drawing } from "./groceries/drawings";
 import "./zepto.css";
+import { Sign } from "../components/Sign";
 
 const lineTotal = (lines: ZeptoLine[]) => cartTotalPaise(lines.map((l) => ({ variantId: l.variant_id, quantity: l.quantity, pricePaise: l.price_paise })));
 const plain = (name: string) => name.replace(/ \(.*\)$/, "");
@@ -42,8 +43,8 @@ const svg = (d: ReactNode, size = 20, width = 2) => (
     {d}
   </svg>
 );
-const IconBack = () => svg(<path d="M15 5l-7 7 7 7" />);
-const IconCheck = ({ size = 18 }: { size?: number }) => svg(<path d="M5 12.5l4.5 4.5L19 7.5" />, size, 2.4);
+const IconBack = () => <Sign of="back" size={20} weight={2} />;
+const IconCheck = ({ size = 18 }: { size?: number }) => <Sign of="tick" size={size} />;
 
 function ZTop({ title, onBack, tag }: { title: string; onBack: () => void; tag?: boolean }) {
   return (
@@ -228,7 +229,7 @@ function GuideFilm({ from, onClose, action }: { from: number; onClose: () => voi
   return (
     <div className="zp-guide" role="dialog" aria-label="How connecting Zepto works" onClick={onClose}>
       <button className="zp-guide-x" aria-label="Close" onClick={onClose}>
-        ✕
+        <Sign of="cross" />
       </button>
       <video
         src={guideFile("zepto-guide.mp4")}

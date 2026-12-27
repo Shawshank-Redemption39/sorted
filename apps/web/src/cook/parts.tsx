@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import type { CookHomeFacts, CookMealRow, Ingredient } from "../lib/engines";
 import { changedSinceSeen } from "./data";
 import { useWords } from "./words";
+import { Sign } from "../components/Sign";
 
 /** What she is told about the shopping for one meal, in one line. */
 export function SuppliesLine({ meal }: { meal: CookMealRow }) {
@@ -11,8 +12,8 @@ export function SuppliesLine({ meal }: { meal: CookMealRow }) {
   const came = meal.supplies.filter((s) => s.bought);
   const name = (s: { item_id: string | null; name: string }) => w.item({ item_id: s.item_id, name: s.name, names: namesOf(meal, s.item_id) });
   if (waiting.length) return <div className="line act">{w.t("not_arrived", { items: w.list(waiting.map(name)) })}</div>;
-  if (came.length) return <div className="line go">✓ {w.t("arrived", { items: w.list(came.map(name)) })}</div>;
-  if (meal.checked_at && meal.dishes.length) return <div className="line go">✓ {w.t("all_supplies")}</div>;
+  if (came.length) return <div className="line go"><Sign of="tick" text /> {w.t("arrived", { items: w.list(came.map(name)) })}</div>;
+  if (meal.checked_at && meal.dishes.length) return <div className="line go"><Sign of="tick" text /> {w.t("all_supplies")}</div>;
   return null;
 }
 
@@ -30,7 +31,7 @@ export function MealCard({ home, meal, to, showState = true }: { home: CookHomeF
     <>
       <div className="row between">
         <div className="job-home">{home.household.name}</div>
-        {showState && meal.cooked_at ? <span className="pill go">✓ {w.t("cooked")}</span> : showState && meal.started_at ? <span className="pill wait">{w.t("started")}</span> : null}
+        {showState && meal.cooked_at ? <span className="pill go"><Sign of="tick" text /> {w.t("cooked")}</span> : showState && meal.started_at ? <span className="pill wait">{w.t("started")}</span> : null}
       </div>
       <div className="job-when">
         {home.schedule.arrives_at} · {w.meal(meal.meal)}

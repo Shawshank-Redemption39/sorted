@@ -36,6 +36,7 @@
 .mcal { margin-top: 20px; padding: 14px 14px 16px; border-radius: var(--radius); background: var(--card); }
 .mcal-top { display: flex; justify-content: space-between; align-items: center; }
 .mcal-month { display: flex; align-items: center; gap: 6px; min-height: 48px; padding: 0 4px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 20px; font-weight: 700; cursor: pointer; }
+.mcal-month svg { margin-top: 2px; }
 .mcal-month svg.up { transform: rotate(180deg); }
 .mcal-add { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px 0 12px; border: 0; border-radius: 999px; background: var(--teal); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
 .mcal-add svg { width: 18px; height: 18px; }

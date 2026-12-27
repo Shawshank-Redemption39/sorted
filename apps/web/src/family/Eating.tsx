@@ -7,6 +7,7 @@ import { rpc, useRefreshFacts } from "../lib/data";
 import { addDays, awayStretches, awayWords, dayName, ist, notesFor, shortDay, type Away, type HomeFacts, type Meal } from "../lib/engines";
 import { friendlyError } from "../lib/supabase";
 import { capital, cookOf, useRun } from "./common";
+import { Sign } from "../components/Sign";
 
 export type Spice = "mild" | "medium" | "hot";
 const SPICES: { id: Spice; label: string; heat: number }[] = [
@@ -185,7 +186,7 @@ export function AwayForm({ f, from: first, onBack, onSaved }: { f: HomeFacts; fr
     <div className="card">
       {onBack && (
         <button className="link" style={{ textAlign: "left" }} onClick={onBack}>
-          ‹ Just this meal
+          <Sign of="back" text /> Just this meal
         </button>
       )}
       <span className="label">Who is away?</span>
@@ -259,7 +260,9 @@ export function AwayLines({ f }: { f: HomeFacts }) {
     <>
       {here.map((a) => (
         <button key={a.id} className="tab-link" style={{ textAlign: "left" }} onClick={() => setOpen(a)}>
-          {words(a)} ›
+          <span>
+            {words(a)} <Sign of="next" text />
+          </span>
         </button>
       ))}
       {open && (

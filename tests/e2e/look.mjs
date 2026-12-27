@@ -4,6 +4,7 @@
 //   - a button that something else covers, so a tap doesn't reach it
 //   - a coloured box with empty room left under what is in it
 //   - a bar with see-through parts, so the page shows through its words
+//   - a plus, minus, cross, tick or arrow that isn't in the middle of its button, or of the words beside it
 // It works for any screen: nothing here knows what is on it. `data-look-ok` on an element says that
 // covering what is under it is meant. Lines of news (.toast) come and go, so they may cover things too.
 const inPage = () => {
@@ -68,6 +69,55 @@ const inPage = () => {
       const o = over(a, b);
       if (o.x > 3 && o.y > 3) found.add(`${say(a.e)} and ${say(b.e)} are on top of each other`);
     }
+
+  // Signs (plus, minus, cross, tick, arrows) sit in the middle: of the button or circle they are alone in, or of the
+  // words beside them. One typed as a letter never does, because its font decides: draw it with components/Sign.tsx.
+  const paper = document.createElement("canvas").getContext("2d");
+  const ink = (s) => {
+    const b = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+    for (const part of s.querySelectorAll("path, circle, rect, ellipse")) {
+      const g = part.getBBox();
+      const m = part.getScreenCTM();
+      for (const [x, y] of [[g.x, g.y], [g.x + g.width, g.y + g.height]]) {
+        const p = new DOMPoint(x, y).matrixTransform(m);
+        b.left = Math.min(b.left, p.x);
+        b.right = Math.max(b.right, p.x);
+        b.top = Math.min(b.top, p.y);
+        b.bottom = Math.max(b.bottom, p.y);
+      }
+    }
+    return { x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 };
+  };
+  const painted = (s) => s.backgroundColor !== "rgba(0, 0, 0, 0)" || s.boxShadow !== "none" || parseFloat(s.borderTopWidth) > 0;
+  for (const { e, node } of texts) if (/^\s*[+−–×✕✓✗‹›←→]|[✕✓✗‹›←→]\s*$/.test(node.data) && !/^\s*[+−–×]\s*[₹\d]/.test(node.data)) found.add(`${say(e)} has a sign typed as a letter: draw it with Sign`);
+  for (const s of top.querySelectorAll("svg[stroke=currentColor]")) {
+    if (!shown(s)) continue;
+    const at = ink(s);
+    // The round or square thing it is in: the nearest one with a colour or an edge, up to the button.
+    const button = s.closest("button, a, [role=button]");
+    let home = null;
+    for (const p of up(s.parentElement)) {
+      if (p === button || painted(css(p))) { home = p; break; }
+    }
+    if (!home) continue;
+    if (!home.innerText.trim() && !home.querySelector("input, img") && home.querySelectorAll("svg").length === 1) {
+      const r = home.getBoundingClientRect();
+      const off = [at.x - (r.left + r.right) / 2, at.y - (r.top + r.bottom) / 2];
+      if (Math.max(...off.map(Math.abs)) > 0.75) found.add(`the sign in ${say(button ?? home)} is off the middle by ${off.map((n) => n.toFixed(1)).join(" and ")} pixels`);
+    } else if (s.closest(".sign-in")) {
+      const near = texts.find((t) => t.e === s.closest(".sign-in").parentElement && at.y > t.top - 6 && at.y < t.bottom + 6);
+      if (!near || !/[A-Za-z]/.test(near.node.data)) continue; // other scripts have no capitals to measure by
+      const mark = document.createRange();
+      mark.selectNodeContents(near.node);
+      const line = [...mark.getClientRects()].find((r) => at.y > r.top && at.y < r.bottom);
+      if (!line) continue;
+      const f = css(near.e);
+      paper.font = `${f.fontWeight} ${f.fontSize} ${f.fontFamily}`;
+      const m = paper.measureText("H");
+      const middle = (line.top + line.bottom + m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 - m.actualBoundingBoxAscent / 2;
+      if (Math.abs(at.y - middle) > 1.2) found.add(`the sign beside ${say(near.e)} is ${(at.y - middle).toFixed(1)} pixels off the middle of the words`);
+    }
+  }
 
   // Words and buttons against the big pictures (the plate): a round picture is round.
   const words = [...texts, ...[...top.querySelectorAll("button, a, input")].filter((e) => shown(e) && e.innerText?.trim()).map((e) => ({ e, layer: layer(e), ...cutBy(e, e.getBoundingClientRect()) }))];

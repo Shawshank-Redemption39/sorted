@@ -26,6 +26,7 @@ import { plateFor, useFood } from "../lib/food";
 import { useSession } from "../lib/session";
 import { useSuggestDays } from "../lib/suggest";
 import "./meals.css";
+import { Sign } from "../components/Sign";
 
 export function Meals() {
   const { householdId, refresh } = useSession();
@@ -209,7 +210,9 @@ function ComingMeals({ f, date, hero, now, onOpen }: { f: HomeFacts; date: strin
       </div>
       {date && cookIsOff(f, date) && (
         <button className="tab-link" onClick={() => onOpen({ sheet: "off", date, meal: meals[0]!.meal })}>
-          {offLine(f, date)} ›
+          <span>
+            {offLine(f, date)} <Sign of="next" text />
+          </span>
         </button>
       )}
       {meals.map((m) => (

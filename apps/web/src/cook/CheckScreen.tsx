@@ -7,6 +7,7 @@ import { addDays, ingredientsOf, ist, mealsOfDay, type CookMealRow, type TapMiss
 import { asHome, cookTap, useCookFacts, useRefreshCook } from "./data";
 import { ItemTile, itemKey, type ItemState } from "./parts";
 import { useWords } from "./words";
+import { Sign } from "../components/Sign";
 
 export function CheckScreen() {
   const { home: homeId, date } = useParams();
@@ -66,7 +67,7 @@ export function CheckScreen() {
           </div>
           <div className="bottom-bar">
             <button className="btn" disabled={busy} onClick={send}>
-              {missing.length ? w.t("send_n", { n: missing.length }) : `✓ ${w.t("all_there")}`}
+              {missing.length ? w.t("send_n", { n: missing.length }) : <span><Sign of="tick" text /> {w.t("all_there")}</span>}
             </button>
           </div>
         </>

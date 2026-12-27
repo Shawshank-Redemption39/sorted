@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { goBack, useBackCloses } from "../lib/back";
 import { useDockAway } from "../lib/dockAway";
+import { Sign } from "./Sign";
 
 /** `back`: ‹ returns to the page the person came from. A path is where it goes when there is none. */
 export function Top({ title, back, right }: { title?: ReactNode; back?: string | true; right?: ReactNode }) {
@@ -10,7 +11,7 @@ export function Top({ title, back, right }: { title?: ReactNode; back?: string |
     <div className="top">
       {back && (
         <button className="back" aria-label="Back" onClick={() => goBack(nav, back === true ? "/" : back)}>
-          ‹
+          <Sign of="back" size={22} weight={2.2} />
         </button>
       )}
       {title && <h1>{title}</h1>}
@@ -31,11 +32,11 @@ export function Stepper({ value, onChange, min = 1, max = 20 }: { value: number;
   return (
     <div className="stepper">
       <button type="button" aria-label="Fewer" disabled={value <= min} onClick={() => onChange(value - 1)}>
-        −
+        <Sign of="minus" size={20} />
       </button>
       <span className="val">{value}</span>
       <button type="button" aria-label="More" disabled={value >= max} onClick={() => onChange(value + 1)}>
-        +
+        <Sign of="plus" size={20} />
       </button>
     </div>
   );
@@ -94,7 +95,7 @@ export function Icon({ name }: { name: IconName }) {
     case "meals":
       return <svg {...p}><path d="M3 11h18a9 9 0 0 1-6 8.5V21H9v-1.5A9 9 0 0 1 3 11Z" /><path d="M8 7c0-2 2-2 2-4M14 7c0-2 2-2 2-4" /></svg>;
     case "right":
-      return <svg {...p} width={18} height={18}><path d="m9 5 7 7-7 7" /></svg>;
+      return <svg {...p} width={18} height={18}><path d="m8.5 5 7 7-7 7" /></svg>;
     case "plus":
       return <svg {...p}><path d="M12 5v14M5 12h14" /></svg>;
     case "home":
@@ -106,7 +107,7 @@ export function Icon({ name }: { name: IconName }) {
     case "settings":
       return <svg {...p}><circle cx="12" cy="12" r="3" /><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" /></svg>;
     case "check":
-      return <svg {...p}><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>;
+      return <svg {...p}><path d="m5 12.25 4.5 4.5 9.5-9.5" /></svg>;
     case "bell":
       return <svg {...p}><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></svg>;
     case "whatsapp":

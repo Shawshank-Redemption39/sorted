@@ -10,6 +10,7 @@ import { asHome, cookTap, markSeen, useCookFacts, useRefreshCook } from "./data"
 import { ItemTile, SuppliesLine, itemKey, type ItemState } from "./parts";
 import { toCheck } from "./Kal";
 import { canSpeak, speak, useWords } from "./words";
+import { Sign } from "../components/Sign";
 
 export function MealScreen() {
   const { home: homeId, date, meal: mealName } = useParams();
@@ -95,7 +96,7 @@ export function MealScreen() {
           ))}
           {meal.keep_food ? <div className="note">{w.t("keep_food", { n: meal.keep_food })}</div> : null}
           <SuppliesLine meal={meal} />
-          {meal.cooked_at && <div className="pill go big">✓ {w.t("cooked")}</div>}
+          {meal.cooked_at && <div className="pill go big"><Sign of="tick" text /> {w.t("cooked")}</div>}
         </>
       )}
 
@@ -210,14 +211,14 @@ function DishCard({ dish, busy, canConfirm, onAnswer }: { dish: CookDish; busy: 
     <div className="card">
       <div className="dish-name">{w.dish(dish)}</div>
       {/* Each dish is confirmed by name, so two dishes with alike names are never mixed up. */}
-      {canConfirm && dish.confirmed_at && <div className="pill go">✓ {w.t("dish_confirmed")}</div>}
+      {canConfirm && dish.confirmed_at && <div className="pill go"><Sign of="tick" text /> {w.t("dish_confirmed")}</div>}
       {canConfirm && !dish.confirmed_at && (
         <>
           {unsure && (
             <div className="note">
               {main.length > 0 && <span>{w.t("dish_made_with", { items: w.list(main.map(w.item)) })} </span>}
               <a className="go-link" href={videoLink(dish.name)} target="_blank" rel="noreferrer">
-                {w.t("dish_video")} ›
+                {w.t("dish_video")} <Sign of="next" text />
               </a>
             </div>
           )}
@@ -258,7 +259,7 @@ function DishCard({ dish, busy, canConfirm, onAnswer }: { dish: CookDish; busy: 
           )}
           {dish.dish_id && (
             <button type="button" className="go-link left" onClick={() => setOpen(true)}>
-              {w.t("full_recipe")} ›
+              {w.t("full_recipe")} <Sign of="next" text />
             </button>
           )}
         </>
@@ -371,7 +372,7 @@ export function RanOutSheet({
                   setFind("");
                 }}
               >
-                + {w.item(ing)}
+                <Sign of="plus" text /> {w.item(ing)}
               </button>
             );
           })}
