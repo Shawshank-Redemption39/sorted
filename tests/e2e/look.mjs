@@ -106,7 +106,7 @@ const inPage = () => {
       if (Math.max(...off.map(Math.abs)) > 0.75) found.add(`the sign in ${say(button ?? home)} is off the middle by ${off.map((n) => n.toFixed(1)).join(" and ")} pixels`);
     } else if (s.closest(".sign-in")) {
       const near = texts.find((t) => t.e === s.closest(".sign-in").parentElement && at.y > t.top - 6 && at.y < t.bottom + 6);
-      if (!near) continue;
+      if (!near || !/[A-Za-z]/.test(near.node.data)) continue; // other scripts have no capitals to measure by
       const mark = document.createRange();
       mark.selectNodeContents(near.node);
       const line = [...mark.getClientRects()].find((r) => at.y > r.top && at.y < r.bottom);

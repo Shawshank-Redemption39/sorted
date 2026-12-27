@@ -59,7 +59,9 @@ export function Kal() {
       })}
       {f.homes.length > 0 && (
         <Link className="btn ghost" to="/cook/leave">
-          {w.t("cant_come")} <Sign of="next" text />
+          <span>
+            {w.t("cant_come")} <Sign of="next" text />
+          </span>
         </Link>
       )}
       <CookNav />
