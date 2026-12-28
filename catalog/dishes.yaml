@@ -285,6 +285,8 @@
 # ---------- Basics: everyday staples and quick meals ----------
 - {id: roti, name: Roti, hi: रोटी, cuisine: basics, meals: [lunch, dinner], tags: [bread, side], main: {atta: lot}, masala: [ghee, salt]}
 - {id: plain_rice, name: Steamed rice, hi: चावल, cuisine: basics, meals: [lunch, dinner], tags: [rice, side], main: {rice: lot}}
+- {id: chai, name: Chai, hi: चाय, cuisine: basics, meals: [breakfast], tags: [side, quick], video: masala chai recipe, main: {tea: lot, milk: 1}, masala: [sugar]}
+- {id: coffee, name: Coffee, hi: कॉफ़ी, cuisine: basics, meals: [breakfast], tags: [side, quick], video: hot milk coffee recipe, main: {coffee: lot, milk: 1}, masala: [sugar]}
 - {id: khichdi, name: Moong dal khichdi, hi: खिचड़ी, cuisine: basics, meals: [lunch, dinner], tags: [light, one_pot],
    main: {rice: lot, moong_dal: lot}, garnish: {papad: little, curd: little}, masala: [jeera, turmeric, hing, ghee, salt]}
 - {id: masala_khichdi, name: Masala khichdi, hi: मसाला खिचड़ी, cuisine: basics, meals: [dinner], tags: [one_pot],

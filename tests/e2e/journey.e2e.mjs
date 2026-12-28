@@ -251,7 +251,7 @@ for (let i = 0; i < 20; i++) {
     await app.locator(".btn.ghost").first().click();
     continue;
   }
-  const b = app.locator(".bottom-bar .btn").first();
+  const b = app.locator(".dock .btn").first();
   if (await b.isVisible().catch(() => false)) {
     await b.click();
     continue;

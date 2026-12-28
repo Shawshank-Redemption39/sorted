@@ -28,6 +28,11 @@
 .welcome-art.start-art .i3 { left: 90%; top: 86%; animation-delay: -3s; }
 .welcome-art.start-art .i4 { left: 56%; top: 90%; animation-duration: 5.2s; animation-delay: -2.5s; }
 @keyframes start-bob { from { translate: -50% calc(-50% - 6px); } to { translate: -50% calc(-50% + 7px); } }
+/* On the smallest phones the cook's button is over the plates: they start a little lower. */
+@media (max-width: 350px) {
+  .welcome .welcome-art.start-art .p2 { top: 31%; }
+  .welcome .welcome-art.start-art .i2 { left: 48%; top: 24%; }
+}
 .welcome-top { position: relative; z-index: 2; display: flex; justify-content: flex-end; margin-bottom: -60px; }
 .welcome-top .mini { min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; box-shadow: 0 10px 22px -10px rgba(70, 40, 20, 0.3), var(--ring); }
 .welcome.start .hl-big { font-size: clamp(48px, 14.5vw, 60px); max-width: 8ch; }
@@ -37,7 +42,7 @@
 .start-float { position: absolute; top: calc(-20px + env(safe-area-inset-top)); right: -70px; rotate: 12deg; pointer-events: none; animation: start-bob-i 6.4s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate; }
 .start-float .plate { box-shadow: 0 26px 60px rgba(70, 48, 24, 0.26), 0 6px 20px rgba(70, 48, 24, 0.1); }
 .start.floaty > .top { position: relative; z-index: 1; }
-.start.floaty .start-head { position: relative; margin-top: 118px; }
+.start.floaty .start-head { position: relative; margin-top: 134px; }
 
 /* ---------- The setup story ---------- */
 .story.start .top .mini { min-height: 44px; }
@@ -135,7 +140,7 @@
 .sheet .big-number { font-size: 36px; color: var(--mud); }
 
 /* ---------- Tour and Show the cook ---------- */
-.tour-page .welcome-art.start-art.small { margin-bottom: -26px; }
+.tour-page .welcome-art.start-art.small { margin-bottom: -8px; }
 .start-lead { margin: 0; }
 .start .qr { box-shadow: 0 22px 44px -18px rgba(70, 40, 20, 0.28), 0 0 0 1px rgba(70, 40, 20, 0.04); border-radius: 26px; }
 .start-open { align-self: center; }

@@ -84,8 +84,8 @@ ok(true, "Let in works from Today, and the card goes");
 await priya.goto(`${APP}/week`);
 await priya.getByRole("link", { name: /Suggested|Needs OK/ }).first().click();
 await btn(priya, /^Approve /).click();
-await priya.getByText(/Going (in your cart|on your list)/).waitFor();
-await btn(priya, /^Done/).click();
+await priya.getByText("What's at home?").waitFor();
+await btn(priya, /^Add \d+ to the (cart|list)/).click();
 await priya.waitForTimeout(1500);
 await priya.goto(APP);
 // If tonight's dinner is still open, that comes first: pick it, and its own order is counted the same way.

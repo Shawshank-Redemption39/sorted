@@ -150,7 +150,7 @@ export function JoinHome() {
     setBusy(true);
     setError(null);
     try {
-      const r = await rpc<{ status: string; household_id?: string; household_name?: string; member_id?: string; back?: boolean }>("request_join", { p_code: clean, p_username: username });
+      const r = await rpc<{ status: string; household_id?: string; household_name?: string; member_id?: string }>("request_join", { p_code: clean, p_username: username });
       if (JOIN_ERRORS[r.status]) {
         setError(JOIN_ERRORS[r.status]!);
         return;
@@ -164,7 +164,7 @@ export function JoinHome() {
       } else if (householdId) {
         // Already in a home: it stays open, so the wait is said in a line instead of a page.
         nav("/", { replace: true });
-        flash(`Asked ${r.household_name ?? "the home"}. ${r.back ? "Someone" : "An admin"} there lets you in`);
+        flash(`Asked ${r.household_name ?? "the home"}. An admin there lets you in`);
       } else {
         // A waiting person can't read the home yet: its name comes along, and is kept for later opens.
         if (r.household_name) sessionStorage.setItem("sorted-waiting-home", r.household_name);

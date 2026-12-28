@@ -13,6 +13,7 @@ import { useSession } from "../lib/session";
 import { dishMatches } from "./Pick";
 import { friendlyError } from "../lib/supabase";
 import { CookSees, CookVisit, DishesPlan, WhyTwoDays } from "./Story";
+import { Sign } from "../components/Sign";
 
 export function Setup() {
   const { step } = useParams();
@@ -81,9 +82,7 @@ function StepHome({ facts }: { facts: HomeFacts }) {
       <div className="top">
         {!made && (
           <button className="back" aria-label="Back" onClick={() => setStartOver(true)}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M14.5 5.5 8 12l6.5 6.5" />
-            </svg>
+            <Sign of="back" size={20} weight={2.6} />
           </button>
         )}
       </div>
@@ -352,7 +351,7 @@ function StepTaste({ facts }: { facts: HomeFacts }) {
           <button key={d} type="button" role="radio" aria-checked={diet === d} className={`pp${diet === d ? " on" : ""}`} onClick={() => setDiet(d)}>
             <span className="pp-pv" style={{ animationDelay: `${-i * 1.3}s` }}>
               <Plate name={DIET_DISH[d][0]} id={DIET_DISH[d][1]} size={128} />
-              <span className="pp-tick" aria-hidden="true">✓</span>
+              <span className="pp-tick" aria-hidden="true"><Sign of="tick" size={16} weight={3.2} /></span>
             </span>
             <b>{l}</b>
             <small>{DIET_SUB[d]}</small>
@@ -468,7 +467,7 @@ function StepDishes({ facts }: { facts: HomeFacts }) {
             <button key={d.key} className={`pp${on ? " on" : ""}`} aria-pressed={on} onClick={() => toggle(d.dish_id!)}>
               <span className="pp-pv">
                 <Plate name={d.name} id={d.dish_id} size={92} />
-                <span className="pp-tick" aria-hidden="true">✓</span>
+                <span className="pp-tick" aria-hidden="true"><Sign of="tick" size={16} weight={3.2} /></span>
               </span>
               <b>{d.name}</b>
             </button>

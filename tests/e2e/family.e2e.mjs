@@ -104,8 +104,7 @@ await tab("Week");
 await page.waitForURL(/week/);
 await shot("week");
 
-// A dish: leave out the onion for this meal only. (The next open cooking day can fall in next week.)
-if (!(await page.getByRole("link", { name: /Rajma/ }).count())) await page.getByRole("button", { name: "Next week" }).click();
+// A dish: leave out the onion for this meal only.
 await page.getByRole("link", { name: /Rajma/ }).first().click();
 await page.waitForURL(/dish\//);
 await shot("dish");
@@ -123,10 +122,15 @@ await page.goto(APP + "/more");
 if (await page.getByRole("link", { name: "Table" }).count()) throw new Error("the Table tab is still there");
 await page.getByRole("link", { name: "This week", exact: true }).click();
 await page.waitForURL(/week/);
-await click("Add a dish");
-await page.fill(".sheet input", "aloo");
-await page.locator(".sheet .dish:not([disabled])").first().click();
-await page.waitForTimeout(800);
+await page.getByRole("button", { name: "Add", exact: true }).click();
+await page.locator(".sheet").getByText("A dish", { exact: true }).click();
+await page.waitForURL(/\/pick\//);
+await page.getByPlaceholder(/Search dishes/).fill("aloo");
+await page.locator(".ptile[aria-pressed=false]").first().click();
+await page.getByRole("button", { name: /^(Save|Next|Ask) / }).click();
+await page.waitForURL((u) => !u.pathname.startsWith("/pick"));
+await page.goto(`${APP}/week`);
+await page.locator(".week-day").first().waitFor();
 await shot("week-dish-added");
 // Someone is late: the cook keeps their food. Then what the week's food adds up to.
 await page.getByRole("button", { name: /^Who's eating/ }).last().click();

@@ -54,7 +54,6 @@ export function CheckDay() {
   const grams = new Map<string, number>();
   if (food) for (const m of meals) for (const d of m.dishes) for (const l of plateFor(food, d, peopleFor(f, m)).lines) if (l.role !== "masala" && l.grams != null) grams.set(l.item_id, (grams.get(l.item_id) ?? 0) + l.grams);
   const needs = (i: { item_id: string | null }) => (i.item_id && grams.has(i.item_id) ? amountText({ grams: grams.get(i.item_id)!, pieces: null }) : "");
-  const eaters = meals.length ? Math.max(...meals.map((m) => peopleFor(f, m))) : 0;
 
   async function save() {
     setBusy(true);
@@ -81,10 +80,10 @@ export function CheckDay() {
     <div className="page no-nav check-page">
       <Top back />
       <header className="plan-head">
-        <h1 className="hl-big">Check {day === "Today" ? "today" : day}</h1>
+        <h1 className="hl-big">What's at home?</h1>
         {meals.length > 0 && (
           <p className="hl-sub">
-            {why} Is there enough of each at home{eaters ? ` for ${eaters}` : ""}? Tap Low or Need and it goes on your list.
+            {why} Tap Low or Need on what you don't have enough of.
             {idea && (
               <>
                 {" "}
@@ -132,7 +131,7 @@ export function CheckDay() {
                   return c;
                 });
               return (
-                <StackRow key={key(i)} id={i.item_id} name={i.name} out={v === "out"} amt={needs(i) ? `About ${needs(i)} needed` : undefined}>
+                <StackRow key={key(i)} id={i.item_id} name={i.name} out={v === "out"} amt={needs(i) || undefined}>
                   <div className="toggle2" role="group" aria-label={i.name}>
                     <button className={`have${!v ? " on" : ""}`} aria-pressed={!v} onClick={() => set(null)}>
                       Have

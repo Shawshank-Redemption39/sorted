@@ -46,11 +46,6 @@
 .pick-page .top { margin-bottom: -4px; }
 .pick-page .pick-title { font-size: clamp(32px, 9.6vw, 40px); line-height: 1; margin: 0; max-width: 12ch; }
 .pick-page .when-line { margin-top: -6px; }
-.pick-hero { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 6px 0 4px; }
-.pick-hero .plate-field { width: 100%; }
-.pick-hero .float-plate small.mu { font-weight: 700; }
-.pick-hero .empty-hint { max-width: 28ch; text-align: center; }
-.pick-hero .picked { justify-content: center; }
 .pick-sec { margin-top: 12px; display: flex; flex-direction: column; gap: 14px; }
 .pick-sec .section-title { margin: 0; }
 .pick-field { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 10px; row-gap: 28px; padding: 6px 0 72px; }
@@ -73,8 +68,7 @@
 .pick-field > .ptile:nth-child(n + 13) .bob, .pick-field > .ptile:nth-child(n + 13) .bob > span { animation: none; }
 .pick-page .no-match { border-top: 0; padding-top: 0; }
 /* Who eats, the spice, no cooking: open paper, sections spaced apart. */
-.pick-page .card.eating, .pick-page .card.not-cooking { padding: 20px 0 0; margin-top: 12px; gap: 14px; }
-.pick-page .card.not-cooking .label { font-size: 12.5px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.pick-page .card.eating { padding: 20px 0 0; margin-top: 12px; gap: 14px; }
 
 /* ---------- Approve {Day} and Going in your cart ---------- */
 .plan-day .note, .check-page .note { margin-top: 4px; }
@@ -99,7 +93,6 @@
 .check-page .stack-row .toggle2 button { min-height: 38px; padding: 6px 14px; font-size: 14px; }
 
 /* ---------- Week ---------- */
-.week-page .week-strip { margin-top: 4px; }
 .wk-field { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 10px; row-gap: 22px; margin-top: 8px; }
 .wk-plate { min-width: 0; cursor: default; padding: 0 2px; }
 .wk-plate .wk-pv { display: block; border-radius: 50%; text-decoration: none; color: inherit; }
@@ -117,7 +110,6 @@
 .wk-plate .wk-notes { font-weight: 600; color: var(--muted); font-size: 12.5px; }
 .wk-acts { display: flex; gap: 14px; }
 .wk-acts .tab-link { font-size: 13.5px; }
-.week-away { align-self: flex-start; }
 .wk-plate .linkish { font-size: 13px; }
 .wk-ask { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 8px; }
 .wk-ask span { font-size: 13.5px; font-weight: 800; }
@@ -165,11 +157,6 @@
 .fav-row { display: flex; align-items: center; gap: 14px; }
 .fav-row b { font-size: 17px; }
 /* Not cooking? One row near the top, above the plate: scrolls sideways if it doesn't fit. */
-.not-cooking-row { display: flex; align-items: center; gap: 10px; margin: -12px -20px 0; padding: 0 20px; overflow-x: auto; scrollbar-width: none; flex-shrink: 0; }
-.not-cooking-row::-webkit-scrollbar { display: none; }
-.not-cooking-row .label { flex: none; font-size: 13.5px; font-weight: 700; color: var(--muted); }
-.not-cooking-row .chips { flex-wrap: nowrap; }
-.not-cooking-row .chip { flex: none; min-height: 40px; padding: 6px 14px; font-size: 14px; }
 
 /* One day of Week: its own two columns, so a day can be shown alone. */
 .wk-field { display: flex; flex-direction: column; gap: 26px; }
@@ -177,7 +164,58 @@
 .wk-off.week-day { display: flex; }
 .wk-foot .note { flex-basis: 100%; }
 /* Minimise the week to one day, or show every day again. */
-.week-size { margin-left: auto; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--mud-dark); font: inherit; font-size: 14px; font-weight: 800; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 /* One dish a line: each is its own tap. */
 .wk-plate b .dishes > span { display: block; }
 .wk-plate b .dish-link { display: inline-block; }
+
+/* ---------- Pick: the meal is the title, the rest opens in pop-ups ---------- */
+.pick-page .pick-h { margin: 0; font-size: clamp(32px, 9.6vw, 40px); line-height: 1.02; }
+.page.pick-page .pick-title { display: inline; max-width: none; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; color: var(--mud); text-align: left; cursor: pointer; }
+.page .pick-title .sign { width: 0.6em; height: 0.6em; vertical-align: 0.055em; }
+.pick-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -10px 0; }
+.pick-meta button { min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-size: 15px; font-weight: 700; color: var(--mud-dark); text-align: left; cursor: pointer; }
+.pick-meta button:last-child { flex: none; }
+.pick-meta b { font-weight: 800; color: var(--ink); }
+.pick-meta .sign { color: var(--mud); }
+.pick-off { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 4px 20px; border-radius: 999px; background: var(--peach); font-weight: 700; }
+.pick-page .own-dish { align-self: center; }
+/* Plain lines in a pop-up: a dish to take off, a reason not to cook. */
+.plain-list { display: flex; flex-direction: column; }
+.plain-list .item { min-height: 58px; padding: 6px 0; border: 0; border-bottom: 1px solid var(--line); }
+.plain-list button.item { width: 100%; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.picked-x { width: 44px; height: 44px; margin-right: -12px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--mud-dark); cursor: pointer; }
+.chips.which { display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); }
+.chips.which .chip { min-height: 46px; padding: 0 4px; justify-content: center; text-align: center; }
+
+/* ---------- Approve: one tap to all the ingredients ---------- */
+.ap-head > span { font-size: 15px; color: var(--muted); }
+.ap-head > span b { font-size: 19px; font-weight: 900; letter-spacing: -0.02em; color: var(--ink); }
+.ap-all { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 8px; padding: 18px 20px; border: 0; border-radius: 26px; background: #fff; box-shadow: 0 22px 44px -18px rgba(70, 40, 20, 0.28), 0 0 0 1px rgba(70, 40, 20, 0.04); font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.ap-all b { font-size: 16.5px; font-weight: 800; }
+.ap-all > .sign { color: var(--mud); }
+.sheet .needs-list { flex: 0 1 auto; min-height: 0; max-height: 52vh; margin: 0 -20px; padding: 0 20px; overflow-y: auto; overscroll-behavior: contain; }
+.sheet .needs-list .stack-row { flex: none; padding: 6px 0; }
+.sheet .needs-list .stack-row > .ing-img { width: 56px !important; height: 56px !important; }
+
+/* ---------- The calendar on Week: two weeks, or all the days ahead ---------- */
+.mcal { margin-top: 4px; padding: 10px 14px 14px; border-radius: 30px; background: #fff; box-shadow: 0 22px 44px -18px rgba(70, 40, 20, 0.28), 0 0 0 1px rgba(70, 40, 20, 0.04); }
+.mcal-top { display: flex; justify-content: space-between; align-items: center; }
+.mcal-month { display: flex; align-items: center; gap: 6px; min-height: 48px; padding: 0 6px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 20px; font-weight: 900; letter-spacing: -0.02em; cursor: pointer; }
+.mcal-month svg { margin-top: 2px; color: var(--mud); transition: transform 0.25s; }
+.mcal-month svg.up { transform: rotate(180deg); }
+.mcal-add { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 18px 0 14px; border: 0; border-radius: 999px; background: var(--cream); color: var(--mud-dark); font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+.mcal-names, .mcal-week { display: grid; grid-template-columns: repeat(7, 1fr); }
+.mcal-names { margin: 10px 0 6px; font-size: 12.5px; font-weight: 700; color: var(--muted); text-align: center; }
+.mcal-d { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; min-height: 64px; padding: 4px 0 0; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.mcal-d b { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; font-size: 17px; font-weight: 800; }
+.mcal-d.today b { color: var(--mud-dark); font-weight: 900; box-shadow: inset 0 0 0 2px var(--mud); }
+.mcal-d.on b { background: var(--mud); color: #fff; box-shadow: 0 10px 18px -8px rgba(150, 72, 30, 0.7); }
+.mcal-d.out { color: var(--faint); cursor: default; }
+.mcal-dots { display: flex; align-items: center; gap: 3px; height: 12px; font-size: 12px; font-weight: 600; line-height: 12px; color: var(--muted); }
+.mcal-dots i { width: 6px; height: 6px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--dash); }
+.mcal-dots i.full { background: var(--sage-dot); box-shadow: none; }
+.mcal-people { position: absolute; top: 0; left: calc(50% + 8px); display: grid; place-items: center; min-width: 19px; height: 19px; padding: 0 4px; border-radius: 999px; background: var(--ink); color: #fff; font-size: 11.5px; font-weight: 800; line-height: 1; }
+.week-all { align-self: center; }
+
+/* A link at the end of the opening line keeps its words together: easy to tap on a small phone. */
+.plan-head .hl-sub .link { display: inline-block; }

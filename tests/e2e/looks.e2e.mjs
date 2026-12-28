@@ -2,7 +2,7 @@
 // very long names of the home, the people, the cook and the dishes. Each is looked at on small and big
 // iPhones for things that overlap, are cut off or can't be tapped (look.mjs).
 // Needs: pnpm dev:stack and the web app (see README.md). Pictures: build/e2e-shots/looks/.
-import { APP, clockAt, homeName, homeOf, laterToAll, setUpHome, sheet, walk } from "./lib.mjs";
+import { APP, clockAt, homeName, homeOf, laterToAll, openDate, setUpHome, sheet, walk } from "./lib.mjs";
 
 const w = await walk("looks");
 const { db, shot } = w;
@@ -41,8 +41,12 @@ for (const [kind, name, cook, more] of [
   await shot(page, `${kind}-whos-eating`);
   await page.keyboard.press("Escape");
   await sheet(page).waitFor({ state: "detached" });
-  await page.getByRole("button", { name: "Someone away for a few days?" }).click();
+  await page.waitForTimeout(500); // the shield against a double tap
+  await page.getByRole("button", { name: "Add", exact: true }).click();
   await sheet(page).waitFor();
+  await shot(page, `${kind}-add`);
+  await sheet(page).getByText("Away for a few days", { exact: true }).click();
+  await sheet(page).getByRole("group", { name: "First day away" }).waitFor();
   await shot(page, `${kind}-away`);
   await page.keyboard.press("Escape");
   // On the stove: Week offers to keep someone's food.
@@ -60,8 +64,8 @@ for (const [kind, name, cook, more] of [
     await shot(page, `${kind}-${what}`, true);
   }
   await page.goto(`${APP}/house`);
-  for (const [button, what] of [["All payments", "payments"], ["Mark a day off", "days-off"], ["Invite", "invite"]]) {
-    await page.getByRole("button", { name: button }).first().click();
+  for (const [button, what] of [["All payments", "payments"], ["Days off", "days-off"], ["Invite", "invite"]]) {
+    await page.getByRole("button", { name: button, exact: true }).first().click();
     await sheet(page).waitFor();
     await shot(page, `${kind}-${what}`);
     await page.keyboard.press("Escape");

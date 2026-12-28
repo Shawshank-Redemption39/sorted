@@ -8,7 +8,7 @@ import { doorWords, JoinSheet, useHomePeople } from "./People";
 import { ErrorNote, Sheet, Top } from "../components/ui";
 import { useFacts } from "../lib/data";
 import { cookNotes, cookUnsure, dayName, homePlan, ist, mealCard, monthName, payDue, rupeesText, swappedToday, type HomeFacts } from "../lib/engines";
-import { askWords, capital, useRun } from "./common";
+import { capital, useRun } from "./common";
 import { useSession } from "../lib/session";
 import "./today.css";
 

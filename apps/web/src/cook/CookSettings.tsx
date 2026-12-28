@@ -8,6 +8,7 @@ import { useSession } from "../lib/session";
 import { useCookFacts, useRefreshCook } from "./data";
 import { CookTop, LanguageChips } from "./CookSide";
 import { canSpeak, speak, useWords } from "./words";
+import { Sign } from "../components/Sign";
 
 export function CookSettings() {
   const w = useWords();
@@ -63,7 +64,7 @@ export function CookSettings() {
               <b>{w.t("read_aloud")}</b>
               <span>{w.t("read_aloud_sub")}</span>
             </span>
-            <span className="lh-tick" aria-hidden="true">{f.cook.read_aloud ? "✓" : ""}</span>
+            <span className="lh-tick" aria-hidden="true">{f.cook.read_aloud && <Sign of="tick" size={16} weight={3} />}</span>
           </button>
         </section>
       )}

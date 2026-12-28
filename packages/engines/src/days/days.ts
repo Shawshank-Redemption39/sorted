@@ -40,9 +40,10 @@ export function daysBetween(from: IsoDate, to: IsoDate): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }
 
-/** Does the cook come on this day? */
+/** Does the cook come on this day? A day marked off wins over one the home expected the cook on. */
 export function isCookDay(date: IsoDate, s: CookSchedule): boolean {
-  return !s.days_off.includes(weekdayOf(date)) && !s.leave_dates.includes(date);
+  if (s.leave_dates.includes(date)) return false;
+  return !s.days_off.includes(weekdayOf(date)) || !!s.extra_dates?.includes(date);
 }
 
 /** The first day after `after` that the cook comes, looking two weeks ahead. */

@@ -5,6 +5,7 @@ import { useCatalog, useKitchen, type DishOption } from "../lib/data";
 import { addDays, asMeal, ingredientsOf, mealIdeas, needLines, type HomeFacts, type MealRow, type SuggestDish } from "../lib/engines";
 import { driftOut, useArrive } from "../lib/motion";
 import { platePhoto } from "../components/Plate";
+import { Sign } from "../components/Sign";
 
 const PAGE = 4;
 
@@ -80,7 +81,7 @@ export function Ideas({ f, meal, what }: { f: HomeFacts; meal: MealRow; what: st
               label={
                 <>
                   {main!.name}
-                  {sides.length > 0 && <span className="with"> + {sides.map((d) => (d.dish_id === "plain_rice" ? "rice" : d.name.toLowerCase())).join(", ")}</span>}
+                  {sides.length > 0 && <span className="with"> <Sign of="plus" text /> {sides.map((d) => (d.dish_id === "plain_rice" ? "rice" : d.name.toLowerCase())).join(", ")}</span>}
                 </>
               }
               sub={buy ? `${buy} to buy` : "All at home"}

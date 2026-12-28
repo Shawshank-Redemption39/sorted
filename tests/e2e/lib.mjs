@@ -150,6 +150,19 @@ export async function tab(page, name) {
   await page.locator(".more-links").getByRole("link", { name: ROW[name] ?? name, exact: true }).click();
 }
 export const strip = (page) => page.locator(".strip");
+/** Opens a date in the calendar on This week: only its meals show below. */
+export async function openDate(page, date) {
+  if (new URL(page.url()).pathname !== "/week") await page.goto(`${APP}/week`);
+  await page.locator(".mcal").waitFor();
+  const at = page.locator(`#day-${date}`);
+  if (!(await at.count())) await page.locator(".mcal-month").click();
+  if ((await at.getAttribute("aria-pressed")) !== "true") await at.click();
+  await page.locator(`#day-${date}[aria-pressed=true]`).waitFor();
+}
+/** The meals under the calendar. */
+export const coming = (page) => page.locator(".wk-field");
+/** A day's line to its Approve page, on This week. */
+export const approveLink = (page, date) => page.locator(`#meals-${date}`).getByRole("link", { name: /Suggested · Check|Needs OK · Approve/ });
 export const sheet = (page) => page.locator(".sheet");
 
 /** The one-at-a-time prompts a new home meets on Today ("Who else is in your home?", …): later, each of them. */
@@ -237,8 +250,28 @@ export async function homeOf(w, name) {
   return { id: h.id, code: h.house_code, me: me.id, day, as, plan: (date, meal, dishes) => as("select public.plan_meal($1, $2, $3, $4)", [h.id, date, meal, JSON.stringify(dishes.map((dish_id) => ({ dish_id })))]) };
 }
 
+/** What Pick has chosen so far, from its bar at the bottom. */
+export const pickedNames = async (page) => ((await page.locator(".bar-sum").count()) ? (await page.locator(".bar-sum b").innerText()).split(", ") : []);
+/** Takes everything off the meal being picked. */
+export async function clearPicked(page) {
+  await page.waitForTimeout(500);
+  if (!(await page.locator(".bar-sum").count())) return;
+  await page.locator(".bar-sum").click();
+  for (let left = await page.locator(".picked .item").count(); left; left--) await page.locator(".picked-x").first().click();
+  await page.locator(".sheet").waitFor({ state: "detached" });
+  await page.waitForTimeout(400); // the shield against a double tap
+}
+
 /** A name no other run has used, still easy to say. */
 export const homeName = (base) => `${base} ${String(Date.now() % 1_000_000).padStart(6, "0")} ghar`;
+
+/** Opens one of the things waiting on More, by its words. */
+export async function waiting(page, words) {
+  await page.goto(`${APP}/more`);
+  const it = page.locator(".more-ask", { hasText: words });
+  await it.first().waitFor();
+  return it.first();
+}
 
 /** Everything the bar at the bottom of the page has waiting, most urgent first; it is left on the first one. */
 export async function asks(page) {

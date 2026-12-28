@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { atIst, checkDeadline, checkVisitFor, clock, hindiDay, ist, nextCookingDay, whenLabel } from "./days.ts";
+import { atIst, checkDeadline, checkVisitFor, clock, hindiDay, isCookDay, ist, nextCookingDay, whenLabel } from "./days.ts";
 import type { CookSchedule } from "../../../shared/src/index.ts";
 
 const rekha: CookSchedule = { arrives_at: "10:30", days_off: ["sun"], leave_dates: [], meals: ["lunch", "dinner"] };
@@ -27,6 +27,16 @@ describe("days in India time", () => {
 });
 
 describe("the cook's days", () => {
+  it("a weekly day off the cook comes on is a cooking day, until it is marked off", () => {
+    const comes = { ...rekha, extra_dates: ["2026-12-20"] };
+    expect(isCookDay("2026-12-20", rekha)).toBe(false);
+    expect(isCookDay("2026-12-20", comes)).toBe(true);
+    expect(isCookDay("2026-12-27", comes)).toBe(false);
+    expect(nextCookingDay("2026-12-19", comes)).toBe("2026-12-20");
+    expect(checkVisitFor("2026-12-21", comes)).toBe("2026-12-20");
+    expect(isCookDay("2026-12-20", { ...comes, leave_dates: ["2026-12-20"] })).toBe(false);
+  });
+
   it("the next cooking day skips her day off", () => {
     expect(nextCookingDay("2026-12-16", rekha)).toBe("2026-12-17"); // Wed -> Thu
     expect(nextCookingDay("2026-12-19", rekha)).toBe("2026-12-21"); // Sat -> Mon

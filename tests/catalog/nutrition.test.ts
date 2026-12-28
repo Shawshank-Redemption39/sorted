@@ -1,7 +1,7 @@
 // The food estimates on the real catalog: every ingredient that makes a dish has a weight and
 // food values, and every dish comes out at a believable plate.
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { loadCatalog } from "../../scripts/catalog.ts";
 import { checkNutrition, loadNutrition, nutritionSql } from "../../scripts/nutrition.ts";
 import { amountText, eatenDays, packGrams, plateOf, rupeesPerGram, weekFoodCost, type ItemFacts, type RecipeLine } from "../../packages/engines/src/family/nutrition.ts";
@@ -77,7 +77,9 @@ describe("food estimates", () => {
   });
 
   it("the live database gets the same numbers as the seed", () => {
-    const migration = readFileSync("supabase/migrations/20261220001500_food_estimates.sql", "utf8");
-    for (const line of nutritionSql(table)) expect(migration).toContain(line);
+    const dir = "supabase/migrations";
+    const lines = readdirSync(dir).sort().flatMap((f) => readFileSync(`${dir}/${f}`, "utf8").split("\n")).map((l) => l.trim());
+    const last = new Map(lines.filter((l) => l.startsWith("update public.items set kcal_100g")).map((l) => [l.split(" where ")[1], l]));
+    for (const line of nutritionSql(table)) expect(last.get(line.split(" where ")[1])).toBe(line); // the newest migration wins
   });
 });

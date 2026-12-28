@@ -7,6 +7,7 @@ import { CookTop, HouseIcon } from "./CookSide";
 import { addDays, isCookDay, ist } from "../lib/engines";
 import { cookTap, useCookFacts, useRefreshCook } from "./data";
 import { useWords } from "./words";
+import { Sign } from "../components/Sign";
 
 export function Leave() {
   const w = useWords();
@@ -104,7 +105,7 @@ export function Leave() {
                   <b>{h.household.name}</b>
                   <span>{already ? w.t("day_off") : h.schedule.meals.map((m) => w.meal(m)).join(` ${w.t("and")} `)}</span>
                 </span>
-                <span className="lh-tick" aria-hidden="true">{on ? "✓" : ""}</span>
+                <span className="lh-tick" aria-hidden="true">{on && <Sign of="tick" size={16} weight={3} />}</span>
               </button>
             );
           })}

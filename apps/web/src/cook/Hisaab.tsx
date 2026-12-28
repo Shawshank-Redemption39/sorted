@@ -7,6 +7,7 @@ import { ist, type CookHomeFacts, type PayMonth } from "../lib/engines";
 import { useCookFacts, useRefreshCook } from "./data";
 import { CookTop } from "./CookSide";
 import { rupees, useWords } from "./words";
+import { Sign } from "../components/Sign";
 
 export function Hisaab() {
   const w = useWords();
@@ -144,7 +145,9 @@ function MonthRow({ m, home, current, onTick }: { m: PayMonth; home: string; cur
             ) : null}
             {canTick && (
               <button className="mini" onClick={() => onTick(m.month, true)} aria-label={w.t("got_it_q")}>
-                ✓ {w.t("got_it")}
+                <span>
+                  <Sign of="tick" text /> {w.t("got_it")}
+                </span>
               </button>
             )}
           </>

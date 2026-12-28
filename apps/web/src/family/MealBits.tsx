@@ -113,20 +113,32 @@ export function WhoSheet({ f, at, onClose }: { f: HomeFacts; at: { date: string;
 export function OffSheet({ f, date, onClose }: { f: HomeFacts; date: string; onClose: () => void }) {
   const { householdId } = useSession();
   const { run, busy, error } = useRun();
-  const meals = mealsOfDay(f, date);
-  const now = meals[0]?.no_cooking ?? null;
-  const save = async (reason: NoCooking | null) => {
-    for (const m of meals) if (!(await run("set_no_cooking", { p_household: householdId, p_date: date, p_meal: m.meal, p_reason: reason }))) return;
+  const today = ist(new Date()).date;
+  const all = mealsOfDay(f, date);
+  const meals = all.filter((m) => !m.dishes.length || m.no_cooking); // food someone picked for that day stays
+  const now = meals.every((m) => m.no_cooking === meals[0]!.no_cooking) ? (meals[0]?.no_cooking ?? null) : null;
+  const set = async (which: MealRow[], reason: NoCooking | null) => {
+    for (const m of which) if (!(await run("set_no_cooking", { p_household: householdId, p_date: date, p_meal: m.meal, p_reason: reason }))) return false;
     onClose();
+    return true;
+  };
+  const cook = capital(cookOf(f));
+  /** The cook comes after all: the day gets meals like any other, and the cook is told what to make. */
+  const comes = async () => {
+    if (!(await run("set_cook_leave", { p_household: householdId, p_date: date, p_on: false }))) return;
+    if (await set(meals.filter((m) => m.no_cooking), null)) flash(`${cook} is coming ${date === today ? "today" : `on ${dayName(date)}`}`);
   };
   return (
     <Sheet onClose={onClose}>
       <h3>
-        {dayName(date)}, {capital(cookOf(f))} is off
+        {date === today ? "Today" : dayName(date)}, {cook} is off
       </h3>
+      <button className="btn" disabled={busy} onClick={comes}>
+        {cook} is coming
+      </button>
       <div className="chips" role="group" aria-label="What the home does instead">
         {(["family_cooks", "eating_out", "away"] as const).map((r) => (
-          <Chip key={r} on={now === r} onClick={() => !busy && save(now === r ? null : r)}>
+          <Chip key={r} on={now === r} onClick={() => !busy && set(meals, now === r ? null : r)}>
             {offWords(r)}
           </Chip>
         ))}

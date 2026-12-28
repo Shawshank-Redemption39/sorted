@@ -43,8 +43,6 @@ button.zp-row { cursor: pointer; }
 button.zp-row:active { background: rgba(20, 18, 16, 0.03); }
 .zp-row .grow { flex: 1; min-width: 0; }
 .zp-row strong { font-size: 15.5px; font-weight: 800; }
-.zp-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-.zp-swap { font-size: 13px; font-weight: 700; color: var(--mud-dark); text-decoration: underline; text-underline-offset: 3px; }
 .zp-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 15px; }
 .zp-line b { font-variant-numeric: tabular-nums; }
 
@@ -61,12 +59,6 @@ button.zp-thumb.tap::after { content: ""; position: absolute; right: 3px; bottom
 
 /* Tags and status: small, with a dot, as everywhere else. */
 .zp-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 800; color: var(--zp); background: var(--zp-light); border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
-.zp-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--sage); background: var(--sage-light); border-radius: 999px; padding: 3px 10px 3px 8px; white-space: nowrap; vertical-align: 1px; }
-.zp-badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--sage-dot); }
-.zp-badge.top { color: var(--mud-dark); background: var(--cream); }
-.zp-badge.top::before { background: var(--mud); }
-.zp-stars { font-size: 13px; font-weight: 700; color: var(--ink); }
-.zp-stars i { font-style: normal; font-weight: 600; color: var(--muted); }
 
 /* A note that needs reading: cream on the paper. */
 .zp-banner { display: block; background: var(--cream); border-radius: 22px; padding: 14px 18px; box-shadow: inset 0 0 0 1px rgba(181, 83, 47, 0.22); font-size: 15px; line-height: 1.45; color: var(--ink); text-decoration: none; }
@@ -95,10 +87,6 @@ a.zp-banner, button.zp-banner { cursor: pointer; border: 0; text-align: left; fo
 .zp-add.solid { background: var(--mud); color: #fff; box-shadow: 0 8px 18px -10px rgba(150, 72, 30, 0.7); }
 .zp-remove { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px 0 0; border: 0; background: none; color: var(--muted); font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }
 .zp-remove:active { color: var(--mud); }
-.zp-qty { display: inline-flex; align-items: center; height: 40px; border-radius: 999px; background: var(--mud); color: #fff; box-shadow: 0 8px 16px -10px rgba(150, 72, 30, 0.7); }
-.zp-qty button { width: 44px; height: 40px; border: 0; background: none; font-size: 20px; font-weight: 700; color: #fff; cursor: pointer; border-radius: 50%; }
-.zp-qty button:disabled { color: rgba(255, 255, 255, 0.4); cursor: default; }
-.zp-qty b { min-width: 22px; text-align: center; font-size: 15.5px; font-variant-numeric: tabular-nums; }
 
 /* Hold to pay: the colour fills from the left while the thumb is down. */
 .zp-hold { min-height: 60px; font-size: 17.5px; position: relative; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: none; }
@@ -112,30 +100,9 @@ a.zp-banner, button.zp-banner { cursor: pointer; border: 0; text-align: left; fo
 .zp-total { display: flex; justify-content: space-between; align-items: baseline; }
 .zp-total .l { font-size: 17px; font-weight: 800; }
 .zp-total .n { font-size: 36px; letter-spacing: -0.035em; font-weight: 900; font-variant-numeric: tabular-nums; }
-.zp-radio { width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--dash); flex: none; display: grid; place-items: center; color: #fff; }
-.zp-radio.on { box-shadow: inset 0 0 0 7px var(--zp); }
-.zp-radio.zp-rt.on { box-shadow: none; background: var(--zp); }
 
 /* ---------- Choose a brand ---------- */
-.zp-pick { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 22px; background: #fff; box-shadow: var(--shadow); border: 0; width: 100%; text-align: left; cursor: pointer; color: var(--ink); font: inherit; }
-.zp-pick.on { box-shadow: inset 0 0 0 2px var(--zp), var(--shadow); }
-.zp-pick:disabled { opacity: 0.5; cursor: default; }
-.zp-pickwrap { display: flex; align-items: center; border-radius: 22px; background: #fff; box-shadow: var(--shadow); padding-left: 14px; transition: box-shadow 0.2s; }
-.zp-pickwrap.on { box-shadow: inset 0 0 0 2.5px var(--zp-hi), var(--shadow); }
-.zp-pickwrap.out { opacity: 0.5; }
-.zp-pickwrap .zp-pick, .zp-pickwrap .zp-pick.on { box-shadow: none; background: none; padding-left: 12px; }
-.zp-pickwrap .zp-pick:disabled { opacity: 1; }
-.zp-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.zp-chip { min-height: 40px; padding: 6px 16px; border-radius: 999px; border: 0; box-shadow: 0 0 0 1px var(--line); background: #fff; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; color: var(--ink); white-space: nowrap; transition: background 0.2s, color 0.2s; }
-.zp-chip.on { background-color: var(--mud); color: #fff; box-shadow: 0 8px 16px -10px rgba(150, 72, 30, 0.7); }
 /* A choice as wide as the words it shows; the phone's own picker lies over it, 16px so an iPhone doesn't zoom in. */
-.zp-chip.pick { position: relative; display: inline-flex; align-items: center; max-width: 100%; padding-right: 32px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23B5532F' stroke-width='3.2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; }
-.zp-chip.pick.on { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3.2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
-.zp-chip.pick > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.zp-chip.pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
-.zp-chip.pick:focus-within { outline: 2px solid var(--mud); outline-offset: 2px; }
-.zp-sort { display: flex; justify-content: space-between; align-items: center; min-height: 50px; padding: 0 18px; border-radius: 999px; background: #fff; box-shadow: var(--shadow); font-size: 14px; color: var(--muted); font-weight: 600; }
-.zp-sort select { appearance: none; -webkit-appearance: none; border: 0; background: none; font: inherit; font-weight: 800; font-size: 14.5px; color: var(--ink); text-align: right; cursor: pointer; }
 .zp-switch { width: 50px; height: 30px; border-radius: 999px; border: 0; background: var(--bg-deep); box-shadow: inset 0 0 0 1px var(--line); position: relative; flex: none; cursor: pointer; transition: background 0.2s; }
 .zp-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(40, 20, 10, 0.25); transition: left 0.25s var(--ease); }
 .zp-switch.on { background: var(--zp); box-shadow: none; }
@@ -158,33 +125,11 @@ a.zp-banner, button.zp-banner { cursor: pointer; border: 0; text-align: left; fo
 .zp-progress i.on { background: #fff; }
 
 /* ---------- Cart lines ---------- */
-.zp-item { border-top: 1px solid var(--line); transition: opacity 0.15s; }
-.zp-item.busy { opacity: 0.45; }
-.zp-item .zp-row { border-top: 0; padding-bottom: 6px; }
-.zp-ctl { display: flex; justify-content: space-between; align-items: center; padding: 0 20px 14px 80px; }
-.zp-rowwrap { display: flex; align-items: center; padding-left: 20px; }
-.zp-rowwrap .zp-row { padding-left: 12px; }
-.zp-optwrap { display: flex; align-items: center; border-radius: 20px; box-shadow: 0 0 0 1px var(--line); background: #fff; padding-left: 12px; }
-.zp-optwrap .zp-opt { box-shadow: none; background: none; padding-left: 12px; }
-.zp-opt { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 20px; box-shadow: 0 0 0 1px var(--line); background: #fff; border: 0; width: 100%; text-align: left; cursor: pointer; color: var(--ink); font: inherit; }
-.zp-opt:disabled { opacity: 0.5; cursor: default; }
-.zp-opt strong { font-size: 15px; font-weight: 800; }
 /* While Zepto is answering, only the line being changed dims; nothing else on the screen moves. */
 .zp button.zp-row:disabled, .zp-remove:disabled { opacity: 1; }
 
 /* ---------- The shop: search, aisles, the shelf ---------- */
-.zp-search { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 4px 8px 4px 18px; border-radius: 999px; background: #fff; box-shadow: 0 0 0 1px var(--line); color: var(--mud); }
-.zp-search input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font: inherit; font-size: 16px; min-height: 40px; color: var(--ink); }
-.zp-search input::placeholder { color: var(--faint); }
-.zp-search:focus-within { box-shadow: 0 0 0 2px var(--mud); }
-.zp-search.big { position: relative; z-index: 6; min-height: 58px; box-shadow: 0 0 0 1px var(--line), 0 12px 28px -14px rgba(70, 40, 20, 0.35); }
-.zp-search.big:focus-within { box-shadow: 0 0 0 2px var(--mud), 0 12px 28px -14px rgba(150, 72, 30, 0.4); }
-.zp-search .zp-tag { margin-right: 4px; }
 /* The cross sits in a small soft circle, drawn dead centre; the space a finger can tap is 44px. */
-.zp-clear { border: 0; background: none; color: var(--mud); width: 44px; height: 44px; margin: 0 -8px 0 -4px; flex: none; cursor: pointer; display: grid; place-items: center; padding: 0; position: relative; }
-.zp-clear::before { content: ""; position: absolute; width: 30px; height: 30px; border-radius: 50%; background: var(--cream); box-shadow: inset 0 0 0 1px var(--peach); transition: background 0.15s; }
-.zp-clear:active::before { background: var(--peach); }
-.zp-clear svg { position: relative; }
 .zp-veil { position: fixed; inset: 0; background: rgba(246, 243, 236, 0.82); backdrop-filter: blur(2px); z-index: 5; }
 .zp-hints { position: absolute; left: 0; right: 0; top: calc(100% + 10px); background: #fff; border-radius: 24px; box-shadow: 0 20px 44px -12px rgba(70, 40, 20, 0.35), 0 0 0 1px var(--line); overflow: hidden auto; max-height: min(60vh, 440px); display: flex; flex-direction: column; animation: zp-drop 0.3s var(--ease) both; }
 @keyframes zp-drop { from { opacity: 0; transform: translateY(-6px); } }
@@ -206,10 +151,8 @@ a.zp-banner, button.zp-banner { cursor: pointer; border: 0; text-align: left; fo
 .zp-hintbtn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 16px 8px 12px; border: 0; background: none; text-align: left; cursor: pointer; color: var(--ink); font: inherit; }
 .zp-aisles { display: flex; gap: 8px; overflow-x: auto; margin: 0 -20px; padding: 2px 20px 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .zp-aisles::-webkit-scrollbar { display: none; }
-.zp-aisles .zp-chip { flex: none; }
 .zp-shelfhead { display: flex; flex-direction: column; gap: 10px; }
 .zp-shelfhead > .zp-lbl { font-size: 15px; font-weight: 800; color: var(--ink); }
-.zp-filters .zp-chip { min-height: 38px; font-size: 13.5px; }
 .zp-kind { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--cream); border-radius: 22px; padding: 14px 16px; box-shadow: inset 0 0 0 1px rgba(181, 83, 47, 0.22); font-size: 15px; }
 .zp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .zp-grid.stale { opacity: 0.45; transition: opacity 0.15s; pointer-events: none; }
@@ -225,13 +168,11 @@ a.zp-banner, button.zp-banner { cursor: pointer; border: 0; text-align: left; fo
 .zp-prod button.zp-thumb.tap::after { width: 24px; height: 24px; right: 7px; bottom: 7px; background-size: 13px; }
 .zp-prod strong { font-size: 14.5px; font-weight: 800; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .zp-prod .zp-sub { font-size: 12.5px; }
-.zp-prod .zp-badge { align-self: flex-start; }
 .zp-prod .foot { margin-top: auto; padding-top: 6px; display: flex; flex-direction: column; gap: 8px; }
 .zp-prod .foot .zp-qty { justify-content: space-between; }
 .zp-prod .foot .zp-add { width: 100%; }
 .zp-prod .zp-price s { font-size: 12px; font-weight: 600; color: var(--muted); margin-left: 5px; }
 .zp-prod .zp-qty button { width: 48px; }
-.zp-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
 
 /* What the cook asked for, waiting for the family's OK */
 .zp-asked { display: flex; flex-direction: column; gap: 10px; }
@@ -261,24 +202,9 @@ body:has(.zp-float) .page { padding-bottom: calc(150px + env(safe-area-inset-bot
 body:has(.zp-float) .zp-cartbar { display: none; }
 
 /* ---------- The product card ---------- */
-.zp-pcard { display: flex; flex-direction: column; gap: 16px; }
-.zp-big { position: relative; background: #fff; border-radius: 26px; box-shadow: var(--shadow); aspect-ratio: 1 / 1; max-height: 46vh; display: grid; place-items: center; overflow: hidden; }
-.zp-big img { width: 88%; height: 88%; object-fit: contain; }
-.zp-big .none { color: var(--muted); font-size: 14.5px; padding: 20px; text-align: center; }
-.zp-off { position: absolute; left: 14px; top: 14px; background: var(--sage); color: #fff; font-weight: 800; font-size: 12.5px; border-radius: 999px; padding: 5px 11px; }
 /* Room around the pictures for the chosen one's ring and the shadows, which a row that scrolls would cut. */
-.zp-pics { display: flex; gap: 8px; overflow-x: auto; margin: -4px -20px -24px; padding: 4px 20px 24px; scrollbar-width: none; }
-.zp-pics button { flex: none; width: 58px; height: 58px; border-radius: 16px; border: 0; padding: 5px; background: #fff; box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
-.zp-pics button.on { box-shadow: 0 0 0 2px var(--mud); }
-.zp-pics img { width: 100%; height: 100%; object-fit: contain; }
-.zp-pinfo { display: flex; flex-direction: column; gap: 4px; }
-.zp-pname { font-size: 24px; line-height: 1.12; letter-spacing: -0.025em; font-weight: 900; margin: 0; color: var(--ink); }
 .zp-price.big { font-size: 24px; font-weight: 900; }
 .zp-price.big s { font-size: 13px; font-weight: 600; color: var(--muted); margin-left: 8px; }
-.zp-about { gap: 12px; }
-.zp-fact { display: flex; flex-direction: column; gap: 2px; font-size: 14.5px; line-height: 1.45; }
-.zp-fact b { font-size: 13px; font-weight: 800; }
-.zp-fact span { color: var(--ink); white-space: pre-line; }
 
 /* Paid: what was bought, ticked. */
 .zp-tickrow { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-top: 1px solid var(--line); font-size: 15px; }
@@ -306,23 +232,14 @@ body:has(.zp-purple)::after { background: linear-gradient(to top, #2c0853 55%, r
 .zp-purple .zp-hold .fill { background: rgba(91, 30, 159, 0.22); }
 .zp-purple > .zp > .zp-banner.done { background: #fff; color: var(--ink); box-shadow: 0 16px 34px -14px rgba(10, 0, 25, 0.5); }
 .zp-purple > .zp > .zp-banner.done .zp-sub { color: var(--muted); }
-.zp-purple .zp-card, .zp-purple .zp-step, .zp-purple .zp-pickwrap, .zp-purple > .zp > .zp-others, .zp-purple .zp-sort { box-shadow: 0 16px 34px -16px rgba(10, 0, 25, 0.55); }
+.zp-purple .zp-card, .zp-purple .zp-step, .zp-purple > .zp > .zp-others { box-shadow: 0 16px 34px -16px rgba(10, 0, 25, 0.55); }
 .zp-purple .zp-card .zp-btn.ghost { color: var(--zp); box-shadow: inset 0 0 0 1.5px var(--zp-light); }
 .zp-purple .zp-float { background: linear-gradient(to top, #2c0853 62%, rgba(44, 8, 83, 0)); }
-.zp-purple .zp-chip { box-shadow: none; }
-.zp-purple .zp-chip.on { background-color: #fff; color: var(--zp); box-shadow: inset 0 0 0 2px #fff; }
 .zp-purple .stepper button { color: var(--zp); }
-.zp-purple .zp-chips .zp-chip:not(.on) { background-color: rgba(255, 255, 255, 0.14); color: #fff; }
-.zp-purple .zp-chips .zp-chip.pick:not(.on) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3.2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
-.zp-purple .zp-chips .zp-chip.pick.on { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%233F0E74' stroke-width='3.2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
-.zp-purple .zp-chips select option { color: var(--ink); }
 .zp-purple .zp-qty { background: var(--zp); box-shadow: 0 8px 16px -10px rgba(63, 14, 116, 0.8); }
 .zp-purple .zp-add { color: var(--zp); box-shadow: inset 0 0 0 1.5px var(--zp-light); }
 .zp-purple .zp-add.solid { background: var(--zp); color: #fff; }
 .zp-purple .zp-link { color: var(--zp); }
-.zp-purple .zp-swap { color: var(--zp); }
-.zp-purple .zp-search { color: var(--zp); }
-.zp-purple .zp-search:focus-within { box-shadow: 0 0 0 2px var(--zp-hi); }
 .zp-purple > .zp > .error { box-shadow: none; }
 .zp-purple .toast { background: #fff; color: var(--ink); }
 .zp-purple .toast button { color: var(--zp); }
@@ -338,8 +255,32 @@ body:has(.zp-purple)::after { background: linear-gradient(to top, #2c0853 55%, r
 body:has(.zp-float) { --zp-room: calc(110px + env(safe-area-inset-bottom)); }
 
 /* Zepto's own shelf inside the cart: search boxes at 16px, so the phone doesn't zoom in. */
-.zp-search input { font-size: 16px; }
-.zp-sort select { font-size: 16px; }
-.zp-optwrap .zp-opt { box-shadow: none; background: none; padding-left: 12px; cursor: default; min-width: 0; }
-.zp-optwrap.out { opacity: 0.55; }
-.zp-clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 18px; }
+
+.zp > .g-box { flex: none; }
+.zp-qty { display: inline-flex; align-items: center; height: 36px; border-radius: 999px; background: var(--mud); color: #fff; }
+.zp-qty button { position: relative; display: grid; place-items: center; width: 34px; height: 36px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.zp-qty button::after { content: ""; position: absolute; inset: -4px -2px -4px -8px; } /* 44px to the finger */
+.zp-qty button:last-child::after { inset: -4px -8px -4px -2px; }
+.zp-qty button:disabled { opacity: 0.45; cursor: default; }
+.zp-qty b { padding-bottom: 1px; min-width: 20px; text-align: center; font-size: 15px; font-variant-numeric: tabular-nums; }
+/* Stocking up: a plus that stands out while there is one of something the home needs more of. */
+.zp-qty button.short::before { content: ""; position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; background: conic-gradient(#fff 50%, rgb(255 255 255 / 0.35) 0); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); }
+@media (prefers-reduced-motion: no-preference) {
+  .zp-qty button.short::before { animation: zp-nudge 1.1s ease 3; }
+  .zp-stock { transition: grid-template-rows 0.3s ease; }
+}
+@keyframes zp-nudge { 50% { transform: scale(1.16); } }
+/* The small line under it: opens and closes below the buttons, which stay where they are. */
+.zp-stock { display: grid; grid-template-rows: 0fr; }
+.zp-stock.on { grid-template-rows: 1fr; }
+.zp-stock p { margin: 0; overflow: hidden; visibility: hidden; font-size: 12.5px; line-height: 1.4; color: var(--muted); padding: 0 14px 0 80px; }
+.zp-stock.on p { visibility: visible; }
+.zp-stock p::after { content: ""; display: block; height: 12px; }
+/* The end of the same card: what isn't in the cart yet. */
+.zp-also-head { display: block; }
+.zp-also-row { display: flex; align-items: center; gap: 12px; }
+.zp-also-row .grow { flex: 1; min-width: 0; }
+.zp-also-row strong { font-size: 15px; font-weight: 800; }
+.zp-also-end { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+.zp-plus { display: grid; place-items: center; padding: 0; width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer; }
+.zp-unpaid { display: flex; flex-direction: column; gap: 10px; }

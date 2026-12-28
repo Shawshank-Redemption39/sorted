@@ -121,6 +121,8 @@ const TUNED: Record<string, Tuning> = {
   garam_masala: { q: "garam masala", must: ["garam"], avoid: [], grams: 100 },
   mustard_seeds: { q: "mustard seeds rai", must: ["mustard", ["seeds", "rai"]], avoid: ["baby", "pillow", "oil", "sauce", "yellow", "kasundi"], grams: 100 },
   // Sorted's own, not yet tried against Zepto's real results.
+  tea: { q: "tea powder", must: [["tea", "chai"]], avoid: ["green", "iced", "ice", "lemon", "bags", "bag", "biscuit", "rusk", "tree", "strainer", "masala", "premix", "instant", "cup", "cups", "chamomile", "herbal"], grams: 250 },
+  coffee: { q: "coffee powder", must: ["coffee"], avoid: ["cold", "candy", "mug", "biscuit", "drink", "latte", "frappe", "cappuccino", "beans", "premix", "ice", "shake", "scrub", "filter paper", "maker"], grams: 100 },
   mint: { q: "mint leaves", must: [["mint", "pudina"]], avoid: ["chutney", "candy", "mouth", "tea"], grams: 100 },
   curry_leaves: { q: "curry leaves", must: ["curry", "leaves"], avoid: ["powder"], grams: 50 },
   moong_dal: { q: "moong dal", must: ["moong"], avoid: ["namkeen", "fried", "halwa"], grams: 500 },

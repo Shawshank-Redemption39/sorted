@@ -15,6 +15,7 @@ import { useSession } from "../lib/session";
 import { plateFor, rupees, useFood } from "../lib/food";
 import { amountText, type Plate } from "../lib/engines";
 import { RateDish, capital, cookOf, useRun } from "./common";
+import { Sign } from "../components/Sign";
 
 const keyOf = (i: { item_id: string | null; name: string }) => i.item_id ?? i.name.toLowerCase();
 const ROLES = [
@@ -219,7 +220,7 @@ function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
                       setQ("");
                     }}
                   >
-                    + {i.name}
+                    <Sign of="plus" text /> {i.name}
                   </Chip>
                 ))}
                 {q.trim() && !matches.some((x) => normalizeName(x.name) === normalizeName(q)) && (
@@ -229,7 +230,7 @@ function DishInner({ f, m, d }: { f: HomeFacts; m: MealRow; d: FamilyDish }) {
                       setQ("");
                     }}
                   >
-                    + "{q.trim()}"
+                    <Sign of="plus" text /> "{q.trim()}"
                   </Chip>
                 )}
               </div>

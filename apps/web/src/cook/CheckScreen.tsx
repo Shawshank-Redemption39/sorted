@@ -11,6 +11,7 @@ import { asHome, cookTap, useCookFacts, useRefreshCook } from "./data";
 import { CookTop } from "./CookSide";
 import { Arrow, ItemTile, itemKey, type ItemState } from "./parts";
 import { useWords } from "./words";
+import { Sign } from "../components/Sign";
 
 export function CheckScreen() {
   const { home: homeId, date } = useParams();
@@ -89,7 +90,7 @@ export function CheckScreen() {
           <Dock>
             <ErrorNote error={error} />
             <button className="btn" disabled={busy} onClick={send}>
-              {missing.length ? w.t("tell_home_n", { home: h.household.name, n: missing.length }) : `✓ ${w.t("all_there")}`} <Arrow />
+              {missing.length ? w.t("tell_home_n", { home: h.household.name, n: missing.length }) : <span><Sign of="tick" text /> {w.t("all_there")}</span>} <Arrow />
             </button>
           </Dock>
         </>

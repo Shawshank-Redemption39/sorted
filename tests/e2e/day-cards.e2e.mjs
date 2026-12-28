@@ -92,11 +92,8 @@ await page.locator(".week-day").first().waitFor();
 await shot(page, "okra-needed-before-cart");
 ok(await page.getByText(/Okra is needed/).count() > 0, "before the cart: Okra is needed");
 ok(await page.getByText(/Approved by Priya/).count() > 0, "each approved day says who approved it");
-// The next day waiting for an Approve can fall in next week.
 const needsOk = page.getByText(/Needs OK · Approve|Suggested · Check/);
-if (!(await needsOk.count())) await page.getByRole("button", { name: "Next week" }).click();
 ok(await needsOk.first().waitFor({ timeout: 5000 }).then(() => true, () => false), "a day not approved says it needs an Approve");
-await page.getByRole("button", { name: "This week", exact: true }).click();
 await page.getByText("Was dinner cooked?").waitFor();
 ok(await page.getByText("Was dinner cooked?").count() === 1, "after mealtime: Was dinner cooked?");
 ok(await page.getByText(/Cooked · Rekha said done at 1:40 PM/).count() === 1, "lunch: the cook said done");

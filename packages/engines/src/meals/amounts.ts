@@ -5,7 +5,7 @@
 // pieces), and this scales them to the people eating. Everything here is a rough guide for
 // the cook, rounded the way a kitchen measures: half cups, whole pieces, 50 g steps.
 
-import type { DishInMeal, Ingredient } from "../../../shared/src/index.ts";
+import type { DishInMeal, Ingredient, Meal, MealRow } from "../../../shared/src/index.ts";
 
 /** Grams of dry dal or rice in one cup, as most Indian kitchens measure it. */
 const GRAMS_PER_CUP = 200;
@@ -45,6 +45,7 @@ export function ingredientAmount(i: Ingredient, people: number, speak: Speak, di
   const grams = (i.grams4 * people) / 4;
   const word = speak(i);
   if (i.item_id === "atta" && dishId && ROTI_DISHES.has(dishId)) return `${Math.max(1, Math.round(grams / GRAMS_PER_ROTI))} roti`;
+  if (i.item_id === "milk") return `${gramsText(grams).replace(/kg$/, "litre").replace(/g$/, "ml")} ${word}`;
   if (i.shelf === "dals" || (i.shelf === "grains" && i.item_id !== "atta")) return `${halves(grams / GRAMS_PER_CUP)} cup ${word}`;
   if (i.counted && i.piece_g) return `${Math.max(1, Math.round(grams / i.piece_g))} ${word}`;
   if (i.shelf === "vegetables" || i.shelf === "dairy" || i.shelf === "meat_fish" || i.shelf === "grains") return `${gramsText(grams)} ${word}`;
@@ -85,4 +86,28 @@ export function dishWithIngredients(d: DishInMeal, people: number, speak: Speak)
     .map(({ i }) => ingredientAmount(i, people, speak, d.dish_id) ?? speak(i));
   const words = [...new Set(all)];
   return words.length ? `${name}: ${words.join(", ")}` : name;
+}
+
+export interface DayIngredient {
+  i: Ingredient;
+  meals: Meal[]; // the meals that need it
+  amount: string | null; // for all of them together: "5", "1½ cup", "500 ml"
+}
+
+/** Everything a day's meals need, each thing once, with how much for the people eating. */
+export function dayIngredients(meals: (Pick<MealRow, "meal" | "dishes"> & { people: number })[]): DayIngredient[] {
+  const rows = new Map<string, { i: Ingredient; meals: Meal[]; grams: number }>();
+  const key = (i: Ingredient) => i.item_id ?? i.name.toLowerCase();
+  for (const m of meals)
+    for (const d of m.dishes) {
+      const left = new Set((d.left_out ?? []).map(key));
+      for (const i of d.ingredients) {
+        if (left.has(key(i))) continue;
+        const r = rows.get(key(i)) ?? { i, meals: [], grams: 0 };
+        if (!r.meals.includes(m.meal)) r.meals.push(m.meal);
+        r.grams += ((i.grams4 ?? 0) * m.people) / 4;
+        rows.set(key(i), r);
+      }
+    }
+  return [...rows.values()].map(({ i, meals, grams }) => ({ i, meals, amount: ingredientAmount({ ...i, grams4: grams }, 4, () => "")?.trim() ?? null }));
 }

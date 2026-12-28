@@ -55,7 +55,7 @@ export function CookTray({ f, onCook, onOff }: { f: HomeFacts; onCook: () => voi
       <MonthStrip f={f} s={f.schedule} />
       <div className="cook-acts">
         <button className="tray-btn" onClick={onOff}>
-          Mark a day off
+          Days off
         </button>
         <Link className="tray-btn" to="/money">
           {pay == null ? (isAdmin ? "Set the salary" : "Salary") : `Salary, ${rupeesText(pay)}`}
@@ -100,7 +100,7 @@ function MonthStrip({ f, s }: { f: HomeFacts; s: CookSchedule }) {
   );
 }
 
-/** This month and the next: tap a day to mark it off, or to undo it. */
+/** This month and the next: tap a day to mark it off, or to undo it. A weekly day off is tapped when the cook comes on it. */
 export function DaysOffSheet({ f, onClose }: { f: HomeFacts; onClose: () => void }) {
   const { run, busy, error } = useRun();
   const today = ist(new Date()).date;
@@ -120,7 +120,7 @@ export function DaysOffSheet({ f, onClose }: { f: HomeFacts; onClose: () => void
   return (
     <>
       <h3>{cook}'s days off</h3>
-      <span className="muted">Tap a day to mark it off, or to undo it.</span>
+      <span className="muted">Tap a day to mark it off. If {cook} is coming on a day off, tap it too.</span>
       <div className="row between">
         <h4>{monthName(month)}</h4>
         <button className="tab-link" onClick={() => setMonth(other)}>
@@ -137,11 +137,12 @@ export function DaysOffSheet({ f, onClose }: { f: HomeFacts; onClose: () => void
           <span key={`b${i}`} />
         ))}
         {daysOf(month).map((d) => {
-          const marked = s.leave_dates.includes(d) !== (saving === d);
+          const marked = s.leave_dates.includes(d);
+          const away = isCookDay(d, s) === (saving === d);
           const weekly = s.days_off.includes(weekdayOf(d));
           const cooked = known?.days.includes(d) ?? false;
-          const closed = !marked && (weekly || cooked || d < (known?.since ?? today));
-          const off = !cooked && (marked || weekly); // came anyway: a worked day, as the salary counts it
+          const closed = !marked && (cooked || d < (weekly ? today : (known?.since ?? today)));
+          const off = !cooked && away; // came anyway: a worked day, as the salary counts it
           return (
             <button
               key={d}
@@ -149,7 +150,7 @@ export function DaysOffSheet({ f, onClose }: { f: HomeFacts; onClose: () => void
               disabled={busy || closed}
               aria-pressed={off}
               aria-label={`${Number(d.slice(8))} ${monthName(d)}${off ? ", off" : cooked ? ", cooked" : ""}`}
-              onClick={() => tap(d, !marked)}
+              onClick={() => tap(d, !away)}
             >
               {Number(d.slice(8))}
             </button>

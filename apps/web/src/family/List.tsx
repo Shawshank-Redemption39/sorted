@@ -66,7 +66,7 @@ export function List() {
       </header>
       {!open.length && <p className="hl-sub g-none">Nothing to buy. When {f.cook?.name ?? "your cook"} says something is missing, it shows up here the same minute.</p>}
       <div className="stack-list need-list">{open.map((r) => row(r, why(r, today), true))}</div>
-      <RowLink title="Add something" sub="One thing, or a whole list at once" to="/groceries?find=1" />
+      <RowLink title="Add something" sub="One thing, or a whole list at once" to="/groceries?find=" />
       {open.length > 0 && (
         <div className="g-send">
           <a className="g-big" href={`https://wa.me/?text=${encodeURIComponent(`To buy:\n${text}`)}`} target="_blank" rel="noreferrer">

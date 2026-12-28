@@ -140,7 +140,7 @@ export function readPasted(text: string): { code: string; state: string } | null
 // ---------- Talking to Zepto as one home ----------
 
 async function open(d: ZeptoDeps, household: string): Promise<{ zepto: Zepto; row: ConnRow }> {
-  const row = await d.rpc<ConnRow | null>("zepto_srv_connection", { p_household: household });
+  let row = await d.rpc<ConnRow | null>("zepto_srv_connection", { p_household: household });
   if (!row) throw new Sorry("Connect Zepto first.", "not_connected");
   if (row.needs_signin) throw new Sorry("Zepto needs you to sign in again.", "needs_signin");
   let conn: Connection;
@@ -155,8 +155,13 @@ async function open(d: ZeptoDeps, household: string): Promise<{ zepto: Zepto; ro
       conn = { ...conn, ...(await refresh(d.fetch, conn.server, { clientId: conn.client_id, refreshToken: conn.refresh_token, resource: resourceOf(mcpUrl(d)) }, now(d).getTime())) };
       await d.rpc("zepto_srv_update", { p_household: household, p_sealed: await seal(d.tokenKey, household, conn) });
     } catch (e) {
-      if (e instanceof SignInExpired) return lost(d, household);
-      throw e;
+      if (e instanceof McpError) throw new Sorry(e.message, "zepto");
+      if (!(e instanceof SignInExpired)) throw e;
+      // Two taps at once both renew, and Zepto takes each renewal only once: use the one that got through.
+      const renewed = await renewedMeanwhile(d, household, row.sealed);
+      if (!renewed) return lost(d, household);
+      row = renewed;
+      conn = await unseal<Connection>(d.tokenKey, household, row.sealed);
     }
   }
   return { zepto: talk(d, household, conn, row.address_id), row };
@@ -181,6 +186,17 @@ function talk(d: ZeptoDeps, household: string, conn: Connection, address: string
   return zepto;
 }
 
+/** The home's sign-in as another request saved it a moment ago, if one did. */
+async function renewedMeanwhile(d: ZeptoDeps, household: string, was: string): Promise<ConnRow | null> {
+  for (let i = 0; i < 4; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 400));
+    const row = await d.rpc<ConnRow | null>("zepto_srv_connection", { p_household: household });
+    if (!row || row.needs_signin) return null;
+    if (row.sealed !== was) return row;
+  }
+  return null;
+}
+
 async function lost(d: ZeptoDeps, household: string): Promise<never> {
   await d.rpc("zepto_srv_update", { p_household: household, p_needs_signin: true });
   throw new Sorry("Zepto needs you to sign in again.", "needs_signin");
@@ -192,7 +208,11 @@ async function withZepto<T>(d: ZeptoDeps, household: string, run: (z: Zepto, row
   try {
     return await run(zepto, row);
   } catch (e) {
-    if (e instanceof McpError && (e.status === 401 || e.status === 403)) return lost(d, household);
+    if (e instanceof McpError && (e.status === 401 || e.status === 403)) {
+      // Another request renewed the sign-in while this one was asking: nothing is lost.
+      if (await renewedMeanwhile(d, household, row.sealed)) throw new Sorry("Zepto isn't answering right now. Try again.", "zepto");
+      return lost(d, household);
+    }
     if (e instanceof McpError) throw new Sorry(e.message, "zepto");
     throw e;
   }
@@ -215,6 +235,11 @@ const asKindOf = <T extends { item_id: string | null; name: string }>(w: T, prod
   const kind = kindOfProduct(w.item_id, productName);
   return kind ? { ...w, name: nameWithKind(w.name.split(",")[0]!, kind) } : w;
 };
+/** Kept per kind (boneless and curry cut each have their own) and, when the list only said "Chicken", under the plain name too: next time plain "Chicken" means this one. */
+async function keepUsual(d: ZeptoDeps, household: string, member: Member, asked: { item_id: string | null; name: string }, p: { variantId: string; name: string }, on: boolean): Promise<void> {
+  for (const key of new Set([usualKey(asKindOf(asked, p.name)), usualKey(asked)]))
+    await d.rpc("zepto_srv_usual_put", { p_household: household, p_key: key, p_variant: on ? p.variantId : null, p_name: p.name, p_by: member.name });
+}
 const usuals = (d: ZeptoDeps, household: string) => d.rpc<Record<string, string>>("zepto_srv_usuals", { p_household: household });
 
 const lineRow = (p: ZeptoProduct & { why?: string }, extra: Record<string, unknown>) => ({
@@ -396,13 +421,18 @@ async function act(d: ZeptoDeps, household: string, member: Member, body: Body):
       const asked = { item_id: old?.item_id ?? null, name: str(body.wanted) || old?.wanted || p.name };
       const wantedName = asKindOf(asked, p.name).name;
       if (typeof body.always === "boolean") {
-        // Kept per kind (boneless and curry cut each have their own) and, when the list only said
-        // "Chicken", under the plain name too: next time plain "Chicken" means this one.
-        for (const key of new Set([usualKey({ ...asked, name: wantedName }), usualKey(asked)]))
-          await d.rpc("zepto_srv_usual_put", { p_household: household, p_key: key, p_variant: body.always ? p.variantId : null, p_name: p.name, p_by: member.name });
+        await keepUsual(d, household, member, asked, p, body.always);
       }
       const usual = body.always === true || (body.always !== false && (p as { why?: string }).why === "Bought before");
       await d.rpc("zepto_srv_line_put", { p_household: household, p_line: old?.id ?? null, p_row: lineRow(p, { wanted: str(body.wanted) || undefined, quantity, usual, list_row: str(body.list_row) || old?.list_row || undefined, item_id: str(body.item_id) || old?.item_id || undefined }), p_added_by: old?.added_by === "Sorted" && old.variant_id === p.variantId ? "Sorted" : member.name });
+      return {};
+    }
+
+    // The same said on its own, for something that may not be in the cart yet. No trip to Zepto.
+    case "always": {
+      const [variantId, name, wanted] = [str(body.variant), str(body.name), str(body.wanted)];
+      if (!variantId || !name || !wanted || typeof body.on !== "boolean") throw new Sorry("Pick something from Zepto's list.");
+      await keepUsual(d, household, member, { item_id: str(body.item_id) || null, name: wanted }, { variantId, name }, body.on);
       return {};
     }
 

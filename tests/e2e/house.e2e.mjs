@@ -38,35 +38,18 @@ await sees(priya.locator(".pf-people").getByRole("button", { name: "Rohan" }), "
 await rohan.waitForURL(/\/tour$/, { timeout: 30_000 });
 ok(true, "and Rohan's phone goes in by itself, to how Sorted works first");
 
-// Someone types the home's code and Priya's name on another phone: it waits, and Rohan, who is no admin, can answer.
+// Someone in the home types its code and their name on another phone: straight in, nobody is asked.
 const again = await w.phone();
-const asPriya = async () => {
-  await again.goto(`${APP}/join?code=${home.code}`);
-  await again.locator("#name").fill("priya");
-  await btn(again, "Ask to join").click();
-  await sees(again.getByText("Waiting to be let back in"), "a known name on a new phone waits");
-};
+await again.goto(`${APP}/join?code=${home.code}`);
 await btn(again, "Skip").click({ timeout: 2000 }).catch(() => {});
-await asPriya();
-await shot(again, "waiting-to-come-back");
-await rohan.goto(`${APP}/house`);
-await sees(strip(rohan).getByText("Priya is on a new phone"), "Rohan is asked about it");
-await shot(rohan, "a-new-phone-at-the-door");
-await btn(strip(rohan), "No").click();
-await sees(sheet(rohan).getByText(/Check with Priya first/), "No says what it is about first");
-await shot(rohan, "a-new-phone-no");
-await btn(sheet(rohan), "Not Priya").click();
-await sees(rohan.getByText("That phone was not let in"), "No is said back");
-await again.getByRole("link", { name: "Set up my home" }).or(btn(again, "Skip")).first().waitFor({ timeout: 30_000 });
-ok(true, "and that phone is back outside");
-await asPriya();
-await strip(priya).getByText("Is this you on a new phone?").waitFor({ timeout: 40_000 });
-await shot(priya, "is-this-you");
-await btn(strip(priya), "Let in").click();
-await sees(priya.getByText("Your other phone is in"), "Priya lets her own new phone in");
+await again.locator("#name").fill("priya");
+await shot(again, "coming-back");
+await btn(again, "Ask to join").click();
 await again.locator(".today").waitFor({ timeout: 30_000 });
 await shot(again, "back-in");
-ok(true, "and it opens on Today by itself, as Priya");
+ok(true, "a known name on a new phone goes straight in, on Today");
+await house();
+ok(!(await asks(priya)).some((t) => /new phone/.test(t)), "and nobody at home is asked");
 
 // Money: real payments and who paid. Priya types one in.
 await sees(priya.getByText(/Zepto orders and Rekha's salary add themselves/), "an empty month says what adds itself");
@@ -107,7 +90,7 @@ await priya.keyboard.press("Escape");
 
 // The cook: a day off by a tap on the calendar, and undone the same way.
 const off = async () => (await w.one("select coalesce(array_length(leave_dates, 1), 0) as n from public.links where household_id = $1", [home.id])).n;
-await btn(priya, "Mark a day off").click();
+await priya.getByRole("button", { name: "Days off", exact: true }).click();
 // Next month's 15th is always ahead, whatever today is.
 await sheet(priya).locator(".row.between .tab-link").click();
 const day15 = sheet(priya).getByRole("button", { name: /^15 / });
@@ -120,6 +103,25 @@ await day15.click();
 await sheet(priya).getByRole("button", { name: /^15 .+, off$/ }).waitFor({ state: "detached" });
 await priya.waitForTimeout(600);
 ok((await off()) === 0, "another tap undoes it");
+// Off every week on that weekday, but the cook is coming on this one: a tap says so, and another undoes it.
+await db.query("update public.links set days_off = array[to_char((date_trunc('month', private.today_ist()) + interval '1 month 14 days')::date, 'dy')] where household_id = $1", [home.id]);
+await priya.waitForTimeout(10_500);
+await priya.reload();
+await priya.getByRole("button", { name: "Days off", exact: true }).click();
+await sheet(priya).locator(".row.between .tab-link").click();
+await sees(sheet(priya).getByRole("button", { name: /^15 .+, off$/ }), "a weekly day off shows as off");
+await day15.click();
+await sheet(priya).getByRole("button", { name: /^15 .+, off$/ }).waitFor({ state: "detached" });
+await priya.waitForTimeout(600);
+const extra = async () => (await w.one("select coalesce(array_length(extra_dates, 1), 0) as n from public.links where household_id = $1", [home.id])).n;
+ok((await extra()) === 1 && (await off()) === 0, "a tap says the cook is coming that day");
+await sees(sheet(priya).getByRole("button", { name: /^8 .+, off$/ }), "only that one: the week before is still off");
+await shot(priya, "coming-on-a-day-off");
+await day15.click();
+await sees(sheet(priya).getByRole("button", { name: /^15 .+, off$/ }), "and another tap makes it a day off again");
+await priya.waitForTimeout(600);
+ok((await extra()) === 0 && (await off()) === 0, "with nothing left behind");
+await db.query("update public.links set days_off = '{}' where household_id = $1", [home.id]);
 await sheet(priya).getByRole("button", { name: "Done", exact: true }).click();
 
 // A thank-you: a count in the cook's Hisaab, one a day.

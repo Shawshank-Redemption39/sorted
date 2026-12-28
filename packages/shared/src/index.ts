@@ -56,6 +56,7 @@ export interface CookSchedule {
   second_arrives_at?: string | null; // "18:30": a cook who comes twice a day, for dinner
   days_off: Weekday[];
   leave_dates: IsoDate[]; // days she said she will not come
+  extra_dates?: IsoDate[]; // days the cook comes although that weekday is off
   meals: Meal[]; // meals she cooks
 }
 

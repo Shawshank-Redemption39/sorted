@@ -110,6 +110,10 @@ p { margin: 0; line-height: 1.5; }
 .top { display: flex; align-items: center; gap: 12px; min-height: 48px; }
 .top h1 { font-size: 26px; line-height: 1.05; }
 .top .right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+/* Signs (components/Sign.tsx): alone, a button centres them; in words, their middle is the middle of the capitals. */
+.sign { display: block; flex: none; }
+.sign-in { flex: none; }
+.sign-in .sign { display: inline-block; vertical-align: -0.145em; }
 .back {
   flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0; padding: 0; cursor: pointer;
   background: #fff; color: var(--mud); box-shadow: 0 6px 16px rgba(70, 40, 20, 0.12), var(--ring);
@@ -179,9 +183,9 @@ select.input { appearance: none; background-image: url("data:image/svg+xml,%3Csv
 .chip.on { background: var(--mud); color: #fff; box-shadow: 0 8px 16px -10px rgba(150, 72, 30, 0.7); }
 .chip:active { transform: scale(0.97); }
 .stepper { display: inline-flex; align-items: center; gap: 2px; border: 0; border-radius: 999px; background: #fff; box-shadow: 0 0 0 1px var(--line); }
-.stepper button { width: 48px; height: 48px; border: 0; background: none; font-size: 24px; font-weight: 600; color: var(--mud); cursor: pointer; border-radius: 50%; }
+.stepper button { display: grid; place-items: center; padding: 0; width: 48px; height: 48px; border: 0; background: none; color: var(--mud); cursor: pointer; border-radius: 50%; }
 .stepper button:disabled { color: var(--dash); }
-.stepper .val { min-width: 30px; text-align: center; font-weight: 800; font-size: 19px; font-variant-numeric: tabular-nums; }
+.stepper .val { padding-bottom: 1px; min-width: 30px; text-align: center; font-weight: 800; font-size: 19px; font-variant-numeric: tabular-nums; }
 .toggle2, .toggle3 { display: inline-flex; border: 0; border-radius: 999px; background: var(--bg-deep); padding: 3px; gap: 2px; }
 .toggle2 button, .toggle3 button { border: 0; background: transparent; min-height: 40px; padding: 6px 14px; border-radius: 999px; font-weight: 700; font-size: 14.5px; cursor: pointer; color: var(--muted); transition: background 0.2s, color 0.2s; }
 .toggle2 button.on { background: #fff; color: var(--ink); box-shadow: 0 2px 8px rgba(70, 40, 20, 0.14); }
@@ -203,7 +207,15 @@ select.input { appearance: none; background-image: url("data:image/svg+xml,%3Csv
   display: flex; flex-direction: column; gap: 6px;
 }
 body:has(.nav) .bottom-bar { bottom: calc(84px + env(safe-area-inset-bottom)); padding-bottom: 8px; }
-.bar-sum { text-align: center; font-size: 14px; font-weight: 700; color: var(--ink); padding: 0 4px 4px; }
+/* The food picked so far, in the dock: a tap opens the list. */
+.bar-sum { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; margin-bottom: 6px; padding: 6px 18px 6px 10px; border: 0; border-radius: 999px; background: #fff; box-shadow: 0 14px 30px -14px rgba(70, 40, 20, 0.35), var(--ring); font: inherit; text-align: left; color: var(--muted); cursor: pointer; }
+.bar-sum .plates { flex: none; }
+.bar-sum .plates .plate + .plate { margin-left: -18px; }
+.bar-sum .grow { min-width: 0; }
+.bar-sum b, .bar-sum .grow > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-sum .grow > span { font-size: 13px; font-weight: 600; }
+.bar-sum b { font-size: 15px; font-weight: 800; color: var(--ink); }
+.bar-sum > .sign { color: var(--mud); }
 .bar-space { height: 30px; }
 
 /* ---------- Notes and errors ---------- */
@@ -346,24 +358,13 @@ a.card { text-decoration: none; color: inherit; }
 .tick { width: 28px; height: 28px; border-radius: 50%; border: 0; box-shadow: inset 0 0 0 2px var(--dash); flex: 0 0 auto; display: grid; place-items: center; color: #fff; transition: background 0.2s, box-shadow 0.2s; }
 .tick.round { width: 30px; height: 30px; }
 .on > .tick { background: var(--mud); box-shadow: none; }
-.picked { display: flex; flex-wrap: wrap; gap: 8px; }
-.picked .chip { background: var(--cream); color: var(--mud-dark); box-shadow: none; }
-.card.not-cooking, .card.staples { padding: 14px 16px; gap: 10px; }
-.eating .guests { gap: 8px; align-items: center; }
-.eating .guests .stepper button { width: 42px; height: 44px; }
-.eating .guests .stepper .val { min-width: 26px; }
-.eating > .row.between { flex-wrap: wrap; gap: 8px; }
-.people { display: flex; flex-wrap: wrap; gap: 8px; }
-.person { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 5px 12px 5px 6px; border: 0; border-radius: 999px; background: #fff; box-shadow: 0 0 0 1.5px var(--peach); cursor: pointer; text-align: left; color: var(--ink); }
-.person .avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--peach); color: var(--mud-dark); display: grid; place-items: center; font-weight: 900; font-size: 14px; }
-.person .pname { font-weight: 800; font-size: 15px; line-height: 1.1; }
-.person .psub { font-size: 12px; color: var(--muted); line-height: 1.1; }
-.person .pcheck { width: 20px; height: 20px; border-radius: 50%; background: var(--mud); color: #fff; display: grid; place-items: center; }
-.person .pcheck svg { width: 12px; height: 12px; }
-.person.off { box-shadow: 0 0 0 1px var(--line); background: transparent; }
-.person.off .pname { text-decoration: line-through; color: var(--muted); }
-.person.off .avatar { background: var(--bg-deep); color: var(--faint); }
-.spice-head { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 2px; align-items: baseline; }
+/* "Cooking for 4": guests, who is eating, how spicy. */
+.eating { display: flex; flex-direction: column; }
+.eating > .small { padding-top: 10px; }
+.eating .item { min-height: 58px; padding: 6px 0; border: 0; border-bottom: 1px solid var(--line); }
+.eating button.item { width: 100%; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.eating .stepper button { width: 44px; height: 44px; }
+.eating .spice-title { padding: 16px 0 10px; }
 .spice-title { font-weight: 800; font-size: 16px; }
 .spices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .spice { min-height: 46px; border: 0; border-radius: 999px; background: #fff; box-shadow: 0 0 0 1px var(--line); font-weight: 700; font-size: 14px; color: var(--ink); display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 0 4px; min-width: 0; white-space: nowrap; cursor: pointer; }
@@ -397,18 +398,6 @@ a.item { text-decoration: none; color: inherit; }
 .hist { align-items: center; }
 
 /* ---------- Week ---------- */
-.week-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
-.wpill { height: 66px; border-radius: 22px; background: #fff; box-shadow: 0 0 0 1px var(--line); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-decoration: none; color: var(--ink); }
-.wpill .d { font-size: 11.5px; font-weight: 700; color: var(--muted); }
-.wpill .n { font-size: 19px; font-weight: 900; line-height: 1.1; letter-spacing: -0.02em; }
-.wpill .dots { display: flex; gap: 3px; height: 6px; }
-.wpill .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--sage-dot); }
-.wpill .dots i.wait { background: none; box-shadow: inset 0 0 0 1.5px var(--mud); }
-.wpill.on { background: var(--mud); box-shadow: 0 10px 20px -10px rgba(150, 72, 30, 0.7); }
-.wpill.on .d, .wpill.on .n { color: #fff; }
-.wpill.on .dots i.go { background: #fff; }
-.wpill.on .dots i.wait { box-shadow: inset 0 0 0 1.5px #fff; }
-.wpill.past { opacity: 0.4; }
 .day-title { font-size: 20px; font-weight: 900; letter-spacing: -0.02em; margin: 0; color: var(--ink); }
 .day-title + .meal { border-top: 0; }
 .week-day h3 { font-size: 18px; }
@@ -562,6 +551,10 @@ body:has(.nav)::after { content: ""; position: fixed; left: 0; right: 0; bottom:
 .sheet .handle { width: 40px; height: 5px; border-radius: 3px; background: var(--dash); align-self: center; margin-bottom: 4px; }
 .sheet h2, .sheet h3 { color: var(--mud); }
 .sheet h3 { font-size: 24px; font-weight: 900; letter-spacing: -0.03em; line-height: 1.08; }
+/* While something is open over the page, the page behind it stays where it was. */
+html:has(.sheet-back), html:has(.g-over) { overflow: hidden; }
+.sheet { overscroll-behavior: contain; }
+.tap-shield { position: fixed; inset: 0; z-index: 30; }
 .toast {
   position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom)); width: calc(100% - 32px); max-width: 448px;
   background: var(--ink); color: #fff; border-radius: 20px; padding: 14px 18px; display: flex; gap: 12px; align-items: center; z-index: 50;
@@ -630,8 +623,6 @@ h2.display { font-size: clamp(44px, 13vw, 56px); line-height: 0.94; letter-spaci
 .your-plate { gap: 12px; }
 .yp-plates { display: flex; align-items: center; justify-content: center; gap: 0; padding: 4px 0 2px; }
 .yp-plates .plate + .plate { margin-left: -14px; }
-.chip.on-plate { background: var(--cream); color: var(--mud-dark); box-shadow: none; display: inline-flex; gap: 8px; align-items: center; }
-.chip.on-plate span { font-size: 18px; line-height: 1; font-weight: 600; }
 .staples-row { margin-top: -2px; }
 .dish-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 12px; padding-top: 4px; }
 .dish-tiles > p, .dish-tiles > .card { grid-column: 1 / -1; }
@@ -686,7 +677,7 @@ a.pill { text-decoration: none; }
 /* Connect Zepto: the guide film (a popup the first time, a small card after). */
 .zp-guide { position: fixed; inset: 0; z-index: 60; background: rgba(20, 17, 13, .72); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 56px 28px calc(24px + env(safe-area-inset-bottom)); }
 .zp-guide video { max-height: calc(100dvh - 190px); max-width: 100%; aspect-ratio: 9 / 16; border-radius: 22px; background: #f6ede3; box-shadow: 0 20px 40px rgba(0, 0, 0, .5); }
-.zp-guide-x { position: absolute; right: 16px; top: calc(14px + env(safe-area-inset-top)); width: 40px; height: 40px; border-radius: 20px; border: 0; background: #fff; font-weight: 800; font-size: 16px; cursor: pointer; }
+.zp-guide-x { position: absolute; right: 16px; top: calc(14px + env(safe-area-inset-top)); display: grid; place-items: center; padding: 0; width: 40px; height: 40px; border-radius: 20px; border: 0; background: #fff; font-weight: 800; font-size: 16px; cursor: pointer; }
 .zp-guide-card { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px; border: 0; border-radius: 20px; background: var(--card); text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .zp-guide-card strong { display: block; font-size: 16px; font-weight: 800; }
 .zp-guide-card .thumb { position: relative; flex: none; width: 58px; height: 84px; border-radius: 12px; background: var(--kesar-light) center / cover; display: grid; place-items: center; }

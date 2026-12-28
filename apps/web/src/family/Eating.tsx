@@ -7,6 +7,7 @@ import { rpc, useRefreshFacts } from "../lib/data";
 import { addDays, awayStretches, awayWords, dayName, ist, notesFor, shortDay, type Away, type HomeFacts, type Meal } from "../lib/engines";
 import { friendlyError } from "../lib/supabase";
 import { capital, cookOf, useRun } from "./common";
+import { Sign } from "../components/Sign";
 
 export type Spice = "mild" | "medium" | "hot";
 const SPICES: { id: Spice; label: string; heat: number }[] = [
@@ -83,59 +84,38 @@ export function useWho(f: HomeFacts, date: string, meal: Meal) {
   return { notes, set, settled, error, saving: Object.keys(wish).length > 0 };
 }
 
-/** "Cooking for 4": tap a family member off for this meal, add guests, choose how spicy. */
-export function Eating({ f, who, people, spice, setSpice, when, cook }: { f: HomeFacts; who: ReturnType<typeof useWho>; people: number; spice: Spice | null; setSpice: (s: Spice) => void; when: string; cook: string }) {
+/** "Cooking for 4", in a pop-up on Pick: guests, who is eating, how spicy. */
+export function Eating({ f, who, people, spice, setSpice }: { f: HomeFacts; who: ReturnType<typeof useWho>; people: number; spice: Spice | null; setSpice: (s: Spice) => void }) {
   const { notes, set, error } = who;
   const out = new Set(notes.filter((n) => n.kind === "out").map((n) => n.member_id));
   const guests = notes.find((n) => n.kind === "guest" && n.member_id === f.me?.id)?.count ?? 0;
   const members = f.members ?? [];
   const others = Math.max(0, f.household.eaters - members.length);
-  const outNames = members.filter((m) => out.has(m.id)).map((m) => m.name);
   return (
-    <div className="card eating">
-      <div className="row between">
-        <div className="stack tight">
-          <h3>Cooking for {people}</h3>
-          {outNames.length > 0 && (
-            <span className="small muted">
-              {outNames.join(" and ")} {outNames.length === 1 ? "is" : "are"} out {when === "today" ? "today" : `on ${when}`}
+    <div className="eating">
+      <h3>Cooking for {people}</h3>
+      <div className="item">
+        <span className="grow name">Guests</span>
+        <Stepper value={guests} min={0} max={10} onChange={(n) => set("guest", n)} />
+      </div>
+      {members.map((m) => {
+        const off = out.has(m.id);
+        return (
+          <button key={m.id} className={`item person${off ? "" : " on"}`} aria-pressed={!off} onClick={() => set(m.id, off ? 0 : 1)}>
+            <span className="grow name">
+              {m.name} is {off ? "not eating" : "eating"}
             </span>
-          )}
-        </div>
-        <div className="row guests">
-          <span className="label">Guests</span>
-          <Stepper value={guests} min={0} max={10} onChange={(n) => set("guest", n)} />
-        </div>
-      </div>
-      {members.length > 0 && (
-        <div className="people">
-          {members.map((m) => {
-            const off = out.has(m.id);
-            return (
-              <button key={m.id} className={`person${off ? " off" : ""}`} aria-pressed={!off} onClick={() => set(m.id, off ? 0 : 1)}>
-                <span className="avatar">{m.name[0]?.toUpperCase()}</span>
-                <span className="stack tight">
-                  <span className="pname">{m.name}</span>
-                  {off && <span className="psub">Out</span>}
-                </span>
-                {!off && (
-                  <span className="pcheck">
-                    <Icon name="check" />
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+            <span className="tick round">{!off && <Icon name="check" />}</span>
+          </button>
+        );
+      })}
+      {others > 0 && (
+        <span className="small muted">
+          {others} more at home {others === 1 ? "is" : "are"} counted too.
+        </span>
       )}
-      <span className="small muted">
-        Tap someone off if they're not eating.{others > 0 ? ` ${others} more at home ${others === 1 ? "is" : "are"} counted too.` : ""}
-      </span>
       <ErrorNote error={error} />
-      <div className="row between spice-head">
-        <span className="spice-title">Spice</span>
-        <span className="small muted">{cook} sees this with the menu</span>
-      </div>
+      <span className="name spice-title">Spice</span>
       <div className="spices" role="group" aria-label="Spice">
         {SPICES.map((x) => {
           const on = (spice ?? "medium") === x.id;
@@ -151,6 +131,9 @@ export function Eating({ f, who, people, spice, setSpice, when, cook }: { f: Hom
   );
 }
 
+/** How far ahead the calendar goes, today included: home_facts reads as many days. */
+export const CALENDAR_DAYS = 35;
+
 const fullDay = (d: string) => new Date(`${d}T12:00:00+05:30`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 
 const shortDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -164,7 +147,7 @@ export function AwayForm({ f, from: first, onBack, onSaved }: { f: HomeFacts; fr
   const [who, setWho] = useState<string | null>(f.me?.id ?? members[0]?.id ?? null);
   const [from, setFrom] = useState(first >= today ? first : today);
   const [back, setBack] = useState(addDays(first >= today ? first : today, 2));
-  const fromDays = Array.from({ length: 11 }, (_, i) => addDays(today, i));
+  const fromDays = Array.from({ length: CALENDAR_DAYS }, (_, i) => addDays(today, i));
   const backDays = Array.from({ length: 14 }, (_, i) => addDays(from, i + 1));
   const person = members.find((m) => m.id === who);
   const nights = Math.round((Date.parse(back) - Date.parse(from)) / 86_400_000);
@@ -182,7 +165,7 @@ export function AwayForm({ f, from: first, onBack, onSaved }: { f: HomeFacts; fr
     <div className="card">
       {onBack && (
         <button className="link" style={{ textAlign: "left" }} onClick={onBack}>
-          ‹ Just this meal
+          <Sign of="back" text /> Just this meal
         </button>
       )}
       <span className="label">Who is away?</span>
@@ -256,7 +239,9 @@ export function AwayLines({ f }: { f: HomeFacts }) {
     <>
       {here.map((a) => (
         <button key={a.id} className="tab-link" style={{ textAlign: "left" }} onClick={() => setOpen(a)}>
-          {words(a)}{"\u00a0"}›
+          <span>
+            {words(a)} <Sign of="next" text />
+          </span>
         </button>
       ))}
       {open && (

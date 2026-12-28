@@ -3,6 +3,7 @@
 // everyday masalas stay out.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type pg from "pg";
+import { readFileSync } from "node:fs";
 import { freshDatabase } from "./helpers.ts";
 
 let db: pg.Client;
@@ -28,6 +29,18 @@ describe("a dish's ingredients", () => {
   it("never the everyday masalas that are always at home", async () => {
     const ids = (await ings("chicken_biryani")).map((x) => x.id);
     for (const everyday of ["salt", "turmeric", "ghee", "garam_masala", "red_chilli_powder"]) expect(ids).not.toContain(everyday);
+  });
+
+  it("chai and coffee come with what they need, and reach a database that is already running", async () => {
+    await db.query("begin");
+    await db.query("delete from public.recipes where dish_id in ('chai', 'coffee')");
+    await db.query("delete from public.dishes where id in ('chai', 'coffee')");
+    await db.query("update public.items set grams_lot = null where id in ('tea', 'coffee')");
+    await db.query(readFileSync("supabase/migrations/20261227050000_chai_and_coffee.sql", "utf8"));
+    expect((await ings("chai")).map((x) => x.id).sort()).toEqual(["milk", "tea"]);
+    expect((await ings("coffee")).map((x) => x.id).sort()).toEqual(["coffee", "milk"]);
+    expect((await db.query("select meals from public.dishes where id in ('chai', 'coffee')")).rows).toEqual([{ meals: ["breakfast"] }, { meals: ["breakfast"] }]);
+    await db.query("rollback");
   });
 
   it("names with a comma in brackets are whole", async () => {

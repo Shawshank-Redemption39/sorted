@@ -49,10 +49,23 @@ export const SHELF: FakeProduct[] = [
   { id: "v-methi", sp: "sp-20", name: "Methi Leaves (Fenugreek)", pack: "1 bunch", price: 1900 },
   { id: "v-lemon", sp: "sp-23", name: "Lemon", pack: "4 pcs", price: 1600 },
   { id: "v-kabuli", sp: "sp-21", name: "Tata Sampann Kabuli Chana", brand: "Tata Sampann", pack: "500 g", price: 9900 },
+  { id: "v-egg-6", sp: "sp-24", name: "Farm Eggs White", pack: "6 pcs", price: 4800 },
+  { id: "v-toor", sp: "sp-25", name: "Tata Sampann Toor Dal", brand: "Tata Sampann", pack: "1 kg", price: 16500 },
+  { id: "v-tea", sp: "sp-26", name: "Tata Tea Gold Leaf Tea", brand: "Tata", pack: "250 g", price: 15000 },
+  { id: "v-coffee", sp: "sp-27", name: "Nescafe Classic Instant Coffee Powder", brand: "Nescafe", pack: "100 g", price: 32000 },
   { id: "v-rice", sp: "sp-22", name: "Daawat Sona Masoori Rice", brand: "Daawat", pack: "1 kg", price: 8900 },
 ];
 
+/** More to choose from, for a home that has bought Licious chicken: another size of it, a sold out one, another brand. */
+export const MORE_CHICKEN: FakeProduct[] = [
+  { id: "v-zorabian", sp: "sp-30", name: "Zorabian Chicken Curry Cut", brand: "Zorabian", pack: "500 g", price: 16500, stars: [4.1, 800] },
+  { id: "v-chicken-boneless-900", sp: "sp-31", name: "Licious Chicken Boneless Cubes", brand: "Licious", pack: "900 g", price: 49900 },
+  { id: "v-chicken-keema", sp: "sp-32", name: "Licious Chicken Keema", brand: "Licious", pack: "450 g", price: 26900, oos: true },
+];
+
 export class FakeZepto {
+  shelf = SHELF;
+  past = ["v-paneer-mm"]; // bought before
   cart = new Map<string, number>([["v-own-chips", 2]]); // something the person put in the Zepto app themselves
   orders: { id: string; status: string; total: number }[] = [];
   selected: string | null = null;
@@ -69,6 +82,7 @@ export class FakeZepto {
   refuse = new Set<string>(); // products Zepto won't take: the whole change is refused
   broken: string | null = null; // a tool that answers with an outage (HTTP 503)
   silent = false; // takes the order, but its answer never arrives
+  tokenDown = false; // the sign-in service is down (HTTP 503)
   private n = 0;
 
   /** What the person does on Zepto's page: phone, OTP, and back to the app with a code. */
@@ -86,7 +100,7 @@ export class FakeZepto {
 
   private total() {
     let items = 0;
-    for (const [id, q] of this.cart) items += (SHELF.find((p) => p.id === id)?.price ?? 2000) * q;
+    for (const [id, q] of this.cart) items += (this.shelf.find((p) => p.id === id)?.price ?? 2000) * q;
     const fee = items >= this.freeFrom ? 0 : this.deliveryFee;
     const pack = this.smallCart ? 1300 : 0;
     const small = this.smallCart && fee ? 1500 : 0;
@@ -112,12 +126,12 @@ export class FakeZepto {
         return {
           sections: a.queries.map((query: string) => {
             const q = String(query).toLowerCase().split(/\s+/);
-            return { query, products: SHELF.filter((p) => q.some((w) => p.name.toLowerCase().includes(w) || p.aisle === w)).map((p) => this.product(p)) };
+            return { query, products: this.shelf.filter((p) => q.some((w) => p.name.toLowerCase().includes(w) || p.aisle === w)).map((p) => this.product(p)) };
           }),
         };
       }
       case "view_cart":
-        return { items: [...this.cart].map(([productVariantId, quantity]) => ({ productVariantId, name: SHELF.find((p) => p.id === productVariantId)?.name ?? "Chips", quantity })) };
+        return { items: [...this.cart].map(([productVariantId, quantity]) => ({ productVariantId, name: this.shelf.find((p) => p.id === productVariantId)?.name ?? "Chips", quantity })) };
       case "update_cart": {
         if (!this.selected) throw new Error("Store not selected");
         if (!a.deviceId || a.replaceCart !== false || !Array.isArray(a.cartItems)) throw new Error("Bad input");
@@ -146,7 +160,7 @@ export class FakeZepto {
         return { orderId: o.id, paymentStatus: o.status };
       }
       case "get_past_order_items":
-        return { items: [this.product(SHELF.find((p) => p.id === "v-paneer-mm")!)] };
+        return { items: this.past.map((id) => this.product(this.shelf.find((p) => p.id === id)!)) };
       default:
         throw new Error(`Unknown tool ${name}`);
     }
@@ -171,6 +185,7 @@ export class FakeZepto {
       return j({ client_id: id }, 201);
     }
     if (url.pathname === "/token") {
+      if (this.tokenDown) return j({ error: "unavailable" }, 503);
       const p = new URLSearchParams(String(init!.body));
       if (p.get("grant_type") === "authorization_code") {
         const c = this.codes.get(p.get("code")!);

@@ -14,6 +14,7 @@ import { Arrow, ItemTile, SuppliesLine, itemKey, type ItemState } from "./parts"
 import { CookTop } from "./CookSide";
 import { toCheck } from "./Kal";
 import { canSpeak, speak, useWords } from "./words";
+import { Sign } from "../components/Sign";
 
 export function MealScreen() {
   const { home: homeId, date, meal: mealName } = useParams();
@@ -319,7 +320,7 @@ function DishCard({ dish, named, busy, canConfirm, onAnswer }: { dish: CookDish;
             <div className="note">
               {main.length > 0 && <span>{w.t("dish_made_with", { items: w.list(main.map(w.item)) })} </span>}
               <a className="go-link" href={videoLink(dish.name)} target="_blank" rel="noreferrer">
-                {w.t("dish_video")} ›
+                {w.t("dish_video")} <Sign of="next" text />
               </a>
             </div>
           )}
@@ -471,7 +472,7 @@ export function RanOutSheet({
                   setFind("");
                 }}
               >
-                + {w.item(ing)}
+                <Sign of="plus" text /> {w.item(ing)}
               </button>
             );
           })}
