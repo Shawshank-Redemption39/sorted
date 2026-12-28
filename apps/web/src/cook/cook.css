@@ -40,12 +40,13 @@
 .aaj-stage.done, .aaj-stage.rest { min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; padding-top: 8px; }
 .aaj-plate { position: relative; display: flex; justify-content: center; text-decoration: none; padding: 12px 0 34px; }
 .aaj-plate .plate, .aaj-plate .plate-empty, .aaj-next .plate, .meal-plate .plate, .meal-plate .plate-empty, .meal-side .plate {
-  filter: drop-shadow(0 26px 30px rgba(70, 48, 24, 0.26)) drop-shadow(0 6px 10px rgba(70, 48, 24, 0.1));
+  box-shadow: 0 26px 60px rgba(70, 48, 24, 0.26), 0 6px 20px rgba(70, 48, 24, 0.1);
 }
 .aaj-plate .bob, .meal-plate, .aaj-next-plate, .told-art .ta { animation: cook-bob var(--d, 6s) cubic-bezier(0.45, 0, 0.55, 1) infinite alternate; }
 .aaj-plate .bob { display: block; rotate: -4deg; }
 .aaj-plate:active .bob { scale: 0.97; }
 .aaj-side { position: absolute; top: 112px; }
+.aaj-side .plate { max-width: none; }
 .aaj-side.s0 { left: calc(50% + 24px); }
 .aaj-side.s1 { left: calc(50% - 180px); top: 126px; }
 .aaj-name { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: 64%; margin-top: 18px; }
@@ -64,7 +65,7 @@
 .cook-meals > .cook-meal:first-child { border-top: 0; padding-top: 4px; }
 a.cook-meal:active .cm-plates { transform: scale(0.96); }
 .cm-plates { margin: 10px 0; position: relative; flex: none; display: block; transition: transform 0.15s; }
-.cm-plates .plate, .cm-plates .plate-empty { filter: drop-shadow(0 12px 14px rgba(70, 48, 24, 0.24)); }
+.cm-plates .plate, .cm-plates .plate-empty { box-shadow: 0 12px 28px rgba(70, 48, 24, 0.24); }
 .cm-side { position: absolute; right: 0; bottom: -8px; }
 .cm-side.s1 { bottom: auto; top: -12px; }
 .cm-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
@@ -105,7 +106,7 @@ a.cook-meal:active .cm-plates { transform: scale(0.96); }
 /* ---------- Bata diya. Shukriya! (and Chhutti bata di) ---------- */
 .told-art { position: relative; height: 380px; margin: 0 -20px; }
 .told-art .ta { position: absolute; }
-.told-art .ta .ing-img { filter: drop-shadow(0 24px 26px rgba(70, 48, 24, 0.26)) drop-shadow(0 6px 8px rgba(70, 48, 24, 0.1)); }
+.told-art .ta .ing-img { box-shadow: 0 24px 52px rgba(70, 48, 24, 0.26), 0 6px 16px rgba(70, 48, 24, 0.1); }
 .told-art .t0 { right: 28px; top: 34px; --d: 6.4s; rotate: -10deg; }
 .told-art .t1 { left: 34px; top: 196px; --d: 5.4s; animation-delay: -2s; rotate: 14deg; }
 .told-art .t2 { left: 56px; top: 40px; --d: 5.8s; animation-delay: -3.5s; rotate: -6deg; }
@@ -133,7 +134,7 @@ a.cook-meal:active .cm-plates { transform: scale(0.96); }
 .meal-states { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 12px; }
 .meal-states:empty { display: none; }
 .cook-dish .dish-top { display: flex; align-items: center; gap: 14px; }
-.cook-dish .dish-top .plate { filter: drop-shadow(0 10px 12px rgba(70, 48, 24, 0.22)); }
+.cook-dish .dish-top .plate { box-shadow: 0 10px 24px rgba(70, 48, 24, 0.22); }
 .need-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 6px; }
 .need { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; min-width: 0; }
 .need b { font-size: 14px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
@@ -193,7 +194,7 @@ a.cook-meal:active .cm-plates { transform: scale(0.96); }
 .ghar { display: flex; align-items: center; gap: 16px; padding: 16px 0; border-top: 1px solid var(--line); }
 .ghar:first-child { border-top: 0; }
 .ghar-pic { position: relative; flex: none; display: block; }
-.ghar-pic .plate, .ghar-pic .plate-empty { filter: drop-shadow(0 12px 14px rgba(70, 48, 24, 0.24)); }
+.ghar-pic .plate, .ghar-pic .plate-empty { box-shadow: 0 12px 28px rgba(70, 48, 24, 0.24); }
 .ghar-house { position: absolute; left: -4px; bottom: -2px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: var(--mud); box-shadow: 0 4px 10px rgba(70, 40, 20, 0.18); }
 .ghar-t { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .ghar-t b { font-size: 22px; font-weight: 900; letter-spacing: -0.02em; }

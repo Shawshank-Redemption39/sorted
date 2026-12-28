@@ -256,12 +256,12 @@ a.card { text-decoration: none; color: inherit; }
 .badge { position: absolute; top: 2px; left: calc(50% + 8px); background: var(--mud); color: #fff; border-radius: 999px; font-size: 11px; font-weight: 800; min-width: 19px; height: 19px; display: grid; place-items: center; padding: 0 5px; box-shadow: 0 0 0 2.5px #fff; }
 
 /* ---------- Food pictures ---------- */
-.plate { flex: none; display: block; border-radius: 50%; filter: drop-shadow(0 6px 8px rgba(70, 48, 24, 0.22)); }
+.plate { flex: none; display: block; border-radius: 50%; box-shadow: 0 6px 16px rgba(70, 48, 24, 0.22); }
 .plate-img { object-fit: contain; }
 .plates { display: flex; flex: none; align-items: center; }
 .plates .plate + .plate { margin-left: -18px; }
 .plate-empty { flex: none; border-radius: 50%; border: 2px dashed var(--dash); box-sizing: border-box; background: rgba(255, 255, 255, 0.5); }
-.ing-img { flex: none; object-fit: contain; filter: drop-shadow(0 4px 5px rgba(70, 48, 24, 0.22)); }
+.ing-img { flex: none; object-fit: contain; box-shadow: 0 4px 10px rgba(70, 48, 24, 0.22); }
 @keyframes bob { from { translate: 0 -6px; rotate: -1.5deg; } to { translate: 0 7px; rotate: 1.5deg; } }
 @media (prefers-reduced-motion: reduce) { .float-plates .fp { animation: none !important; } }
 
@@ -282,7 +282,7 @@ a.card { text-decoration: none; color: inherit; }
 .float-plates .fp { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 8px; text-decoration: none; color: inherit; translate: -50% 0; animation: float-y 6s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate; }
 /* Floating uses transform, so the centring (translate) is never overwritten. */
 @keyframes float-y { from { transform: translateY(-6px) rotate(-1.5deg); } to { transform: translateY(7px) rotate(1.5deg); } }
-.float-plates .fp .plate { filter: drop-shadow(0 20px 24px rgba(70, 48, 24, 0.26)) drop-shadow(0 5px 8px rgba(70, 48, 24, 0.12)); }
+.float-plates .fp .plate { box-shadow: 0 20px 48px rgba(70, 48, 24, 0.26), 0 5px 16px rgba(70, 48, 24, 0.12); }
 .float-plates .fp b { font-size: 14px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
 .float-plates .fp:active .plate { transform: scale(0.96); }
 .float-plates .empty { position: absolute; inset: 0; display: grid; place-items: center; }
@@ -322,7 +322,7 @@ a.card { text-decoration: none; color: inherit; }
 .plan-steps { margin: 4px 0 6px; padding-left: 20px; display: grid; gap: 6px; }
 
 /* ---------- Pick ---------- */
-.days { display: flex; flex-shrink: 0; gap: 8px; overflow-x: auto; padding: 2px 2px 6px; margin: 0 -20px; padding-left: 20px; padding-right: 20px; scrollbar-width: none; }
+.days { display: flex; flex-shrink: 0; gap: 8px; overflow-x: auto; padding: 2px 20px 26px; margin: 0 -20px -20px; scrollbar-width: none; }
 .days::-webkit-scrollbar { display: none; }
 .day { flex: 0 0 auto; min-width: 56px; height: 66px; padding: 6px 10px; border-radius: 22px; border: 0; background: #fff; box-shadow: 0 0 0 1px var(--line); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: background 0.2s; }
 .day .d { font-size: 12px; font-weight: 700; color: var(--muted); }
@@ -586,8 +586,9 @@ body.holding { user-select: none; -webkit-user-select: none; -webkit-touch-callo
 h2.display { font-size: clamp(44px, 13vw, 56px); line-height: 0.94; letter-spacing: -0.04em; }
 .welcome-art { position: relative; height: 330px; margin: 0 -20px -8px; }
 .welcome-art.small { height: 230px; }
+.welcome-art img { height: auto; aspect-ratio: 1; } /* a narrow page squeezes the big plate: it stays a circle, and so does its shadow */
 .welcome-art > span { position: absolute; translate: -50% -50%; animation: float-y 6s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate; }
-.welcome-art .wa-p .plate { filter: drop-shadow(0 22px 26px rgba(70, 48, 24, 0.26)) drop-shadow(0 5px 8px rgba(70, 48, 24, 0.12)); }
+.welcome-art .wa-p .plate { box-shadow: 0 22px 52px rgba(70, 48, 24, 0.26), 0 5px 16px rgba(70, 48, 24, 0.12); }
 .welcome-art .p1 { left: 58%; top: 50%; animation-duration: 6.4s; }
 .welcome-art .p2 { left: 22%; top: 30%; animation-duration: 5.6s; animation-delay: -2s; }
 .welcome-art .p3 { left: 26%; top: 78%; animation-duration: 7s; animation-delay: -4s; }
@@ -636,7 +637,7 @@ h2.display { font-size: clamp(44px, 13vw, 56px); line-height: 0.94; letter-spaci
 .dish-tiles > p, .dish-tiles > .card { grid-column: 1 / -1; }
 .dtile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0 4px; border: 0; background: none; text-align: center; color: var(--ink); cursor: pointer; }
 .dtile .pv { position: relative; display: block; width: 78%; aspect-ratio: 1; margin-bottom: 8px; transition: transform 0.2s var(--ease); }
-.dtile .pv .plate { width: 100% !important; height: 100% !important; filter: drop-shadow(0 14px 14px rgba(70, 48, 24, 0.22)); }
+.dtile .pv .plate { width: 100% !important; height: 100% !important; box-shadow: 0 14px 28px rgba(70, 48, 24, 0.22); }
 .dtile:active .pv { transform: scale(0.95); }
 .dtile .pv .tick { position: absolute; right: -6px; top: -2px; background: #fff; box-shadow: 0 4px 10px rgba(70, 40, 20, 0.16), inset 0 0 0 2px var(--peach); }
 .dtile.on .pv { transform: scale(1.04); }

@@ -9,9 +9,9 @@
 
 /* Approve {Day}: the meal's plates lead, overlapping, then the names and amounts. */
 .meal-hero { display: flex; align-items: center; justify-content: center; padding: 6px 0 2px; }
-.mh-plate { position: relative; display: block; filter: drop-shadow(0 14px 16px rgba(70, 48, 24, 0.22)); }
+.mh-plate { position: relative; display: block; border-radius: 50%; box-shadow: 0 14px 32px rgba(70, 48, 24, 0.22); }
 .mh-plate + .mh-plate { margin-left: -26px; }
-.mh-plate .plate { filter: none; }
+.mh-plate .plate { box-shadow: none; }
 .tdish { padding: 8px 0 0; border-top: 1px solid var(--line); }
 .meal-hero + .tdish { border-top: 0; }
 .tdish .name { font-size: 17px; }

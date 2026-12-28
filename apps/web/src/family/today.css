@@ -22,7 +22,7 @@
 .ideas .float-plate { justify-content: flex-start; }
 .ideas .float-plate b { max-width: 17ch; }
 .ideas .with { font-weight: 600; color: var(--muted); }
-.ideas .plate, .order-head .plate { filter: drop-shadow(0 14px 16px rgba(70, 48, 24, 0.2)) drop-shadow(0 4px 6px rgba(70, 48, 24, 0.1)); }
+.ideas .plate, .order-head .plate { box-shadow: 0 14px 32px rgba(70, 48, 24, 0.2), 0 4px 12px rgba(70, 48, 24, 0.1); }
 
 /* One meal and what it is missing */
 .order-body { display: contents; }

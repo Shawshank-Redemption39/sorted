@@ -39,10 +39,20 @@ export function ingPhoto(idOrName: string): string | null {
   return k ? `${BASE}ing/${k}.webp${V}` : null;
 }
 
+/** Marks a picture once it is there, so its shadow (cutout.css) never lies on the page without its plate.
+ *  Drawn in the same moment (decoding sync): Safari otherwise shows a floating plate seconds late. */
+const markIn = (el: HTMLImageElement) => void (el.dataset.in = "");
+const whenIn = {
+  ref: (el: HTMLImageElement | null) => {
+    if (el?.complete && el.naturalWidth) markIn(el);
+  },
+  onLoad: (e: { currentTarget: HTMLImageElement }) => markIn(e.currentTarget),
+};
+
 /** The dish on its plate, from above. */
 export function Plate({ name, id, size = 44 }: { name: string; id?: string | null; size?: number }) {
   const src = platePhoto(name, id) ?? `${BASE}plate/empty.webp${V}`;
-  return <img className="plate plate-img" src={src} width={size} height={size} alt="" aria-hidden="true" loading="lazy" decoding="async" />;
+  return <img {...whenIn} className="plate plate-img" src={src} width={size} height={size} alt="" aria-hidden="true" loading="lazy" decoding="sync" />;
 }
 
 /** How wide a dish's own plate is against a 26 cm dinner plate: roti and rice come on a quarter plate,
@@ -74,5 +84,5 @@ export function Plates({ names, dishes, size = 44 }: { names?: string[]; dishes?
 /** One ingredient in its dish; an empty dish when we have no picture of it. */
 export function Ing({ id, name, size = 40 }: { id?: string | null; name: string; size?: number }) {
   const src = (id && ingPhoto(id)) || ingPhoto(name) || `${BASE}plate/empty.webp${V}`;
-  return <img className="ing-img" src={src} width={size} height={size} alt="" aria-hidden="true" loading="lazy" decoding="async" />;
+  return <img {...whenIn} className="ing-img" src={src} width={size} height={size} alt="" aria-hidden="true" loading="lazy" decoding="sync" />;
 }

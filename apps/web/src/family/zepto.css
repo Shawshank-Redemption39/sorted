@@ -53,7 +53,7 @@ button.zp-row:active { background: rgba(20, 18, 16, 0.03); }
 .zp-thumb.t1 { background: #f3f5ee; } .zp-thumb.t2 { background: #f8f1ec; } .zp-thumb.t3 { background: #f2f3f6; } .zp-thumb.t4 { background: #f7f2ea; }
 .zp-thumb i { width: 22px; height: 27px; border-radius: 7px; background: #fff; box-shadow: 0 2px 4px rgba(70, 40, 20, 0.12); display: block; }
 .zp-thumb img { width: 40px; height: 40px; object-fit: contain; }
-.zp-thumb img.ours { filter: drop-shadow(0 4px 5px rgba(70, 48, 24, 0.22)); }
+.zp-thumb img.ours { box-shadow: 0 4px 10px rgba(70, 48, 24, 0.22); }
 .zp-thumb.lg { width: 56px; height: 56px; }
 .zp-thumb.lg img { width: 48px; height: 48px; }
 button.zp-thumb.tap { border: 0; padding: 0; cursor: zoom-in; position: relative; }
