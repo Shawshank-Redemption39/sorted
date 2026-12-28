@@ -37,6 +37,7 @@
 .g-pic { display: grid; place-items: center; width: 94%; margin: 0 auto; aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; overflow: hidden; cursor: pointer; transition: box-shadow 0.15s; }
 .g-pic img { width: 62%; height: 62%; object-fit: contain; }
 .g-pic > .ing-img { width: 92% !important; height: 92% !important; box-shadow: 0 12px 24px rgba(70, 48, 24, 0.24); }
+.g-ph:has(> .ing-img) { grid-template: 100% / 100%; min-height: 0; } /* the bowl can't stretch the round space it sits in */
 .g-ph > .ing-img { max-width: none; width: 104% !important; height: 104% !important; box-shadow: 0 6px 12px rgba(70, 48, 24, 0.2); }
 .g-ph > .zbag-mark, .g-pic > .zbag-mark { position: relative; top: 4px; }
 .g-ph > .zbag-mark { scale: 0.86; }

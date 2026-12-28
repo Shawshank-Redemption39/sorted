@@ -140,10 +140,9 @@ button.zp-thumb.tap::after { right: -2px; bottom: -2px; }
 .zp-pcard .zp-big { background: none; box-shadow: none; border-radius: 0; aspect-ratio: auto; max-height: none; padding: 8px 0 4px; overflow: visible; }
 .zp-pcard .zp-big .dish { width: min(240px, 62vw); height: min(240px, 62vw); border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: 0 26px 36px -18px rgba(70, 40, 20, 0.4), 0 0 0 1px rgba(70, 40, 20, 0.05); overflow: hidden; }
 .zp-pcard .zp-big .dish img { width: 66%; height: 66%; object-fit: contain; }
-.zp-pcard .zp-big .cut { filter: drop-shadow(0 22px 22px rgba(70, 48, 24, 0.28)); }
-.zp-pcard .zp-big .cut > .ing-img { width: min(220px, 58vw) !important; height: min(220px, 58vw) !important; }
+.zp-pcard .zp-big .cut > .ing-img { width: min(220px, 58vw) !important; height: min(220px, 58vw) !important; box-shadow: 0 22px 44px rgba(70, 48, 24, 0.28); }
 .zp-pcard .zp-off { left: auto; right: 8%; top: 12px; }
-.zp-pics { justify-content: center; }
+.zp-pics { justify-content: safe center; }
 .zp-pics button { border-radius: 50%; }
 .zp-pics button.dishpick { padding: 2px; background: none; box-shadow: 0 0 0 1px var(--line); }
 .zp-pics button.dishpick.on { box-shadow: 0 0 0 2px var(--mud); }
